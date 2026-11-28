@@ -34,8 +34,8 @@ export const tableSchema=[
 const turnMs=60000;
 function present(row,uid){
   if(!row)return null;
-  const {players,game,deadline,rematch=[]}=JSON.parse(row.data),me=players.findIndex(p=>p.uid===uid);
-  return {code:row.code,kind:row.kind,rev:row.rev,phase:row.phase,me,players:players.map(p=>p.name),game:viewFor(game,me),deadline:row.phase==='playing'?(deadline||row.changed+turnMs):null,serverTime:Date.now(),rematchCount:rematch.length,rematchReady:rematch.includes(uid)};
+  const {players,game,deadline,rematch=[],targetSeats,quick=false}=JSON.parse(row.data),me=players.findIndex(p=>p.uid===uid);
+  return {code:row.code,kind:row.kind,rev:row.rev,phase:row.phase,me,quick,targetSeats:targetSeats||Math.max(...seatsFor(row.kind)),players:players.map(p=>p.name),game:viewFor(game,me),deadline:row.phase==='playing'?(deadline||row.changed+turnMs):null,serverTime:Date.now(),rematchCount:rematch.length,rematchReady:rematch.includes(uid)};
 }
 export async function profileTables(q,uid,input,json){
   const {op,kind}=input;
@@ -76,26 +76,27 @@ export async function profileTables(q,uid,input,json){
   }
   if(op==='tableList'){
     const {results}=await q(`SELECT code,json_array_length(data,'$.players') AS seats,json_extract(data,'$.players[0].name') AS host
-      FROM game_tables WHERE kind=? AND phase='lobby' AND changed>=? AND json_array_length(data,'$.players')<? ORDER BY changed DESC LIMIT 24`,kind,expiry,Math.max(...seatsFor(kind))).all();
+      FROM game_tables WHERE kind=? AND phase='lobby' AND changed>=? AND json_array_length(data,'$.players')<COALESCE(json_extract(data,'$.targetSeats'),?) ORDER BY changed DESC LIMIT 24`,kind,expiry,Math.max(...seatsFor(kind))).all();
     return json({table:present(active,uid),lobbies:results});
   }
   const name=String(input.name||'لاعب').trim().slice(0,30)||'لاعب';
   const player={uid,name};
   if(op==='tableMatch'){
+    const target=seatsFor(kind).includes(input.count)?input.count:Math.max(...seatsFor(kind));
     if(active)return json({table:present(active,uid)});
-    const {results}=await q("SELECT code FROM game_tables WHERE kind=? AND phase='lobby' AND changed>=? AND json_array_length(data,'$.players')<? ORDER BY changed ASC LIMIT 12",kind,now-300000,Math.max(...seatsFor(kind))).all();
+    const {results}=await q("SELECT code FROM game_tables WHERE kind=? AND phase='lobby' AND changed>=? AND json_extract(data,'$.quick')=1 AND json_extract(data,'$.targetSeats')=? AND json_array_length(data,'$.players')<? ORDER BY changed ASC LIMIT 12",kind,now-300000,target,target).all();
     for(const lobby of results){
       const joined=await profileTables(q,uid,{...input,op:'tableJoin',code:lobby.code},(body,status=200)=>({body,status}));
       if(joined.status===200)return json(joined.body);
       if(joined.status!==409&&joined.status!==404)return json(joined.body,joined.status);
     }
-    return profileTables(q,uid,{...input,op:'tableCreate'},json);
+    return profileTables(q,uid,{...input,op:'tableCreate',quick:true,count:target},json);
   }
   if(op==='tableCreate'){
     if(active)return json({table:present(active,uid)});
     const code=crypto.randomUUID().replaceAll('-','').slice(0,10).toUpperCase();
     try{
-      const row=await q('INSERT INTO game_tables VALUES(?,?,1,?,?,?) RETURNING *',code,kind,now,'lobby',JSON.stringify({players:[player],game:null})).first();
+      const row=await q('INSERT INTO game_tables VALUES(?,?,1,?,?,?) RETURNING *',code,kind,now,'lobby',JSON.stringify({players:[player],game:null,quick:input.quick===true,targetSeats:seatsFor(kind).includes(input.count)?input.count:Math.max(...seatsFor(kind))})).first();
       return json({table:present(row,uid)});
     }catch(e){if(!String(e).includes('UNIQUE'))throw e;return json({error:'حدّث قائمة الطاولات'},409);}
   }
@@ -107,8 +108,9 @@ export async function profileTables(q,uid,input,json){
   let phase=row.phase;
   if(op==='tableJoin'){
     if(seat!==-1)return json({table:present(row,uid)});
-    if(active||phase!=='lobby'||data.players.length>=Math.max(...seatsFor(kind)))return json({error:'المقعد غير متاح أو لديك طاولة مفتوحة'},409);
+    if(active||phase!=='lobby'||data.players.length>=(data.targetSeats||Math.max(...seatsFor(kind))))return json({error:'المقعد غير متاح أو لديك طاولة مفتوحة'},409);
     data.players.push(player);
+    if(data.quick&&data.players.length===data.targetSeats){data.game=match(kind,data.players.length);data.deadline=now+turnMs;phase='playing';}
   }else{
     if(seat===-1)return json({error:'انضم إلى الطاولة أولًا'},403);
     if(op==='tableRead')return json({table:present(row,uid)});
