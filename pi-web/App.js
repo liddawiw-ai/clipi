@@ -150,6 +150,16 @@ function RoomMediaSession({room,userId,canPublish,guestMedia,audio,blocked,guest
   const firstToken=useRef(credentials);
   const [error,setError]=useState('');
   const [attempt,setAttempt]=useState(0);
+  const failures=useRef(0),retryPending=useRef(false);
+  const reconnect=()=>{if(retryPending.current)return;retryPending.current=true;setCredentials(null);setError('');setAttempt(v=>v+1);};
+  useEffect(()=>{retryPending.current=false;},[attempt]);
+  useEffect(()=>{
+    if(!error||failures.current>=3)return;
+    const timer=setTimeout(()=>{if(navigator.onLine!==false){failures.current++;reconnect();}},[1000,2500,5000][failures.current]);
+    const online=()=>{if(!retryPending.current){failures.current++;reconnect();}};
+    window.addEventListener('online',online);
+    return()=>{clearTimeout(timer);window.removeEventListener('online',online);};
+  },[error,attempt]);
   useEffect(()=>{
     if(!MEDIA_CONFIGURED)return;
     const start=Promise.resolve().then(()=>AudioSession.startAudioSession());
@@ -179,9 +189,10 @@ function RoomMediaSession({room,userId,canPublish,guestMedia,audio,blocked,guest
   useEffect(()=>{setError('');},[canPublish]);
 
   if(!MEDIA_CONFIGURED)return <Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{ui("عنوان خدمة البث غير مضبوط")}</Text>;
-  if(error)return <View style={mediaStyles.notice}><Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{appText(error)}</Text><Small title={ui("إعادة الاتصال")} onPress={()=>{setCredentials(null);setError('');setAttempt(v=>v+1)}}/></View>;
+  if(error)return <View style={mediaStyles.notice}><Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{appText(error)}</Text><Small title={ui("إعادة الاتصال")} onPress={()=>{failures.current=0;reconnect()}}/></View>;
   if(!credentials||credentials.canPublish!==canPublish)return null;
   return <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} speakerMuted={speakerMuted}
+    onConnected={()=>{failures.current=0;setError('')}}
     onError={()=>setError(ui("تعذر الاتصال بالبث"))}
     onDisconnected={()=>setError(ui("انقطع اتصال البث"))}>
     <ConnectedMedia onMediaControls={onMediaControls} runtime={runtime} room={room} guestMedia={guestMedia} canPublish={canPublish} audio={audio} blocked={blocked} guests={guests} people={people} lockedSlots={lockedSlots} allMicsLocked={allMicsLocked} onSeat={onSeat}/>
