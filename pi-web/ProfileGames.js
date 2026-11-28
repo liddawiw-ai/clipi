@@ -90,7 +90,7 @@ function Table({kind,uid,name,request,onBack}){
   const [table,setTable]=useState(null),[lobbies,setLobbies]=useState([]),[code,setCode]=useState('');
   const [issue,setIssue]=useState(''),[offline,setOffline]=useState(false),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false),[showRules,setShowRules]=useState(false);
   const [creditsOpen,setCreditsOpen]=useState(false),[sound,setSound]=useState(soundEnabled);
-  const active=useRef(true),lock=useRef(false),sequence=useRef(0);
+  const active=useRef(true),lock=useRef(false),sequence=useRef(0),refreshing=useRef(false);
   const [shopOpen,setShopOpen]=useState(false),[shop,setShop]=useState(null),[shopBusy,setShopBusy]=useState(false),[shopError,setShopError]=useState('');
   const shopLock=useRef(false);
   async function shopAction(op,item){
@@ -115,12 +115,14 @@ function Table({kind,uid,name,request,onBack}){
     setTable(data.table);if(data.lobbies)setLobbies(data.lobbies);setOffline(false);
   }
   async function refresh(){
-    if(!request||lock.current||!active.current)return;
+    if(!request||lock.current||refreshing.current||!active.current)return;
+    refreshing.current=true;
     const stamp=++sequence.current;
     try{
       const data=await request('/account-number',{op:'tableList',kind});
       if(active.current&&stamp===sequence.current){update(data);setIssue('');}
     }catch{if(active.current&&stamp===sequence.current){setOffline(true);setIssue(appText('تعذّر الاتصال بالطاولات. اللعب على نفس الجهاز متاح.'));}}
+    finally{refreshing.current=false;}
   }
   useEffect(()=>{
     active.current=true;return ()=>{active.current=false;sequence.current++;};
@@ -129,7 +131,9 @@ function Table({kind,uid,name,request,onBack}){
     if(local)return;
     let cancelled=false,timer;
     async function poll(){await refresh();if(!cancelled)timer=setTimeout(poll,document.hidden?5000:table?.phase==='playing'?850:table?.phase==='lobby'?1100:3000);}
-    void poll();return ()=>{cancelled=true;clearTimeout(timer);};
+    const resume=()=>{if(!document.hidden)void refresh();};
+    window.addEventListener('online',resume);document.addEventListener('visibilitychange',resume);
+    void poll();return ()=>{cancelled=true;clearTimeout(timer);window.removeEventListener('online',resume);document.removeEventListener('visibilitychange',resume);};
   },[!!local,table?.phase]);
   async function command(op,extra={}){
     if(lock.current)return;
