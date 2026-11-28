@@ -1,33 +1,24 @@
 import {ui,isRTL} from './interface-language.mjs';
-import {theme} from './ClipiTheme';
-import React,{useEffect,useRef,useState} from 'react';
-import {Animated,Platform,StyleSheet,Text,View} from 'react-native';
+import React from 'react';
+import {StyleSheet,Text,View} from 'react-native';
 
-export function RoomTermsNotice({onRead,obscured}){
-  const progress=useRef(new Animated.Value(0)).current;
-  const [hidden,setHidden]=useState(false);
-  useEffect(()=>{
-    const animation=Animated.sequence([Animated.delay(10000),Animated.timing(progress,{
-      toValue:4,duration:2000,useNativeDriver:Platform.OS!=='web',isInteraction:false
-    })]);
-    animation.start(({finished})=>{if(finished)setHidden(true)});
-    return ()=>animation.stop();
-  },[progress]);
-  if(hidden||obscured)return null;
-  const opacity=progress.interpolate({inputRange:[0,1,2,3,4],outputRange:[1,.88,.70,.46,0]});
-  const translateY=progress.interpolate({inputRange:[0,4],outputRange:[0,-30]});
-  return <Animated.View testID="room-guidelines" style={[s.notice,{opacity,transform:[{translateY}]}]}>
-    <View style={s.links}>
-      <Text accessibilityRole="link" style={[s.ink,s.link]} onPress={()=>onRead('privacy')}>{ui('سياسة الخصوصية')}</Text>
-      <Text accessibilityRole="link" style={[s.ink,s.link]} onPress={()=>onRead('terms')}>{ui('شروط الخدمة')}</Text>
+export function RoomTermsNotice({onRead,obscured,onImage=false}){
+  if(obscured)return null;
+  const ink=onImage?s.onImage:s.onLight;
+  return <View testID="room-guidelines" style={s.notice}>
+    <Text style={[s.ink,ink,isRTL()?s.ar:s.en]}>{ui("احترم المشاركين وخصوصيتهم. شارك فقط ما تملك إذنًا ببثّه. تُرسل الهدايا من الماس المشترى.")}</Text>
+    <View style={[s.links,{justifyContent:isRTL()?'flex-end':'flex-start'}]}>
+      <Text accessibilityRole="link" style={[s.ink,ink,s.link]} onPress={()=>onRead('terms')}>{ui('شروط الخدمة')}</Text>
+      <Text accessibilityRole="link" style={[s.ink,ink,s.link]} onPress={()=>onRead('privacy')}>{ui('سياسة الخصوصية')}</Text>
     </View>
-    <Text style={[s.ink,isRTL()?s.ar:s.en]}>{ui("احترم المشاركين وخصوصيتهم. شارك فقط ما تملك إذنًا ببثّه. تُرسل الهدايا من الماس المشترى.")}</Text>
-  </Animated.View>;
+  </View>;
 }
 const s=StyleSheet.create({
-  notice:{flexShrink:0,paddingHorizontal:12,paddingBottom:6,backgroundColor:'transparent'},
-  links:{flexDirection:'row',flexWrap:'wrap',gap:12,justifyContent:'flex-end',paddingBottom:2},
-  ink:{textShadowColor:'rgba(255,255,255,.92)',textShadowOffset:{width:0,height:1},textShadowRadius:2,color:theme.ink,fontSize:12,lineHeight:17,fontWeight:'600',},
-  link:{color:theme.accent,fontWeight:'800',textDecorationLine:'underline'},
+  notice:{flexShrink:0,paddingHorizontal:12,paddingVertical:4,backgroundColor:'transparent'},
+  links:{flexDirection:'row',flexWrap:'wrap',gap:12,paddingTop:2},
+  ink:{fontSize:11,lineHeight:15,fontWeight:'600'},
+  onLight:{color:'#15352e',textShadowColor:'rgba(255,255,255,.95)',textShadowOffset:{width:0,height:1},textShadowRadius:3},
+  onImage:{color:'#fff',textShadowColor:'#000',textShadowOffset:{width:0,height:1},textShadowRadius:4},
+  link:{fontWeight:'800',textDecorationLine:'underline'},
   ar:{textAlign:'right',writingDirection:'rtl'},en:{textAlign:'left',writingDirection:'ltr'}
 });
