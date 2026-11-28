@@ -128,9 +128,9 @@ function Table({kind,uid,name,request,onBack}){
   useEffect(()=>{
     if(local)return;
     let cancelled=false,timer;
-    async function poll(){await refresh();if(!cancelled)timer=setTimeout(poll,3000);}
+    async function poll(){await refresh();if(!cancelled)timer=setTimeout(poll,document.hidden?5000:table?.phase==='playing'?850:table?.phase==='lobby'?1100:3000);}
     void poll();return ()=>{cancelled=true;clearTimeout(timer);};
-  },[!!local]);
+  },[!!local,table?.phase]);
   async function command(op,extra={}){
     if(lock.current)return;
     unlockGameAudio();lock.current=true;sequence.current++;setBusy(true);setIssue('');
@@ -138,8 +138,8 @@ function Table({kind,uid,name,request,onBack}){
       const data=await request('/account-number',{kind,op,name,code:table?.code,rev:table?.rev,...extra});
       if(active.current){update(data);setConfirm(false);}
     }catch(e){
-      if(active.current){setOffline(true);setIssue(e.message||appText('تعذّر تسجيل العملية'));}
-    }finally{lock.current=false;if(active.current)setBusy(false);}
+      if(active.current){setIssue(e.message||appText('تعذّر تسجيل العملية'));}
+    }finally{lock.current=false;if(active.current){setBusy(false);void refresh();}}
   }
   function localSave(g){if(g)practice.set(localKey,g);else practice.delete(localKey);setLocal(g);setConfirm(false);}
   function send(action){
@@ -207,13 +207,13 @@ function Table({kind,uid,name,request,onBack}){
       <Action selected onPress={()=>startLocal(true)}>{appText("تدريب ضد الكمبيوتر")}</Action>
       <Action onPress={()=>startLocal(false)}>{appText("العب مع أصحابك على نفس الجهاز")}</Action>
       <Action selected={onlineMenu} onPress={()=>setOnlineMenu(v=>!v)}>{appText("طاولات الأونلاين")}</Action>
-      {onlineMenu&&<><Action selected disabled={busy||!request} onPress={()=>command('tableMatch')}>{appText('بحث عن لاعبين أونلاين')}</Action><View style={styles.row}><Action selected disabled={busy||!request} onPress={()=>command('tableCreate')}>{appText("إنشاء طاولة")}</Action></View>
+      {onlineMenu&&<><Action selected disabled={busy||!request} onPress={()=>command('tableMatch',{count})}>{appText('بحث عن لاعبين أونلاين')}</Action><View style={styles.row}><Action selected disabled={busy||!request} onPress={()=>command('tableCreate',{count})}>{appText("إنشاء طاولة")}</Action></View>
       <TextInput value={code} autoCapitalize="characters" autoCorrect={false} maxLength={10} onChangeText={setCode} placeholder={appText("رمز الطاولة")} accessibilityLabel={appText("رمز الطاولة")} style={styles.input}/>
       <Action disabled={busy||!request||code.trim().length!==10} onPress={()=>command('tableJoin',{code})}>{appText("انضم بالرمز")}</Action>
       {lobbies.map(t=><Action key={t.code} disabled={busy} onPress={()=>command('tableJoin',{code:t.code})}>{appText('انضم إلى ')+t.host+' · '+t.seats+' / '+Math.max(...seatsFor(kind))}</Action>)}</>}
     </>}
     {!!table&&!local&&!game&&<><Text selectable style={styles.text}>{appText('رمز الطاولة · ')+table.code}</Text><Text style={styles.text}>{names.join('  ·  ')}</Text>
-      {table.phase==='lobby'&&(table.me===0?<Action selected disabled={busy||offline||!seatsFor(kind).includes(names.length)} onPress={()=>command('tableStart')}>{appText("ابدأ الجولة")}</Action>:<Text style={styles.text}>{appText("بانتظار المضيف لبدء الجولة")}</Text>)}</>}
+      {table.phase==='lobby'&&table.quick?<Text accessibilityLiveRegion="polite" style={styles.text}>{appText('بحث عن لاعبين أونلاين')} · {names.length}/{table.targetSeats}</Text>:table.phase==='lobby'&&(table.me===0?<Action selected disabled={busy||offline||!seatsFor(kind).includes(names.length)} onPress={()=>command('tableStart')}>{appText("ابدأ الجولة")}</Action>:<Text style={styles.text}>{appText("بانتظار المضيف لبدء الجولة")}</Text>)}</>}
     {!local&&table?.phase==='playing'&&<View style={{padding:10,borderRadius:12,backgroundColor:'#1d2d40',gap:6}}><Text style={styles.heading}>{appText('وقت الدور')} · {seconds}s</Text><View style={{height:6,borderRadius:3,backgroundColor:'#35485e',overflow:'hidden'}}><View style={{height:6,width:(seconds/60*100)+'%',backgroundColor:seconds<=10?'#ec725e':'#e5bd69'}}/></View></View>}
     {!!game&&(local&&!solo&&kind==='jackaroo'&&privateTurn&&game.winner===null?<Action selected onPress={()=>setPrivateTurn(false)}>{appText('مرّر الجهاز إلى ')+names[me]+appText(' · اعرض أوراقي')}</Action>:
       <Play theme={theme} g={game} me={me} names={names} send={send} busy={busy||(!local&&(offline||seconds===0))}/>)}
