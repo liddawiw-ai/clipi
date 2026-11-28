@@ -24,7 +24,7 @@ export function HubScreen({title, action, children, dock}) {
   return <View style={s.screen}>
     <StatusBar barStyle="dark-content" backgroundColor="#f5f7f2"/>
     <View style={s.header}>
-      <Text accessibilityRole="header" style={s.heading}>{title==="Clipi"?appText("Live Clipi"):title}</Text>
+      <Text accessibilityRole="header" style={s.heading}>{/^(?:live\s+clipi|clipi(?:\s+live)?)$/i.test(title)?"clipi":title}</Text>
       {action&&<TouchableOpacity accessibilityRole="button" style={s.headerAction} onPress={action.onPress}>
         <Text style={s.actionText}>{action.label}</Text>
       </TouchableOpacity>}
@@ -105,7 +105,7 @@ export function AccountPhoto({avatar,label,onPress}){
 }
 
 function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,children}){
-  return <View style={s.account}><View pointerEvents="none" style={s.royalHalo}/><View pointerEvents="none" style={s.royalRing}/><View style={s.royalBrand}><Text style={s.royalCrown}>♛</Text><Text style={s.royalWordmark}>Clipi Live</Text></View>
+  return <View style={s.account}><View pointerEvents="none" style={s.royalHalo}/><View pointerEvents="none" style={s.royalRing}/><View style={s.royalBrand}><Text style={s.royalCrown}>♛</Text><View style={{alignItems:"center"}}><Text style={s.royalWordmark}>clipi</Text><Text style={s.royalSubtitle}>Live &amp; Clips</Text></View></View>
     <View style={s.identity}>
       <View style={s.photoColumn}><AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel}/>{followAction}</View>
       <View style={{flex:1}}>
@@ -232,7 +232,7 @@ const s = StyleSheet.create({
   profileName:{color:'#FFF6E0',fontWeight:'800',fontSize:24},profileId:{color:'#D6C2E9',marginTop:3},account:{overflow:'hidden',backgroundColor:'#28163F',borderRadius:24,padding:19,marginBottom:12,minHeight:172,borderWidth:1.5,borderColor:'#D6AA54',shadowColor:'#24132F',shadowOpacity:.22,shadowRadius:12,shadowOffset:{width:0,height:5},elevation:4},
   royalHalo:{position:'absolute',width:240,height:240,borderRadius:120,top:-110,right:-70,backgroundColor:'#583776'},
   royalRing:{position:'absolute',width:220,height:220,borderRadius:110,top:-88,right:-53,borderWidth:1,borderColor:'#927049'},
-  royalBrand:{flexDirection:'row',alignItems:'center',gap:8,marginBottom:13},royalCrown:{color:'#F5D17B',fontSize:25},royalWordmark:{color:'#F5D17B',fontSize:16,fontWeight:'800',letterSpacing:1},
+  royalBrand:{flexDirection:'row',alignItems:'center',gap:8,marginBottom:13},royalCrown:{color:'#F5D17B',fontSize:25},royalWordmark:{color:'#F5D17B',fontSize:22,fontWeight:'800',letterSpacing:1},royalSubtitle:{color:'#F5D17B',fontSize:11,fontWeight:'500'},
   identity:{flexDirection:'row',alignItems:'center',gap:11},
   avatar:{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:theme.brass,backgroundColor:theme.paper,justifyContent:'center',alignItems:'center'},
   avatarIcon:{fontSize:28},
