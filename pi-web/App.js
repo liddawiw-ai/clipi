@@ -3,7 +3,7 @@ import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,FriendPicker,Invi
 import RoomHostCard,{useRoomHost} from './RoomHostCard';
 import {BroadcastName,PreviousRooms,openPreviousBroadcast} from './BroadcastRooms';
 import {accountLabels} from './AccountLabels';
-import ProfileGames from './ProfileGames';
+import ProfileGames, {Table as EmbeddedGameTable} from './ProfileGames';
 import TrialWallet from './TrialWallet';
 import AgencyScreen from './AgencyScreen';
 import {RoomEntrance,useRoomEntrances} from './RoomEntrance';
@@ -323,6 +323,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const [micStageHeight,setMicStageHeight]=useState(0);
   const {height:roomViewport}=useWindowDimensions();
   const audio=room.type==='audio';
+  const [roomLudo,setRoomLudo]=useState(false);
   const officialHelp=room.id===helpRoom.id;
   const [publicRoomNumber,setPublicRoomNumber]=useState(null);
   useEffect(()=>{
@@ -828,6 +829,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     </View>
     {audio&&<RoomMedia onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(audioCanPublish)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/>}
     </View>
+    {audio&&!officialHelp&&roomLudo&&<View testID="room-ludo-panel" style={{flex:1,minHeight:0,overflow:"hidden",backgroundColor:"#142747"}}><ScrollView nestedScrollEnabled contentContainerStyle={{flexGrow:1,minHeight:340}} keyboardShouldPersistTaps="handled"><EmbeddedGameTable key={room.id+"/"+userId+"/ludo"} kind="ludo" uid={userId} name={username} request={mediaRequest} onBack={()=>setRoomLudo(false)}/></ScrollView></View>}
     {!audio&&<View pointerEvents="none" style={{height:Math.max(0,Math.min(200,roomViewport*.40-micStageHeight)),flexShrink:1}}/>}
     <View style={{flex:1,minHeight:0,overflow:'hidden',justifyContent:'flex-end'}}>
     {canApprove&&stagePanelVisible&&!keyboardOn&&<ScrollView style={mediaStyles.requests}>
@@ -873,6 +875,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
 
         </View>
         {!keyboardOn&&<>
+          {audio&&!officialHelp&&<RoomAction icon="🎲" label={appText("لودو")} active={roomLudo} onPress={()=>setRoomLudo(v=>!v)}/>}
           {canApprove&&<RoomAction icon="👥" label={broadcast.invite} onPress={()=>setRoomMenu('friends')}/>}
           <RoomAction icon="▦" label={ui("إعدادات الغرفة")} onPress={()=>setRoomMenu('settings')}/>
   
