@@ -58,7 +58,7 @@ function Play({g,me,names,send,busy}){
     {!!g.note&&<Text accessibilityLiveRegion="polite" style={styles.text}>{moveLabel(appText(g.note))}</Text>}
   </View>;
 }
-function Table({kind,uid,name,request,onBack}){
+export function Table({kind,uid,name,request,onBack}){
   const localKey=uid+'/'+kind;
   const [local,setLocal]=useState(()=>practice.get(localKey)||null),[count,setCount]=useState(seatsFor(kind)[0]),[privateTurn,setPrivateTurn]=useState(true);
   const soloKey=localKey+'/solo';
