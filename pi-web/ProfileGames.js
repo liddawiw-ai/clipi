@@ -82,7 +82,7 @@ function Play({g,me,names,send,busy,theme}){
 function GameOverlay({children,onClose}){
   return <Modal transparent visible animationType="fade" onRequestClose={onClose}><View style={{flex:1,justifyContent:'center',padding:16,backgroundColor:'rgba(0,0,0,.65)'}}><Pressable accessibilityLabel={appText('رجوع للألعاب')} onPress={onClose} style={{position:'absolute',top:0,left:0,right:0,bottom:0}}/><View style={{maxHeight:'85%',backgroundColor:colors.surface,borderRadius:16,padding:10}}><IconAction symbol="×" label={appText('رجوع للألعاب')} onPress={onClose}/><ScrollView>{children}</ScrollView></View></View></Modal>;
 }
-function Table({kind,uid,name,request,onBack}){
+export function Table({kind,uid,name,request,onBack}){
   const localKey=uid+'/'+kind;
   const [local,setLocal]=useState(()=>practice.get(localKey)||null),[count,setCount]=useState(seatsFor(kind)[0]),[privateTurn,setPrivateTurn]=useState(true);
   const soloKey=localKey+'/solo';
