@@ -108,6 +108,30 @@ for(const kind of ['ludo','jackaroo','pool'])test(kind+' quick match finds exist
  assert.equal((await call('a','tableList')).table.players.length,2);
 });
 
+for(const [kind,count] of [['ludo',2],['ludo',4],['jackaroo',4],['pool',2]])test(kind+' quick match auto-starts at '+count+' seats without joining manual lobbies',async()=>{
+ const call=api(kind);
+ const manual=await call('manual','tableCreate',{count});
+ const first=await call('p0','tableMatch',{count});
+ assert.notEqual(first.table.code,manual.table.code);
+ assert.equal(first.table.quick,true);assert.equal(first.table.targetSeats,count);
+ for(let i=1;i<count;i++){
+   const next=await call('p'+i,'tableMatch',{count});
+   assert.equal(next.status,200);assert.equal(next.table.code,first.table.code);
+   assert.equal(next.table.phase,i===count-1?'playing':'lobby');
+ }
+ const state=(await call('p0','tableList')).table;
+ assert.equal(state.phase,'playing');assert.equal(state.players.length,count);assert.ok(state.game);
+ assert.equal((await call('manual','tableList')).table.phase,'lobby');
+});
+test('ludo quick matches with different seat counts do not mix',async()=>{
+ const call=api('ludo');
+ const a=await call('a','tableMatch',{count:2});
+ const b=await call('b','tableMatch',{count:4});
+ assert.notEqual(a.table.code,b.table.code);
+ const c=await call('c','tableMatch',{count:2});
+ assert.equal(c.table.code,a.table.code);assert.equal(c.table.phase,'playing');
+ assert.equal((await call('b','tableList')).table.phase,'lobby');
+});
 test('ranking records finished matches once, including both Jackaroo partners',async()=>{
  const db=new DatabaseSync(':memory:');tableSchema.forEach(s=>db.exec(s));
  const q=(sql,...p)=>{const s=db.prepare(sql);return {first:()=>s.get(...p),all:()=>({results:s.all(...p)}),run:()=>({meta:s.run(...p)})};};
