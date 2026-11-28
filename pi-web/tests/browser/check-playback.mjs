@@ -110,6 +110,13 @@ try{
   await restricted.addInitScript(()=>{
     // Model a browser that blocks both declarative and scripted autoplay.
     Object.defineProperty(HTMLMediaElement.prototype,'autoplay',{get(){return false;},set(){}});
+    // The application also sets the HTML autoplay attribute directly.
+    // Block that path too; otherwise Chrome can play declaratively before the test taps.
+    const attribute=Element.prototype.setAttribute;
+    Element.prototype.setAttribute=function(name,value){
+      if(this instanceof HTMLMediaElement&&String(name).toLowerCase()==='autoplay')return;
+      return attribute.call(this,name,value);
+    };
     const play=HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play=function(){
       return navigator.userActivation.isActive ? play.call(this)
@@ -117,6 +124,10 @@ try{
     };
   });
   await restricted.goto(`http://127.0.0.1:${server.address().port}/?lang=ar&role=user`);
+  await restricted.waitForFunction(()=>{
+    const v=document.querySelector('video');
+    return v && v.readyState>=2 && v.paused && v.currentTime===0;
+  });
   await restricted.getByRole('button',{name:'استئناف الفيديو',exact:true}).tap();
   await restricted.waitForFunction(()=>{
     const v=document.querySelector('video');
