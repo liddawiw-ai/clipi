@@ -117,7 +117,11 @@ export default function VideoTapSurface({clipId, onDoubleTap, onPlaybackPress, p
           style={[styles.heart, heart]} />}
       </View>
       <View pointerEvents={visible ? "box-none" : "none"} style={[StyleSheet.absoluteFill, styles.center]}>
-        <Pressable testID="short-video-playback" accessibilityRole="button" accessibilityLabel={playbackLabel}
+        {web ? <button type="button" data-testid="short-video-playback" aria-label={playbackLabel}
+          onFocus={revealControls} onClick={onPlaybackPress}
+          style={{width:52,height:52,borderRadius:26,background:'rgba(0,0,0,0.5)',border:0,padding:0,display:'flex',alignItems:'center',justifyContent:'center',opacity:visible?1:0,pointerEvents:visible?'auto':'none',touchAction:'manipulation',cursor:'pointer'}}>
+          {paused?<span aria-hidden="true" style={{color:'#fff',fontSize:27,lineHeight:'32px'}}>▶︎</span>:<View pointerEvents="none" style={styles.pauseIcon}><View style={styles.bar}/><View style={styles.bar}/></View>}
+        </button> : <Pressable testID="short-video-playback" accessibilityRole="button" accessibilityLabel={playbackLabel}
           pointerEvents={visible ? "auto" : "none"} onFocus={revealControls} onPress={onPlaybackPress}
           style={[styles.playback, !visible && styles.hidden]}>
           {paused
@@ -125,7 +129,7 @@ export default function VideoTapSurface({clipId, onDoubleTap, onPlaybackPress, p
             : <View pointerEvents="none" style={styles.pauseIcon}>
                 <View style={styles.bar}/><View style={styles.bar}/>
               </View>}
-        </Pressable>
+        </Pressable>}
       </View>
     </>
   );
