@@ -1063,6 +1063,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
 
         </View>
         {!keyboardOn&&<>
+          {canApprove&&<RoomAction icon="👥" label={broadcast.invite} onPress={()=>setRoomMenu('friends')}/>}
           <RoomAction icon="▦" label={appText("إعدادات الغرفة")} onPress={()=>setRoomMenu('settings')}/>
           <RoomAction icon={speakerMuted?'🔇':'🔊'} label={speakerMuted?appText("تشغيل سماعة الغرفة"):appText("كتم سماعة الغرفة")}
             active={!speakerMuted} onPress={()=>setSpeakerMuted(value=>!value)}/>
