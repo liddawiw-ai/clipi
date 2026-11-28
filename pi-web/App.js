@@ -873,6 +873,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
 
         </View>
         {!keyboardOn&&<>
+          {canApprove&&<RoomAction icon="👥" label={broadcast.invite} onPress={()=>setRoomMenu('friends')}/>}
           <RoomAction icon="▦" label={ui("إعدادات الغرفة")} onPress={()=>setRoomMenu('settings')}/>
   
           <RoomAction icon="▤" label={chatVisible?ui("إخفاء الدردشة"):ui("إظهار الدردشة")} active={chatVisible}
