@@ -1,8 +1,17 @@
 // PK invitation lifecycle. Does not change LiveKit sessions or gift ledgers.
 export const pkSchema=[
+ "CREATE TABLE IF NOT EXISTS pk_gift_clock(sender TEXT NOT NULL,nonce TEXT NOT NULL,stamp INTEGER NOT NULL,PRIMARY KEY(sender,nonce))",
  "CREATE TABLE IF NOT EXISTS pk_video_host(room TEXT PRIMARY KEY,uid TEXT NOT NULL,title TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS pk_challenge(id TEXT PRIMARY KEY,fromRoom TEXT NOT NULL,toRoom TEXT NOT NULL,fromUid TEXT NOT NULL,toUid TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,expires INTEGER NOT NULL,started INTEGER)"
 ];
+export async function pkSnapshot(q,room,now){
+ await q("UPDATE pk_challenge SET state=CASE WHEN state='active' THEN 'finished' ELSE 'expired' END WHERE state IN ('pending','active') AND expires<=? AND (fromRoom=? OR toRoom=?)",now,room,room).run();
+ const p=await q("SELECT * FROM pk_challenge WHERE (fromRoom=? OR toRoom=?) AND (state='active' OR (state='finished' AND started IS NOT NULL AND expires>?)) ORDER BY created DESC LIMIT 1",room,room,now-20).first();
+ if(!p)return null;
+ const score=await q("SELECT COALESCE(SUM(CASE WHEN g.room=? AND g.host=? THEN g.cost ELSE 0 END),0) AS first,COALESCE(SUM(CASE WHEN g.room=? AND g.host=? THEN g.cost ELSE 0 END),0) AS second FROM paid_room_gift g JOIN pk_gift_clock t ON t.sender=g.sender AND t.nonce=g.nonce WHERE t.stamp>=? AND t.stamp<? AND g.sender<>g.host AND (g.room=? OR g.room=?)",p.fromRoom,p.fromUid,p.toRoom,p.toUid,p.started,p.expires,p.fromRoom,p.toRoom).first();
+ const names=await q("SELECT (SELECT name FROM room_member WHERE room=? AND uid=?) AS firstName,(SELECT name FROM room_member WHERE room=? AND uid=?) AS secondName",p.fromRoom,p.fromUid,p.toRoom,p.toUid).first();
+ return {id:p.id,state:p.state,fromRoom:p.fromRoom,toRoom:p.toRoom,fromUid:p.fromUid,toUid:p.toUid,expires:p.expires,serverTime:now,...score,...names};
+}
 export async function pkOperation({q,input,room,user,host,type,now,json}){
  const op=input.op;
  if(!host||type!=='video')return json({error:'PK is available to video hosts only'},403);
@@ -17,7 +26,7 @@ export async function pkOperation({q,input,room,user,host,type,now,json}){
   const updated=await q("UPDATE pk_challenge SET state=?,started=?,expires=CASE WHEN ?='active' THEN ? ELSE expires END WHERE id=? AND toRoom=? AND toUid=? AND state='pending' AND expires>? AND EXISTS(SELECT 1 FROM room_member m WHERE m.room=fromRoom AND m.uid=fromUid AND m.seen>=? AND m.banned=0 AND m.seat>=0)",op==='pkAccept'?'active':'rejected',op==='pkAccept'?now:null,op==='pkAccept'?'active':'rejected',now+300,String(input.id||''),room,user,now,now-90).run();
   if(!updated.meta.changes)return json({error:'PK invitation is no longer available'},409);
  }else if(op==='pkEnd'){
-  const updated=await q("UPDATE pk_challenge SET state=CASE WHEN state='pending' THEN 'cancelled' ELSE 'finished' END WHERE id=? AND ((fromRoom=? AND fromUid=?) OR (toRoom=? AND toUid=?)) AND state IN ('pending','active')",String(input.id||''),room,user,room,user).run();
+  const updated=await q("UPDATE pk_challenge SET state=CASE WHEN state='pending' THEN 'cancelled' ELSE 'finished' END,expires=MIN(expires,?) WHERE id=? AND ((fromRoom=? AND fromUid=?) OR (toRoom=? AND toUid=?)) AND state IN ('pending','active')",now,String(input.id||''),room,user,room,user).run();
   if(!updated.meta.changes)return json({error:'PK session is no longer available'},409);
  }
  const challenge=await q("SELECT * FROM pk_challenge WHERE ((fromRoom=? AND fromUid=?) OR (toRoom=? AND toUid=?)) AND state IN ('pending','active') AND expires>? ORDER BY created DESC LIMIT 1",room,user,room,user,now).first();
