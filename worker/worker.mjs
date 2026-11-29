@@ -1,3 +1,4 @@
+import {verifiedPlayer} from './verified-play.mjs';
 import {hostEarnings} from './host-earnings.mjs';
 import {saveCover,saveHelpCover,coverResponse} from './room-cover.mjs';
 import {liveProgram,tagRoom} from './live-program.mjs';
@@ -122,6 +123,10 @@ export default {
       if(!uid)return json({error:'سجل الدخول'},401);
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,await roomStore(env.PI_GIFTS_DB),uid,shortFile[1],json,env.CLIP_MEDIA);
       const input=await request.json().catch(()=>null);
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&(input?.op==='shortList'||String(input?.op).startsWith('table'))){
+        if(!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
+          return json({error:'أكّد بريدك الإلكتروني أو رقم هاتفك أولًا'},403);
+      }
       if(['eventCreate','eventCancel','eventList','eventRemind','eventSeen'].includes(input?.op))return liveProgram(await roomStore(env.PI_GIFTS_DB),uid,input,json);
       if(input?.op==='roomNumber'||input?.op==='findRoomNumber'){
         if(input.op==='findRoomNumber'&&(typeof input.number!=='string'||!/^\d{7,15}$/.test(input.number)))return json({error:'معرّف غير صالح'},400);
