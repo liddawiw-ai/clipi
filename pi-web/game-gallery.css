@@ -1,2 +1,35 @@
-.clipi-welcome { position:absolute; inset:0; display:grid; place-items:center; overflow:hidden; background:radial-gradient(ellipse at 50% 78%,#482071,#11091f 75%); }
-.clipi-welcome img { display:block;width:100%;height:100%;object-fit:contain; }
+.clipi-welcome {
+  position:absolute; inset:0; overflow:hidden; display:grid; place-items:center;
+  isolation:isolate; background:radial-gradient(ellipse at 45% 68%,#903bd0,#442177 68%,#392166);
+}
+.clipi-welcome img {
+  position:absolute; inset:0; width:100%; height:100%; display:block;
+  object-fit:cover; object-position:50% 50%; opacity:0;
+}
+.clipi-welcome[data-ready="true"] img { opacity:1; }
+.clipi-welcome-brand { text-align:center; color:#fff; font:600 18px/1.2 system-ui,sans-serif; }
+.clipi-welcome-brand strong { font-size:52px; }
+.clipi-welcome-progress {
+  position:absolute; left:50%; bottom:calc(env(safe-area-inset-bottom, 0px) + 22px);
+  transform:translateX(-50%); width:min(48%,230px); height:4px;
+  border-radius:4px; overflow:hidden; background:#ffffff52; box-shadow:0 1px 6px #310d64;
+}
+.clipi-welcome-progress span {
+  display:block; width:100%; height:100%; transform:scaleX(0); transform-origin:left;
+  border-radius:inherit; background:linear-gradient(90deg,#d7b0ff,#fff4c5);
+}
+.clipi-welcome[data-running="true"] .clipi-welcome-progress span {
+  animation:clipi-welcome-fill var(--welcome-duration) linear forwards;
+}
+@keyframes clipi-welcome-fill { to {transform:scaleX(1);} }
+/* Preserve the embedded wordmark on screens where a cover crop would cut it off. */
+@media (min-aspect-ratio: 1/1), (max-aspect-ratio: 2/5) {
+  .clipi-welcome[data-ready="true"]::before {
+    content:""; position:absolute; inset:-20px; background:center/cover var(--welcome-art);
+    filter:blur(16px);
+  }
+  .clipi-welcome img { object-fit:contain; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .clipi-welcome[data-running="true"] .clipi-welcome-progress span {animation:none; transform:scaleX(1);}
+}
