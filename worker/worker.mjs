@@ -303,6 +303,23 @@ export default {
         const token=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:claims.sub,nbf:now-5,exp:now+120,video});
         return {serverUrl:env.LIVEKIT_URL,token,canPublish:publisher};
       }
+      // Read-only secondary media session for a verified active PK audience member.
+      if(path==='/room-control'&&input.op==='pkMedia'&&env.PI_GIFTS_NETWORK==='mainnet'){
+        if(type!=='video'||typeof input.session!=='string')return json({error:'Forbidden'},403);
+        const q=await roomStore(env.PI_GIFTS_DB);
+        const member=await q('SELECT uid FROM room_member WHERE room=? AND uid=? AND visit=? AND banned=0 AND seen>=?',roomId,claims.sub,input.session,now-90).first();
+        if(!member)return json({error:'Forbidden'},403);
+        const pk=await q("SELECT * FROM pk_challenge WHERE id=? AND state='active' AND expires>? AND (fromRoom=? OR toRoom=?)",String(input.id||''),now,roomId,roomId).first();
+        if(!pk)return json({error:'PK unavailable'},409);
+        const other=pk.fromRoom===roomId?pk.toRoom:pk.fromRoom;
+        const otherUid=pk.fromRoom===roomId?pk.toUid:pk.fromUid;
+        const online=await q('SELECT uid FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?',other,otherUid,now-90).first();
+        const policy=await q('SELECT length(pin)>0 AS protected FROM room_policy WHERE room=?',other).first();
+        if(!online||policy?.protected)return json({error:'PK stream unavailable'},409);
+        const identity='pk-view-'+crypto.randomUUID();
+        const token=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:identity,nbf:now-5,exp:now+120,video:{roomJoin:true,room:'clipi:web:'+other,canSubscribe:true,canPublish:false,canPublishData:false}});
+        return json({serverUrl:env.LIVEKIT_URL,token,uid:otherUid});
+      }
       let admission;
       if (env.PI_GIFTS_NETWORK==='mainnet' && (path==='/token'||path==='/room-control')){
         const disconnect=async identity=>{
