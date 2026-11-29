@@ -1,5 +1,9 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "بانتظار اللعب": "Waiting to play",
+  "طاولات مفتوحة الآن": "Open tables now",
+  "أي عدد للأونلاين": "Any online table size",
+  "بانتظار لاعبين حقيقيين": "Waiting for online players",
   "وقت الدور": "Turn time",
   "العب عالميًا": "Play worldwide",
   "العب مع صديق": "Play with a friend",

@@ -229,3 +229,31 @@ for (const [kind,count] of [['ludo',2],['jackaroo',4],['pool',2]]) {
     assert.equal(table.phase,'playing');assert.equal(table.players.length,count);
   });
 }
+
+test('flexible Ludo joins fixed tables in either arrival order',async()=>{
+ for(const flexibleFirst of [true,false]){
+  const call=api('ludo');
+  const first=await call('one','tableMatch',flexibleFirst?{anySeats:true}:{count:3});
+  const next=await call('two','tableMatch',flexibleFirst?{count:3}:{anySeats:true});
+  assert.equal(next.table.code,first.table.code);
+  assert.equal(next.table.targetSeats,3);
+  assert.equal((await call('three','tableMatch',{anySeats:true})).table.phase,'playing');
+ }
+});
+test('worldwide search excludes abandoned seats, private games and the viewer from waiting counts',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:1000000});
+ const call=api('jackaroo');
+ await call('private','tableCreate',{inviteOnly:true});
+ const {table}=await call('gone','tableMatch');
+ await call('here','tableMatch');
+ t.mock.timers.tick(50000);
+ await call('here','tableList');
+ t.mock.timers.tick(30000);
+ assert.deepEqual((await call('visitor','tableWaiting')).waiting,{jackaroo:1});
+ assert.deepEqual((await call('here','tableWaiting')).waiting,{});
+ const joined=await call('guest','tableMatch');
+ assert.equal(joined.table.code,table.code);
+ assert.deepEqual(joined.table.players,['here','guest']);
+ await call('third','tableMatch');
+ assert.equal((await call('fourth','tableMatch')).table.phase,'playing');
+});

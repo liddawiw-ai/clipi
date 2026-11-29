@@ -32,6 +32,10 @@ export const tableSchema=[
   'CREATE TRIGGER IF NOT EXISTS game_remove_members AFTER DELETE ON game_tables BEGIN DELETE FROM game_members WHERE code=OLD.code; END'
 ];
 const turnMs=60000;
+const queuePresenceMs=75000;
+function waitingPlayers(row,data,now){
+  return data.players.map(p=>({...p,seen:p.seen??row.changed})).filter(p=>now-p.seen<=queuePresenceMs);
+}
 function present(row,uid){
   if(!row)return null;
   const {players,game,deadline,rematch=[],targetSeats,quick=false,inviteOnly=false}=JSON.parse(row.data),me=players.findIndex(p=>p.uid===uid);
@@ -39,6 +43,14 @@ function present(row,uid){
 }
 export async function profileTables(q,uid,input,json){
   const {op,kind}=input;
+  if(op==='tableWaiting'){
+    const cutoff=Date.now()-queuePresenceMs;
+    const {results}=await q(`SELECT t.kind,COUNT(*) AS waiting FROM game_tables t,json_each(t.data,'$.players') p
+      WHERE t.phase='lobby' AND t.changed>=? AND json_extract(t.data,'$.quick')=1
+      AND COALESCE(json_extract(t.data,'$.inviteOnly'),0)=0 AND COALESCE(json_extract(p.value,'$.seen'),t.changed)>=?
+      AND json_extract(p.value,'$.uid')<>? GROUP BY t.kind`,cutoff,cutoff,uid).all();
+    return json({waiting:Object.fromEntries(results.map(row=>[row.kind,row.waiting]))});
+  }
   if(typeof kind!=='string'||!Object.hasOwn(games,kind))return json({error:'لعبة غير متاحة'},400);
   const now=Date.now(),expiry=now-86400000;
   if(op==='tableCosmetics')return json(await cosmeticState(q,uid,kind));
@@ -75,30 +87,52 @@ export async function profileTables(q,uid,input,json){
     }
   }
   if(op==='tableList'){
-    if(active?.phase==='lobby' && JSON.parse(active.data).quick && active.changed < now-60000){
-      await q("UPDATE game_tables SET changed=? WHERE code=? AND rev=? AND phase='lobby' AND changed<?",now,active.code,active.rev,now-60000).run();
+    if(active?.phase==='lobby'){
+      const data=JSON.parse(active.data);
+      if(data.quick){
+        const players=waitingPlayers(active,data,now);
+        const me=players.find(p=>p.uid===uid);
+        const heartbeat=me&&input.visible!==false&&now-me.seen>=20000;
+        if(heartbeat||players.length!==data.players.length){
+          if(heartbeat)me.seen=now;
+          data.players=players;
+          if(players.length)await q("UPDATE game_tables SET data=?,changed=?,rev=rev+1 WHERE code=? AND rev=?",
+            JSON.stringify(data),now,active.code,active.rev).run();
+          else await q('DELETE FROM game_tables WHERE code=? AND rev=?',active.code,active.rev).run();
+          active=await q('SELECT t.* FROM game_tables t JOIN game_members m ON m.code=t.code WHERE m.uid=? AND m.kind=?',uid,kind).first();
+        }
+      }
     }
-    const {results}=await q(`SELECT code,json_array_length(data,'$.players') AS seats,json_extract(data,'$.players[0].name') AS host,
-      COALESCE(json_extract(data,'$.targetSeats'),?) AS capacity FROM game_tables
+    const {results}=await q(`SELECT code,changed,data FROM game_tables
       WHERE kind=? AND phase='lobby' AND changed>=? AND COALESCE(json_extract(data,'$.inviteOnly'),0)=0
       AND (COALESCE(json_extract(data,'$.quick'),0)=0 OR changed>=?)
-      AND json_array_length(data,'$.players')<COALESCE(json_extract(data,'$.targetSeats'),?) ORDER BY changed DESC LIMIT 24`,
-      Math.max(...seatsFor(kind)),kind,expiry,now-300000,Math.max(...seatsFor(kind))).all();
-    return json({table:present(active,uid),lobbies:results});
+      ORDER BY changed DESC LIMIT 24`,kind,expiry,now-queuePresenceMs).all();
+    const lobbies=[];
+    for(const row of results){
+      const data=JSON.parse(row.data);
+      const players=data.quick?waitingPlayers(row,data,now):data.players;
+      const capacity=data.targetSeats||Math.max(...seatsFor(kind));
+      if(players.length&&players.length<capacity)lobbies.push({code:row.code,seats:players.length,host:players[0].name,capacity});
+    }
+    return json({table:present(active,uid),lobbies});
   }
   const name=String(input.name||'لاعب').trim().slice(0,30)||'لاعب';
   if(op==='tableMatch'||op==='tableCreate'){
     if(active)return json({table:present(active,uid)});
     const target=seatsFor(kind).includes(input.count)?input.count:Math.max(...seatsFor(kind));
     const quick=op==='tableMatch',inviteOnly=!quick&&input.inviteOnly===true;
-    const waiting="kind=? AND phase='lobby' AND changed>=? AND json_extract(data,'$.quick')=1 AND json_extract(data,'$.targetSeats')=? AND json_array_length(data,'$.players')<?";
-    const filter=[kind,now-300000,target,target];
-    const values=JSON.stringify({players:[{uid,name}],game:null,quick,inviteOnly,targetSeats:target});
+    const flexible=quick&&kind==='ludo'&&input.anySeats===true;
+    const capacity=flexible?2:target;
+    const waiting=`kind=? AND phase='lobby' AND changed>=? AND json_extract(data,'$.quick')=1
+      AND (? OR json_extract(data,'$.targetSeats')=? OR json_extract(data,'$.flexible')=1)
+      AND json_array_length(data,'$.players')<json_extract(data,'$.targetSeats')`;
+    const filter=[kind,now-queuePresenceMs,Number(flexible),target];
+    const values=JSON.stringify({players:[{uid,name,seen:now}],game:null,quick,inviteOnly,flexible,targetSeats:capacity});
     for(let attempt=0;attempt<8;attempt++){
       if(quick){
-        const lobby=await q('SELECT code FROM game_tables WHERE '+waiting+' ORDER BY changed,code LIMIT 1',...filter).first();
+        const lobby=await q('SELECT code FROM game_tables WHERE '+waiting+ " ORDER BY json_extract(data,'$.targetSeats')-json_array_length(data,'$.players'),changed,code LIMIT 1",...filter).first();
         if(lobby){
-          const joined=await profileTables(q,uid,{...input,op:'tableJoin',code:lobby.code},(body,status=200)=>({body,status}));
+          const joined=await profileTables(q,uid,{...input,op:'tableJoin',code:lobby.code,matchSeats:flexible?null:target},(body,status=200)=>({body,status}));
           if(joined.status===200)return json(joined.body);
           if(joined.status!==409&&joined.status!==404)return json(joined.body,joined.status);
           const own=await q('SELECT t.* FROM game_tables t JOIN game_members m ON m.code=t.code WHERE m.uid=? AND m.kind=?',uid,kind).first();
@@ -124,8 +158,20 @@ export async function profileTables(q,uid,input,json){
   let phase=row.phase;
   if(op==='tableJoin'){
     if(seat!==-1)return json({table:present(row,uid)});
+    if(!active&&phase==='lobby'&&data.quick){
+      data.players=waitingPlayers(row,data,now);
+      if(!data.players.length){
+        await q('DELETE FROM game_tables WHERE code=? AND rev=?',code,row.rev).run();
+        return json({error:'انتهت الطاولة'},404);
+      }
+      if(input.matchSeats&&!data.flexible&&input.matchSeats!==data.targetSeats)return json({error:'تغيّرت الطاولة، حدّث الدور'},409);
+      if(data.flexible&&seatsFor(kind).includes(input.matchSeats)){
+        data.targetSeats=input.matchSeats;
+        data.flexible=false;
+      }
+    }
     if(active||phase!=='lobby'||data.players.length>=(data.targetSeats||Math.max(...seatsFor(kind))))return json({error:'المقعد غير متاح أو لديك طاولة مفتوحة'},409);
-    data.players.push({uid,name});
+    data.players.push({uid,name,seen:now});
     if(data.quick&&data.players.length===data.targetSeats){data.game=match(kind,data.players.length);data.deadline=now+turnMs;phase='playing';}
   }else{
     if(seat===-1)return json({error:'انضم إلى الطاولة أولًا'},403);

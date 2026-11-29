@@ -85,6 +85,7 @@ function GameOverlay({children,onClose}){
 export function Table({kind,uid,name,request,onBack,invitedCode=''}){
   const localKey=uid+'/'+kind;
   const [local,setLocal]=useState(()=>invitedCode?null:practice.get(localKey)||null),[count,setCount]=useState(seatsFor(kind)[0]),[privateTurn,setPrivateTurn]=useState(true);
+  const [anySeats,setAnySeats]=useState(kind==='ludo');
   const soloKey=localKey+'/solo';
   const [solo,setSolo]=useState(()=>!!practice.get(soloKey)),[onlineMenu,setOnlineMenu]=useState(!!invitedCode);
   const [table,setTable]=useState(null),[lobbies,setLobbies]=useState([]),[code,setCode]=useState(invitedCode);
@@ -126,7 +127,7 @@ export function Table({kind,uid,name,request,onBack,invitedCode=''}){
     refreshing.current=true;
     const stamp=++sequence.current;
     try{
-      const data=await request('/account-number',{op:'tableList',kind});
+      const data=await request('/account-number',{op:'tableList',kind,visible:!document.hidden});
       if(active.current&&stamp===sequence.current){update(data);}
     }catch{if(active.current&&stamp===sequence.current){setOffline(true);}}
     finally{refreshing.current=false;}
@@ -214,14 +215,16 @@ export function Table({kind,uid,name,request,onBack,invitedCode=''}){
     {!!issue&&<Text accessibilityLiveRegion="polite" style={styles.text}>{uiError(issue)}</Text>}
     {offline&&!local&&<><Text style={styles.text}>{appText('تعذّر الاتصال بالطاولات. اللعب على نفس الجهاز متاح.')}</Text><Action onPress={refresh}>{appText("إعادة الاتصال")}</Action></>}
     {!local&&!table&&<>
-      {seatsFor(kind).length>1&&<View style={styles.row}>{seatsFor(kind).map(n=><Action key={n} selected={count===n} onPress={()=>setCount(n)}>{n+appText(' لاعبين')}</Action>)}</View>}
-      <Action selected disabled={busy||!request} onPress={()=>command('tableMatch',{count})}>{appText('العب عالميًا')}</Action>
+      {seatsFor(kind).length>1&&<View style={styles.row}><Action selected={anySeats} onPress={()=>setAnySeats(true)}>{appText('أي عدد للأونلاين')}</Action>{seatsFor(kind).map(n=><Action key={n} selected={!anySeats&&count===n} onPress={()=>{setAnySeats(false);setCount(n)}}>{n+appText(' لاعبين')}</Action>)}</View>}
+      <Action selected disabled={busy||!request} onPress={()=>command('tableMatch',{count,anySeats})}>{appText('العب عالميًا')}</Action>
       <Action disabled={busy||!request} onPress={()=>command('tableCreate',{count,inviteOnly:true})}>{appText('العب مع صديق')}</Action>
+      {!!lobbies.length&&<Text style={styles.text}>{appText('طاولات مفتوحة الآن')}</Text>}
+        {lobbies.map(t=><Action key={t.code} disabled={busy} onPress={()=>command('tableJoin',{code:t.code})}>{appText('انضم إلى ')+t.host+' · '+t.seats+' / '+(t.capacity||Math.max(...seatsFor(kind)))}</Action>)}
       <Action selected={onlineMenu} onPress={()=>setOnlineMenu(v=>!v)}>{appText('انضم بالرمز')}</Action>
       {onlineMenu&&<>
         <TextInput value={code} autoCapitalize="characters" autoCorrect={false} maxLength={10} onChangeText={setCode} placeholder={appText("رمز الطاولة")} accessibilityLabel={appText("رمز الطاولة")} style={styles.input}/>
         <Action selected disabled={busy||!request||!/^[a-f0-9]{10}$/i.test(code.trim())} onPress={()=>command('tableJoin',{code})}>{appText("انضم إلى الطاولة")}</Action>
-        {lobbies.map(t=><Action key={t.code} disabled={busy} onPress={()=>command('tableJoin',{code:t.code})}>{appText('انضم إلى ')+t.host+' · '+t.seats+' / '+(t.capacity||Math.max(...seatsFor(kind)))}</Action>)}
+
       </>}
       <Action onPress={()=>startLocal(true)}>{appText("تدريب ضد الكمبيوتر")}</Action>
       <Action onPress={()=>startLocal(false)}>{appText("العب مع أصحابك على نفس الجهاز")}</Action>
@@ -230,11 +233,11 @@ export function Table({kind,uid,name,request,onBack,invitedCode=''}){
     {!!table&&!local&&!game&&<>
       <Text selectable style={styles.text}>{appText('رمز الطاولة · ')+table.code}</Text>
       <Text style={styles.text}>{names.join('  ·  ')}</Text>
-      {!table.quick&&<Action onPress={shareTable}>{appText('مشاركة رابط الطاولة')}</Action>}
+      <Action onPress={shareTable}>{appText('مشاركة رابط الطاولة')}</Action>
       {shareLink===inviteUrl&&shareLink&&<><TextInput ref={linkInput} accessibilityLabel={appText('رابط الطاولة')} editable={false} selectTextOnFocus value={shareLink} style={styles.input}/>
         <Action onPress={async()=>{const copied=await copyRoomInvitation(navigator,document,linkInput.current,shareLink);if(active.current)setCopyStatus(copied?'تم نسخ الرابط':'حدّد الرابط وانسخه.')}}>{appText('نسخ الرابط')}</Action>
         {!!copyStatus&&<Text accessibilityLiveRegion="polite" style={styles.text}>{appText(copyStatus)}</Text>}</>}
-      {table.phase==='lobby'&&table.quick?<Text accessibilityLiveRegion="polite" style={styles.text}>{appText('بحث عن لاعبين أونلاين')} · {names.length}/{table.targetSeats}</Text>:table.phase==='lobby'&&(table.me===0?<Action selected disabled={busy||offline||!seatsFor(kind).includes(names.length)} onPress={()=>command('tableStart')}>{appText("ابدأ الجولة")}</Action>:<Text style={styles.text}>{appText("بانتظار المضيف لبدء الجولة")}</Text>)}</>}
+      {table.phase==='lobby'&&table.quick?<Text accessibilityLiveRegion="polite" style={styles.text}>{appText('بانتظار لاعبين حقيقيين')} · {names.length}/{table.targetSeats}</Text>:table.phase==='lobby'&&(table.me===0?<Action selected disabled={busy||offline||!seatsFor(kind).includes(names.length)} onPress={()=>command('tableStart')}>{appText("ابدأ الجولة")}</Action>:<Text style={styles.text}>{appText("بانتظار المضيف لبدء الجولة")}</Text>)}</>}
     {!local&&table?.phase==='playing'&&<View style={{padding:10,borderRadius:12,backgroundColor:'#1d2d40',gap:6}}><Text style={styles.heading}>{appText('وقت الدور')} · {seconds}s</Text><View style={{height:6,borderRadius:3,backgroundColor:'#35485e',overflow:'hidden'}}><View style={{height:6,width:(seconds/60*100)+'%',backgroundColor:seconds<=10?'#ec725e':'#e5bd69'}}/></View></View>}
     {!!game&&(local&&!solo&&kind==='jackaroo'&&privateTurn&&game.winner===null?<Action selected onPress={()=>setPrivateTurn(false)}>{appText('مرّر الجهاز إلى ')+names[me]+appText(' · اعرض أوراقي')}</Action>:
       <Play theme={theme} g={game} me={me} names={names} send={send} busy={busy||(!local&&(offline||seconds===0))}/>)}
@@ -251,6 +254,19 @@ function PoolBadge(){
 }
 export default function ProfileGames({uid,name,request,invitation,onDismissInvitation}){
   const [kind,setKind]=useState(invitation?.kind||null);
+  const [waiting,setWaiting]=useState({});
+  useEffect(()=>{
+    if(kind||!request)return;
+    let stopped=false,timer;
+    async function poll(){
+      if(!document.hidden){
+        try{const result=await request('/account-number',{op:'tableWaiting'});if(!stopped)setWaiting(result.waiting||{});}
+        catch{if(!stopped)setWaiting({});}
+      }
+      if(!stopped)timer=setTimeout(poll,5000);
+    }
+    void poll();return()=>{stopped=true;clearTimeout(timer);};
+  },[kind,uid,request]);
   function close(){setKind(null);onDismissInvitation?.();}
   if(kind)return <Modal visible animationType="fade" onRequestClose={close}><View style={{flex:1,backgroundColor:colors.surface,padding:4}}>
     <Table key={uid+kind} kind={kind} uid={uid} name={name} request={request} invitedCode={invitation?.kind===kind?invitation.code:''} onBack={close}/>
@@ -263,6 +279,7 @@ export default function ProfileGames({uid,name,request,invitation,onDismissInvit
           {key==='ludo'?<View style={{width:58,height:58}}><LudoBadge/></View>:covers[key]?<Image source={covers[key]} resizeMode="cover" style={{width:64,height:64}}/>:<PoolBadge/>}
         </View>
         <Text numberOfLines={2} style={{fontSize:13,color:'#fff4dc',fontWeight:'700',textAlign:'center'}}>{appText(label)}</Text>
+        {waiting[key]>0&&<Text style={{fontSize:12,color:'#f5d481',textAlign:'center'}}>{appText('بانتظار اللعب')} · {waiting[key]}</Text>}
       </Pressable>)}
     </View>
   </View>;
