@@ -10,7 +10,7 @@ export function gameInvitation(location) {
 
 export function gameInvitationUrl(location, kind, code) {
   if (!kinds.has(kind) || !validCode.test(code)) return null;
-  const url = new URL(location.pathname.startsWith('/clipi') ? '/clipi' : '/room', location.origin);
+  const url = new URL(location.pathname.startsWith('/play') ? '/play/'+kind : location.pathname.startsWith('/clipi') ? '/clipi' : '/room', location.origin);
   url.searchParams.set('game', kind);
   url.searchParams.set('table', code);
   return url.href;

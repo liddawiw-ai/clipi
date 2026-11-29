@@ -83,7 +83,7 @@ export function Play({g,me,names,send,busy,theme,kits=[],effects=[]}){
 function GameOverlay({children,onClose}){
   return <Modal transparent visible animationType="fade" onRequestClose={onClose}><View style={{flex:1,justifyContent:'center',padding:16,backgroundColor:'rgba(0,0,0,.65)'}}><Pressable accessibilityLabel={appText('رجوع للألعاب')} onPress={onClose} style={{position:'absolute',top:0,left:0,right:0,bottom:0}}/><View style={{maxHeight:'85%',backgroundColor:colors.surface,borderRadius:16,padding:10}}><IconAction symbol="×" label={appText('رجوع للألعاب')} onPress={onClose}/><ScrollView>{children}</ScrollView></View></View></Modal>;
 }
-export function Table({kind,uid,name,request,onBack,invitedCode=''}){
+export function Table({kind,uid,name,request,onBack,invitedCode='',guest=false}){
   const localKey=uid+'/'+kind;
   const [local,setLocal]=useState(()=>invitedCode?null:practice.get(localKey)||null),[count,setCount]=useState(seatsFor(kind)[0]),[privateTurn,setPrivateTurn]=useState(true);
   const [anySeats,setAnySeats]=useState(kind==='ludo');
@@ -110,7 +110,7 @@ export function Table({kind,uid,name,request,onBack,invitedCode=''}){
     catch(e){if(active.current)setShopError(uiError(e,'تعذّر تحميل متجر الألعاب'));}
     finally{shopLock.current=false;if(active.current)setShopBusy(false);}
   }
-  useEffect(()=>{void shopAction('tableCosmetics');},[kind]);
+  useEffect(()=>{if(!guest)void shopAction('tableCosmetics');},[kind,guest]);
   const theme=shop?.catalog?.find(x=>x.id===shop.equipped);
   const [ranking,setRanking]=useState(null),[rankOpen,setRankOpen]=useState(false),[rankError,setRankError]=useState(false);
   useEffect(()=>{
@@ -203,8 +203,8 @@ export function Table({kind,uid,name,request,onBack,invitedCode=''}){
       <IconAction symbol="×" label={appText("رجوع للألعاب")} onPress={onBack}/>
       <IconAction symbol="?" label={appText("قواعد الطاولة")} selected={showRules} onPress={()=>{setShowRules(v=>!v);setShopOpen(false);setRankOpen(false);}}/>
       <IconAction symbol={sound?'🔊':'🔇'} label={appText(sound?'كتم أصوات اللعبة':'تشغيل أصوات اللعبة')} selected={sound} onPress={()=>{setGameSound(!sound);setSound(!sound)}}/>
-      <IconAction symbol="🛍" label={appText('متجر ثيمات الألعاب')} selected={shopOpen} onPress={()=>{setShopOpen(v=>!v);setShowRules(false);setRankOpen(false);void shopAction('tableCosmetics')}}/>
-      <IconAction symbol="🏆" label={appText('التصنيف العالمي')} selected={rankOpen} onPress={()=>{setRankOpen(v=>!v);setShowRules(false);setShopOpen(false);}}/>
+      {!guest&&<IconAction symbol="🛍" label={appText('متجر ثيمات الألعاب')} selected={shopOpen} onPress={()=>{setShopOpen(v=>!v);setShowRules(false);setRankOpen(false);void shopAction('tableCosmetics')}}/>}
+      {!guest&&<IconAction symbol="🏆" label={appText('التصنيف العالمي')} selected={rankOpen} onPress={()=>{setRankOpen(v=>!v);setShowRules(false);setShopOpen(false);}}/>}
     </View>
     {!game&&<Text style={styles.heading}>{appText(games[kind])}</Text>}{showRules&&<GameOverlay onClose={()=>setShowRules(false)}><><Text style={styles.text}>{appText(rules[kind])}</Text>
       {!!credits[kind]&&<Action onPress={()=>setCreditsOpen(v=>!v)}>{appText("حقوق ملفات اللعبة")}</Action>}

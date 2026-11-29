@@ -1630,6 +1630,7 @@ export default function App(){
       setBusy(true);setAuthError('');
       try{await piLogin()}catch(error){setAuthError(uiError(error))}finally{setBusy(false)}
     }}/>
+    {location.hostname==='clipi-mainnet.liddawiw.workers.dev'&&<a style={{textAlign:'center',padding:10,color:'#11685b'}} href={gameInvitation(location)?'/play/'+gameInvitation(location).kind+location.search:'/play'}>{locale==='ar'?'تصفّح كليبي كضيف':'Explore Clipi as a guest'}</a>}
   </>);
   if(page==='home'&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={finishWelcome}/>;
   if(page==='home')return <ShortVideoHome roomLabels={menu} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{

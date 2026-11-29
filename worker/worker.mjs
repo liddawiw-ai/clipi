@@ -1,3 +1,4 @@
+import {publicPlay} from './public-play.mjs';
 import {hostEarnings} from './host-earnings.mjs';
 import {saveCover,saveHelpCover,coverResponse} from './room-cover.mjs';
 import {liveProgram,tagRoom} from './live-program.mjs';
@@ -47,6 +48,13 @@ async function signToken(env, payload) {
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
+    if(env.PI_GIFTS_NETWORK==='mainnet'){
+      if(path.startsWith('/play-api/'))return publicPlay(request,env,path,json);
+      if(request.method==='GET'&&env.CLIPI_APP){
+        if(/^\/play(?:\/(?:ludo|jackaroo|pool))?\/?$/.test(path))return env.CLIPI_APP.fetch(new URL('/public-play',request.url));
+        if(path==='/public-play.js'||path==='/public-play.css')return env.CLIPI_APP.fetch(request);
+      }
+    }
     if(request.method==='GET'&&(path==='/device-install/android'||path==='/device-install/ios'))return deviceInstall(request,path.split('/').pop());
     if(path.startsWith('/interface-copy/')&&request.method==='GET')return interfaceCopy(path,env);
     if((path==='/external-checkout/'||path==='/external-checkout.html')&&request.method==='GET'&&env.CLIPI_APP){
