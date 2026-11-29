@@ -1061,6 +1061,30 @@ export default function App(){
 
   const [name,setName]=useState(''),[phone,setPhone]=useState(''),[country,setCountry]=useState(0),[countriesOpen,setCountriesOpen]=useState(false),[accepted,setAccepted]=useState(false);
   const [confirmation,setConfirmation]=useState(null),[smsCode,setSmsCode]=useState(''),[busy,setBusy]=useState(false),[authError,setAuthError]=useState('');
+  const loginInProgress=useRef(false);
+  const resumeSignup=useRef(false);
+  async function loginWithPi(){
+    if(loginInProgress.current)return;
+    loginInProgress.current=true;
+    setBusy(true);setAuthError('');
+    try{await piLogin()}catch(error){setAuthError(uiError(error))}
+    finally{loginInProgress.current=false;setBusy(false)}
+  }
+  useEffect(()=>{
+    function resume(){
+      if(document.visibilityState!=='visible'||!resumeSignup.current||!accepted||auth().currentUser)return;
+      resumeSignup.current=false;
+      void loginWithPi();
+    }
+    window.addEventListener('focus',resume);
+    window.addEventListener('pageshow',resume);
+    document.addEventListener('visibilitychange',resume);
+    return ()=>{
+      window.removeEventListener('focus',resume);
+      window.removeEventListener('pageshow',resume);
+      document.removeEventListener('visibilitychange',resume);
+    };
+  },[accepted]);
   const [avatar,setAvatar]=useState('👤');
   const [policy,setPolicy]=useState(null);
   const pickingPhoto=useRef(false);
@@ -1632,12 +1656,16 @@ export default function App(){
   if(page==='loading')return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>clipi · {appText(words.wait)}</Text></View>;
   if(!user||page==='login')return signInFrame(<>
     <Text style={S.title}>{appText(words.intro)}</Text>
-    <Btn color="#11685b" title={busy?words.wait:words.pi} disabled={busy||(!accepted&&location.pathname!=='/delete-account')} onPress={async()=>{
-      setBusy(true);setAuthError('');
-      try{await piLogin()}catch(error){setAuthError(uiError(error))}finally{setBusy(false)}
-    }}/>
-    <Text style={S.muted}>{locale==='ar'?'للدخول إلى كليبي، افتح هذه الصفحة في Pi Browser وسجّل بحساب Pi.':'Open this page in Pi Browser and sign in with your Pi account.'}</Text>
-    <a style={{textAlign:'center',padding:10,color:'#11685b'}} href={/Android/i.test(navigator.userAgent)?'https://play.google.com/store/apps/details?id=com.blockchainvault':/iPhone|iPad|iPod/i.test(navigator.userAgent)?'https://apps.apple.com/app/id1445472541':'https://minepi.com/'} target="_blank"  rel="noopener noreferrer">{locale==='ar'?'إنشاء حساب جديد في تطبيق Pi Network':'Create a new account in the Pi Network app'}</a>
+    <Btn color="#11685b" title={busy?words.wait:words.pi} disabled={busy||(!accepted&&location.pathname!=='/delete-account')} onPress={loginWithPi}/>
+    {/PiBrowser/i.test(navigator.userAgent)?<>
+      <a style={{textAlign:'center',padding:10,color:'#11685b'}} href={/Android/i.test(navigator.userAgent)?'https://play.google.com/store/apps/details?id=com.blockchainvault':/iPhone|iPad|iPod/i.test(navigator.userAgent)?'https://apps.apple.com/app/id1445472541':'https://minepi.com/'} target="_blank" rel="noopener noreferrer" onClick={()=>{resumeSignup.current=true}}>
+        {locale==='ar'?'إنشاء حساب جديد في تطبيق Pi Network':'Create a new account in the Pi Network app'}
+      </a>
+      <Text style={S.muted}>{locale==='ar'?'بعد إنشاء الحساب، ارجع إلى كليبي في Pi Browser وأكّد الدخول.':'After creating your account, return to Clipi in Pi Browser and confirm sign-in.'}</Text>
+    </>:window.self!==window.top?
+      <Text style={S.muted}>{locale==='ar'?'لإنشاء حساب، اضغط زر Pi Browser أعلى صفحة PiNet وتابع التسجيل. بعد فتح كليبي، وافق على الشروط وأكّد الدخول بحساب Pi.':'To create an account, use the Pi Browser button at the top of PiNet and follow the registration steps. When Clipi opens, accept the terms and sign in with Pi.'}</Text>:
+      <a style={{textAlign:'center',padding:10,color:'#11685b'}} href={'https://clipi5129.pinet.com'+location.pathname+location.search+location.hash} target="_top">{locale==='ar'?'التسجيل في Pi والعودة إلى كليبي':'Register with Pi and return to Clipi'}</a>}
+
   </>);
   if(page==='home'&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={finishWelcome}/>;
   if(page==='home')return <ShortVideoHome roomLabels={menu} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{
