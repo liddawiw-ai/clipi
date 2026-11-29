@@ -89,7 +89,12 @@ export async function checkGameTables(browser) {
       await button(host,'Start round').click();
       const gameState=()=>JSON.parse(db.prepare("SELECT data FROM game_tables WHERE kind=? AND phase='playing'").get(kind).data).game;
       for(const page of [host,...guests])await page.getByText(/60s|59s|Turn time/).first().waitFor();
-      if(kind==='ludo')await button(host,'Roll the dice').click();
+      if(kind==='ludo'){
+        const roll=button(host,'Roll the dice');
+        assert.equal(await roll.locator('svg').count(),1);
+        assert.equal(await button(guests[0],'Roll the dice').count(),0);
+        await roll.locator('svg').click();
+      }
       if(kind==='pool')await host.getByRole('button',{name:/Shoot|Strike/}).first().click();
       if(kind==='jackaroo'){
         const card=host.getByRole('button',{name:/Card /i,disabled:false}).first();await card.click();

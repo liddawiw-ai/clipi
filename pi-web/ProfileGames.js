@@ -66,9 +66,8 @@ function Play({g,me,names,send,busy,theme}){
         <View style={{width:9,height:9,borderRadius:5,backgroundColor:colorForSeat(g,i)}}/><Text style={{color:'#283d32',fontSize:12}}>{name+'  '+secured(i)+'/4'}</Text></View>)}</View>
       <View style={{flex:1,minHeight:0,justifyContent:"center",alignItems:"center"}}><Board fitHeight viewerSeat={me} theme={theme} game={g} selectedPiece={piece} legalOptions={locked?[]:eligible} hintOption={piece!=null&&matches.length===1?matches[0].id:null} onPiece={tapPawn}/></View>
       {!jack&&<View style={{flexDirection:'row-reverse',alignItems:'center',gap:6,height:68,flexShrink:0,overflow:'hidden'}}>
-        <View style={{width:70,height:68,flexShrink:0,alignItems:'center',justifyContent:'center'}}><Die value={lastDie} rollKey={rollKey}/></View>
+        <View style={{width:70,height:68,flexShrink:0,alignItems:'center',justifyContent:'center'}}><Die value={lastDie} rollKey={rollKey} canRoll={myTurn&&!g.die} busy={busy} onRoll={()=>send({type:'roll'})}/></View>
         <View style={{flex:1,minWidth:0,height:68,justifyContent:'center',alignItems:'flex-start'}}>
-          {myTurn&&!g.die&&<IconAction symbol="⚄" label={appText("ارمِ النرد")} selected disabled={busy} onPress={()=>send({type:'roll'})}/>}
           {!!g.die&&myTurn&&<Text numberOfLines={2} style={[styles.text,{fontSize:13,lineHeight:18}]}>{appText("المس الحجر المضيء لتحريكه")}</Text>}
         </View></View>}
       {jack&&<>{!!g.lastCard&&<LastCard card={g.lastCard} player={names[g.lastCard.seat]}/>}<Text style={styles.text}>{myTurn?(g.exchange?appText('اختر ورقة تمرّرها إلى شريكك'):card==null?appText('اختر ورقة من يدك'):eligible.some(o=>o.id.endsWith('/pass'))?appText('مرّر الورقة لإنهاء الدور'):appText('المس الحجر المضيء لاختيار الحركة')):appText('أوراقك')}</Text>

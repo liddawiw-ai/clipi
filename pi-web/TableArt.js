@@ -45,7 +45,7 @@ export function PlayingCard({rank,suit,enabled,selected,onPress,width=49}){
 }
 
 const tumbleFrames=[[3,-15,-2],[6,9,-5],[2,18,-6],[5,-8,-4],[1,5,-1],[4,-3,0]];
-export function Die({value,rollKey}){
+export function Die({value,rollKey,canRoll,busy,onRoll}){
   const [motionLimited,setMotionLimited]=useState(false),[step,setStep]=useState(-1);
   const previousRoll=useRef(rollKey);
   useEffect(()=>{
@@ -66,12 +66,29 @@ export function Die({value,rollKey}){
     },58);
     return ()=>clearInterval(timer);
   },[rollKey,motionLimited]);
+  const [face,rotation,rise]=step<0?[value||5,0,0]:tumbleFrames[step];
+  const pips={1:[[1,1]],2:[[0,0],[2,2]],3:[[0,0],[1,1],[2,2]],4:[[0,0],[2,0],[0,2],[2,2]],5:[[0,0],[2,0],[1,1],[0,2],[2,2]],6:[[0,0],[2,0],[0,1],[2,1],[0,2],[2,2]]};
+  const id=React.useId().replace(/[^a-zA-Z0-9_-]/g,'');
+  const paint=name=>'url(#'+id+name+')';
+  const die=<svg aria-hidden="true" width="64" height="62" viewBox="0 0 100 100" style={{display:'block',transform:'translateY('+rise+'px) rotate('+rotation+'deg)'}}>
+    <defs>
+      <linearGradient id={id+'red'} x2=".75" y2="1"><stop stopColor="#ff7977"/><stop offset=".33" stopColor="#f4384e"/><stop offset="1" stopColor="#a01031"/></linearGradient>
+      <linearGradient id={id+'blue'} x2=".85" y2="1"><stop stopColor="#538eff"/><stop offset=".55" stopColor="#275ccc"/><stop offset="1" stopColor="#142f83"/></linearGradient>
+      <linearGradient id={id+'sky'} x2="1" y2=".5"><stop stopColor="#bcf2ff"/><stop offset=".48" stopColor="#70bfff"/><stop offset="1" stopColor="#4992ef"/></linearGradient>
+    </defs>
+    <ellipse cx="50" cy="91" rx="39" ry="6" fill="#030a17" opacity=".48"/>
+    <path d="M9 25Q9 20 14 19L59 8Q64 7 69 10L89 22Q93 25 93 30V67Q93 72 89 75L67 88Q62 91 57 89L16 78Q9 76 9 70Z" fill={paint('blue')} stroke="#91baff" strokeWidth="2"/>
+    <path d="M12 22L59 10Q63 9 67 11L89 24L63 41Z" fill={paint('sky')}/>
+    <path d="M10 25Q10 22 14 23L58 36Q64 38 64 43V84Q64 89 58 87L16 76Q10 74 10 68Z" fill={paint('red')} stroke="#ff929e" strokeWidth="1.5"/>
+    <path d="M17 26L56 38M68 39L88 27" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity=".75"/>
+    {pips[face].map(([x,y])=><g key={x+'-'+y} transform={'translate('+(21+x*15)+' '+(38+y*14+x*4)+') rotate(-9)'}>
+      <ellipse cy="1" rx="4.8" ry="5.4" fill="#861536"/><ellipse rx="4.3" ry="4.8" fill="#fffaf6"/>
+    </g>)}
+  </svg>;
+  if(canRoll)return <button type="button" aria-label={ui('ارمِ النرد')} disabled={busy} onClick={onRoll}
+    style={{display:'grid',placeItems:'center',width:68,height:66,padding:0,border:0,borderRadius:14,background:'transparent',cursor:busy?'wait':'pointer'}}>{die}</button>;
   if(!value&&step<0)return null;
-  const [face,rotation,rise]=step<0?[value,0,0]:tumbleFrames[step];
-  return <View accessible accessibilityLabel={value?ui('نتيجة النرد')+' '+value:ui('جارٍ رمي النرد')}
-    style={{transform:[{translateY:rise},{rotate:rotation+'deg'}]}}>
-    <svg aria-hidden="true" width="60" height="62" viewBox="0 0 100 104"><ellipse cx="50" cy="93" rx="39" ry="8" fill="#000" opacity=".35"/><path d="M12 20 L68 8 L91 27 L91 78 L70 95 L12 81Z" fill="#b9c3d2" stroke="#78879d" strokeWidth="2"/><path d="M68 8 L91 27 L70 41 L12 20Z" fill="#fffdf5"/><path d="M70 41 L91 27 L91 78 L70 95Z" fill="#9baec3"/><path d="M12 20 L70 41 L70 95 L12 81Z" fill="#fff" stroke="#e0d6bd" strokeWidth="2"/>{({1:[[1,1]],2:[[0,0],[2,2]],3:[[0,0],[1,1],[2,2]],4:[[0,0],[2,0],[0,2],[2,2]],5:[[0,0],[2,0],[1,1],[0,2],[2,2]],6:[[0,0],[2,0],[0,1],[2,1],[0,2],[2,2]]}[face]||[]).map(([x,y],i)=><ellipse key={i} cx={24+x*16} cy={39+y*15+x*5} rx="4.8" ry="5.5" fill="#c82b3f"/>)}<path d="M16 25 L65 43" stroke="#fff" strokeWidth="3" strokeLinecap="round"/></svg>
-  </View>;
+  return <span role="img" aria-label={ui('نتيجة النرد')+' '+value}>{die}</span>;
 }
 const styles=StyleSheet.create({
   cardFrame:{padding:2,borderWidth:2,borderRadius:8,alignItems:'center',justifyContent:'center'},
