@@ -50,8 +50,17 @@ export default {
     const path = new URL(request.url).pathname;
     if(env.PI_GIFTS_NETWORK==='mainnet'){
       if(path.startsWith('/play-api/'))return publicPlay(request,env,path,json);
-      if(request.method==='GET'&&env.CLIPI_APP){
-        if(/^\/play(?:\/(?:ludo|jackaroo|pool))?\/?$/.test(path))return env.CLIPI_APP.fetch(new URL('/public-play',request.url));
+      if(['GET','HEAD'].includes(request.method)&&env.CLIPI_APP){
+        if(path==='/robots.txt'||path==='/sitemap.xml')return env.CLIPI_APP.fetch(request);
+        const publicPage=/^\/play(?:\/(ludo|jackaroo|pool))?\/?$/.exec(path);
+        if(publicPage){
+          const asset='/public-play'+(publicPage[1]?'-'+publicPage[1]:'');
+          const page=await env.CLIPI_APP.fetch(new Request(new URL(asset,request.url),{method:request.method}));
+          if(!new URL(request.url).searchParams.has('table'))return page;
+          const privateInvite=new Response(page.body,page);
+          privateInvite.headers.set('X-Robots-Tag','noindex, follow');
+          return privateInvite;
+        }
         if(path==='/public-play.js'||path==='/public-play.css')return env.CLIPI_APP.fetch(request);
       }
     }
