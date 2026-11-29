@@ -61,7 +61,7 @@ export default {
           privateInvite.headers.set('X-Robots-Tag','noindex, follow');
           return privateInvite;
         }
-        if(path==='/public-play.js'||path==='/public-play.css')return env.CLIPI_APP.fetch(request);
+        if(path==='/public-play.js')return new Response("const u=new URL(location.href);u.searchParams.set('entry','pi');location.replace(u.href);",{headers:{'Content-Type':'text/javascript','Cache-Control':'no-store'}});
       }
     }
     if(request.method==='GET'&&(path==='/device-install/android'||path==='/device-install/ios'))return deviceInstall(request,path.split('/').pop());
@@ -121,12 +121,10 @@ export default {
       const identity=(await check.json()).users?.[0];
       const uid=identity?.localId;
       if(!uid)return json({error:'سجل الدخول'},401);
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
+        return json({error:'سجّل الدخول بحساب Pi'},403);
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,await roomStore(env.PI_GIFTS_DB),uid,shortFile[1],json,env.CLIP_MEDIA);
       const input=await request.json().catch(()=>null);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&(input?.op==='shortList'||String(input?.op).startsWith('table'))){
-        if(!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
-          return json({error:'أكّد بريدك الإلكتروني أو رقم هاتفك أولًا'},403);
-      }
       if(['eventCreate','eventCancel','eventList','eventRemind','eventSeen'].includes(input?.op))return liveProgram(await roomStore(env.PI_GIFTS_DB),uid,input,json);
       if(input?.op==='roomNumber'||input?.op==='findRoomNumber'){
         if(input.op==='findRoomNumber'&&(typeof input.number!=='string'||!/^\d{7,15}$/.test(input.number)))return json({error:'معرّف غير صالح'},400);
@@ -296,6 +294,8 @@ export default {
           typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 128) {
         return json({ error: 'Unauthorized' }, 401);
       }
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!await verifiedPlayer({localId:claims.sub},match[1],async()=>linkedPi(await linkStore(env),claims.sub)))
+        return json({error:'سجّل الدخول بحساب Pi'},403);
       const type = fields?.type?.stringValue;
       const status = fields?.status?.stringValue;
       if(path==='/room-control'&&env.PI_GIFTS_NETWORK==='mainnet'&&['resumeBroadcast','currentBroadcast'].includes(input.op)){

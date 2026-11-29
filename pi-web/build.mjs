@@ -1,11 +1,9 @@
 import {build} from 'esbuild';
 import {copyFile,readFile,mkdir,writeFile} from 'node:fs/promises';
 import {publicGames,discoveryPage,sitemap,robots} from './public-pages.mjs';
-for(const [entry,output] of [['main.jsx','clipi-app'],['public-play.jsx','public-play']]){
-  await build({entryPoints:[entry],bundle:true,minify:true,outfile:'dist/'+output+'.js',loader:{'.js':'jsx','.mp3':'dataurl','.jpg':'dataurl','.png':'dataurl','.gif':'dataurl'},alias:{'react-native':'react-native-web'},define:{CLIPI_PHONE_ENABLED:JSON.stringify(process.env.CLIPI_WEB_PHONE_AUTH==='1'),CLIPI_WEB_APP_ID:JSON.stringify(process.env.CLIPI_WEB_APP_ID||''),CLIPI_WEB_APPCHECK_KEY:JSON.stringify(process.env.CLIPI_WEB_APPCHECK_KEY||''),global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
-}
+await build({entryPoints:['main.jsx'],bundle:true,minify:true,outfile:'dist/clipi-app.js',loader:{'.js':'jsx','.mp3':'dataurl','.jpg':'dataurl','.png':'dataurl','.gif':'dataurl'},alias:{'react-native':'react-native-web'},define:{CLIPI_WEB_APP_ID:JSON.stringify(process.env.CLIPI_WEB_APP_ID||''),CLIPI_WEB_APPCHECK_KEY:JSON.stringify(process.env.CLIPI_WEB_APPCHECK_KEY||''),global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
 await build({entryPoints:['policy-links.mjs'],bundle:true,minify:true,outfile:'dist/clipi-policy-links.js'});
-const template=await readFile('public-play.html','utf8');
+const template=await readFile('index.html','utf8');
 for(const kind of ['',...Object.keys(publicGames)]){
   await writeFile('dist/public-play'+(kind?'-'+kind:'')+'.html',discoveryPage(template,kind));
 }

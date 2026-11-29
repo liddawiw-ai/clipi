@@ -1477,7 +1477,8 @@ export default function App(){
       window.history.replaceState(window.history.state,'',target);
       go('profile');return;
     }
-    const invite=gameInvitation(location);
+    const publicGame=/^\/play\/(ludo|jackaroo|pool)\/?$/.exec(location.pathname)?.[1];
+    const invite=gameInvitation(location)||(publicGame?{kind:publicGame,code:''}:null);
     if(invite){
       setTableInvite(invite);
       go('profileGames');return;
@@ -1630,7 +1631,8 @@ export default function App(){
       setBusy(true);setAuthError('');
       try{await piLogin()}catch(error){setAuthError(uiError(error))}finally{setBusy(false)}
     }}/>
-    {location.hostname==='clipi-mainnet.liddawiw.workers.dev'&&<a style={{textAlign:'center',padding:10,color:'#11685b'}} href={gameInvitation(location)?'/play/'+gameInvitation(location).kind+location.search:'/play'}>{locale==='ar'?'تسجيل الدخول أو إنشاء حساب':'Sign in or create an account'}</a>}
+    <Text style={S.muted}>{locale==='ar'?'للدخول إلى كليبي، افتح هذه الصفحة في Pi Browser وسجّل بحساب Pi.':'Open this page in Pi Browser and sign in with your Pi account.'}</Text>
+    <a style={{textAlign:'center',padding:10,color:'#11685b'}} href={/Android/i.test(navigator.userAgent)?'https://play.google.com/store/apps/details?id=com.blockchainvault':/iPhone|iPad|iPod/i.test(navigator.userAgent)?'https://apps.apple.com/app/id1445472541':'https://minepi.com/'} target="_blank"  rel="noopener noreferrer">{locale==='ar'?'إنشاء حساب جديد في تطبيق Pi Network':'Create a new account in the Pi Network app'}</a>
   </>);
   if(page==='home'&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={finishWelcome}/>;
   if(page==='home')return <ShortVideoHome roomLabels={menu} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{

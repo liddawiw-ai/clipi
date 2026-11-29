@@ -10,9 +10,9 @@ export function discoveryPage(template,kind){
   const description=game?.description||'اكتشف ألعاب كليبي ومقاطع الفيديو. العب لودو وجاكارو والبلياردو من متصفحك مع لاعبين حقيقيين داخل كليبي وPi Browser.';
   const path=game?'/play/'+kind:'/play';
   const nav=Object.entries(publicGames).map(([id,g])=>'<a href="/play/'+id+'">'+g.ar+' · '+g.en+'</a>').join(' ');
-  return template.replace('<title>clipi · Games &amp; Clips</title>',
+  return template.replace('<title>clipi</title>',
     '<title>'+title+'</title><meta name="description" content="'+description+'"><link rel="canonical" href="'+origin+path+'">')
-    .replace('<div id="app"></div>','<div id="app"><main lang="ar" dir="rtl"><a class="brand" href="/play">clipi · كليبي</a><h1>'+title+'</h1><p>'+description+'</p><nav>'+nav+'</nav></main></div>');
+    .replace(/<div id="app">.*?<\/div>/,'<div id="app"><main lang="ar" dir="rtl"><a class="brand" href="/play">clipi · كليبي</a><h1>'+title+'</h1><p>'+description+'</p><nav>'+nav+'</nav></main></div>');
 }
 export const sitemap='<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+
   ['/play',...Object.keys(publicGames).map(kind=>'/play/'+kind)].map(path=>'<url><loc>'+origin+path+'</loc></url>').join('')+'</urlset>';
