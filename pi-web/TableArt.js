@@ -36,16 +36,16 @@ export function LastCard({card,player}){
     <Text style={{color:'#48544D',fontSize:13,fontWeight:'600'}}>{label}</Text>
   </View>;
 }
-export function PlayingCard({rank,suit,enabled,selected,onPress,width=49}){
+export function PlayingCard({rank,suit,enabled,selected,onPress,royal,width=49}){
   return <Pressable accessibilityRole="button" accessibilityLabel={cardLabel(rank,suit)}
     accessibilityState={{selected,disabled:!enabled}} disabled={!enabled} onPress={onPress}
-    style={[styles.cardFrame,{borderColor:selected?'#BB872F':'transparent',opacity:enabled?1:.71}]}>
+    style={[styles.cardFrame,{backgroundColor:royal?'#574126':'transparent',borderColor:selected?'#BB872F':royal?'#f6d082':'transparent',opacity:enabled?1:.71}]}>
     <CardFace rank={rank} suit={suit} width={width}/>
   </Pressable>;
 }
 
 const tumbleFrames=[[3,-15,-2],[6,9,-5],[2,18,-6],[5,-8,-4],[1,5,-1],[4,-3,0]];
-export function Die({value,rollKey,canRoll,busy,onRoll}){
+export function Die({value,rollKey,canRoll,busy,onRoll,royal}){
   const [motionLimited,setMotionLimited]=useState(false),[step,setStep]=useState(-1);
   const previousRoll=useRef(rollKey);
   useEffect(()=>{
@@ -72,7 +72,7 @@ export function Die({value,rollKey,canRoll,busy,onRoll}){
   const paint=name=>'url(#'+id+name+')';
   const die=<svg aria-hidden="true" width="64" height="62" viewBox="0 0 100 100" style={{display:'block',transform:'translateY('+rise+'px) rotate('+rotation+'deg)'}}>
     <defs>
-      <linearGradient id={id+'red'} x2=".75" y2="1"><stop stopColor="#ff7977"/><stop offset=".33" stopColor="#f4384e"/><stop offset="1" stopColor="#a01031"/></linearGradient>
+      <linearGradient id={id+'red'} x2=".75" y2="1"><stop stopColor={royal?"#fff4a0":"#ff7977"}/><stop offset=".33" stopColor={royal?"#d99b31":"#f4384e"}/><stop offset="1" stopColor={royal?"#90522b":"#a01031"}/></linearGradient>
       <linearGradient id={id+'blue'} x2=".85" y2="1"><stop stopColor="#538eff"/><stop offset=".55" stopColor="#275ccc"/><stop offset="1" stopColor="#142f83"/></linearGradient>
       <linearGradient id={id+'sky'} x2="1" y2=".5"><stop stopColor="#bcf2ff"/><stop offset=".48" stopColor="#70bfff"/><stop offset="1" stopColor="#4992ef"/></linearGradient>
     </defs>

@@ -2,7 +2,7 @@ import {games,seatsFor,match,move,viewFor} from '../pi-web/TableRules.mjs';
 import {paidBalance} from './diamond-wallet.mjs';
 const cosmetics={royal:{cost:500,label:'ذهبي ملكي',color:'#b58a39'},sapphire:{cost:800,label:'ياقوت أزرق',color:'#355ca5'},emerald:{cost:1000,label:'زمرد فاخر',color:'#21745d'}};
 async function cosmeticState(q,uid,kind){
-  const owned=await q('SELECT item FROM game_cosmetic_purchase WHERE uid=?',uid).all();
+  const owned=await q("SELECT item FROM game_cosmetic_purchase WHERE uid=? AND item NOT LIKE 'room-perk/%'",uid).all();
   const equipped=await q('SELECT item FROM game_cosmetic_equipped WHERE uid=? AND kind=?',uid,kind).first();
   const balance=await q('SELECT '+paidBalance+' AS diamonds',uid,uid).first();
   return {catalog:Object.entries(cosmetics).map(([id,v])=>({id,...v})),owned:owned.results.map(v=>v.item),equipped:equipped?.item||'classic',diamonds:balance.diamonds};

@@ -99,7 +99,7 @@ const BallFace=memo(function BallFace({n,unit:u}) {
   </>;
 });
 
-function Aim({balls,cue,angle,power,unit:u}) {
+function Aim({kit,balls,cue,angle,power,unit:u}) {
   const aim=aimGeometry(cue,balls,angle,power);
   const line=(x1,y1,x2,y2,width,color)=>stroke(x1*u,y1*u,x2*u,y2*u,width*u,color);
   const cuePoint=distance=>[cue.x-aim.dx*distance,cue.y-aim.dy*distance];
@@ -110,8 +110,8 @@ function Aim({balls,cue,angle,power,unit:u}) {
     {aim.distance>ballRadius&&<View style={line(startX,startY,aim.x,aim.y,.36,'rgba(241,255,233,.78)')}/>}
     {aim.kind==='ball'&&<View style={[circle(aim.x*u,aim.y*u,ballRadius*u),{borderWidth:.5*u,borderColor:'#ecdcac',backgroundColor:'rgba(237,222,181,.1)'}]}/>}
     {!!aim.extension&&<View style={line(...aim.extension,.54,aim.kind==='ball'?'#ead39a':'#9fcbc0')}/>}
-    <View style={line(...grip,...join,1.46,'#462826')}/>
-    <View style={line(...cuePoint(gap+25),...join,.94,'#aa6c42')}/>
+    <View style={line(...grip,...join,1.46,kit?'#143768':'#462826')}/>
+    <View style={line(...cuePoint(gap+25),...join,.94,kit?'#ebbe61':'#aa6c42')}/>
     <View style={line(...join,...tip,1.04,'#e6c699')}/>
     <View style={line(...cuePoint(gap+1.3),...tip,.91,'#f9ead3')}/>
     <View style={line(...tip,...chalk,.82,'#75bed2')}/>
@@ -173,7 +173,7 @@ function Remaining({balls,group}) {
 
 import {gameSound} from './GameAudio';
 
-export default function BilliardTable({game, me, locked, send,theme}) {
+export default function BilliardTable({game, me, locked, send,theme,kit}) {
   const screen=useWindowDimensions(), [available,setAvailable]=useState(null);
   const [viewportHeight,setViewportHeight]=useState(0),[deckHeight,setDeckHeight]=useState(145);
   const [angle,setAngle]=useState(-Math.PI/2),[power,setPower]=useState(82),[placing,setPlacing]=useState(false);
@@ -261,7 +261,7 @@ export default function BilliardTable({game, me, locked, send,theme}) {
       <TableSurface unit={u} theme={theme}/>
       <View style={[rect(rails*u,rails*u,tableWidth*u,tableHeight*u),{direction:'ltr',overflow:'hidden'}]}>
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          {!frame&&cue&&canAim&&!placing&&<Aim {...{balls,cue,angle,power}} unit={u}/>}
+          {!frame&&cue&&canAim&&!placing&&<Aim kit={kit} {...{balls,cue,angle,power}} unit={u}/>}
           {balls.map(b=><View key={b.n} style={[circle(b.x*u,b.y*u,ballRadius*u*visualBallScale),{backgroundColor:'#3b0b13',shadowColor:'#160508',shadowOpacity:.55,shadowRadius:.45*u,shadowOffset:{width:.35*u,height:.65*u}}]}>
             <BallFace n={b.n} unit={u}/>
           </View>)}

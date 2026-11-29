@@ -99,7 +99,7 @@ function Piece({tone,diameter:d,piece,selected,available,stacked,sculpted=false}
 }
 
 // A stack of identical square positions opens large, individually labeled selectors.
-export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=null,theme,viewerSeat=0,fitHeight=false}){
+export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=null,theme,kits=[],viewerSeat=0,fitHeight=false}){
   const {width}=useWindowDimensions();
   const [space,setSpace]=useState(0),[size,setSize]=useState(0),[open,setOpen]=useState(null),[motion,setMotion]=useState([]);
   const quarter=((game.kind==='ludo'?3:1)-corner(game,viewerSeat)+4)%4;
@@ -148,8 +148,9 @@ export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=n
         const target=Math.max(ludo?.062*pixels:.046*pixels,d);
         const pos={left:group.x*pixels-target/2,top:group.y*pixels-target/2,width:target,height:target};
         const moving=motion.some(m=>m.seat===top.seat&&m.piece===top.piece);
-        const glyph=<Piece sculpted={ludo} tone={tone} diameter={d} piece={top.piece} stacked={group.pieces.length}
+        const pawn=<Piece sculpted={ludo} tone={tone} diameter={d} piece={top.piece} stacked={group.pieces.length}
           available={legal.length>0} selected={!!selected}/>;
+        const glyph=kits[top.seat]?<View style={{borderWidth:2,borderColor:"#ffe2a3",borderRadius:d,boxShadow:"0 0 5px #a36e23"}}>{pawn}</View>:pawn;
         if(!legal.length)return <View key={group.key} accessible accessibilityLabel={label(top)} pointerEvents="none" style={[s.spot,pos,moving&&group.pieces.length===1&&{opacity:0}]}>{glyph}</View>;
         return <Pressable key={group.key} accessibilityRole="button" accessibilityState={{selected:!!selected,expanded:legal.length>1?open===group.key:undefined}}
           accessibilityLabel={legal.length>1?appText('اختيار حجر من ')+legal.length+appText(' أحجار في الخانة'):label(legal[0])}

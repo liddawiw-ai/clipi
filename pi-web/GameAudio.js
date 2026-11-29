@@ -50,6 +50,8 @@ export function gameSound(type,strength=1){
   const t=context.currentTime;
   const hit=(start,hz,level)=>{tone(start,hz,hz*.65,.06,level);rustle(start,hz*3,.035,level*.85);};
   switch(type){
+    case 'perk':
+      tone(t,880,1320,.12,.12);tone(t+.06,1320,1760,.14,.08);break;
     case 'dice':
       [0,.048,.114,.204].forEach((offset,i)=>hit(t+offset,1020-i*145,.31-i*.045));break;
     case 'card':
