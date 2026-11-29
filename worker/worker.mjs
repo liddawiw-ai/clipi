@@ -1,4 +1,3 @@
-import {publicPlay} from './public-play.mjs';
 import {hostEarnings} from './host-earnings.mjs';
 import {saveCover,saveHelpCover,coverResponse} from './room-cover.mjs';
 import {liveProgram,tagRoom} from './live-program.mjs';
@@ -49,7 +48,7 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if(env.PI_GIFTS_NETWORK==='mainnet'){
-      if(path.startsWith('/play-api/'))return publicPlay(request,env,path,json);
+      if(path.startsWith('/play-api/'))return json({error:'Sign in to Clipi'},401);
       if(['GET','HEAD'].includes(request.method)&&env.CLIPI_APP){
         if(path==='/robots.txt'||path==='/sitemap.xml')return env.CLIPI_APP.fetch(request);
         const publicPage=/^\/play(?:\/(ludo|jackaroo|pool))?\/?$/.exec(path);

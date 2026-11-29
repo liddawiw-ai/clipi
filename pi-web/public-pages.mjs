@@ -1,7 +1,7 @@
 export const publicGames={
   ludo:{ar:'لودو',en:'Ludo',description:'العب لودو أونلاين مع لاعبين من كليبي وPi Browser، أو اختر عدد المقاعد وابدأ طاولة مع أصحابك.'},
-  jackaroo:{ar:'جاكارو',en:'Jackaroo',description:'العب جاكارو لأربعة لاعبين. ادخل كضيف وابحث عن طاولة عالمية أو العب مع أصحابك.'},
-  pool:{ar:'بلياردو',en:'Billiards',description:'العب البلياردو أونلاين ضد لاعب آخر. ادخل كضيف إلى نفس طاولات كليبي وPi Browser.'}
+  jackaroo:{ar:'جاكارو',en:'Jackaroo',description:'العب جاكارو لأربعة لاعبين. سجّل الدخول وابحث عن طاولة عالمية أو العب مع أصحابك.'},
+  pool:{ar:'بلياردو',en:'Billiards',description:'العب البلياردو أونلاين ضد لاعب آخر. سجّل الدخول إلى نفس طاولات كليبي وPi Browser.'}
 };
 const origin='https://clipi-mainnet.liddawiw.workers.dev';
 export function discoveryPage(template,kind){
