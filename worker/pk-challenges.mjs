@@ -1,0 +1,25 @@
+// PK invitation lifecycle. Does not change LiveKit sessions or gift ledgers.
+export const pkSchema=[
+ "CREATE TABLE IF NOT EXISTS pk_video_host(room TEXT PRIMARY KEY,uid TEXT NOT NULL,title TEXT NOT NULL)",
+ "CREATE TABLE IF NOT EXISTS pk_challenge(id TEXT PRIMARY KEY,fromRoom TEXT NOT NULL,toRoom TEXT NOT NULL,fromUid TEXT NOT NULL,toUid TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,expires INTEGER NOT NULL,started INTEGER)"
+];
+export async function pkOperation({q,input,room,user,host,type,now,json}){
+ const op=input.op;
+ if(!host||type!=='video')return json({error:'PK is available to video hosts only'},403);
+ await q("UPDATE pk_challenge SET state=CASE WHEN state='active' THEN 'finished' ELSE 'expired' END WHERE state IN ('pending','active') AND expires<=?",now).run();
+ const live=await q("SELECT v.room,v.uid,v.title,m.name FROM pk_video_host v JOIN room_member m ON m.room=v.room AND m.uid=v.uid WHERE v.room<>? AND v.uid<>? AND m.seen>=? AND m.banned=0 AND m.seat>=0 ORDER BY m.seen DESC LIMIT 50",room,user,now-90).all();
+ if(op==='pkInvite'){
+  const target=live.results.find(v=>v.room===input.targetRoom);
+  if(!target)return json({error:'Host is not available'},409);
+  const inserted=await q("INSERT INTO pk_challenge(id,fromRoom,toRoom,fromUid,toUid,state,created,expires) SELECT ?,?,?,?,?,'pending',?,? WHERE NOT EXISTS(SELECT 1 FROM pk_challenge WHERE state IN ('pending','active') AND expires>? AND (fromUid IN (?,?) OR toUid IN (?,?)))",crypto.randomUUID(),room,target.room,user,target.uid,now,now+60,now,user,target.uid,user,target.uid).run();
+  if(!inserted.meta.changes)return json({error:'A PK request is already pending or active'},409);
+ }else if(op==='pkAccept'||op==='pkReject'){
+  const updated=await q("UPDATE pk_challenge SET state=?,started=?,expires=CASE WHEN ?='active' THEN ? ELSE expires END WHERE id=? AND toRoom=? AND toUid=? AND state='pending' AND expires>? AND EXISTS(SELECT 1 FROM room_member m WHERE m.room=fromRoom AND m.uid=fromUid AND m.seen>=? AND m.banned=0 AND m.seat>=0)",op==='pkAccept'?'active':'rejected',op==='pkAccept'?now:null,op==='pkAccept'?'active':'rejected',now+300,String(input.id||''),room,user,now,now-90).run();
+  if(!updated.meta.changes)return json({error:'PK invitation is no longer available'},409);
+ }else if(op==='pkEnd'){
+  const updated=await q("UPDATE pk_challenge SET state=CASE WHEN state='pending' THEN 'cancelled' ELSE 'finished' END WHERE id=? AND ((fromRoom=? AND fromUid=?) OR (toRoom=? AND toUid=?)) AND state IN ('pending','active')",String(input.id||''),room,user,room,user).run();
+  if(!updated.meta.changes)return json({error:'PK session is no longer available'},409);
+ }
+ const challenge=await q("SELECT * FROM pk_challenge WHERE ((fromRoom=? AND fromUid=?) OR (toRoom=? AND toUid=?)) AND state IN ('pending','active') AND expires>? ORDER BY created DESC LIMIT 1",room,user,room,user,now).first();
+ return json({hosts:live.results,challenge:challenge||null,serverTime:now});
+}
