@@ -1,5 +1,6 @@
 import {uiError,ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
 import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,FriendPicker,InviteInbox,MicFreedom} from './BroadcastFriends';
+import PkChallenges from './PkChallenges';
 import RoomHostCard,{useRoomHost} from './RoomHostCard';
 import {BroadcastName,PreviousRooms,openPreviousBroadcast} from './BroadcastRooms';
 import {accountLabels} from './AccountLabels';
@@ -324,6 +325,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const {height:roomViewport}=useWindowDimensions();
   const audio=room.type==='audio';
   const [roomGame,setRoomGame]=useState(null);
+  const [pkOpen,setPkOpen]=useState(false);
   const roomGames=[['ludo','لودو'],['jackaroo','جاكارو'],['pool','بلياردو']];
   const officialHelp=room.id===helpRoom.id;
   const [publicRoomNumber,setPublicRoomNumber]=useState(null);
@@ -799,6 +801,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       </View></View>
     </Modal>
     {roomSettings}
+    {!audio&&isHost&&!officialHelp&&<PkChallenges act={membership.act} uid={userId} open={pkOpen&&!minimized} onOpen={()=>setPkOpen(true)} onClose={()=>setPkOpen(false)}/>}
     {shareSheet}
     <View collapsable={false} testID="room-mic-stage" onLayout={e=>setMicStageHeight(Math.round(e.nativeEvent.layout.height))}>
     <View style={S.roomTop} testID="room-header">
@@ -878,6 +881,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         </View>
         {!keyboardOn&&<>
           {audio&&!officialHelp&&<RoomAction icon="🎮" label={appText("الألعاب")} active={!!roomGame} onPress={()=>setRoomMenu("roomGames")}/>}
+          {!audio&&isHost&&<RoomAction icon="PK" label="PK" active={pkOpen} onPress={()=>setPkOpen(true)}/>}
           {canApprove&&<RoomAction icon="👥" label={broadcast.invite} onPress={()=>setRoomMenu('friends')}/>}
           <RoomAction icon="▦" label={ui("إعدادات الغرفة")} onPress={()=>setRoomMenu('settings')}/>
   
