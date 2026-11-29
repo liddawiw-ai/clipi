@@ -87,7 +87,7 @@ function Piece({tone,diameter:d,piece,selected,available,stacked,sculpted=false}
     borderColor:selected?'#6A4A24':available?'#836641':'#523E31',borderWidth:available||selected?1.15:.7,
   }]}>
     <View style={[disk(d*.85,tone.shadow),s.center]}>
-      <View style={[disk(d*.73,tone.color),s.center,{marginTop:-d*.065,borderWidth:.6,borderColor:tone.light}]}>
+      <View style={[disk(d*.73,tone.color),s.center,{marginTop:-d*.065,backgroundImage:'radial-gradient(circle at 31% 19%,#ffffffe8 0%,transparent 30%),radial-gradient(circle at 64% 83%,#0007,transparent 70%)',borderWidth:.6,borderColor:tone.light}]}>
         <View style={[s.specular,{width:d*.27,height:d*.09,left:d*.11,top:d*.07,backgroundColor:tone.light}]}/>
         <Text allowFontScaling={false} style={[s.numeral,{fontSize:d*.48,lineHeight:d*.60,color:'#FFFAEE'}]}>{arabic[piece]}</Text>
       </View>

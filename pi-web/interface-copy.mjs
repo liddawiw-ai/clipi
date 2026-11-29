@@ -1,5 +1,13 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "وقت الدور": "Turn time",
+  "العب عالميًا": "Play worldwide",
+  "العب مع صديق": "Play with a friend",
+  "انضم إلى الطاولة": "Join this table",
+  "مشاركة رابط الطاولة": "Share table link",
+  "رابط الطاولة": "Table link",
+  "حدّد الرابط وانسخه.": "Select the link and copy it.",
+  "غادر طاولتك الحالية للانضمام إلى الدعوة.": "Leave your current table to join this invitation.",
   "ذهبي ملكي": "Royal gold",
   "ياقوت أزرق": "Blue sapphire",
   "زمرد فاخر": "Luxury emerald",

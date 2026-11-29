@@ -199,6 +199,7 @@ export default {
       const legacyTestRooms=env.PI_GIFTS_TESTNET==='1'&&env.PI_GIFTS_NETWORK!=='mainnet';
       if (path==='/delete-account'||(legacyTestRooms?['/clipi','/clipi/']:['/','/room','/room/']).includes(path))
         return env.CLIPI_APP.fetch(new URL('/index.html', request.url));
+      if (/^\/game-art\/(welcome|ludo|jackaroo|pool)\.jpg$/.test(path)) return env.CLIPI_APP.fetch(request);
       if (['/privacy','/terms'].includes(path)) return env.CLIPI_APP.fetch(new URL(path+'.html',request.url));
       if (['/clipi-app.js','/clipi-app.css','/clipi-policy-links.js'].includes(path))return env.CLIPI_APP.fetch(request);
     }

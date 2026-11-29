@@ -1,11 +1,12 @@
 const params = new URLSearchParams(location.search);
 let onSessionChange;
-let user = params.has('signedOut') ? null : {
-  uid: 'layout-fixture',
-  displayName: 'Layout test',
+const fixtureAccount = {
+  uid: sessionStorage.getItem('fixturePlayer') || 'layout-fixture',
+  displayName: sessionStorage.getItem('fixturePlayer') || 'Layout test',
   getIdTokenResult: async () => ({signInProvider: params.has('emailSession') ? 'password' : 'custom'}),
   getIdToken: async () => 'fixture'
 };
+let user = params.has('signedOut') || sessionStorage.getItem('fixtureSignedOut') ? null : fixtureAccount;
 export const auth = () => ({
   currentUser: user,
   async signOut() { user = null; onSessionChange?.(null); },
@@ -34,7 +35,7 @@ const query = {
 export const firestore = () => query;
 export const Alert = { alert() {} };
 export const piSdk = () => ({}),
-  piLogin = () => {},
+  piLogin = async () => { sessionStorage.removeItem('fixtureSignedOut'); user=fixtureAccount; await onSessionChange?.(user); },
   verifyEmailForPi = () => {};
 
 export const functions = () => ({httpsCallable: () => async () => ({data:{}})});

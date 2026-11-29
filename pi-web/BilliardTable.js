@@ -1,6 +1,6 @@
 import {ui as appText} from './interface-language.mjs';
 import React, {memo, useCallback, useEffect, useRef, useState} from 'react';
-import {Pressable, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {ballRadius, pockets, replayShot, tableHeight, tableWidth} from './PoolRules.mjs';
 
 import {matterLicense} from './vendor/matter-js/notice.mjs';
@@ -67,17 +67,17 @@ const TableSurface = memo(function TableSurface({unit:u,theme}) {
   return <View pointerEvents="none" style={[StyleSheet.absoluteFill,{direction:'ltr'}]}>
     <View style={[rect(0,0,w,h),{borderRadius:6*u,backgroundColor:'#16171b',borderWidth:1.1*u,borderColor:'#b9a9a2'}]}/>
     <View style={[rect(1.15*u,1.15*u,w-2.3*u,h-2.3*u),{borderRadius:4.8*u,borderWidth:.5*u,borderColor:'#b5a49c'}]}/>
-    <View style={[rect((rails-1.45)*u,(rails-1.45)*u,(tableWidth+2.9)*u,(tableHeight+2.9)*u),{borderRadius:2*u,backgroundColor:'#400b0e'}]}/>
-    <View style={[rect(rails*u,rails*u,tableWidth*u,tableHeight*u),{backgroundColor:theme?.color||'#a20d19'}]}/>
-    <View style={[rect((rails+1.2)*u,(rails+1.2)*u,(tableWidth-2.4)*u,(tableHeight-2.4)*u),{borderWidth:.34*u,borderColor:'#d64a4d'}]}/>
+    <View style={[rect((rails-1.45)*u,(rails-1.45)*u,(tableWidth+2.9)*u,(tableHeight+2.9)*u),{borderRadius:2*u,backgroundColor:'#152b3a'}]}/>
+    <View style={[rect(rails*u,rails*u,tableWidth*u,tableHeight*u),{backgroundColor:theme?.color||'#11496a',backgroundImage:'radial-gradient(ellipse at 45% 32%,rgba(81,193,216,.34),transparent 75%),repeating-linear-gradient(120deg,transparent 0 2px,rgba(0,0,0,.04) 2px 3px)'}]}/>
+    <View style={[rect((rails+1.2)*u,(rails+1.2)*u,(tableWidth-2.4)*u,(tableHeight-2.4)*u),{borderWidth:.34*u,borderColor:'#52849a'}]}/>
     {[-1,1].map(s=><React.Fragment key={s}>
-      {[7,95].map(y=><View key={y} style={[rect((s===-1?rails-1.2:rails+tableWidth-1.45)*u,(y+rails)*u,2.65*u,74*u),{backgroundColor:'#4b1015',borderColor:'#b84449',borderWidth:.25*u,borderRadius:1.25*u}]}/>)}
-      <View style={[rect((rails+7)*u,(s===-1?rails-1.2:rails+tableHeight-1.45)*u,86*u,2.65*u),{backgroundColor:'#4b1015',borderColor:'#b84449',borderWidth:.25*u,borderRadius:1.25*u}]}/>
+      {[7,95].map(y=><View key={y} style={[rect((s===-1?rails-1.2:rails+tableWidth-1.45)*u,(y+rails)*u,2.65*u,74*u),{backgroundColor:'#102e3c',borderColor:'#4c7986',borderWidth:.25*u,borderRadius:1.25*u}]}/>)}
+      <View style={[rect((rails+7)*u,(s===-1?rails-1.2:rails+tableHeight-1.45)*u,86*u,2.65*u),{backgroundColor:'#102e3c',borderColor:'#4c7986',borderWidth:.25*u,borderRadius:1.25*u}]}/>
     </React.Fragment>)}
     <View style={[stroke((rails+4)*u,(rails+133)*u,(rails+96)*u,(rails+133)*u,.24*u,'rgba(216,239,217,.18)')]}/>
     {[49,134].map(y=><View key={y} style={[circle((rails+50)*u,(rails+y)*u,.6*u),{backgroundColor:'#9dbbad'}]}/>)}
     {pockets.map(([x,y],i)=><React.Fragment key={i}>
-      <View style={[circle((rails+x)*u,(rails+y)*u,5.1*u),{backgroundColor:'#73131a',borderWidth:.38*u,borderColor:'#c4b5b4'}]}/>
+      <View style={[circle((rails+x)*u,(rails+y)*u,5.1*u),{backgroundColor:'#304455',borderWidth:.38*u,borderColor:'#c4b5b4'}]}/>
       <View style={[circle((rails+x)*u,(rails+y)*u,4.25*u),{backgroundColor:'#100b0d',borderWidth:.55*u,borderColor:'#391015'}]}/>
       <View style={[circle((rails+x)*u,(rails+y+.62)*u,3.05*u),{backgroundColor:'#050406'}]}/>
     </React.Fragment>)}
@@ -175,6 +175,7 @@ import {gameSound} from './GameAudio';
 
 export default function BilliardTable({game, me, locked, send,theme}) {
   const screen=useWindowDimensions(), [available,setAvailable]=useState(null);
+  const [viewportHeight,setViewportHeight]=useState(0),[deckHeight,setDeckHeight]=useState(145);
   const [angle,setAngle]=useState(-Math.PI/2),[power,setPower]=useState(82),[placing,setPlacing]=useState(false);
   const [frame,setFrame]=useState(null),timer=useRef(null),playback=useRef(false);
   const drag=useRef(null),[pulling,setPulling]=useState(false);
@@ -186,7 +187,7 @@ export default function BilliardTable({game, me, locked, send,theme}) {
     const {frames}=replayShot(record);
     playback.current=true;
     let i=0,lastCollision=-10;
-    gameSound('shot');
+    gameSound('shot',record.power/100);
     function step(){
       if (i>=frames.length) {playback.current=false;setFrame(null);return;}
       const next=frames[i],before=frames[i-1];
@@ -212,7 +213,7 @@ export default function BilliardTable({game, me, locked, send,theme}) {
   const disabled=!!locked||!!frame||game.winner!=null;
   const myTurn=game.turn===me&&game.winner==null;
   const canAim=!disabled&&myTurn;
-  const maxHeight=Math.max(100,Math.min(760,screen.height-260));
+  const maxHeight=Math.max(180,Math.min(760,(viewportHeight||screen.height-200)-deckHeight-52));
   const u=Math.max(.1,Math.min(((available??Math.max(100,screen.width-16))-4)/(tableWidth+2*rails),maxHeight/(tableHeight+2*rails)));
   const point=(event,release=false)=>{
     if (!canAim||playback.current) return;
@@ -251,7 +252,8 @@ export default function BilliardTable({game, me, locked, send,theme}) {
   }
   useEffect(()=>{if(!canAim||placing)cancelDrag();},[canAim,placing]);
   const group=game.groups?.[me];
-  return <View style={styles.console} onLayout={e=>setAvailable(e.nativeEvent.layout.width-2)}>
+  return <ScrollView style={{flex:1,minHeight:0}} onLayout={e=>setViewportHeight(e.nativeEvent.layout.height)} keyboardShouldPersistTaps="handled">
+    <View style={styles.console} onLayout={e=>setAvailable(e.nativeEvent.layout.width-2)}>
     <View style={styles.inventory}>
       <Remaining balls={balls} group="solid"/><View style={styles.divider}/><Remaining balls={balls} group="striped"/>
     </View>
@@ -270,7 +272,7 @@ export default function BilliardTable({game, me, locked, send,theme}) {
           onResponderTerminationRequest={()=>false} style={[StyleSheet.absoluteFill,{touchAction:'none'}]}/>
       </View>
     </View>
-    <View style={styles.deck}>
+    <View style={styles.deck} onLayout={e=>setDeckHeight(e.nativeEvent.layout.height)}>
       {!!group&&<Text style={styles.instruction}>{group==='striped'?appText('كراتك المخططة'):appText('كراتك السادة')}</Text>}
       {myTurn&&<>
         <Text style={styles.instruction}>{placing?appText('المس مكانًا خاليًا لوضع الكرة البيضاء'):(pulling?appText('قوة الضربة')+' '+power+'%':appText('المس القماش أو اسحب عليه لتوجيه العصا'))}</Text>
@@ -289,11 +291,11 @@ export default function BilliardTable({game, me, locked, send,theme}) {
       </Pressable>
       {showLicense&&<Text selectable style={{direction:'ltr',textAlign:'left',color:light,fontSize:13}}>{matterLicense}</Text>}
     </View>
-  </View>;
+  </View></ScrollView>;
 }
 
 const styles=StyleSheet.create({
-  console:{backgroundColor:'#241015',borderColor:'#81534c',borderWidth:1,borderRadius:12,paddingHorizontal:1,paddingTop:4,paddingBottom:4,gap:4},
+  console:{backgroundColor:'#102234',borderColor:'#48637c',borderWidth:1,borderRadius:12,paddingHorizontal:1,paddingTop:4,paddingBottom:4,gap:4},
   inventory:{flexDirection:'row-reverse',alignItems:'center',justifyContent:'center',gap:15},
   remaining:{alignItems:'center',gap:3},group:{color:'#dbecdf',fontSize:12,fontWeight:'700'},
   rack:{flexDirection:'row',direction:'ltr',gap:3},rackBall:{width:10,height:10,borderRadius:5,alignItems:'center',justifyContent:'center',overflow:'hidden',borderWidth:.6,borderColor:'#b9be9d'},

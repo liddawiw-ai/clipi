@@ -1,7 +1,9 @@
 import {uiError,ui as appText} from './interface-language.mjs';
-import {LudoBadge} from './ClipiLudoArt';
+import {GameCover,GameIcon,ModeButton} from './GameGallery';
+import {gameInvitationUrl} from './game-invitations.mjs';
+import {copyRoomInvitation,shareRoomInvitation} from './room-invitations.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {Image,Modal,Pressable,ScrollView,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {Modal,Pressable,ScrollView,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {games,seatsFor,match,move,choices} from './TableRules.mjs';
 import {Board,colorForSeat} from './RaceBoards';
 import BilliardTable from './BilliardTable';
@@ -21,10 +23,9 @@ function Action({children,onPress,disabled,selected}){
   return <Pressable accessibilityRole="button" accessibilityState={{disabled:!!disabled,selected:!!selected}} disabled={disabled} onPress={onPress} style={{minHeight:44,paddingVertical:12,paddingHorizontal:14,borderRadius:12,backgroundColor:selected?colors.green:'#21354a',borderWidth:1,borderColor:colors.line,opacity:disabled?.52:1}}>
     <Text style={{textAlign:'center',fontWeight:'700',color:selected?'#20170c':colors.ink}}>{children}</Text></Pressable>;
 }
-function IconAction({symbol,label,onPress,selected=false,disabled=false}){
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected,disabled}} onPress={onPress} disabled={disabled} style={{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:12,borderWidth:1,borderColor:colors.line,backgroundColor:selected?colors.green:'#21354a',opacity:disabled?.52:1}}><Text style={{fontSize:19,color:selected?'#20170c':colors.ink}}>{symbol}</Text></Pressable>;
+function IconAction({symbol,icon,label,onPress,selected=false,disabled=false}){
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected,disabled}} onPress={onPress} disabled={disabled} style={{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:12,borderWidth:1,borderColor:colors.line,backgroundColor:selected?colors.green:'#21354a',opacity:disabled?.52:1}}><Text style={{fontSize:19,color:selected?'#20170c':colors.ink}}>{icon?<GameIcon name={icon}/>:symbol}</Text></Pressable>;
 }
-const about={ludo:'من لاعبين إلى أربعة · نرد وأربعة أحجار لكل لاعب',jackaroo:'أربعة لاعبين · كل لاعبين متقابلين فريق',pool:'لاعبان · بلياردو الثماني كرات'};
 const rules={ludo:'نزّل الحجر بالستة. ارجع حجر الخصم إذا وصلت لخانته خارج الخانات الآمنة. الستة تعطي رمية إضافية. يلزم العدد الدقيق لإيصال الأحجار الأربعة.',jackaroo:'على نفس الجهاز، اختر ورقة تمرّرها لشريكك عند التوزيع. الآس والملك ينزّلان حجرًا أو يتحركان ١ و١٣. الأربعة ترجع للخلف، السبعة تُقسَم بين حجرين، والجاك يبدّل حجرين. باقي الأوراق تتحرك بقيمتها والملكة ١٢. بعد تأمين أحجارك تلعب بأحجار زميلك.',pool:'المس القماش لتوجيه العصا، واختر القوة ثم اضرب. أول كرة ملوّنة تدخل بضربة صحيحة تحدد مجموعتك. بعد إنهاء مجموعتك أدخل الثمانية. الخطأ يعطي الخصم الكرة البيضاء باليد. إدخال الثمانية مبكرًا يخسّر الجولة.'};
 function Play({g,me,names,send,busy,theme}){
   const [cardIndex,setCardIndex]=useState(null),[piece,setPiece]=useState(null),[rollKey,setRollKey]=useState(0);
@@ -34,10 +35,10 @@ function Play({g,me,names,send,busy,theme}){
     const old=previous.current;previous.current=g;
     if(old.winner===null&&g.winner!==null){gameSound('win');return;}
     if(g.kind==='pool')return;
+    if(g.kind==='jackaroo'&&JSON.stringify(old.lastCard)!==JSON.stringify(g.lastCard))gameSound('card');
     if(JSON.stringify(old.pieces)!==JSON.stringify(g.pieces)){
       const captured=g.pieces.some((row,s)=>row.some((p,i)=>p===-1&&old.pieces[s][i]>=0));gameSound(captured?'capture':'piece');
-    }else if(g.kind==='jackaroo'&&JSON.stringify(old.lastCard)!==JSON.stringify(g.lastCard))gameSound('card');
-    else if(g.kind==='ludo'&&g.note!==old.note&&g.note?.startsWith('نتيجة النرد')){gameSound('dice');setRollKey(n=>n+1);}
+    }else if(g.kind==='ludo'&&(g.rollNumber!==old.rollNumber||g.note!==old.note)&&g.note?.startsWith('نتيجة النرد')){gameSound('dice');setRollKey(n=>n+1);}
     else if(old.turn!==g.turn&&g.turn===me)gameSound('turn');
   },[g,me]);
   const jack=g.kind==='jackaroo',pool=g.kind==='pool',myTurn=me===g.turn&&g.winner===null,locked=busy||!myTurn;
@@ -67,7 +68,7 @@ function Play({g,me,names,send,busy,theme}){
       {!jack&&<View style={{flexDirection:'row-reverse',alignItems:'center',gap:6,height:68,flexShrink:0,overflow:'hidden'}}>
         <View style={{width:70,height:68,flexShrink:0,alignItems:'center',justifyContent:'center'}}><Die value={lastDie} rollKey={rollKey}/></View>
         <View style={{flex:1,minWidth:0,height:68,justifyContent:'center',alignItems:'flex-start'}}>
-          {myTurn&&!g.die&&<IconAction symbol="⚄" label={appText("ارمِ النرد")} selected disabled={busy} onPress={()=>{setRollKey(n=>n+1);send({type:'roll'});}}/>}
+          {myTurn&&!g.die&&<IconAction symbol="⚄" label={appText("ارمِ النرد")} selected disabled={busy} onPress={()=>send({type:'roll'})}/>}
           {!!g.die&&myTurn&&<Text numberOfLines={2} style={[styles.text,{fontSize:13,lineHeight:18}]}>{appText("المس الحجر المضيء لتحريكه")}</Text>}
         </View></View>}
       {jack&&<>{!!g.lastCard&&<LastCard card={g.lastCard} player={names[g.lastCard.seat]}/>}<Text style={styles.text}>{myTurn?(g.exchange?appText('اختر ورقة تمرّرها إلى شريكك'):card==null?appText('اختر ورقة من يدك'):eligible.some(o=>o.id.endsWith('/pass'))?appText('مرّر الورقة لإنهاء الدور'):appText('المس الحجر المضيء لاختيار الحركة')):appText('أوراقك')}</Text>
@@ -82,12 +83,19 @@ function Play({g,me,names,send,busy,theme}){
 function GameOverlay({children,onClose}){
   return <Modal transparent visible animationType="fade" onRequestClose={onClose}><View style={{flex:1,justifyContent:'center',padding:16,backgroundColor:'rgba(0,0,0,.65)'}}><Pressable accessibilityLabel={appText('رجوع للألعاب')} onPress={onClose} style={{position:'absolute',top:0,left:0,right:0,bottom:0}}/><View style={{maxHeight:'85%',backgroundColor:colors.surface,borderRadius:16,padding:10}}><IconAction symbol="×" label={appText('رجوع للألعاب')} onPress={onClose}/><ScrollView>{children}</ScrollView></View></View></Modal>;
 }
-export function Table({kind,uid,name,request,onBack}){
+export function Table({kind,uid,name,request,onBack,invitedCode=''}){
   const localKey=uid+'/'+kind;
-  const [local,setLocal]=useState(()=>practice.get(localKey)||null),[count,setCount]=useState(seatsFor(kind)[0]),[privateTurn,setPrivateTurn]=useState(true);
+  const [local,setLocal]=useState(()=>invitedCode?null:practice.get(localKey)||null),[count,setCount]=useState(seatsFor(kind)[0]),[privateTurn,setPrivateTurn]=useState(true);
   const soloKey=localKey+'/solo';
-  const [solo,setSolo]=useState(()=>!!practice.get(soloKey)),[onlineMenu,setOnlineMenu]=useState(false);
-  const [table,setTable]=useState(null),[lobbies,setLobbies]=useState([]),[code,setCode]=useState('');
+  const [solo,setSolo]=useState(()=>!!practice.get(soloKey)),[onlineMenu,setOnlineMenu]=useState(!!invitedCode);
+  const [table,setTable]=useState(null),[lobbies,setLobbies]=useState([]),[code,setCode]=useState(invitedCode);
+  const [shareLink,setShareLink]=useState(''),[copyStatus,setCopyStatus]=useState('');
+  const linkInput=useRef(null);
+  const inviteUrl=table?.code ? gameInvitationUrl(window.location,kind,table.code) : null;
+  async function shareTable(){
+    const result=await shareRoomInvitation(navigator,{title:appText(games[kind])+' · clipi',url:inviteUrl});
+    if(active.current&&result==='unavailable'){setShareLink(inviteUrl);setCopyStatus('');}
+  }
   const [issue,setIssue]=useState(''),[offline,setOffline]=useState(false),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false),[showRules,setShowRules]=useState(false);
   const [creditsOpen,setCreditsOpen]=useState(false),[sound,setSound]=useState(soundEnabled);
   const active=useRef(true),lock=useRef(false),sequence=useRef(0),refreshing=useRef(false);
@@ -120,8 +128,8 @@ export function Table({kind,uid,name,request,onBack}){
     const stamp=++sequence.current;
     try{
       const data=await request('/account-number',{op:'tableList',kind});
-      if(active.current&&stamp===sequence.current){update(data);setIssue('');}
-    }catch{if(active.current&&stamp===sequence.current){setOffline(true);setIssue(appText('تعذّر الاتصال بالطاولات. اللعب على نفس الجهاز متاح.'));}}
+      if(active.current&&stamp===sequence.current){update(data);}
+    }catch{if(active.current&&stamp===sequence.current){setOffline(true);}}
     finally{refreshing.current=false;}
   }
   useEffect(()=>{
@@ -147,7 +155,7 @@ export function Table({kind,uid,name,request,onBack}){
   }
   function localSave(g){if(g)practice.set(localKey,g);else practice.delete(localKey);setLocal(g);setConfirm(false);}
   function send(action){
-    unlockGameAudio();if(action.type==='roll')gameSound('dice');
+    unlockGameAudio();
     if(!local){void command('tableMove',{action});return;}
     if(solo&&local.turn!==0)return;
     try{const next=move(local,action);if(!solo&&next.turn!==local.turn)setPrivateTurn(true);localSave(next);setIssue('');}
@@ -175,13 +183,13 @@ export function Table({kind,uid,name,request,onBack}){
   const names=local?Array.from({length:local.count},(_,i)=>!solo?'لاعب '+(i+1):i===0?'أنت':kind==='jackaroo'&&i===2?'شريكك':'الكمبيوتر '+i):table?.players||[];
   return <View style={[styles.panel,{flex:1,minHeight:0,padding:6,gap:4},theme&&{borderWidth:3,borderColor:theme.color}]}>
     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:4}}>
-      <IconAction symbol="×" label={appText("رجوع للألعاب")} onPress={onBack}/>
-      <IconAction symbol="?" label={appText("قواعد الطاولة")} selected={showRules} onPress={()=>{setShowRules(v=>!v);setShopOpen(false);setRankOpen(false);}}/>
-      <IconAction symbol={sound?'🔊':'🔇'} label={appText(sound?'كتم أصوات اللعبة':'تشغيل أصوات اللعبة')} selected={sound} onPress={()=>{setGameSound(!sound);setSound(!sound)}}/>
-      <IconAction symbol="🛍" label={appText('متجر ثيمات الألعاب')} selected={shopOpen} onPress={()=>{setShopOpen(v=>!v);setShowRules(false);setRankOpen(false);void shopAction('tableCosmetics')}}/>
-      <IconAction symbol="🏆" label={appText('التصنيف العالمي')} selected={rankOpen} onPress={()=>{setRankOpen(v=>!v);setShowRules(false);setShopOpen(false);}}/>
+      <IconAction icon="close" label={appText("رجوع للألعاب")} onPress={onBack}/>
+      <IconAction icon="rules" label={appText("قواعد الطاولة")} selected={showRules} onPress={()=>{setShowRules(v=>!v);setShopOpen(false);setRankOpen(false);}}/>
+      <IconAction icon={sound?'sound':'muted'} label={appText(sound?'كتم أصوات اللعبة':'تشغيل أصوات اللعبة')} selected={sound} onPress={()=>{setGameSound(!sound);setSound(!sound)}}/>
+      <IconAction icon="shop" label={appText('متجر ثيمات الألعاب')} selected={shopOpen} onPress={()=>{setShopOpen(v=>!v);setShowRules(false);setRankOpen(false);void shopAction('tableCosmetics')}}/>
+      <IconAction icon="rank" label={appText('التصنيف العالمي')} selected={rankOpen} onPress={()=>{setRankOpen(v=>!v);setShowRules(false);setShopOpen(false);}}/>
     </View>
-    {!game&&<Text style={styles.heading}>{appText(games[kind])}</Text>}{showRules&&<GameOverlay onClose={()=>setShowRules(false)}><><Text style={styles.text}>{appText(rules[kind])}</Text>
+    {!game&&<GameCover kind={kind}/>}{showRules&&<GameOverlay onClose={()=>setShowRules(false)}><><Text style={styles.text}>{appText(rules[kind])}</Text>
       {!!credits[kind]&&<Action onPress={()=>setCreditsOpen(v=>!v)}>{appText("حقوق ملفات اللعبة")}</Action>}
       {creditsOpen&&!!credits[kind]&&<Text selectable style={[styles.text,{fontSize:12,textAlign:'left',writingDirection:'ltr'}]}>{'Kenney Boardgame Pack (CC0)\n'+credits[kind]}</Text>}</></GameOverlay>}
     {shopOpen&&<GameOverlay onClose={()=>setShopOpen(false)}><View style={{gap:8,padding:12,backgroundColor:'#18283b',borderRadius:12}}>
@@ -204,19 +212,31 @@ export function Table({kind,uid,name,request,onBack}){
       </>}
     </View></GameOverlay>}
     <GameBody playing={!!game}>
-    {(issue&&(local?!offline:onlineMenu||table))?<Text accessibilityLiveRegion="polite" style={styles.text}>{appText(issue)}</Text>:null}
-    {offline&&!local&&(onlineMenu||table)&&<Action onPress={refresh}>{appText("إعادة الاتصال")}</Action>}
+    {!!issue&&<Text accessibilityLiveRegion="polite" style={styles.text}>{uiError(issue)}</Text>}
+    {offline&&!local&&<><Text style={styles.text}>{appText('تعذّر الاتصال بالطاولات. اللعب على نفس الجهاز متاح.')}</Text><Action onPress={refresh}>{appText("إعادة الاتصال")}</Action></>}
     {!local&&!table&&<>
       {seatsFor(kind).length>1&&<View style={styles.row}>{seatsFor(kind).map(n=><Action key={n} selected={count===n} onPress={()=>setCount(n)}>{n+appText(' لاعبين')}</Action>)}</View>}
-      <Action selected onPress={()=>startLocal(true)}>{appText("تدريب ضد الكمبيوتر")}</Action>
+      <div className="arena-modes">
+        <ModeButton icon="world" label={appText('العب عالميًا')} disabled={busy||!request} onClick={()=>command('tableMatch',{count})}/>
+        <ModeButton icon="friends" label={appText('العب مع صديق')} disabled={busy||!request} onClick={()=>command('tableCreate',{count,inviteOnly:true})}/>
+      </div>
+      <Action selected={onlineMenu} onPress={()=>setOnlineMenu(v=>!v)}>{appText('انضم بالرمز')}</Action>
+      {onlineMenu&&<>
+        <TextInput value={code} autoCapitalize="characters" autoCorrect={false} maxLength={10} onChangeText={setCode} placeholder={appText("رمز الطاولة")} accessibilityLabel={appText("رمز الطاولة")} style={styles.input}/>
+        <Action selected disabled={busy||!request||!/^[a-f0-9]{10}$/i.test(code.trim())} onPress={()=>command('tableJoin',{code})}>{appText("انضم إلى الطاولة")}</Action>
+        {lobbies.map(t=><Action key={t.code} disabled={busy} onPress={()=>command('tableJoin',{code:t.code})}>{appText('انضم إلى ')+t.host+' · '+t.seats+' / '+(t.capacity||Math.max(...seatsFor(kind)))}</Action>)}
+      </>}
+      <Action onPress={()=>startLocal(true)}>{appText("تدريب ضد الكمبيوتر")}</Action>
       <Action onPress={()=>startLocal(false)}>{appText("العب مع أصحابك على نفس الجهاز")}</Action>
-      <Action selected={onlineMenu} onPress={()=>setOnlineMenu(v=>!v)}>{appText("طاولات الأونلاين")}</Action>
-      {onlineMenu&&<><Action selected disabled={busy||!request} onPress={()=>command('tableMatch',{count})}>{appText('بحث عن لاعبين أونلاين')}</Action><View style={styles.row}><Action selected disabled={busy||!request} onPress={()=>command('tableCreate',{count})}>{appText("إنشاء طاولة")}</Action></View>
-      <TextInput value={code} autoCapitalize="characters" autoCorrect={false} maxLength={10} onChangeText={setCode} placeholder={appText("رمز الطاولة")} accessibilityLabel={appText("رمز الطاولة")} style={styles.input}/>
-      <Action disabled={busy||!request||code.trim().length!==10} onPress={()=>command('tableJoin',{code})}>{appText("انضم بالرمز")}</Action>
-      {lobbies.map(t=><Action key={t.code} disabled={busy} onPress={()=>command('tableJoin',{code:t.code})}>{appText('انضم إلى ')+t.host+' · '+t.seats+' / '+Math.max(...seatsFor(kind))}</Action>)}</>}
     </>}
-    {!!table&&!local&&!game&&<><Text selectable style={styles.text}>{appText('رمز الطاولة · ')+table.code}</Text><Text style={styles.text}>{names.join('  ·  ')}</Text>
+    {invitedCode&&table&&table.code!==invitedCode&&<Text style={styles.text}>{appText('غادر طاولتك الحالية للانضمام إلى الدعوة.')}</Text>}
+    {!!table&&!local&&!game&&<>
+      <Text selectable style={styles.text}>{appText('رمز الطاولة · ')+table.code}</Text>
+      <Text style={styles.text}>{names.join('  ·  ')}</Text>
+      {!table.quick&&<Action onPress={shareTable}>{appText('مشاركة رابط الطاولة')}</Action>}
+      {shareLink===inviteUrl&&shareLink&&<><TextInput ref={linkInput} accessibilityLabel={appText('رابط الطاولة')} editable={false} selectTextOnFocus value={shareLink} style={styles.input}/>
+        <Action onPress={async()=>{const copied=await copyRoomInvitation(navigator,document,linkInput.current,shareLink);if(active.current)setCopyStatus(copied?'تم نسخ الرابط':'حدّد الرابط وانسخه.')}}>{appText('نسخ الرابط')}</Action>
+        {!!copyStatus&&<Text accessibilityLiveRegion="polite" style={styles.text}>{appText(copyStatus)}</Text>}</>}
       {table.phase==='lobby'&&table.quick?<Text accessibilityLiveRegion="polite" style={styles.text}>{appText('بحث عن لاعبين أونلاين')} · {names.length}/{table.targetSeats}</Text>:table.phase==='lobby'&&(table.me===0?<Action selected disabled={busy||offline||!seatsFor(kind).includes(names.length)} onPress={()=>command('tableStart')}>{appText("ابدأ الجولة")}</Action>:<Text style={styles.text}>{appText("بانتظار المضيف لبدء الجولة")}</Text>)}</>}
     {!local&&table?.phase==='playing'&&<View style={{padding:10,borderRadius:12,backgroundColor:'#1d2d40',gap:6}}><Text style={styles.heading}>{appText('وقت الدور')} · {seconds}s</Text><View style={{height:6,borderRadius:3,backgroundColor:'#35485e',overflow:'hidden'}}><View style={{height:6,width:(seconds/60*100)+'%',backgroundColor:seconds<=10?'#ec725e':'#e5bd69'}}/></View></View>}
     {!!game&&(local&&!solo&&kind==='jackaroo'&&privateTurn&&game.winner===null?<Action selected onPress={()=>setPrivateTurn(false)}>{appText('مرّر الجهاز إلى ')+names[me]+appText(' · اعرض أوراقي')}</Action>:
@@ -228,22 +248,11 @@ export function Table({kind,uid,name,request,onBack}){
   </View>;
 }
 function GameBody({playing,children}){return playing?<View style={{flex:1,minHeight:0,gap:4}}>{children}</View>:<ScrollView style={{flex:1}} contentContainerStyle={{gap:6}} keyboardShouldPersistTaps="handled">{children}</ScrollView>;}
-// Original Clipi vector badge, inspired by the supplied visual references.
-function PoolBadge(){
-  return <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><defs><linearGradient id="clipiPoolBlue" x2="0" y2="1"><stop stopColor="#13b9ec"/><stop offset="1" stopColor="#034879"/></linearGradient><radialGradient id="clipiPoolGloss" cx=".28" cy=".2" r=".85"><stop stopColor="#fff" stopOpacity=".85"/><stop offset=".32" stopColor="#fff" stopOpacity="0"/><stop offset="1" stopColor="#000" stopOpacity=".45"/></radialGradient></defs><rect width="64" height="64" rx="12" fill="url(#clipiPoolBlue)"/>{[[19,24,14,'#ffcc29',1],[44,22,14,'#e22532',3],[34,36,18,'#13171e',8]].map(([x,y,r,color,n])=><g key={n}><ellipse cx={x+1} cy={y+r*.8} rx={r} ry={r*.45} fill="#002d47" opacity=".4"/><circle cx={x} cy={y} r={r} fill={color}/><circle cx={x} cy={y} r={r} fill="url(#clipiPoolGloss)"/><circle cx={x} cy={y} r={r*.5} fill="#fff9e5"/><text x={x} y={y+r*.22} textAnchor="middle" fontSize={r*.78} fontWeight="900" fill="#13171e">{n}</text></g>)}<path d="M-3 62 L22 44" stroke="#bc782b" strokeWidth="8" strokeLinecap="round"/><path d="M14 50 L24 42" stroke="#d9b873" strokeWidth="5" strokeLinecap="round"/><path d="M23 43 L26 41" stroke="#a7dded" strokeWidth="4"/></svg>;
-}
-export default function ProfileGames({uid,name,request}){
-  const [kind,setKind]=useState(null);
-  if(kind)return <Modal visible animationType="fade" onRequestClose={()=>setKind(null)}><View style={{flex:1,backgroundColor:colors.surface}}><View style={{flex:1,minHeight:0,padding:4}}><Table key={uid+kind} kind={kind} uid={uid} name={name} request={request} onBack={()=>setKind(null)}/></View></View></Modal>;
-  const covers={jackaroo:require('./assets/tables37/jackaroo-walnut.jpg')};
-  return <View style={{gap:12,backgroundColor:'#101a29',padding:12,borderRadius:22}}>
-    <View style={{flexDirection:'row',justifyContent:'space-around',alignItems:'flex-start',gap:8}}>
-      {Object.entries(games).map(([key,label],i)=><Pressable key={key} accessibilityRole="button" accessibilityLabel={appText(label)} onPress={()=>setKind(key)} style={{flex:1,minWidth:0,alignItems:'center',gap:6,paddingVertical:6}}>
-        <View accessible={false} style={{width:64,height:64,overflow:'hidden',borderRadius:15,borderWidth:1,borderColor:'#a78c60',backgroundColor:['#203c34','#3a2920','#123d3d'][i],alignItems:'center',justifyContent:'center'}}>
-          {key==='ludo'?<View style={{width:58,height:58}}><LudoBadge/></View>:covers[key]?<Image source={covers[key]} resizeMode="cover" style={{width:64,height:64}}/>:<PoolBadge/>}
-        </View>
-        <Text numberOfLines={2} style={{fontSize:13,color:'#fff4dc',fontWeight:'700',textAlign:'center'}}>{appText(label)}</Text>
-      </Pressable>)}
-    </View>
-  </View>;
+export default function ProfileGames({uid,name,request,invitation,onDismissInvitation}){
+  const [kind,setKind]=useState(invitation?.kind||null);
+  function close(){setKind(null);onDismissInvitation?.();}
+  if(kind)return <Modal visible animationType="fade" onRequestClose={close}><View style={{flex:1,backgroundColor:colors.surface,padding:4}}>
+    <Table key={uid+kind} kind={kind} uid={uid} name={name} request={request} invitedCode={invitation?.kind===kind?invitation.code:''} onBack={close}/>
+  </View></Modal>;
+  return <div className="arena-gallery">{Object.keys(games).map(key=><GameCover key={key} kind={key} onPress={()=>setKind(key)}/>)}</div>;
 }

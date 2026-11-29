@@ -15,3 +15,7 @@ await mkdir('dist/shorts/starter',{recursive:true});
 for(const id of ['palace','aurora','dunes']){
   for(const ext of ['mp4','jpg'])await copyFile('assets/shorts/'+id+'.'+ext,'dist/shorts/starter/'+id+'.'+ext);
 }
+
+await mkdir('dist/game-art',{recursive:true});
+for(const id of ['welcome','ludo','jackaroo','pool'])
+  await copyFile('assets/arena/'+id+'.jpg','dist/game-art/'+id+'.jpg');

@@ -201,3 +201,31 @@ test('expired turn is closed without recording fake results',async()=>{
  assert.equal((await call('b','tableList')).table,null);
  assert.equal((await call('a','tableRanking')).personal.played,0);
 });
+
+for (const [kind,count] of [['ludo',2],['jackaroo',4],['pool',2]]) {
+  test(kind+' friend invitations stay off the global list and survive reconnects',async()=>{
+    const call=api(kind);
+    const {table}=await call('host','tableCreate',{inviteOnly:true,count});
+    const {code}=table;
+    assert.equal(table.inviteOnly,true);
+    assert.deepEqual((await call('outsider','tableList')).lobbies,[]);
+    assert.notEqual((await call('outsider','tableMatch',{count})).table.code,code);
+    const members=['host','friend','mate','partner'].slice(0,count);
+    for(const uid of members.slice(1))assert.equal((await call(uid,'tableJoin',{code})).table.code,code);
+    const lobby=(await call('host','tableList')).table;
+    assert.equal((await call('host','tableStart',{code,rev:lobby.rev})).table.phase,'playing');
+    for(const [seat,uid] of members.entries()){
+      const state=(await call(uid,'tableList')).table;
+      assert.deepEqual([state.code,state.me,state.players.length],[code,seat,count]);
+    }
+  });
+  test(kind+' simultaneous worldwide searches use one table',async()=>{
+    const call=api(kind);
+    const players=Array.from({length:count},(_,i)=>'online'+i);
+    const results=await Promise.all(players.map(uid=>call(uid,'tableMatch',{count})));
+    assert.ok(results.every(r=>r.status===200));
+    assert.equal(new Set(results.map(r=>r.table.code)).size,1);
+    const {table}=await call(players[0],'tableList');
+    assert.equal(table.phase,'playing');assert.equal(table.players.length,count);
+  });
+}

@@ -1,5 +1,8 @@
 import {uiError,ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
 import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,FriendPicker,InviteInbox,MicFreedom} from './BroadcastFriends';
+import {GameCover,RoomGameSwitch} from './GameGallery';
+import WelcomeScreen from './WelcomeScreen';
+import {gameInvitation} from './game-invitations.mjs';
 import PkChallenges from './PkChallenges';
 import {PkOpponent,PkScore} from './PkStage';
 import RoomHostCard,{useRoomHost} from './RoomHostCard';
@@ -674,7 +677,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           <WindowControl icon={['themes','filter','people','friends','admins'].includes(roomMenu)?'‹':'×'} label={['themes','filter','people','friends','admins'].includes(roomMenu)?ui("رجوع"):ui("إغلاق")} onPress={goBackFromRoomMenu}/>
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.roomMenuItems}>
-          {roomMenu==='roomGames'&&audio&&!officialHelp?<>{roomGames.map(([kind,label])=><RoomOption key={kind} title={(roomGame===kind?'✓ ':'')+appText(label)} onPress={()=>{setRoomGame(kind);setRoomMenu(null)}}/>)}<RoomOption title={appText('محادثة عادية')} onPress={()=>{setRoomGame(null);setRoomMenu(null)}}/></>:roomMenu==='admins'&&canApprove?<RoomAdmins act={membership.act}/>:roomMenu==='friends'&&canApprove?<FriendPicker act={membership.act} locale={locale}/>:roomMenu==='cover'&&canEditCover?<>
+          {roomMenu==='roomGames'&&audio&&!officialHelp?<>{roomGames.map(([kind])=><GameCover key={kind} kind={kind} onPress={()=>{setRoomGame(kind);setRoomMenu(null)}}/>)}<RoomOption title={appText('محادثة عادية')} onPress={()=>{setRoomGame(null);setRoomMenu(null)}}/></>:roomMenu==='admins'&&canApprove?<RoomAdmins act={membership.act}/>:roomMenu==='friends'&&canApprove?<FriendPicker act={membership.act} locale={locale}/>:roomMenu==='cover'&&canEditCover?<>
             <RoomOption title={appText('اختيار غلاف البث')} disabled={roomActionPending} onPress={()=>editRoomCover()}/>
             <RoomOption title={appText('إزالة الغلاف')} disabled={roomActionPending} onPress={()=>editRoomCover(true)}/>
           </>:roomMenu==='filter'&&canApprove?<>
@@ -836,7 +839,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     </View>
     {audio&&<RoomMedia onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(audioCanPublish)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/>}
     </View>
-    {audio&&!officialHelp&&roomGame&&!minimized&&!keyboardOn&&<View testID="room-game-panel" style={{flex:1,minHeight:0,overflow:"hidden",backgroundColor:"#142747"}}><ScrollView nestedScrollEnabled contentContainerStyle={{flexGrow:1,minHeight:340}} keyboardShouldPersistTaps="handled"><View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"center"}}>{roomGames.map(([kind,label])=><Small key={kind} title={(roomGame===kind?"✓ ":"")+appText(label)} onPress={()=>setRoomGame(kind)}/>)}</View><EmbeddedGameTable key={room.id+"/"+userId+"/"+roomGame} kind={roomGame} uid={userId} name={username} request={mediaRequest} onBack={()=>setRoomGame(null)}/></ScrollView></View>}
+    {audio&&!officialHelp&&roomGame&&!minimized&&!keyboardOn&&<View testID="room-game-panel" style={{flex:1,minHeight:0,overflow:"hidden",backgroundColor:"#142747"}}><ScrollView nestedScrollEnabled contentContainerStyle={{flexGrow:1,minHeight:340}} keyboardShouldPersistTaps="handled"><RoomGameSwitch selected={roomGame} onSelect={setRoomGame}/><EmbeddedGameTable key={room.id+"/"+userId+"/"+roomGame} kind={roomGame} uid={userId} name={username} request={mediaRequest} onBack={()=>setRoomGame(null)}/></ScrollView></View>}
     {!audio&&<View pointerEvents="none" style={{height:Math.max(0,Math.min(200,roomViewport*.40-micStageHeight)),flexShrink:1}}/>}
     {!audio&&membership.state?.pk&&!minimized&&!keyboardOn&&<PkScore pk={membership.state.pk}/>}
     <View style={{flex:1,minHeight:0,overflow:'hidden',justifyContent:'flex-end'}}>
@@ -997,6 +1000,19 @@ export default function App(){
   const [reportComment,setReportComment]=useState(null);
   const [initialShort,setInitialShort]=useState(()=>new URLSearchParams(location.hash.slice(1)).get('short'));
   const [user,setUser]=useState(null);
+  const [tableInvite,setTableInvite]=useState(null);
+  const [welcomeSeen,setWelcomeSeen]=useState(()=>{try{return sessionStorage.getItem('clipi.welcome.user')}catch{return null}});
+  function dismissTableInvite(){
+    setTableInvite(null);
+    const url=new URL(location.href);
+    if(!gameInvitation(url))return;
+    url.searchParams.delete('game');url.searchParams.delete('table');
+    window.history.replaceState(window.history.state,'',url);
+  }
+  function finishWelcome(){
+    setWelcomeSeen(user.uid);
+    try{sessionStorage.setItem('clipi.welcome.user',user.uid)}catch{}
+  }
   const [identity,setIdentity]=useState(null),[numberError,setNumberError]=useState('');
   async function numbers(op='read',number){
     const who=auth().currentUser;
@@ -1206,6 +1222,8 @@ export default function App(){
         }catch(e){console.warn('Profile load failed',e.message)}
         await openRoomInvitation(u,()=>active);
       }else{
+        setWelcomeSeen(null);setTableInvite(null);
+        try{sessionStorage.removeItem('clipi.welcome.user')}catch{}
         setConfirmation(null);setSmsCode('');setAvatar('👤');setBlockedUsers([]);
         setName('');setRoomError('');
         go('login');
@@ -1431,6 +1449,11 @@ export default function App(){
       window.history.replaceState(window.history.state,'',target);
       go('profile');return;
     }
+    const invite=gameInvitation(location);
+    if(invite){
+      setTableInvite(invite);
+      go('profileGames');return;
+    }
     const id=roomInvitationId(location);
     const isCurrentInvite=()=>isCurrent()&&roomInvitationId(location)===id;
     if(id===helpRoom.id){enterRoom(helpRoom);return;}
@@ -1580,6 +1603,7 @@ export default function App(){
       try{await piLogin()}catch(error){setAuthError(uiError(error))}finally{setBusy(false)}
     }}/>
   </>);
+  if(page==='home'&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={finishWelcome}/>;
   if(page==='home')return <ShortVideoHome roomLabels={menu} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{
     setInitialShort(clip);
     if(own || uid===user.uid){go('profile');return;}
@@ -1711,7 +1735,7 @@ export default function App(){
     <AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>
     <ProfileShorts playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid} translate={ui}/>
   </HubScreen>;
-  if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><ProfileGames key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
+  if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><ProfileGames invitation={tableInvite} onDismissInvitation={dismissTableInvite} key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
   if(page==='agencies')return <HubScreen title={menu.agencies} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><AgencyScreen key={user.uid} request={mediaRequest}/></HubScreen>;
   if(page==='profile')return <HubScreen title={menu.account}
     action={{label:menu.settings,onPress:()=>go('accountSettings')}} dock={nav()}>

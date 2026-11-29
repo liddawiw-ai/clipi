@@ -77,6 +77,7 @@ export async function checkNavigation(browser) {
           name.endsWith('.js') ? 'application/javascript' : 'text/css',
           Buffer.from(bundle.get(name))
         );
+      if(name.startsWith('/game-art/'))return send('image/jpeg',readFileSync(new URL('../../assets/arena/'+path.basename(name),import.meta.url)));
       if (name.startsWith('/shorts/starter/'))
         return send(
           name.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg',
