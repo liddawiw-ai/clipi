@@ -1,6 +1,5 @@
 import {uiError,ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
 import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,FriendPicker,InviteInbox,MicFreedom} from './BroadcastFriends';
-import {GameCover,RoomGameSwitch} from './GameGallery';
 import WelcomeScreen from './WelcomeScreen';
 import {gameInvitation} from './game-invitations.mjs';
 import PkChallenges from './PkChallenges';
@@ -677,7 +676,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           <WindowControl icon={['themes','filter','people','friends','admins'].includes(roomMenu)?'‹':'×'} label={['themes','filter','people','friends','admins'].includes(roomMenu)?ui("رجوع"):ui("إغلاق")} onPress={goBackFromRoomMenu}/>
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.roomMenuItems}>
-          {roomMenu==='roomGames'&&audio&&!officialHelp?<>{roomGames.map(([kind])=><GameCover key={kind} kind={kind} onPress={()=>{setRoomGame(kind);setRoomMenu(null)}}/>)}<RoomOption title={appText('محادثة عادية')} onPress={()=>{setRoomGame(null);setRoomMenu(null)}}/></>:roomMenu==='admins'&&canApprove?<RoomAdmins act={membership.act}/>:roomMenu==='friends'&&canApprove?<FriendPicker act={membership.act} locale={locale}/>:roomMenu==='cover'&&canEditCover?<>
+          {roomMenu==='roomGames'&&audio&&!officialHelp?<>{roomGames.map(([kind,label])=><RoomOption key={kind} title={(roomGame===kind?'✓ ':'')+appText(label)} onPress={()=>{setRoomGame(kind);setRoomMenu(null)}}/>)}<RoomOption title={appText('محادثة عادية')} onPress={()=>{setRoomGame(null);setRoomMenu(null)}}/></>:roomMenu==='admins'&&canApprove?<RoomAdmins act={membership.act}/>:roomMenu==='friends'&&canApprove?<FriendPicker act={membership.act} locale={locale}/>:roomMenu==='cover'&&canEditCover?<>
             <RoomOption title={appText('اختيار غلاف البث')} disabled={roomActionPending} onPress={()=>editRoomCover()}/>
             <RoomOption title={appText('إزالة الغلاف')} disabled={roomActionPending} onPress={()=>editRoomCover(true)}/>
           </>:roomMenu==='filter'&&canApprove?<>
@@ -839,7 +838,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     </View>
     {audio&&<RoomMedia onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(audioCanPublish)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/>}
     </View>
-    {audio&&!officialHelp&&roomGame&&!minimized&&!keyboardOn&&<View testID="room-game-panel" style={{flex:1,minHeight:0,overflow:"hidden",backgroundColor:"#142747"}}><ScrollView nestedScrollEnabled contentContainerStyle={{flexGrow:1,minHeight:340}} keyboardShouldPersistTaps="handled"><RoomGameSwitch selected={roomGame} onSelect={setRoomGame}/><EmbeddedGameTable key={room.id+"/"+userId+"/"+roomGame} kind={roomGame} uid={userId} name={username} request={mediaRequest} onBack={()=>setRoomGame(null)}/></ScrollView></View>}
+    {audio&&!officialHelp&&roomGame&&!minimized&&!keyboardOn&&<View testID="room-game-panel" style={{flex:1,minHeight:0,overflow:"hidden",backgroundColor:"#142747"}}><ScrollView nestedScrollEnabled contentContainerStyle={{flexGrow:1,minHeight:340}} keyboardShouldPersistTaps="handled"><View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"center"}}>{roomGames.map(([kind,label])=><Small key={kind} title={(roomGame===kind?"✓ ":"")+appText(label)} onPress={()=>setRoomGame(kind)}/>)}</View><EmbeddedGameTable key={room.id+"/"+userId+"/"+roomGame} kind={roomGame} uid={userId} name={username} request={mediaRequest} onBack={()=>setRoomGame(null)}/></ScrollView></View>}
     {!audio&&<View pointerEvents="none" style={{height:Math.max(0,Math.min(200,roomViewport*.40-micStageHeight)),flexShrink:1}}/>}
     {!audio&&membership.state?.pk&&!minimized&&!keyboardOn&&<PkScore pk={membership.state.pk}/>}
     <View style={{flex:1,minHeight:0,overflow:'hidden',justifyContent:'flex-end'}}>

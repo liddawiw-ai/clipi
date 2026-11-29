@@ -67,17 +67,17 @@ const TableSurface = memo(function TableSurface({unit:u,theme}) {
   return <View pointerEvents="none" style={[StyleSheet.absoluteFill,{direction:'ltr'}]}>
     <View style={[rect(0,0,w,h),{borderRadius:6*u,backgroundColor:'#16171b',borderWidth:1.1*u,borderColor:'#b9a9a2'}]}/>
     <View style={[rect(1.15*u,1.15*u,w-2.3*u,h-2.3*u),{borderRadius:4.8*u,borderWidth:.5*u,borderColor:'#b5a49c'}]}/>
-    <View style={[rect((rails-1.45)*u,(rails-1.45)*u,(tableWidth+2.9)*u,(tableHeight+2.9)*u),{borderRadius:2*u,backgroundColor:'#152b3a'}]}/>
-    <View style={[rect(rails*u,rails*u,tableWidth*u,tableHeight*u),{backgroundColor:theme?.color||'#11496a',backgroundImage:'radial-gradient(ellipse at 45% 32%,rgba(81,193,216,.34),transparent 75%),repeating-linear-gradient(120deg,transparent 0 2px,rgba(0,0,0,.04) 2px 3px)'}]}/>
-    <View style={[rect((rails+1.2)*u,(rails+1.2)*u,(tableWidth-2.4)*u,(tableHeight-2.4)*u),{borderWidth:.34*u,borderColor:'#52849a'}]}/>
+    <View style={[rect((rails-1.45)*u,(rails-1.45)*u,(tableWidth+2.9)*u,(tableHeight+2.9)*u),{borderRadius:2*u,backgroundColor:'#400b0e'}]}/>
+    <View style={[rect(rails*u,rails*u,tableWidth*u,tableHeight*u),{backgroundColor:theme?.color||'#a20d19'}]}/>
+    <View style={[rect((rails+1.2)*u,(rails+1.2)*u,(tableWidth-2.4)*u,(tableHeight-2.4)*u),{borderWidth:.34*u,borderColor:'#d64a4d'}]}/>
     {[-1,1].map(s=><React.Fragment key={s}>
-      {[7,95].map(y=><View key={y} style={[rect((s===-1?rails-1.2:rails+tableWidth-1.45)*u,(y+rails)*u,2.65*u,74*u),{backgroundColor:'#102e3c',borderColor:'#4c7986',borderWidth:.25*u,borderRadius:1.25*u}]}/>)}
-      <View style={[rect((rails+7)*u,(s===-1?rails-1.2:rails+tableHeight-1.45)*u,86*u,2.65*u),{backgroundColor:'#102e3c',borderColor:'#4c7986',borderWidth:.25*u,borderRadius:1.25*u}]}/>
+      {[7,95].map(y=><View key={y} style={[rect((s===-1?rails-1.2:rails+tableWidth-1.45)*u,(y+rails)*u,2.65*u,74*u),{backgroundColor:'#4b1015',borderColor:'#b84449',borderWidth:.25*u,borderRadius:1.25*u}]}/>)}
+      <View style={[rect((rails+7)*u,(s===-1?rails-1.2:rails+tableHeight-1.45)*u,86*u,2.65*u),{backgroundColor:'#4b1015',borderColor:'#b84449',borderWidth:.25*u,borderRadius:1.25*u}]}/>
     </React.Fragment>)}
     <View style={[stroke((rails+4)*u,(rails+133)*u,(rails+96)*u,(rails+133)*u,.24*u,'rgba(216,239,217,.18)')]}/>
     {[49,134].map(y=><View key={y} style={[circle((rails+50)*u,(rails+y)*u,.6*u),{backgroundColor:'#9dbbad'}]}/>)}
     {pockets.map(([x,y],i)=><React.Fragment key={i}>
-      <View style={[circle((rails+x)*u,(rails+y)*u,5.1*u),{backgroundColor:'#304455',borderWidth:.38*u,borderColor:'#c4b5b4'}]}/>
+      <View style={[circle((rails+x)*u,(rails+y)*u,5.1*u),{backgroundColor:'#73131a',borderWidth:.38*u,borderColor:'#c4b5b4'}]}/>
       <View style={[circle((rails+x)*u,(rails+y)*u,4.25*u),{backgroundColor:'#100b0d',borderWidth:.55*u,borderColor:'#391015'}]}/>
       <View style={[circle((rails+x)*u,(rails+y+.62)*u,3.05*u),{backgroundColor:'#050406'}]}/>
     </React.Fragment>)}
@@ -295,7 +295,7 @@ export default function BilliardTable({game, me, locked, send,theme}) {
 }
 
 const styles=StyleSheet.create({
-  console:{backgroundColor:'#102234',borderColor:'#48637c',borderWidth:1,borderRadius:12,paddingHorizontal:1,paddingTop:4,paddingBottom:4,gap:4},
+  console:{backgroundColor:'#241015',borderColor:'#81534c',borderWidth:1,borderRadius:12,paddingHorizontal:1,paddingTop:4,paddingBottom:4,gap:4},
   inventory:{flexDirection:'row-reverse',alignItems:'center',justifyContent:'center',gap:15},
   remaining:{alignItems:'center',gap:3},group:{color:'#dbecdf',fontSize:12,fontWeight:'700'},
   rack:{flexDirection:'row',direction:'ltr',gap:3},rackBall:{width:10,height:10,borderRadius:5,alignItems:'center',justifyContent:'center',overflow:'hidden',borderWidth:.6,borderColor:'#b9be9d'},

@@ -53,8 +53,14 @@ export async function checkGameTables(browser) {
   async function games(page){
     await page.goto('https://arena.local/room?open=account');
     await page.getByRole('button',{name:/Games/}).first().click();
-    await page.locator('.arena-cover-art').first().waitFor();
-    await page.waitForFunction(()=>[...document.querySelectorAll('.arena-gallery img')].every(img=>img.complete&&img.naturalWidth>=700));
+    const tiles=page.getByTestId('game-folder').getByRole('button');
+    await tiles.first().waitFor();
+    assert.equal(await tiles.count(),3);
+    const bounds=await tiles.evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()));
+    assert.ok(bounds.every(box=>Math.abs(box.y-bounds[0].y)<1 && box.height<120));
+    assert.equal(await tiles.nth(0).locator('svg').count(),1);
+    assert.equal(await tiles.nth(2).locator('svg').count(),1);
+    await tiles.nth(1).locator('img').evaluate(img=>img.decode());
   }
   const button=(p,name)=>p.getByRole('button',{name,exact:true});
   async function login(p){
