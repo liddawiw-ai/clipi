@@ -102,6 +102,7 @@ export function Table({kind,uid,name,request,onBack,invitedCode=''}){
   const active=useRef(true),lock=useRef(false),sequence=useRef(0),refreshing=useRef(false);
   const [shopOpen,setShopOpen]=useState(false),[shop,setShop]=useState(null),[shopBusy,setShopBusy]=useState(false),[shopError,setShopError]=useState('');
   const shopLock=useRef(false);
+  const search=useRef(null);
   async function shopAction(op,item){
     if(!request||shopLock.current)return;
     shopLock.current=true;setShopBusy(true);setShopError('');
@@ -120,15 +121,27 @@ export function Table({kind,uid,name,request,onBack,invitedCode=''}){
   },[rankOpen,kind,request,table?.phase]);
 
   function update(data){
-    if(!data||!Object.hasOwn(data,'table'))throw Error(appText('خدمة الطاولات غير متاحة الآن'));
+    if(!data||!Object.prototype.hasOwnProperty.call(data,'table'))throw Error(appText('خدمة الطاولات غير متاحة الآن'));
+    if(data.table?.quick&&data.table.phase==='lobby'){
+      search.current??={count:data.table.targetSeats,anySeats:!!data.table.flexible};
+    }else if(data.table){search.current=null;}
     setTable(data.table);if(data.lobbies)setLobbies(data.lobbies);setOffline(false);
+  }
+  async function tableRequest(body){
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),12000);
+    try{return await request('/account-number',body,controller.signal);}
+    finally{clearTimeout(timeout);}
   }
   async function refresh(){
     if(!request||lock.current||refreshing.current||!active.current)return;
     refreshing.current=true;
     const stamp=++sequence.current;
     try{
-      const data=await request('/account-number',{op:'tableList',kind,visible:!document.hidden});
+      let data=await tableRequest({op:'tableList',kind,visible:!document.hidden});
+      if(active.current&&stamp===sequence.current&&!document.hidden&&!data.table&&search.current){
+        data=await tableRequest({op:'tableMatch',kind,name,...search.current});
+      }
       if(active.current&&stamp===sequence.current){update(data);}
     }catch{if(active.current&&stamp===sequence.current){setOffline(true);}}
     finally{refreshing.current=false;}
@@ -147,8 +160,10 @@ export function Table({kind,uid,name,request,onBack,invitedCode=''}){
   async function command(op,extra={}){
     if(lock.current)return;
     unlockGameAudio();lock.current=true;sequence.current++;setBusy(true);setIssue('');
+    if(op==='tableMatch')search.current=extra;
+    else if(['tableLeave','tableCreate','tableJoin'].includes(op))search.current=null;
     try{
-      const data=await request('/account-number',{kind,op,name,code:table?.code,rev:table?.rev,...extra});
+      const data=await tableRequest({kind,op,name,code:table?.code,rev:table?.rev,...extra});
       if(active.current){update(data);setConfirm(false);}
     }catch(e){
       if(active.current){setIssue(e.message||appText('تعذّر تسجيل العملية'));}
@@ -163,6 +178,7 @@ export function Table({kind,uid,name,request,onBack,invitedCode=''}){
     catch(e){setIssue(uiError(e));}
   }
   function startLocal(withBot){
+    search.current=null;sequence.current++;
     unlockGameAudio();setIssue('');setSolo(withBot);practice.set(soloKey,withBot);setPrivateTurn(!withBot);localSave(match(kind,count,Math.random,{partnerExchange:kind==='jackaroo'}));
   }
   useEffect(()=>{

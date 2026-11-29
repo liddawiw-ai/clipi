@@ -257,3 +257,18 @@ test('worldwide search excludes abandoned seats, private games and the viewer fr
  await call('third','tableMatch');
  assert.equal((await call('fourth','tableMatch')).table.phase,'playing');
 });
+
+for(const [kind,count] of [['ludo',2],['pool',2],['jackaroo',4]]){
+ test(kind+' returning search joins current worldwide opponents after its seat expires',async t=>{
+   t.mock.timers.enable({apis:['Date'],now:1000000});
+   const call=api(kind);
+   const old=await call('returning','tableMatch',{count});
+   t.mock.timers.tick(80000);
+   const waiting=await call('new','tableMatch',{count});
+   assert.notEqual(waiting.table.code,old.table.code);
+   for(let i=2;i<count;i++)await call('new'+i,'tableMatch',{count});
+   const result=await call('returning','tableMatch',{count});
+   assert.equal(result.table.code,waiting.table.code);
+   assert.equal(result.table.phase,'playing');
+ });
+}

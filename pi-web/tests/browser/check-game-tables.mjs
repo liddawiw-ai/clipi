@@ -109,15 +109,20 @@ export async function checkGameTables(browser) {
       await guests[0].getByText(/Turn time|\d+s/).first().waitFor();
       console.log('PASS signed-in private link, synchronized move and reconnect:',kind);
     }
-    const rivals=await Promise.all(['North','South'].map(uid=>open(uid)));
-    await Promise.all(rivals.map(async p=>{
-      await games(p);await button(p,'Ludo').click();await button(p,'Play worldwide').click();
-    }));
-    for(const page of rivals)await page.getByText(/\d+s/).first().waitFor();
-    const worldwide=await profileTables(q,'North',{op:'tableList',kind:'ludo'},v=>v);
-    assert.equal(worldwide.table.quick,true);
-    assert.deepEqual(worldwide.table.players.slice().sort(),['North','South']);
-    console.log('PASS simultaneous worldwide search via two mobile browsers');
+    for(const [kind,label,count] of [['ludo','Ludo',2],['jackaroo','Jackaroo',4],['pool','Billiards',2]]){
+      const rivals=await Promise.all(Array.from({length:count},(_,i)=>open(kind+'-world-'+i)));
+      await Promise.all(rivals.map(async page=>{await games(page);await button(page,label).click();}));
+      await button(rivals[0],'Play worldwide').click();
+      await rivals[0].getByText(/Waiting for online players/).first().waitFor();
+      // Simulate the server expiring the seat during a mobile connection interruption.
+      db.prepare("DELETE FROM game_tables WHERE kind=? AND phase='lobby'").run(kind);
+      await Promise.all(rivals.slice(1).map(page=>button(page,'Play worldwide').click()));
+      for(const page of rivals)await page.getByText(/Turn time/).first().waitFor();
+      const worldwide=await profileTables(q,kind+'-world-0',{op:'tableList',kind},v=>v);
+      assert.equal(worldwide.table.quick,true);
+      assert.equal(worldwide.table.players.length,count);
+      console.log('PASS worldwide search recovers and starts across mobile browsers:',kind);
+    }
     assert.deepEqual(errors,[]);
   }finally{await Promise.all(contexts.map(c=>c.close()));db.close();}
 }

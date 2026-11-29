@@ -38,8 +38,8 @@ function waitingPlayers(row,data,now){
 }
 function present(row,uid){
   if(!row)return null;
-  const {players,game,deadline,rematch=[],targetSeats,quick=false,inviteOnly=false}=JSON.parse(row.data),me=players.findIndex(p=>p.uid===uid);
-  return {code:row.code,kind:row.kind,rev:row.rev,phase:row.phase,me,quick,inviteOnly,targetSeats:targetSeats||Math.max(...seatsFor(row.kind)),players:players.map(p=>p.name),game:viewFor(game,me),deadline:row.phase==='playing'?(deadline||row.changed+turnMs):null,serverTime:Date.now(),rematchCount:rematch.length,rematchReady:rematch.includes(uid)};
+  const {players,game,deadline,rematch=[],targetSeats,quick=false,flexible=false,inviteOnly=false}=JSON.parse(row.data),me=players.findIndex(p=>p.uid===uid);
+  return {code:row.code,kind:row.kind,rev:row.rev,phase:row.phase,me,quick,flexible,inviteOnly,targetSeats:targetSeats||Math.max(...seatsFor(row.kind)),players:players.map(p=>p.name),game:viewFor(game,me),deadline:row.phase==='playing'?(deadline||row.changed+turnMs):null,serverTime:Date.now(),rematchCount:rematch.length,rematchReady:rematch.includes(uid)};
 }
 export async function profileTables(q,uid,input,json){
   const {op,kind}=input;
@@ -86,23 +86,23 @@ export async function profileTables(q,uid,input,json){
       if(op!=='tableList'&&op!=='tableMatch'&&op!=='tableCreate')return json({error:'انتهى وقت الدور'},409);
     }
   }
-  if(op==='tableList'){
-    if(active?.phase==='lobby'){
-      const data=JSON.parse(active.data);
-      if(data.quick){
-        const players=waitingPlayers(active,data,now);
-        const me=players.find(p=>p.uid===uid);
-        const heartbeat=me&&input.visible!==false&&now-me.seen>=20000;
-        if(heartbeat||players.length!==data.players.length){
-          if(heartbeat)me.seen=now;
-          data.players=players;
-          if(players.length)await q("UPDATE game_tables SET data=?,changed=?,rev=rev+1 WHERE code=? AND rev=?",
-            JSON.stringify(data),now,active.code,active.rev).run();
-          else await q('DELETE FROM game_tables WHERE code=? AND rev=?',active.code,active.rev).run();
-          active=await q('SELECT t.* FROM game_tables t JOIN game_members m ON m.code=t.code WHERE m.uid=? AND m.kind=?',uid,kind).first();
-        }
+  if((op==='tableList'||op==='tableMatch')&&active?.phase==='lobby'){
+    const data=JSON.parse(active.data);
+    if(data.quick){
+      const players=waitingPlayers(active,data,now);
+      const me=players.find(p=>p.uid===uid);
+      const heartbeat=me&&input.visible!==false&&now-me.seen>=20000;
+      if(heartbeat||players.length!==data.players.length){
+        if(heartbeat)me.seen=now;
+        data.players=players;
+        if(players.length)await q("UPDATE game_tables SET data=?,changed=?,rev=rev+1 WHERE code=? AND rev=?",
+          JSON.stringify(data),now,active.code,active.rev).run();
+        else await q('DELETE FROM game_tables WHERE code=? AND rev=?',active.code,active.rev).run();
+        active=await q('SELECT t.* FROM game_tables t JOIN game_members m ON m.code=t.code WHERE m.uid=? AND m.kind=?',uid,kind).first();
       }
     }
+  }
+  if(op==='tableList'){
     const {results}=await q(`SELECT code,changed,data FROM game_tables
       WHERE kind=? AND phase='lobby' AND changed>=? AND COALESCE(json_extract(data,'$.inviteOnly'),0)=0
       AND (COALESCE(json_extract(data,'$.quick'),0)=0 OR changed>=?)
