@@ -1,6 +1,7 @@
 import {uiError,ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
 import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,FriendPicker,InviteInbox,MicFreedom} from './BroadcastFriends';
 import PkChallenges from './PkChallenges';
+import {PkOpponent,PkScore} from './PkStage';
 import RoomHostCard,{useRoomHost} from './RoomHostCard';
 import {BroadcastName,PreviousRooms,openPreviousBroadcast} from './BroadcastRooms';
 import {accountLabels} from './AccountLabels';
@@ -784,7 +785,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {audio&&(!roomTheme||officialHelp)&&<GoldFrame stage tone="audioRoom"/>}
     {officialHelp&&<Image accessible={false} pointerEvents="none" source={helpCoverImage} resizeMode="contain" style={{position:'absolute',width:'72%',height:'45%',left:'14%',top:'33%'}}/>}
     {roomTheme&&!officialHelp&&<Image pointerEvents="none" resizeMode="cover" style={[StyleSheet.absoluteFillObject,{width:'100%',height:'100%'}]} source={{uri:MEDIA_ENDPOINT+'/themes/'+(['palace','aurora','dunes'].includes(roomTheme)?roomTheme+'.jpg':encodeURIComponent(room.id)+'/'+roomTheme)}}/>}
-    {!audio&&<View style={StyleSheet.absoluteFillObject}><RoomMedia onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} guestMedia={isHost?null:guestMedia} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(videoCanPublish)+String(!!self?.muted)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/></View>}
+    {!audio&&<View style={membership.state?.pk?.state==='active'?{position:'absolute',top:0,left:0,width:'50%',height:'54%',overflow:'hidden'}:StyleSheet.absoluteFillObject}><RoomMedia onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} guestMedia={isHost?null:guestMedia} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(videoCanPublish)+String(!!self?.muted)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/></View>}
+    {!audio&&membership.state?.pk?.state==='active'&&!minimized&&<View style={{position:'absolute',top:0,right:0,width:'50%',height:'54%',overflow:'hidden'}}><PkOpponent pk={membership.state.pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted}/></View>}
     <Modal visible={!!(report||messageMenu)&&!minimized} transparent animationType="fade"
       onRequestClose={()=>{setReport(null);setMessageMenu(null)}}>
       <View style={S.roomMenuOverlay}><View style={S.roomMenuPanel}>
@@ -836,6 +838,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     </View>
     {audio&&!officialHelp&&roomGame&&!minimized&&!keyboardOn&&<View testID="room-game-panel" style={{flex:1,minHeight:0,overflow:"hidden",backgroundColor:"#142747"}}><ScrollView nestedScrollEnabled contentContainerStyle={{flexGrow:1,minHeight:340}} keyboardShouldPersistTaps="handled"><View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"center"}}>{roomGames.map(([kind,label])=><Small key={kind} title={(roomGame===kind?"✓ ":"")+appText(label)} onPress={()=>setRoomGame(kind)}/>)}</View><EmbeddedGameTable key={room.id+"/"+userId+"/"+roomGame} kind={roomGame} uid={userId} name={username} request={mediaRequest} onBack={()=>setRoomGame(null)}/></ScrollView></View>}
     {!audio&&<View pointerEvents="none" style={{height:Math.max(0,Math.min(200,roomViewport*.40-micStageHeight)),flexShrink:1}}/>}
+    {!audio&&membership.state?.pk&&!minimized&&!keyboardOn&&<PkScore pk={membership.state.pk}/>}
     <View style={{flex:1,minHeight:0,overflow:'hidden',justifyContent:'flex-end'}}>
     {canApprove&&stagePanelVisible&&!keyboardOn&&<ScrollView style={mediaStyles.requests}>
       {!requests.length&&<Text style={S.white}>{ui("لا توجد طلبات مايك")}</Text>}
