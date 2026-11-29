@@ -11,7 +11,7 @@ import {shortSchema} from './short-videos.mjs';
 import {walletSchema,paidBalance} from './diamond-wallet.mjs';
 import {diamondGifts} from './diamond-gifts.mjs';
 // Room membership is scoped to a browser visit. Seat allocation is one atomic D1 statement.
-import {pkSchema,pkOperation} from './pk-challenges.mjs';
+import {pkSchema,pkOperation,pkSnapshot} from './pk-challenges.mjs';
 const tables = [
   ...pkSchema,
   earningsPreferences,
@@ -60,6 +60,7 @@ const tables = [
   'CREATE TABLE IF NOT EXISTS room_host(room TEXT PRIMARY KEY,uid TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS room_lock(room TEXT,slot INTEGER,PRIMARY KEY(room,slot))',
   ...walletSchema,
+  `CREATE TRIGGER IF NOT EXISTS pk_stamp_paid_gift AFTER INSERT ON paid_room_gift BEGIN INSERT OR IGNORE INTO pk_gift_clock(sender,nonce,stamp) VALUES(NEW.sender,NEW.nonce,unixepoch()); END`,
   ...roomHistorySchema,
   ...broadcastAccessSchema,
   ...agencySchema,
@@ -409,5 +410,6 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const wallet=await q('SELECT '+paidBalance+' AS diamonds',user,user).first();
   const theme=await q('SELECT theme FROM room_theme WHERE room=?',room).first();
   const locks=await q('SELECT slot FROM room_lock WHERE room=?',room).all();
-  return json({shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse(),chat:history.results.reverse()});
+  const pk=type==='video'?await pkSnapshot(q,room,now):null;
+  return json({pk,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse(),chat:history.results.reverse()});
 }
