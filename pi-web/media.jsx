@@ -18,8 +18,8 @@ function RoomSpeaker({muted}){
   },[canPlayAudio,muted,startAudio]);
   return <RoomAudioRenderer muted={muted}/>;
 }
-export function LiveKitRoom({children,speakerMuted,...props}){
- return <BrowserRoom {...props}><RoomSpeaker muted={speakerMuted}/>{children}</BrowserRoom>;
+export function LiveKitRoom({children,speakerMuted,renderAudio=true,...props}){
+ return <BrowserRoom {...props}>{renderAudio&&<RoomSpeaker muted={speakerMuted}/>}{children}</BrowserRoom>;
 }
 export function VideoTrack({trackRef}){
  return <Video trackRef={trackRef} playsInline style={{width:'100%',height:'100%',objectFit:'cover',position:'absolute',inset:0}}/>;

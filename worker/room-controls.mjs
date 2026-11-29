@@ -84,9 +84,13 @@ const tables = [
         AND NOT EXISTS (SELECT 1 FROM diamond_gift d WHERE d.sender=s.sender AND d.nonce=s.nonce)`,
   'CREATE INDEX IF NOT EXISTS room_chat_recent ON room_chat(room,id)'
 ];
-let initialized=false;
+let initializing;
 export async function roomStore(db) {
-  if(!initialized){await db.batch(tables.map(sql=>db.prepare(sql)));initialized=true}
+  initializing??=Promise.resolve().then(()=>db.batch(tables.map(sql=>db.prepare(sql)))).catch(error=>{
+    initializing=undefined;
+    throw error;
+  });
+  await initializing;
   return (sql,...args)=>db.prepare(sql).bind(...args);
 }
 // Existing audio rooms use seat 0 for the owner's main mic and for listeners.
@@ -106,8 +110,10 @@ async function pinHash(secret,room,pin){
 export async function roomControls({env,input,room,user,host,ownerUid,type,path,json,disconnect,mediaToken,roomTitle=''}){
   const q=await roomStore(env.PI_GIFTS_DB);
   const now=Math.floor(Date.now()/1000), cutoff=now-90;
-  const policy=await q('SELECT * FROM room_policy WHERE room=?',room).first();
-  const member=await q('SELECT * FROM room_member WHERE room=? AND uid=?',room,user).first();
+  const [policy,member]=await Promise.all([
+    q('SELECT * FROM room_policy WHERE room=?',room).first(),
+    q('SELECT * FROM room_member WHERE room=? AND uid=?',room,user).first()
+  ]);
   const visit=input.session;
   if(member?.banned)return json({error:'أخرجك المضيف من الغرفة'},403);
   if(path==='/token'){
@@ -394,22 +400,22 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     q('DELETE FROM room_chat WHERE room=? AND id=? AND (uid=? OR (?=1 AND (uid<>? OR ?=1)))',room,input.id,user,Number(moderator),ownerUid,Number(appStaff))
   ]);
   if(member&&now-member.seen>=20)await q('UPDATE room_member SET seen=? WHERE room=? AND uid=? AND visit=?',now,room,user,visit).run();
-  const [people,settings,history,pinned]=await Promise.all([
+  const [people,settings,history,pinned,events,wallet,theme,locks,challenge]=await Promise.all([
     q('SELECT m.uid,m.name,m.frame,CASE WHEN m.ride IN (5,7) THEN 0 ELSE m.ride END AS ride,m.seat,m.waiting,m.muted,m.joined,e.token AS entranceId FROM room_member m LEFT JOIN room_entrance_id e ON e.room=m.room AND e.uid=m.uid WHERE m.room=? AND m.banned=0 AND m.seen>=? ORDER BY m.joined,m.uid',room,cutoff).all(),
     q(`SELECT COALESCE((SELECT free FROM room_mic_mode WHERE room=r.room),1) AS micFree,p.locked,length(p.pin)>0 AS protected,COALESCE(a.revision,0) AS chatRevision,MAX(COALESCE(c.slow,0),10*EXISTS(SELECT 1 FROM room_shield WHERE room=r.room)) AS slow,EXISTS(SELECT 1 FROM room_shield WHERE room=r.room) AS shield,f.words
       FROM (SELECT ? AS room) r LEFT JOIN room_policy p ON p.room=r.room
       LEFT JOIN room_chat_activity a ON a.room=r.room LEFT JOIN room_chat_config c ON c.room=r.room LEFT JOIN room_chat_filter f ON f.room=r.room`,room).first(),
     q('SELECT id,uid AS userUid,name AS userName,text FROM room_chat WHERE room=? ORDER BY id DESC LIMIT 100',room).all(),
-    q('SELECT m.id,m.uid AS userUid,m.name AS userName,m.text FROM room_chat_config c JOIN room_chat m ON m.id=c.pin AND m.room=c.room WHERE c.room=?',room).first()
+    q('SELECT m.id,m.uid AS userUid,m.name AS userName,m.text FROM room_chat_config c JOIN room_chat m ON m.id=c.pin AND m.room=c.room WHERE c.room=?',room).first(),
+    q('SELECT rowid AS id,sender,nonce,gift FROM paid_room_gift WHERE room=? ORDER BY rowid DESC LIMIT 80',room).all(),
+    q('SELECT '+paidBalance+' AS diamonds',user,user).first(),
+    q('SELECT theme FROM room_theme WHERE room=?',room).first(),
+    q('SELECT slot FROM room_lock WHERE room=?',room).all(),
+    type==='video'&&op!=='join'?pkSnapshot(q,room,now,host?user:null):null
   ]);
-  // Only settled ledger entries can trigger an effect in an authenticated room.
-  const events=await q('SELECT rowid AS id,sender,nonce,gift FROM paid_room_gift WHERE room=? ORDER BY rowid DESC LIMIT 80',room).all();
   const me=people.results.find(person=>person.uid===user);
   if(!me)return json({error:'انتهت جلسة الغرفة'},403);
   const media=op==='join'&&mediaToken?await mediaToken(mayPublish(me,host,type),!me.muted):undefined;
-  const wallet=await q('SELECT '+paidBalance+' AS diamonds',user,user).first();
-  const theme=await q('SELECT theme FROM room_theme WHERE room=?',room).first();
-  const locks=await q('SELECT slot FROM room_lock WHERE room=?',room).all();
-  const pk=type==='video'?await pkSnapshot(q,room,now):null;
-  return json({pk,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse(),chat:history.results.reverse()});
+  const pending=challenge?.state==='pending';
+  return json({pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse(),chat:history.results.reverse()});
 }

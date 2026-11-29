@@ -2,15 +2,21 @@
 export const pkSchema=[
  "CREATE TABLE IF NOT EXISTS pk_gift_clock(sender TEXT NOT NULL,nonce TEXT NOT NULL,stamp INTEGER NOT NULL,PRIMARY KEY(sender,nonce))",
  "CREATE TABLE IF NOT EXISTS pk_video_host(room TEXT PRIMARY KEY,uid TEXT NOT NULL,title TEXT NOT NULL)",
- "CREATE TABLE IF NOT EXISTS pk_challenge(id TEXT PRIMARY KEY,fromRoom TEXT NOT NULL,toRoom TEXT NOT NULL,fromUid TEXT NOT NULL,toUid TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,expires INTEGER NOT NULL,started INTEGER)"
+ "CREATE TABLE IF NOT EXISTS pk_challenge(id TEXT PRIMARY KEY,fromRoom TEXT NOT NULL,toRoom TEXT NOT NULL,fromUid TEXT NOT NULL,toUid TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,expires INTEGER NOT NULL,started INTEGER)",
+ "CREATE INDEX IF NOT EXISTS pk_from_room ON pk_challenge(fromRoom,created DESC)",
+ "CREATE INDEX IF NOT EXISTS pk_to_room ON pk_challenge(toRoom,created DESC)"
 ];
-export async function pkSnapshot(q,room,now){
- await q("UPDATE pk_challenge SET state=CASE WHEN state='active' THEN 'finished' ELSE 'expired' END WHERE state IN ('pending','active') AND expires<=? AND (fromRoom=? OR toRoom=?)",now,room,room).run();
- const p=await q("SELECT * FROM pk_challenge WHERE (fromRoom=? OR toRoom=?) AND (state='active' OR (state='finished' AND started IS NOT NULL AND expires>?)) ORDER BY created DESC LIMIT 1",room,room,now-20).first();
+export async function pkSnapshot(q,room,now,hostUid=null){
+ // Polls are read-only. Derive expiry here even when neither host opens the PK panel.
+ const p=await q(`SELECT * FROM pk_challenge WHERE (fromRoom=? OR toRoom=?) AND
+   ((state IN ('active','finished') AND started IS NOT NULL AND expires>?) OR
+    (state='pending' AND toRoom=? AND toUid=? AND expires>?))
+   ORDER BY created DESC LIMIT 1`,room,room,now-20,room,hostUid,now).first();
  if(!p)return null;
+ if(p.state==='pending')return {id:p.id,state:'pending'};
  const score=await q("SELECT COALESCE(SUM(CASE WHEN g.room=? AND g.host=? THEN g.cost ELSE 0 END),0) AS first,COALESCE(SUM(CASE WHEN g.room=? AND g.host=? THEN g.cost ELSE 0 END),0) AS second FROM paid_room_gift g JOIN pk_gift_clock t ON t.sender=g.sender AND t.nonce=g.nonce WHERE t.stamp>=? AND t.stamp<? AND g.sender<>g.host AND (g.room=? OR g.room=?)",p.fromRoom,p.fromUid,p.toRoom,p.toUid,p.started,p.expires,p.fromRoom,p.toRoom).first();
  const names=await q("SELECT (SELECT name FROM room_member WHERE room=? AND uid=?) AS firstName,(SELECT name FROM room_member WHERE room=? AND uid=?) AS secondName",p.fromRoom,p.fromUid,p.toRoom,p.toUid).first();
- return {id:p.id,state:p.state,fromRoom:p.fromRoom,toRoom:p.toRoom,fromUid:p.fromUid,toUid:p.toUid,expires:p.expires,serverTime:now,...score,...names};
+ return {id:p.id,state:p.expires<=now?'finished':p.state,fromRoom:p.fromRoom,toRoom:p.toRoom,fromUid:p.fromUid,toUid:p.toUid,expires:p.expires,serverTime:now,...score,...names};
 }
 export async function pkOperation({q,input,room,user,host,type,now,json}){
  const op=input.op;

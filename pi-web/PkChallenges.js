@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {View,Text,Modal,ScrollView,TouchableOpacity} from 'react-native';
 import {ui} from './interface-language.mjs';
 const action={backgroundColor:'#155f57',borderRadius:10,padding:10,marginVertical:3};
-export default function PkChallenges({act,uid,open,onOpen,onClose}){
+export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId}){
  const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[seconds,setSeconds]=useState(0);
  const current=useRef({act,onOpen});current.current={act,onOpen};
  const lock=useRef(false),mounted=useRef(false),lastInvite=useRef(null);
@@ -13,18 +13,23 @@ export default function PkChallenges({act,uid,open,onOpen,onClose}){
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  }
  useEffect(()=>{
-  mounted.current=true;let stopped=false,timer;
-  async function poll(){await command('pkList');if(!stopped)timer=setTimeout(poll,3500);}
-  void poll();return()=>{mounted.current=false;stopped=true;clearTimeout(timer);};
+  mounted.current=true;
+  return()=>{mounted.current=false;};
  },[]);
- const challenge=data?.challenge,incoming=challenge?.state==='pending'&&challenge.toUid===uid;
- useEffect(()=>{if(incoming&&lastInvite.current!==challenge.id){lastInvite.current=challenge.id;current.current.onOpen();}},[incoming,challenge?.id]);
  useEffect(()=>{
-  if(!challenge||!data)return;
+  if(!open)return;
+  let stopped=false,timer;
+  async function poll(){await command('pkList');if(!stopped)timer=setTimeout(poll,3500);}
+  void poll();return()=>{stopped=true;clearTimeout(timer);};
+ },[open]);
+ const challenge=data?.challenge,incoming=challenge?.state==='pending'&&challenge.toUid===uid;
+ useEffect(()=>{if(invitationId&&lastInvite.current!==invitationId){lastInvite.current=invitationId;current.current.onOpen();}},[invitationId]);
+ useEffect(()=>{
+  if(!open||!challenge||!data)return;
   const deadline=Date.now()+Math.max(0,challenge.expires-data.serverTime)*1000;
   const tick=()=>setSeconds(Math.max(0,Math.ceil((deadline-Date.now())/1000)));
   tick();const timer=setInterval(tick,250);return()=>clearInterval(timer);
- },[challenge?.id,challenge?.expires,data?.serverTime]);
+ },[open,challenge?.id,challenge?.expires,data?.serverTime]);
  function button(label,press){return <TouchableOpacity disabled={busy} style={[action,busy&&{opacity:.5}]} onPress={press}><Text style={{color:'#fff',textAlign:'center',fontWeight:'700'}}>{label}</Text></TouchableOpacity>;}
  return <Modal transparent visible={open} animationType="fade" onRequestClose={onClose}>
   <View style={{flex:1,backgroundColor:'#0008',justifyContent:'center',padding:16}}>

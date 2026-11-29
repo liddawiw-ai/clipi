@@ -24,6 +24,28 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       input:{name:user,op,session:visits.get(user),...extra},json:(body,status=200)=>({status,...body}),disconnect:async uid=>kicks.push(uid)});
     return result;
   };
+  await t.test('video admission returns primary media before PK, with invitations delivered on the host poll',async()=>{
+    const enter=async(room,user,ownerUid)=>{
+      const session=crypto.randomUUID();visits.set(user,session);
+      return roomControls({env:{PI_GIFTS_DB:db},input:{op:'join',session},room,user,ownerUid,host:user===ownerUid,type:'video',
+        path:'/room-control',json:body=>body,mediaToken:async publisher=>({publisher})});
+    };
+    const host='pk-a',other='pk-b',viewer='pk-viewer';
+    const act=(uid,op,extra={})=>call(uid,op,extra,'/room-control',uid===host?'pk-first':'pk-second',uid===host?host:other,'video');
+    assert.equal((await enter('pk-first',host,host)).media.publisher,true);
+    await enter('pk-second',other,other);
+    const invitation=(await act(host,'pkInvite',{targetRoom:'pk-second'})).challenge;
+    assert.equal((await act(other,'poll')).pkInvitationId,invitation.id);
+    assert.equal((await act(viewer,'join')).pkInvitationId,null);
+    assert.equal((await act(viewer,'poll')).pkInvitationId,null);
+    await act(other,'pkAccept',{id:invitation.id});
+    const joined=await enter('pk-second',viewer,other);
+    assert.equal(joined.media.publisher,false);
+    assert.equal(joined.pk,null);
+    assert.equal((await act(viewer,'poll')).pk.state,'active');
+    await act(host,'pkEnd',{id:invitation.id});
+    assert.equal((await act(viewer,'poll')).pk.state,'finished');
+  });
   for(const type of ['audio','video']){
     await t.test(type+' room admins manage the room, while host and unrelated rooms stay protected',async t=>{
       const q=await roomStore(db),room='role-'+type,owner='role-owner',admin='room-manager',guest='role-listener';

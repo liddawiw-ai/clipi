@@ -2,10 +2,17 @@ import React,{useEffect,useState} from 'react';
 import {View,Text} from 'react-native';
 import {LiveKitRoom,useTracks,Track,isTrackReference,VideoTrack} from './media';
 import {ui} from './interface-language.mjs';
+const cameraOnly={autoSubscribe:false};
 function RemoteCamera({uid}){
- const tracks=useTracks([Track.Source.Camera],{onlySubscribed:true});
+ const tracks=useTracks([Track.Source.Camera],{onlySubscribed:false});
  const camera=tracks.find(t=>t.participant.identity===uid&&isTrackReference(t));
- return camera?<VideoTrack trackRef={camera}/>:<Text style={{color:'#fff',textAlign:'center',padding:20}}>{ui('كاميرا المضيف مغلقة')}</Text>;
+ const publication=camera?.publication;
+ useEffect(()=>{
+  if(!publication)return;
+  publication.setSubscribed(true);
+  return()=>publication.setSubscribed(false);
+ },[publication]);
+ return camera&&publication.track?<VideoTrack trackRef={camera}/>:<Text style={{color:'#fff',textAlign:'center',padding:20}}>{ui('كاميرا المضيف مغلقة')}</Text>;
 }
 export function PkOpponent({pk,request,roomId,session,blocked,speakerMuted}){
  const [credentials,setCredentials]=useState(null),[failed,setFailed]=useState(false);
@@ -19,7 +26,7 @@ export function PkOpponent({pk,request,roomId,session,blocked,speakerMuted}){
   return()=>{active=false;controller.abort()};
  },[pk.id,roomId,session,hidden]);
  if(hidden||failed||!credentials)return <View style={{flex:1,backgroundColor:'#182d32',justifyContent:'center'}}><Text style={{color:'#fff',textAlign:'center'}}>{hidden?ui('غير متاح'):failed?ui('تعذّر الاتصال'):ui('يتم الاتصال')}</Text></View>;
- return <View style={{flex:1,overflow:'hidden',backgroundColor:'#182d32'}}><LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} speakerMuted={true}><RemoteCamera uid={credentials.uid}/></LiveKitRoom></View>;
+ return <View style={{flex:1,overflow:'hidden',backgroundColor:'#182d32'}}><LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} connectOptions={cameraOnly} renderAudio={false}><RemoteCamera uid={credentials.uid}/></LiveKitRoom></View>;
 }
 export function PkScore({pk}){
  const [remaining,setRemaining]=useState(0);
