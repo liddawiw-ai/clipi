@@ -1,41 +1,73 @@
-import React,{useEffect,useState} from 'react';
-import {View,Text} from 'react-native';
+import React,{useEffect,useRef,useState} from 'react';
+import {View,Text,TouchableOpacity} from 'react-native';
 import {LiveKitRoom,useTracks,Track,isTrackReference,VideoTrack} from './media';
 import {ui} from './interface-language.mjs';
-const cameraOnly={autoSubscribe:false};
-function RemoteCamera({uid}){
- const tracks=useTracks([Track.Source.Camera],{onlySubscribed:false});
- const camera=tracks.find(t=>t.participant.identity===uid&&isTrackReference(t));
- const publication=camera?.publication;
+const selective={autoSubscribe:false};
+function OpponentTracks({uid,muted}){
+ const tracks=useTracks([Track.Source.Camera,Track.Source.Microphone],{onlySubscribed:false});
+ const publication=source=>tracks.find(t=>t.source===source&&t.participant.identity===uid&&isTrackReference(t));
+ const camera=publication(Track.Source.Camera),microphone=publication(Track.Source.Microphone);
+ const cameraPub=camera?.publication,micPub=microphone?.publication;
  useEffect(()=>{
-  if(!publication)return;
-  publication.setSubscribed(true);
-  return()=>publication.setSubscribed(false);
- },[publication]);
- return camera&&publication.track?<VideoTrack trackRef={camera}/>:<Text style={{color:'#fff',textAlign:'center',padding:20}}>{ui('كاميرا المضيف مغلقة')}</Text>;
+  if(!cameraPub)return;
+  cameraPub.setSubscribed(true);return()=>cameraPub.setSubscribed(false);
+ },[cameraPub]);
+ useEffect(()=>{
+  if(!micPub||muted)return;
+  micPub.setSubscribed(true);return()=>micPub.setSubscribed(false);
+ },[micPub,muted]);
+ return camera&&cameraPub.track?<VideoTrack trackRef={camera}/>:<Text style={{color:'#fff',textAlign:'center',padding:20}}>{ui('كاميرا المضيف مغلقة')}</Text>;
 }
 export function PkOpponent({pk,request,roomId,session,blocked,speakerMuted}){
- const [credentials,setCredentials]=useState(null),[failed,setFailed]=useState(false);
+ const [credentials,setCredentials]=useState(null),[failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
  const other=pk.fromRoom===roomId?pk.toUid:pk.fromUid;
  const hidden=blocked.includes(other);
+ const retry=()=>{setFailed(false);setCredentials(null);setAttempt(n=>n+1);};
  useEffect(()=>{
   if(hidden)return;
   let active=true;const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),12000);
   setCredentials(null);setFailed(false);
-  request('/room-control',{op:'pkMedia',roomId,session,id:pk.id},controller.signal).then(v=>{if(active)setCredentials(v)}).catch(()=>{if(active)setFailed(true)});
-  return()=>{active=false;controller.abort()};
- },[pk.id,roomId,session,hidden]);
- if(hidden||failed||!credentials)return <View style={{flex:1,backgroundColor:'#182d32',justifyContent:'center'}}><Text style={{color:'#fff',textAlign:'center'}}>{hidden?ui('غير متاح'):failed?ui('تعذّر الاتصال'):ui('يتم الاتصال')}</Text></View>;
- return <View style={{flex:1,overflow:'hidden',backgroundColor:'#182d32'}}><LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} connectOptions={cameraOnly} renderAudio={false}><RemoteCamera uid={credentials.uid}/></LiveKitRoom></View>;
+  request('/room-control',{op:'pkMedia',roomId,session,id:pk.id},controller.signal).then(v=>{if(active)setCredentials(v)}).catch(()=>{if(active)setFailed(true)}).finally(()=>clearTimeout(timeout));
+  return()=>{active=false;clearTimeout(timeout);controller.abort()};
+ },[pk.id,roomId,session,hidden,attempt]);
+ useEffect(()=>{
+  if(!failed||hidden||attempt>=3)return;
+  const timer=setTimeout(retry,1500*(attempt+1));return()=>clearTimeout(timer);
+ },[failed,hidden,attempt]);
+ if(hidden||failed||!credentials)return <View style={{flex:1,backgroundColor:'#182d32',justifyContent:'center'}}><Text style={{color:'#fff',textAlign:'center'}}>{hidden?ui('غير متاح'):failed?ui('تعذّر الاتصال'):ui('يتم الاتصال')}</Text>
+  {failed&&!hidden&&<TouchableOpacity accessibilityRole="button" onPress={retry}><Text style={{color:'#fff',textAlign:'center',padding:10}}>{ui('إعادة الاتصال')}</Text></TouchableOpacity>}</View>;
+ return <View style={{flex:1,overflow:'hidden',backgroundColor:'#182d32'}}><LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} connectOptions={selective} speakerMuted={speakerMuted} onError={()=>setFailed(true)} onDisconnected={()=>setFailed(true)}><OpponentTracks uid={credentials.uid} muted={speakerMuted}/></LiveKitRoom></View>;
 }
-export function PkScore({pk}){
+export function useActivePk(pk){
+ const [ended,setEnded]=useState(null);
+ const deadline=useRef(null);
+ useEffect(()=>{
+  if(pk?.state!=='active')return;
+  const end=Date.now()+Math.max(0,pk.expires-pk.serverTime)*1000;
+  const key=pk.id+':'+pk.expires;
+  if(deadline.current?.key!==key)deadline.current={key,end};
+  const expire=()=>{if(Date.now()>=deadline.current.end)setEnded(key);};
+  const timer=setTimeout(expire,Math.max(0,deadline.current.end-Date.now()));
+  document.addEventListener('visibilitychange',expire);
+  return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',expire);};
+ },[pk?.id,pk?.expires,pk?.serverTime,pk?.state]);
+ return pk?.state==='active'&&pk.expires>pk.serverTime&&ended!==pk.id+':'+pk.expires?pk:null;
+}
+export function PkScore({pk,roomId}){
  const [remaining,setRemaining]=useState(0);
  useEffect(()=>{const end=Date.now()+Math.max(0,pk.expires-pk.serverTime)*1000;const tick=()=>setRemaining(Math.max(0,Math.ceil((end-Date.now())/1000)));tick();const t=setInterval(tick,250);return()=>clearInterval(t)},[pk.id,pk.expires,pk.serverTime]);
- const a=Number(pk.first)||0,b=Number(pk.second)||0,total=a+b;
- const left=total?100*a/total:50;
- return <View pointerEvents="none" style={{backgroundColor:'#151d2ee8',padding:8,borderRadius:12,marginHorizontal:10}}>
-  <View style={{flexDirection:'row',justifyContent:'space-between'}}><Text numberOfLines={1} style={{color:'#8dcaff',flex:1,fontWeight:'700'}}>{pk.firstName||'1'} · {a}</Text><Text style={{color:'#fff',fontWeight:'900'}}>PK</Text><Text numberOfLines={1} style={{color:'#ff9ca7',flex:1,textAlign:'right',fontWeight:'700'}}>{b} · {pk.secondName||'2'}</Text></View>
-  <View style={{height:12,borderRadius:6,overflow:'hidden',flexDirection:'row',backgroundColor:'#dc3459',marginVertical:5}}><View style={{width:left+'%',backgroundColor:'#2587ec'}}/></View>
-  <Text style={{color:'#fff4bd',textAlign:'center',fontWeight:'700'}}>{pk.state==='finished'?(a===b?ui('تعادل'):'🏆 '+ui('الفائز')+' '+(a>b?(pk.firstName||'1'):(pk.secondName||'2'))):Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0')}</Text>
- </View>;
+ const fromLeft=roomId===pk.fromRoom;
+ const a=Number(fromLeft?pk.first:pk.second)||0,b=Number(fromLeft?pk.second:pk.first)||0;
+ const first=fromLeft?pk.firstName:pk.secondName,second=fromLeft?pk.secondName:pk.firstName;
+ const left=a+b?100*a/(a+b):50;
+ const nameStyle={overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',minWidth:0};
+ return <div dir="ltr" style={{background:'#151d2e',color:'white',fontWeight:700,fontSize:13,pointerEvents:'none'}}>
+  <div style={{display:'flex',height:6,background:'#dc3459'}}><div style={{width:left+'%',background:'#2587ec'}}/></div>
+  <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto minmax(0,1fr)',alignItems:'center',gap:6,padding:'3px 7px'}}>
+   <span style={{...nameStyle,color:'#8dcaff'}}><bdi>{first||'1'}</bdi> · {a}</span>
+   <span>PK · {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</span>
+   <span style={{...nameStyle,textAlign:'right',color:'#ff9ca7'}}>{b} · <bdi>{second||'2'}</bdi></span>
+  </div>
+ </div>;
 }

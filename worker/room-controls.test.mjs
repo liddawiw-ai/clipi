@@ -1,3 +1,4 @@
+import worker from './worker.mjs';
 import {invitationInbox} from './broadcast-access.mjs';
 import {reserveBroadcast} from './room-history.mjs';
 import {supportCase} from './support-case.mjs';
@@ -24,13 +25,13 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       input:{name:user,op,session:visits.get(user),...extra},json:(body,status=200)=>({status,...body}),disconnect:async uid=>kicks.push(uid)});
     return result;
   };
-  await t.test('video admission returns primary media before PK, with invitations delivered on the host poll',async()=>{
+  await t.test('video admission returns primary media before PK, with invitations delivered on the host poll',async t=>{
     const enter=async(room,user,ownerUid)=>{
       const session=crypto.randomUUID();visits.set(user,session);
       return roomControls({env:{PI_GIFTS_DB:db},input:{op:'join',session},room,user,ownerUid,host:user===ownerUid,type:'video',
         path:'/room-control',json:body=>body,mediaToken:async publisher=>({publisher})});
     };
-    const host='pk-a',other='pk-b',viewer='pk-viewer';
+    const host='pi:pk-a',other='pi:pk-b',viewer='pi:pk-viewer';
     const act=(uid,op,extra={})=>call(uid,op,extra,'/room-control',uid===host?'pk-first':'pk-second',uid===host?host:other,'video');
     assert.equal((await enter('pk-first',host,host)).media.publisher,true);
     await enter('pk-second',other,other);
@@ -43,6 +44,37 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.equal(joined.media.publisher,false);
     assert.equal(joined.pk,null);
     assert.equal((await act(viewer,'poll')).pk.state,'active');
+    const q=await roomStore(db);
+    sql.exec('SAVEPOINT pk_gifts');t.after(()=>sql.exec('ROLLBACK TO pk_gifts; RELEASE pk_gifts'));
+    const project='fixture',env={PI_GIFTS_NETWORK:'mainnet',FIREBASE_PROJECT_ID:project,PI_GIFTS_DB:db,LIVEKIT_API_KEY:'fixture',LIVEKIT_API_SECRET:'fixture',LIVEKIT_URL:'wss://example.test'};
+    t.mock.method(globalThis,'fetch',async()=>Response.json({fields:{type:{stringValue:'video'},status:{stringValue:'open'},ownerUid:{stringValue:host}}}));
+    for(const [uid,roomId,opponent,remoteRoom] of [[host,'pk-first',other,'pk-second'],[other,'pk-second',host,'pk-first']]){
+      const part=Buffer.from(JSON.stringify({sub:uid,iss:'https://securetoken.google.com/'+project,aud:project,firebase:{sign_in_provider:'custom'}})).toString('base64url');
+      const media=await worker.fetch(new Request('https://app.test/room-control',{method:'POST',headers:{Authorization:'Bearer x.'+part+'.x'},body:JSON.stringify({roomId,session:visits.get(uid),op:'pkMedia',id:invitation.id})}),env);
+      assert.equal(media.status,200);
+      const credentials=await media.json();
+      assert.equal(credentials.uid,opponent);
+      const {video}=JSON.parse(Buffer.from(credentials.token.split('.')[1],'base64url'));
+      assert.deepEqual([video.room,video.canSubscribe,video.canPublish],['clipi:web:'+remoteRoom,true,false]);
+    }
+    const senderA='viewer-a';
+    await enter('pk-first',senderA,host);
+    for(const [sender,recipient,roomId] of [[senderA,host,'pk-first'],[viewer,other,'pk-second']]){
+      await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)',sender,sender,100,sender).run();
+      const gift={gift:'وردة حمراء',cost:10,nonce:crypto.randomUUID(),recipient};
+      const send=()=>call(sender,'paidGift',gift,'/room-control',roomId,recipient,'video');
+      const result=await send();
+      assert.equal(result.receipt.recipient,recipient);
+      assert.deepEqual((await send()).receipt,result.receipt);
+      const seen=await act(recipient,'poll');
+      assert.equal(seen.giftEvents.filter(e=>e.nonce===gift.nonce).length,1);
+      assert.equal((await readWallet(q,sender)).diamonds,90);
+      assert.equal((await readWallet(q,recipient)).progress,10);
+    }
+    for(const uid of [host,other,viewer]){
+      const {pk}=await act(uid,'poll');
+      assert.deepEqual([pk.first,pk.second],[10,10]);
+    }
     await act(host,'pkEnd',{id:invitation.id});
     assert.equal((await act(viewer,'poll')).pk.state,'finished');
   });

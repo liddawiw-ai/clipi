@@ -39,7 +39,6 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId})
     <ScrollView keyboardShouldPersistTaps="handled">
      {challenge?<View>
        <Text style={{color:'#173e38',fontWeight:'700'}}>{challenge.state==='active'?ui('تم قبول طلب التحدي'):incoming?ui('طلب تحدي جديد'):ui('بانتظار قبول الدعوة')} · {seconds}s</Text>
-       {challenge.state==='active'&&<Text style={{color:'#425b58'}}> {ui('ربط بث المضيفين والنتائج غير متاح في هذه المرحلة')}</Text>}
        {incoming?<>{button(ui('قبول'),()=>command('pkAccept',{id:challenge.id}))}{button(ui('رفض'),()=>command('pkReject',{id:challenge.id}))}</>:button(ui('إنهاء'),()=>command('pkEnd',{id:challenge.id}))}
      </View>:<View><Text style={{color:'#173e38'}}>{ui('المضيفون المتصلون')}</Text>
       {!data?.hosts?.length&&<Text style={{color:'#425b58'}}>{ui('لا يوجد مضيفون متاحون')}</Text>}

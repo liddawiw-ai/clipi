@@ -28,6 +28,10 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
       lastBalanceResponse.current=index;
       setSupportBalance(diamonds);
     }
+    if(op==='pkEnd'&&alive.current){
+      lastApplied.current=Math.max(lastApplied.current,index);
+      setState(previous=>previous?.pk?.id===extra.id?{...previous,pk:null}:previous);
+    }
     if(['giftRecipient','hostCard','roomAdmins','setRoomAdmin','inviteChoices','inviteFriends','inviteAtStart','pkList','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return data;
     if(op==='paidGift')return data.receipt;
     if(!alive.current||!data.people||index<lastApplied.current)return;
