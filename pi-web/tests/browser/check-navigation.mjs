@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
 
-export async function checkNavigation(browser) {
+async function buildAppFixture() {
   const out = await build({
     entryPoints: [new URL('../../main.jsx', import.meta.url).pathname],
     bundle: true,
@@ -34,9 +34,52 @@ export async function checkNavigation(browser) {
       }
     ]
   });
-  const bundle = new Map(
+  return new Map(
     out.outputFiles.map((f) => ['/' + path.basename(f.path), f.contents])
   );
+}
+
+async function checkRoomOpening(browser,bundle){
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,userAgent:'Mozilla/5.0 PiBrowser'});
+  try{
+    await page.addInitScript(()=>localStorage.setItem('clipi.language.v2','en'));
+    let receiveStart;
+    await page.route('**/*',async route=>{
+      const {hostname,pathname}=new URL(route.request().url());
+      if(hostname!=='clipi.local')return route.abort();
+      if(pathname==='/room')return route.fulfill({contentType:'text/html',body:readFileSync(new URL('../../index.html',import.meta.url))});
+      if(bundle.has(pathname))return route.fulfill({contentType:pathname.endsWith('.js')?'application/javascript':'text/css',body:Buffer.from(bundle.get(pathname))});
+      if(route.request().method()==='POST'&&route.request().postDataJSON()?.op==='supervisorStart'){
+        receiveStart(route);
+        return;
+      }
+      return route.fulfill({json:pathname==='/active-rooms'?{rooms:[]}:{clips:[],invites:[],events:[]}});
+    });
+    for(const [index,type] of ['audio','video'].entries()){
+      const pendingStart=new Promise(resolve=>{receiveStart=resolve});
+      await page.goto('https://clipi.local/room');
+      await page.locator('.clipi-feed-live').click();
+      await page.locator('[data-clipi-page="liveOptions"]').getByRole('button').nth(index+1).click();
+      const rooms=page.locator('[data-clipi-page="rooms"]');
+      const start=rooms.locator('[role="button"][aria-busy="false"]');
+      await start.click();
+      const stage=page.getByTestId('room-opening-stage');
+      await stage.waitFor();
+      assert.equal(await stage.locator('[data-testid^="room-mic-"]').count(),type==='audio'?9:0);
+      assert.doesNotMatch(await stage.innerText(),/connecting|ready to connect/i);
+      await stage.getByRole('button',{name:'Back'}).click();
+      await stage.waitFor({state:'hidden'});
+      const route=await pendingStart;
+      await route.fulfill({json:{ok:true}});
+      await start.waitFor();
+    }
+    console.log('PASS audio seats and video stage appear before the create request completes, with a working back button');
+  }finally{await page.close()}
+}
+
+export async function checkNavigation(browser) {
+  const bundle=await buildAppFixture();
+  await checkRoomOpening(browser,bundle);
   for (const [width, height, lang] of [
     [390, 844, 'ar'],
     [360, 640, 'en'],
