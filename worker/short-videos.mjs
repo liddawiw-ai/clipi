@@ -1,6 +1,6 @@
 import {bucketPlayback} from './bucket-playback.mjs';
 import {getVideo,putVideo,removeVideo,readMp4,playback} from './video-storage.mjs';
-import {authorState,profileSocial,saveShortProfile,socialComments,socialSchema} from './short-social.mjs';
+import {authorState,profilePeople,profileSocial,saveShortProfile,socialComments,socialSchema} from './short-social.mjs';
 import {paidBalance} from './diamond-wallet.mjs';
 import {diamondGifts} from './diamond-gifts.mjs';
 
@@ -34,6 +34,7 @@ export const shortSchema = [
 ];
 export async function shortAccount(q, uid, input, json, hasStorage) {
   const {op,clip} = input;
+  if(op==='shortProfilePeople')return profilePeople(q,uid,input,json);
   if(op==='shortProfileSocial'||op==='shortProfileFollow')return profileSocial(q,uid,input,json);
   if (op === 'shortProfileList') {
     const owner = input.owner ?? uid;

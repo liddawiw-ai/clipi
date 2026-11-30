@@ -1040,6 +1040,8 @@ export default function App(){
   const [page,setPage]=useState('loading');
   const [premiumView,setPremiumView]=useState({origin:'profile',service:'',viaCatalog:false});
   const [shortAuthor,setShortAuthor]=useState(null);
+  const [peopleList,setPeopleList]=useState(null);
+  const profileTrail=useRef([]);
   const [roomProfileUid,setRoomProfileUid]=useState(null);
   const [draftGame,setDraftGame]=useState(null);
   const [inviteAll,setInviteAll]=useState(false),[inviteRoomId,setInviteRoomId]=useState(null);
@@ -1214,7 +1216,11 @@ export default function App(){
   const pageRef=useRef('loading');
   const total=wallet.welcome+wallet.purchased+(ownerDemo?wallet.owner:0);
   const available=wallet.welcome+wallet.purchased+(ownerDemo?wallet.owner:0);
-  const go=p=>{if(!SHOW_UNRELEASED_DEMOS&&['earnings','payout','gifts','linkPiAccount'].includes(p))return;pageRef.current=p;setPage(p)};
+  function showPage(p){pageRef.current=p;setPage(p)}
+  const go=p=>{
+    if(!SHOW_UNRELEASED_DEMOS&&['earnings','payout','gifts','linkPiAccount'].includes(p))return;
+    profileTrail.current=[];setPeopleList(null);showPage(p);
+  };
   function openPremium(service=''){
     setPremiumView({origin:page,service,viaCatalog:false});
     go('premiumServices');
@@ -1642,7 +1648,24 @@ export default function App(){
   function layout(title,children,back){return <View style={S.page}><StatusBar barStyle="dark-content"/>{header(title,back)}<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.content}>{children}</ScrollView>{nav()}</View>}
   const visibleNumber=identity?.uid===user?.uid?identity:null;
   const onFollowChange=()=>setFollowRevision(n=>n+1);
-  const socialProfile=owner=>({request:mediaRequest,locale,fromRoom:!!activeRoom&&mini&&roomProfileUid===owner,owner,viewer:user?.uid,followRevision,onFollowChange});
+  function openListedPerson(person){
+    if(!person.uid||blockedUsers.includes(person.uid))return;
+    profileTrail.current.push({page,author:shortAuthor,list:peopleList,roomUid:roomProfileUid});
+    setPeopleList(null);setRoomProfileUid(null);
+    if(person.uid===user.uid){showPage('profile');return}
+    setShortAuthor(person);showPage('shortAuthor');
+  }
+  function backFromListedProfile(){
+    const previous=profileTrail.current.pop();
+    if(previous){
+      setShortAuthor(previous.author);setRoomProfileUid(previous.roomUid);
+      setPeopleList(previous.list);showPage(previous.page);
+    }else if(roomProfileUid&&activeRoom)setMini(false);
+    else go('home');
+  }
+  const socialProfile=owner=>({request:mediaRequest,locale,fromRoom:!!activeRoom&&mini&&roomProfileUid===owner,
+    owner,viewer:user?.uid,viewerName:name||user?.displayName,viewerAvatar:avatar,
+    followRevision,onFollowChange,list:peopleList,onList:setPeopleList,onPerson:openListedPerson,blocked:blockedUsers});
   const shortPlayerProps={translate:appText,liveRooms:rooms.filter(r=>!blockedUsers.includes(r.ownerUid)),onVisitLive:async room=>{
     const uid=user?.uid;
     if(!uid)return;
@@ -1832,7 +1855,7 @@ export default function App(){
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
   </HubScreen>;
   if(page==='gifts')return layout(ui("الهدايا"),<><Text style={S.muted}>{ui("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><View style={S.giftGrid}>{GIFTS.map((g,i)=><View key={i} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{ui(g[1])}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View><Btn title={ui("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
-  if(page==='shortAuthor' && shortAuthor)return <HubScreen title={shortAuthor.name} action={{label:ui('رجوع'),onPress:()=>roomProfileUid&&activeRoom?setMini(false):go('home')}} dock={nav()}>
+  if(page==='shortAuthor' && shortAuthor)return <HubScreen title={shortAuthor.name} action={{label:ui('رجوع'),onPress:backFromListedProfile}} dock={nav()}>
     <AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>
     <ProfileShorts playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid} translate={ui}/>
   </HubScreen>;
@@ -1842,7 +1865,7 @@ export default function App(){
   </HubScreen>;
   if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><ProfileGames invitation={tableInvite} onDismissInvitation={dismissTableInvite} key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
   if(page==='agencies')return <HubScreen title={menu.agencies} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><AgencyScreen key={user.uid} request={mediaRequest}/></HubScreen>;
-  if(page==='profile')return <HubScreen title={menu.account}
+  if(page==='profile')return <HubScreen title={menu.account} backAction={profileTrail.current.length?{label:menu.back,onPress:backFromListedProfile}:null}
     action={{label:menu.settings,onPress:()=>go('accountSettings')}} dock={nav()}>
     <AccountHub onPhoto={pickAccountPhoto} photoLabel={ui("اختيار صورة من الاستوديو")} name={name||user?.displayName||ui('مستخدم')} avatar={avatar} number={visibleNumber?.number}
       socialProfile={socialProfile(user.uid)} copy={menu}

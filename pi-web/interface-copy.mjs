@@ -2,6 +2,11 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "تعذر تحميل القائمة": "Could not load the list",
+  "لا يوجد أشخاص في هذه القائمة بعد": "No accounts in this list yet",
+  "تحميل المزيد": "Load more",
+  "فتح حساب": "Open profile",
+  "جارٍ التحميل": "Loading",
   "المضيف ضمن قائمة الحظر لديك": "This host is on your block list",
   "إعادة محاولة إنهاء الجلسات": "Retry ending active sessions",
   "رفع حظر الغرفة": "Lift room ban",

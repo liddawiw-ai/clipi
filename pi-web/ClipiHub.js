@@ -1,4 +1,5 @@
 import {ui as appText} from './interface-language.mjs';
+import {ProfilePeople} from './ProfilePeople';
 import {HostLevels} from './RoomHostCard';
 import {theme} from './ClipiTheme';
 import {FeedIcon} from './FeedControls';
@@ -20,10 +21,11 @@ export function ClipiDock({items, page, onNavigate}) {
   </div>;
 }
 
-export function HubScreen({title, action, children, dock}) {
+export function HubScreen({title, action, backAction, children, dock}) {
   return <View style={s.screen}>
     <StatusBar barStyle="dark-content" backgroundColor="#f5f7f2"/>
     <View style={s.header}>
+      {backAction&&<TouchableOpacity accessibilityRole="button" style={s.headerAction} onPress={backAction.onPress}><Text style={s.actionText}>{backAction.label}</Text></TouchableOpacity>}
       <Text accessibilityRole="header" style={s.heading}>{/^(?:live\s+clipi|clipi(?:\s+live)?)$/i.test(title)?"clipi":title}</Text>
       {action&&<TouchableOpacity accessibilityRole="button" style={s.headerAction} onPress={action.onPress}>
         <Text style={s.actionText}>{action.label}</Text>
@@ -119,24 +121,24 @@ function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premiu
 }
 
 function SocialAccountCard({socialProfile,labels,...identity}){
-  const {request,owner,viewer,followRevision,onFollowChange}=socialProfile;
+  const {request,owner,viewer,viewerName,viewerAvatar,followRevision,onFollowChange,list,onList,onPerson,blocked}=socialProfile;
   const [state,setState]=useState(null),[error,setError]=useState(''),[saving,setSaving]=useState(false);
   const [attempt,setAttempt]=useState(0);
   const generation=useRef(0),mounted=useRef(false),writing=useRef(false);
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   useEffect(()=>{
     const version=++generation.current;
-    request('/account-number',{op:'shortProfileSocial',owner}).then(result=>{
+    request('/account-number',{op:'shortProfileSocial',owner,...(owner===viewer?{profile:{name:viewerName,avatar:viewerAvatar}}:{})}).then(result=>{
       if(mounted.current&&generation.current===version){setState(result);setError('');}
     }).catch(e=>{if(mounted.current&&generation.current===version)setError(e.message||labels.retry);});
     return ()=>{generation.current++;};
-  },[request,owner,viewer,followRevision,attempt,labels.retry]);
+  },[request,owner,viewer,followRevision,attempt,labels.retry,viewerName,viewerAvatar]);
 
   async function toggle(){
     if(!state||owner===viewer||writing.current)return;
     writing.current=true;generation.current++;setSaving(true);setError('');
     try{
-      const result=await request('/account-number',{op:'shortProfileFollow',owner,following:!state.following});
+      const result=await request('/account-number',{op:'shortProfileFollow',owner,following:!state.following,profile:{name:viewerName,avatar:viewerAvatar}});
       if(mounted.current){generation.current++;setState(result);}
       onFollowChange();
     }catch(e){if(mounted.current)setError(e.message||labels.retry);}
@@ -147,10 +149,12 @@ function SocialAccountCard({socialProfile,labels,...identity}){
     <Text style={s.followText}>{state?.following?labels.followed:labels.follow}</Text>
   </TouchableOpacity>;
   return <IdentityCard {...identity} number={identity.number??state?.number} premium={state?.premium} followAction={followAction}>
-    <View style={s.socialCounts}>{['friends','followers','followingCount'].map(key=><View key={key} accessible
+    <View style={s.socialCounts}>{['friends','followers','followingCount'].map(key=><TouchableOpacity key={key} accessibilityRole="button" onPress={()=>onList(key)}
       accessibilityLabel={labels[key]+' '+(state?.[key]??'…')} style={s.socialCount}>
       <Text style={s.socialValue}>{state?.[key]??'…'}</Text><Text style={s.socialLabel}>{labels[key]}</Text>
-    </View>)}</View>
+    </TouchableOpacity>)}</View>
+    {!!list&&<ProfilePeople key={list} kind={list} title={labels[list]} owner={owner}
+      request={request} blocked={blocked} onOpen={onPerson} onClose={()=>onList(null)}/>}
     <HostLevels key={owner} owner={owner} request={request} locale={socialProfile.locale} initialOpen={socialProfile.fromRoom}/>
     {!!error&&<View><Text accessibilityRole="alert" style={s.socialLabel}>{appText(error)}</Text>
       <TouchableOpacity accessibilityRole="button" onPress={()=>setAttempt(n=>n+1)} style={s.followAction}><Text style={s.followText}>{appText(labels.retry)}</Text></TouchableOpacity>

@@ -75,3 +75,40 @@ test('profile totals and the video follow button share account relationships', a
     assert.equal((await api('walid','shortProfileFollow',{owner:'rania',following:'true'})).status,400);
   } finally {db.close();}
 });
+
+test('profile people pages resolve outgoing, incoming and mutual follows using the same edges as the totals', async ()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    for(const sql of shortSchema)db.exec(sql);
+    db.exec('CREATE TABLE public_numbers(number TEXT PRIMARY KEY,uid TEXT,cost INTEGER); CREATE TABLE selected_number(uid TEXT PRIMARY KEY,number TEXT)');
+    const q=(sql,...args)=>{
+      const statement=db.prepare(sql);
+      return {first:()=>statement.get(...args),all:()=>({results:statement.all(...args)}),run:()=>statement.run(...args)};
+    };
+    const api=(uid,op,input)=>shortAccount(q,uid,{op,...input},(body,status=200)=>({body:JSON.parse(JSON.stringify(body)),status}),true);
+    const list=(kind,after='')=>api('visitor','shortProfilePeople',{owner:'a',kind,after});
+    q("INSERT INTO public_numbers VALUES('1000001','a',0),('1000002','b',0)").run();
+    q("INSERT INTO selected_number VALUES('b','77777')").run();
+    await api('a','shortProfileFollow',{owner:'b',following:true,profile:{name:'Ali',avatar:'🐉'}});
+    await api('b','shortProfileFollow',{owner:'a',following:true,profile:{name:'Basma',avatar:'🌸'}});
+    for(let i=0;i<30;i++)q('INSERT INTO short_follow(viewer,owner) VALUES(?,?)','v'+String(i).padStart(2,'0'),'a').run();
+    q("INSERT INTO short_follow VALUES('a','older-account')").run();
+    const mutual={uid:'b',name:'Basma',avatar:'🌸',number:'77777'};
+    assert.deepEqual((await list('friends')).body,{people:[mutual],next:null});
+    assert.deepEqual((await list('followingCount')).body.people.map(row=>row.uid),['b','older-account']);
+    const first=(await list('followers')).body;
+    assert.equal(first.people.length,30);
+    assert.deepEqual(first.people[0],mutual);
+    const last=(await list('followers',first.next)).body;
+    assert.deepEqual(last.people.map(row=>row.uid),['v29']);
+    assert.equal(last.next,null);
+    const totals=(await api('visitor','shortProfileSocial',{owner:'a',profile:{name:'Wrong person'}})).body;
+    assert.deepEqual([totals.friends,totals.followers,totals.followingCount],[1,31,2]);
+    assert.equal(q("SELECT name FROM short_profile WHERE uid='a'").first().name,'Ali');
+    assert.equal((await list('requests')).status,400);
+    assert.equal((await list('followers',{})).status,400);
+    await api('b','shortProfileFollow',{owner:'a',following:false});
+    assert.deepEqual((await list('friends')).body,{people:[],next:null});
+    assert.equal((await list('followingCount')).body.people.length,2);
+  }finally{db.close()}
+});

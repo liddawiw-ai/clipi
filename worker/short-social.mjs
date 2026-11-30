@@ -4,6 +4,7 @@ export const socialSchema = [
   'CREATE TABLE IF NOT EXISTS short_profile(uid TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS short_follow(viewer TEXT, owner TEXT, PRIMARY KEY(viewer,owner))',
   'CREATE INDEX IF NOT EXISTS short_follow_by_owner ON short_follow(owner,viewer)',
+  'CREATE INDEX IF NOT EXISTS short_follow_by_owner_viewer ON short_follow(owner,viewer)',
   'CREATE TABLE IF NOT EXISTS short_comment_meta(uid TEXT,nonce TEXT,clip TEXT,parent INTEGER,created INTEGER,media TEXT,PRIMARY KEY(uid,nonce))',
   'CREATE INDEX IF NOT EXISTS short_comment_parent ON short_comment_meta(clip,parent)',
   'CREATE TABLE IF NOT EXISTS short_comment_heart(comment_id INTEGER,uid TEXT,PRIMARY KEY(comment_id,uid))'
@@ -27,9 +28,29 @@ async function setFollowing(q,viewer,owner,following) {
   else await q('DELETE FROM short_follow WHERE viewer=? AND owner=?',viewer,owner).run();
 }
 
+// Use the same directed edges as profile totals and short-video follow actions.
+export async function profilePeople(q,viewer,input,json){
+  const owner=input.owner??viewer,after=input.after??'';
+  if(typeof owner!=='string'||!owner||owner.length>128||typeof after!=='string'||after.length>128)
+    return json({error:'طلب غير صالح'},400);
+  const incoming=input.kind==='followers';
+  if(!incoming&&input.kind!=='friends'&&input.kind!=='followingCount')return json({error:'طلب غير صالح'},400);
+  const person=incoming?'f.viewer':'f.owner',account=incoming?'f.owner':'f.viewer';
+  const mutual=input.kind==='friends'?'AND EXISTS(SELECT 1 FROM short_follow r WHERE r.viewer=f.owner AND r.owner=f.viewer)':'';
+  const rows=await q(`SELECT ${person} AS uid,CASE WHEN ${person}='clipi:official' THEN 'clipi' ELSE p.name END AS name,
+    p.avatar,COALESCE(s.number,n.number) AS number FROM short_follow f
+    LEFT JOIN short_profile p ON p.uid=${person}
+    LEFT JOIN selected_number s ON s.uid=${person}
+    LEFT JOIN public_numbers n ON n.uid=${person} AND n.cost=0
+    WHERE ${account}=? AND ${person}>? ${mutual} ORDER BY ${person} LIMIT 31`,owner,after).all();
+  const people=rows.results.slice(0,30);
+  return json({people,next:rows.results.length>people.length?people.at(-1).uid:null});
+}
+
 export async function profileSocial(q,viewer,input,json) {
   const owner=input.owner??viewer;
   if(typeof owner!=='string'||!owner||owner.length>128)return json({error:'طلب غير صالح'},400);
+  if(input.op==='shortProfileSocial'&&owner===viewer)await saveShortProfile(q,viewer,input.profile);
   if(input.op==='shortProfileFollow'){
     if(owner===viewer||typeof input.following!=='boolean')return json({error:'اختيار متابعة غير صالح'},400);
     if(input.following){
@@ -38,6 +59,7 @@ export async function profileSocial(q,viewer,input,json) {
         OR EXISTS(SELECT 1 FROM visible_short_clips WHERE owner=? AND object_key IS NOT NULL)`,owner,owner,owner).first();
       if(!target)return json({error:'الحساب غير موجود'},404);
     }
+    await saveShortProfile(q,viewer,input.profile);
     await setFollowing(q,viewer,owner,input.following);
   }
   const state=await q(`SELECT
@@ -54,6 +76,7 @@ export async function socialComments(q,uid,input,json,owner) {
   const {op,clip}=input;
   if(op==='shortFollow'){
     if(uid===owner || typeof input.following!=='boolean')return json({error:'اختيار متابعة غير صالح'},400);
+    await saveShortProfile(q,uid,input.profile);
     await setFollowing(q,uid,owner,input.following);
     return json({following:input.following});
   }
