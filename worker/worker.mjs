@@ -157,7 +157,10 @@ export default {
       if(!uid)return json({error:'سجل الدخول'},401);
       const input=registration?await readRegistrationInput(request):shortFile?null:await request.json().catch(()=>null);
       if(mobile&&communityPath(path,input)!==requestedPath)return json({error:'غير مصرح'},403);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!((mobile||registration)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
+      // Android 48 sends these read-only video operations to the original account endpoint.
+      // Preserve Firebase verification, age admission and suspension checks; never extend payment access.
+      const legacyMobileVideoRead=requestedPath==='/account-number'&&['shortList','shortLookup','shortState','shortProfileList'].includes(input?.op);
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!((mobile||registration||legacyMobileVideoRead)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await roomStore(env.PI_GIFTS_DB);
       if(await isSuspended(qAccount,uid)&&input?.op!=='premiumComplete')return suspensionResponse(json);
