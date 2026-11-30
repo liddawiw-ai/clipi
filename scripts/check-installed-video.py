@@ -5,6 +5,7 @@ import secrets
 import subprocess
 import time
 import urllib.request
+import urllib.error
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -105,6 +106,18 @@ def login_and_play(email, password):
     for _ in range(4):adb('shell','input','keyevent','KEYCODE_DEL')
     adb('shell','input','text','2000');adb('shell','input','keyevent','KEYCODE_BACK')
     tap(control(label(('متابعة التسجيل','Continue registration')),True))
+    # Verify the authenticated mobile feed contract independently of the UI.
+    # This uses only the disposable test account; do not print its token.
+    token=account('signInWithPassword',{'email':email,'password':password,'returnSecureToken':True})['idToken']
+    endpoint='https://clipi-mainnet.liddawiw.workers.dev/mobile-community/account-number'
+    request=urllib.request.Request(endpoint,json.dumps({'op':'shortList','includePhotos':True}).encode(),{'Content-Type':'application/json','Authorization':'Bearer '+token})
+    try:
+        with urllib.request.urlopen(request,timeout=25) as response:
+            catalog=json.load(response)
+    except urllib.error.HTTPError as exc:
+        raise AssertionError('Authenticated mobile video catalog returned HTTP '+str(exc.code)) from None
+    assert isinstance(catalog.get('clips'),list) and len(catalog['clips'])>=3, 'Mobile video catalog must provide at least three clips for playback test'
+    print('Authenticated mobile video catalog returned',len(catalog['clips']),'clips',flush=True)
     first=frame()
     print('Decoded first visible frame',first.get('resource-id'),bounds(first),flush=True)
     time.sleep(6)
