@@ -118,7 +118,7 @@ async function pinHash(secret,room,pin){
   const key=await crypto.subtle.importKey('raw',bytes.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
   return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,bytes.encode(JSON.stringify([room,pin])))),n=>n.toString(16).padStart(2,'0')).join('');
 }
-export async function roomControls({env,input,room,user,host,ownerUid,type,path,json,disconnect,mediaToken,roomTitle='',accountChecked=false}){
+export async function roomControls({env,input,room,user,host,ownerUid,type,path,json,disconnect,mediaToken,roomTitle='',accountChecked=false,mobile=false}){
   const q=await roomStore(env.PI_GIFTS_DB);
   if(!accountChecked&&await isSuspended(q,user))return suspensionResponse(json);
   const now=Math.floor(Date.now()/1000), cutoff=now-90;
@@ -171,7 +171,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   if(op==='supervisorLive')return superviseLive(q,user,env.CLIPI_OWNER_UID,room,input,json,disconnect);
   if(audioOps.includes(op)){
     if(type!=='audio'||room===helpRoomId)return json({error:'غير متاح'},403);
-    const issue=await audioOperation({q,input,room,user,host,member,now});
+    const issue=await audioOperation({q,input,room,user,host,member,now,mobile});
     if(issue)return json({error:issue[0]},issue[1]);
   }
   if(host&&type==='video'&&op==='join')await q('INSERT OR REPLACE INTO pk_video_host(room,uid,title) VALUES(?,?,?)',room,user,String(roomTitle||'').slice(0,55)).run();

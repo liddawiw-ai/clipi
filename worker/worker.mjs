@@ -245,7 +245,7 @@ export default {
         const q=qAccount;
         return json({links:(await q('SELECT previous,session FROM room_continuation WHERE owner=?',uid).all()).results});
       }
-      if(typeof input?.op==='string'&&input.op.startsWith('table'))return profileTables(qAccount,uid,input,json);
+      if(typeof input?.op==='string'&&input.op.startsWith('table'))return profileTables(qAccount,uid,input,json,mobile);
       if(typeof input?.op==='string'&&input.op.startsWith('trial'))return trialAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       if(typeof input?.op==='string'&&input.op.startsWith('agency'))return agencyAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       if(input?.op==='shortDelete')return deleteShort(qAccount,uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA);
@@ -451,7 +451,7 @@ export default {
       let admission;
       if (env.PI_GIFTS_NETWORK==='mainnet' && (path==='/token'||path==='/room-control')){
         const disconnect=identity=>removeParticipant(env,liveRoom,identity,claims.sub);
-        admission=await roomControls({env,input,accountChecked:true,room:roomId,user:claims.sub,host,ownerUid:fields.ownerUid?.stringValue,type,path,json,disconnect,mediaToken,roomTitle:fields.name?.stringValue||''});
+        admission=await roomControls({env,input,mobile,accountChecked:true,room:roomId,user:claims.sub,host,ownerUid:fields.ownerUid?.stringValue,type,path,json,disconnect,mediaToken,roomTitle:fields.name?.stringValue||''});
         if(admission instanceof Response)return admission;
       }
       if (path !== '/token') {

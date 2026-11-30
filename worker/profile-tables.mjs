@@ -1,10 +1,10 @@
 import {games,seatsFor,match,move,viewFor} from '../pi-web/TableRules.mjs';
-import {paidBalance} from './diamond-wallet.mjs';
+import {paidBalance,nativeGameBalance} from './diamond-wallet.mjs';
 const cosmetics={royal:{cost:500,label:'ذهبي ملكي',color:'#b58a39'},sapphire:{cost:800,label:'ياقوت أزرق',color:'#355ca5'},emerald:{cost:1000,label:'زمرد فاخر',color:'#21745d'}};
-async function cosmeticState(q,uid,kind){
+async function cosmeticState(q,uid,kind,balanceSql){
   const owned=await q("SELECT item FROM game_cosmetic_purchase WHERE uid=? AND item NOT LIKE 'room-perk/%'",uid).all();
   const equipped=await q('SELECT item FROM game_cosmetic_equipped WHERE uid=? AND kind=?',uid,kind).first();
-  const balance=await q('SELECT '+paidBalance+' AS diamonds',uid,uid).first();
+  const balance=await q('SELECT '+balanceSql+' AS diamonds',uid,uid).first();
   return {catalog:Object.entries(cosmetics).map(([id,v])=>({id,...v})),owned:owned.results.map(v=>v.item),equipped:equipped?.item||'classic',diamonds:balance.diamonds};
 }
 
@@ -41,7 +41,8 @@ function present(row,uid){
   const {players,game,deadline,rematch=[],targetSeats,quick=false,flexible=false,inviteOnly=false}=JSON.parse(row.data),me=players.findIndex(p=>p.uid===uid);
   return {code:row.code,kind:row.kind,rev:row.rev,phase:row.phase,me,quick,flexible,inviteOnly,targetSeats:targetSeats||Math.max(...seatsFor(row.kind)),players:players.map(p=>p.name),game:viewFor(game,me),deadline:row.phase==='playing'?(deadline||row.changed+turnMs):null,serverTime:Date.now(),rematchCount:rematch.length,rematchReady:rematch.includes(uid)};
 }
-export async function profileTables(q,uid,input,json){
+export async function profileTables(q,uid,input,json,mobile=false){
+  const balanceSql=mobile?nativeGameBalance:paidBalance;
   const {op,kind}=input;
   if(op==='tableWaiting'){
     const cutoff=Date.now()-queuePresenceMs;
@@ -53,17 +54,17 @@ export async function profileTables(q,uid,input,json){
   }
   if(typeof kind!=='string'||!Object.hasOwn(games,kind))return json({error:'لعبة غير متاحة'},400);
   const now=Date.now(),expiry=now-86400000;
-  if(op==='tableCosmetics')return json(await cosmeticState(q,uid,kind));
+  if(op==='tableCosmetics')return json(await cosmeticState(q,uid,kind,balanceSql));
   if(op==='tableBuyCosmetic'||op==='tableEquipCosmetic'){
     const item=input.item;
     if(typeof item!=='string'||(item!=='classic'&&!Object.hasOwn(cosmetics,item)))return json({error:'ترقية غير متاحة'},400);
     if(op==='tableBuyCosmetic'){
       if(item==='classic')return json({error:'ترقية غير متاحة'},400);
-      await q(`INSERT OR IGNORE INTO game_cosmetic_purchase(uid,item,cost) SELECT ?,?,? WHERE (${paidBalance})>=?`,uid,item,cosmetics[item].cost,uid,uid,cosmetics[item].cost).run();
+      await q(`INSERT OR IGNORE INTO game_cosmetic_purchase(uid,item,cost) SELECT ?,?,? WHERE (${balanceSql})>=?`,uid,item,cosmetics[item].cost,uid,uid,cosmetics[item].cost).run();
     }
     if(item!=='classic'&&!await q('SELECT item FROM game_cosmetic_purchase WHERE uid=? AND item=?',uid,item).first())return json({error:'الرصيد غير كافٍ أو الترقية غير مملوكة'},409);
     await q('INSERT INTO game_cosmetic_equipped VALUES(?,?,?) ON CONFLICT(uid,kind) DO UPDATE SET item=excluded.item',uid,kind,item).run();
-    return json(await cosmeticState(q,uid,kind));
+    return json(await cosmeticState(q,uid,kind,balanceSql));
   }
 
   if(op==='tableRanking'){
@@ -74,7 +75,7 @@ export async function profileTables(q,uid,input,json){
   let active=await q('SELECT t.* FROM game_tables t JOIN game_members m ON m.code=t.code WHERE m.uid=? AND m.kind=?',uid,kind).first();
   if(active&&active.changed<expiry){
     await q('DELETE FROM game_tables WHERE code=? AND rev=? AND changed<?',active.code,active.rev,expiry).run();
-    return profileTables(q,uid,input,json);
+    return profileTables(q,uid,input,json,mobile);
   }
   if(active?.phase==='playing'){
     const data=JSON.parse(active.data);

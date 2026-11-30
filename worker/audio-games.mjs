@@ -1,6 +1,6 @@
 import {games,seatsFor,match,move,viewFor} from '../pi-web/TableRules.mjs';
 import {roomPerks,perkColors} from '../pi-web/RoomPerks.mjs';
-import {paidBalance} from './diamond-wallet.mjs';
+import {paidBalance,nativeGameBalance} from './diamond-wallet.mjs';
 
 export const audioGameSchema=[
   "CREATE TABLE IF NOT EXISTS audio_table(room TEXT PRIMARY KEY,kind TEXT,rev INTEGER DEFAULT 0,players TEXT DEFAULT '[]',game TEXT,theme INTEGER DEFAULT 0)",
@@ -29,7 +29,7 @@ export async function audioSnapshot(q,room,user,people,owner,now){
   const looks=(await q(`SELECT p.uid,p.item,p.color FROM audio_perk p JOIN room_member m ON m.uid=p.uid WHERE m.room=? AND m.seen>=? AND m.banned=0 AND p.scope IN ('all',?) AND (p.until=0 OR p.until>?) AND p.item IN ('frame','kit','effect')`,room,now-90,row.kind,now).all()).results;
   return {rev:row.rev,kind:row.kind,players:ids,game:viewFor(JSON.parse(row.game),ids.indexOf(user)),owned,looks,theme:!!row.theme};
 }
-export async function audioOperation({q,input,room,user,host,member,now}){
+export async function audioOperation({q,input,room,user,host,member,now,mobile=false}){
   const {op}=input;
   const row=await q('SELECT * FROM audio_table WHERE room=?',room).first();
   const rev=row?.rev||0;
@@ -55,7 +55,7 @@ export async function audioOperation({q,input,room,user,host,member,now}){
       EXISTS(SELECT 1 FROM audio_table WHERE room=? AND rev=?) AND
       NOT EXISTS(SELECT 1 FROM audio_perk WHERE uid=? AND scope=? AND item=? AND (until=0 OR until>?))
       AND NOT EXISTS(SELECT 1 FROM audio_perk WHERE ?='rental' AND uid=? AND scope=? AND item='table')
-      AND (${paidBalance})>=?`,user,nonce,key,item,until,input.color,perk.cost,room,rev,user,key,item,now,item,user,row.kind,user,user,perk.cost).run();
+      AND (${mobile?nativeGameBalance:paidBalance})>=?`,user,nonce,key,item,until,input.color,perk.cost,room,rev,user,key,item,now,item,user,row.kind,user,user,perk.cost).run();
     const owned=await inventory(q,user,row.kind,room,now);
     if(!owned.some(x=>x.item===item||(item==='rental'&&x.item==='table')))return ['رصيد الماس غير كافٍ أو تغيّرت الطاولة',409];
     if(item==='frame')await q('UPDATE audio_perk SET color=? WHERE uid=? AND scope=? AND item=?',input.color,user,key,item).run();

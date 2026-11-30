@@ -6,6 +6,7 @@ workers_dev = true
 keep_vars = true
 
 [vars]
+FIREBASE_PROJECT_ID = "clipi-f67c0"
 PI_GIFTS_NETWORK = "mainnet"
 CLIPI_WEB_ENTRY = "room"
 
