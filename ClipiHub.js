@@ -110,12 +110,13 @@ export function AccountPhoto({avatar,label,onPress}){
   </TouchableOpacity>;
 }
 
-function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,children}){
+function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premium,children}){
   return <View style={s.account}><View pointerEvents="none" style={s.royalHalo}/><View pointerEvents="none" style={s.royalRing}/><View style={s.royalBrand}><Text style={s.royalCrown}>♛</Text><Text style={s.royalWordmark}>Clipi Live</Text></View>
     <View style={s.identity}>
-      <View style={s.photoColumn}><AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel}/>{followAction}</View>
+      <View style={s.photoColumn}><View style={premium?.frame?{borderWidth:3,borderRadius:64,borderColor:premium.frame==='jade'?'#50BD94':'#E7BF69'}:undefined}><AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel}/></View>{followAction}</View>
       <View style={{flex:1}}>
         <Text style={s.profileName} numberOfLines={2}>{name}</Text>
+        {premium?.vip&&<Text style={s.followText}>{appText('الشارة الملكية')} · VIP</Text>}
         {(number!=null||onPhoto)&&<Text style={s.profileId}>{appText('معرّف الحساب')} · {number??'…'}</Text>}
       </View>
     </View>
@@ -167,7 +168,7 @@ function SocialAccountCard({socialProfile,labels,...identity}){
       {friends==='friends'&&<Text style={s.socialLabel}>{appText('صديق')}</Text>}
     </>}
   </>;
-  return <IdentityCard {...identity} number={identity.number??state?.number} followAction={followAction}>
+  return <IdentityCard {...identity} number={identity.number??state?.number} premium={state?.premium} followAction={followAction}>
     <View style={s.socialCounts}>{['friends','followers','followingCount'].map(key=><TouchableOpacity key={key} accessibilityRole="button" onPress={()=>setList(key)}
       accessibilityLabel={labels[key]+' '+(state?.[key]??'…')} style={s.socialCount}>
       <Text style={s.socialValue}>{state?.[key]??'…'}</Text><Text style={s.socialLabel}>{labels[key]}</Text>

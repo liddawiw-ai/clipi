@@ -24,6 +24,7 @@ import {useRegistrationAge} from './RegistrationAge';
 import {Supervisors,LiveSupervision,useSupervisorAccess} from './Supervisors';
 import {HelpCenter} from './HelpCenter';
 import {LoginCover,RoomStudio,BalanceCard} from './ClipiSurfaces';
+import {serviceCatalog} from './premium-catalog.mjs';
 import ClipiCollection from './ClipiCollection';
 import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption} from './RoomControls';
 import {PolicySheet,PolicyModal} from './PolicySheet';
@@ -2298,7 +2299,20 @@ export default function App(){
     </View>)}
   </>,back);
 
+  if(page==='vipBenefits'||page==='premiumBenefits'){
+    const vip=page==='vipBenefits';
+    const title=appText(vip?'العضوية الملكية':'خدمات كليبي');
+    const destination=vip?'vip':'services';
+    return layout(title,<>
+      {serviceCatalog.filter(item=>!vip||item.id==='vip').map(item=><View key={item.id} style={S.card}>
+        <Text style={S.title}>{locale==='en'?item.en:appText(item.ar)}</Text>
+        <Text style={S.muted}>{locale==='en'?item.enDetail:appText(item.arDetail)}</Text>
+      </View>)}
+      <Small title={locale==='ar'?'فتح في Pi Browser':'Open in Pi Browser'} onPress={()=>Linking.openURL('pi://clipi-mainnet.liddawiw.workers.dev/room?open='+destination).catch(e=>Alert.alert(title,uiError(e)))}/>
+    </>,back);
+  }
   if(page==='store')return <HubScreen title={appText("المتجر")} action={{label:appText("رجوع"),onPress:back}} dock={nav()}>
+    <HubRows items={[{label:appText('معاينة المقتنيات ومؤثرات الدخول'),onPress:()=>Linking.openURL('pi://clipi-mainnet.liddawiw.workers.dev/room?open=entrances').catch(e=>Alert.alert(appText('المتجر'),uiError(e)))}]}/>
     <ClipiCollection copy={{store:"المتجر",frame:"إطارات",ride:"مؤثرات الدخول",numbers:"أرقام مميزة",owned:"مقتنياتي",buy:"شراء",equip:"تفعيل",remove:"إزالة",retry:"إعادة تحميل الأرقام",translate:appText}}
       goods={GOODS} identity={visibleNumber} inventory={inventory} equipped={equipped} error={numberError}
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
@@ -2319,6 +2333,8 @@ export default function App(){
         {icon:'◷',label:appText('سجل المشاهدة'),onPress:()=>go('watchHistory')},
         {icon:'♧',label:menu.agencies,onPress:()=>go('agencies')},
         {icon:'◇',label:menu.wallet,onPress:()=>go('wallet')},
+        {icon:'♛',label:appText('العضوية الملكية'),onPress:()=>go('vipBenefits')},
+        {icon:'✧',label:appText('خدمات كليبي'),onPress:()=>go('premiumBenefits')},
         {icon:'#',label:menu.shop,onPress:()=>go('store')},
         {icon:'♫',label:menu.rooms,onPress:()=>go('rooms')},
         {icon:'✦',label:menu.host,onPress:()=>go('hostCenter')},

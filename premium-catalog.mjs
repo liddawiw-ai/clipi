@@ -1,0 +1,20 @@
+// Proposed prices are integer millionths of Pi, never diamond balances.
+// The Worker quotes and verifies each available purchase.
+export const serviceCatalog=Object.freeze([
+ {id:'vip',ar:'العضوية الملكية',en:'Royal VIP',price:500000,days:7,icon:'crown',arDetail:'شارة ملكية وإطار ومؤثرات حصرية لمدة أسبوع.',enDetail:'Exclusive badge, frame and entrance effects for seven days.'},
+ {id:'rooms',ar:'الغرف الملكية',en:'Royal rooms',price:200000,days:1,icon:'room',arDetail:'تصميم غرفة فاخر لمدة يوم.',enDetail:'Premium room appearance for one day.'},
+ {id:'collection',ar:'المقتنيات النادرة',en:'Rare collection',price:null,icon:'gem',arDetail:'إطارات ومؤثرات دخول وأرقام مميزة.',enDetail:'Frames, entrances and distinctive account numbers.'},
+ {id:'equipment',ar:'معدات الألعاب',en:'Game studio',price:null,icon:'game',arDetail:'معدات تجميلية دون أي أفضلية تنافسية.',enDetail:'Cosmetic equipment with no competitive advantage.'},
+ {id:'boost',ar:'ترويج المحتوى',en:'Creator promotion',price:300000,icon:'boost',arDetail:'ظهور إضافي معلن بوضوح دون ضمان مشاهدات.',enDetail:'Clearly labeled promotion without guaranteed views.'},
+ {id:'tickets',ar:'الفعاليات والتذاكر',en:'Events and tickets',price:null,icon:'ticket',arDetail:'حفلات وأمسيات ودروس مباشرة.',enDetail:'Live performances, gatherings and lessons.'},
+ {id:'fans',ar:'نادي المعجبين',en:'Fan clubs',price:1000000,days:30,icon:'heart',arDetail:'عضوية محددة المدة لدعم المبدعين.',enDetail:'Fixed-term membership supporting creators.'},
+ {id:'talents',ar:'سوق المواهب',en:'Talent marketplace',price:null,icon:'talent',arDetail:'تعليم وتدريب وعروض وخدمات إبداعية.',enDetail:'Teaching, coaching, performances and creative services.'}
+].map(product=>Object.freeze(product)));
+export function displayPi(micro){if(!Number.isSafeInteger(micro)||micro<0)throw Error('Invalid price');return (micro/1000000).toFixed(6).replace(/\.?0+$/,'')||'0';}
+
+export const premiumItems = Object.freeze({
+  crown: {slot:'frame', label:'إطار التاج'},
+  jade: {slot:'frame', label:'إطار اليشم'},
+  'ember-dragon': {slot:'entrance', label:'دخول تنين الجمر', ride:8},
+  'midnight-car': {slot:'entrance', label:'دخول سيارة منتصف الليل', ride:9}
+});
