@@ -1,3 +1,4 @@
+import {registrationSchema} from './registration.mjs';
 import {supervisorSchema,superviseLive,hasLimit,limitedComment,limitedLive} from './supervisors.mjs';
 import {isSuspended,suspensionResponse} from './moderation.mjs';
 import {premiumSchema,premiumAppearance} from './premium.mjs';
@@ -91,7 +92,8 @@ const tables = [
       WHERE NOT EXISTS (SELECT 1 FROM paid_room_gift p WHERE p.sender=s.sender AND p.nonce=s.nonce)
         AND NOT EXISTS (SELECT 1 FROM diamond_gift d WHERE d.sender=s.sender AND d.nonce=s.nonce)`,
   'CREATE INDEX IF NOT EXISTS room_chat_recent ON room_chat(room,id)',
-  ...supervisorSchema
+  ...supervisorSchema,
+  ...registrationSchema
 ];
 let initializing;
 export async function roomStore(db) {

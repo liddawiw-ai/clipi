@@ -29,7 +29,7 @@ test('report review, room authority and account suspensions on the Pi request ro
     if(url.includes('accounts:lookup')){
       const token=JSON.parse(options.body).idToken;
       const uid=[...tokens].find(([,v])=>v===token)?.[0];
-      return uid?Response.json({users:[{localId:uid}]}):new Response(null,{status:401});
+      return uid?Response.json({users:[{localId:uid,createdAt:'1609459200000'}]}):new Response(null,{status:401});
     }
     if(url.includes('/documents/rooms/')){
       if(url.includes('/messages/'))return Response.json({fields:{userUid:{stringValue:author},text:{stringValue:'archived message'}}});

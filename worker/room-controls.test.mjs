@@ -45,6 +45,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.equal(joined.pk,null);
     assert.equal((await act(viewer,'poll')).pk.state,'active');
     const q=await roomStore(db);
+    for(const uid of [host,other,viewer])await q("INSERT OR IGNORE INTO registration_access VALUES(?,'existing')",uid).run();
     sql.exec('SAVEPOINT pk_gifts');t.after(()=>sql.exec('ROLLBACK TO pk_gifts; RELEASE pk_gifts'));
     const project='fixture',env={PI_GIFTS_NETWORK:'mainnet',FIREBASE_PROJECT_ID:project,PI_GIFTS_DB:db,LIVEKIT_API_KEY:'fixture',LIVEKIT_API_SECRET:'fixture',LIVEKIT_URL:'wss://example.test'};
     t.mock.method(globalThis,'fetch',async()=>Response.json({fields:{type:{stringValue:'video'},status:{stringValue:'open'},ownerUid:{stringValue:host}}}));

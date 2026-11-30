@@ -24,7 +24,7 @@ test('wallet linking uses the verified Pi identity and keeps accounts separate',
   const addresses={first:'G'+'A'.repeat(55),second:'G'+'B'.repeat(55)};
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     if(new URL(url).hostname==='identitytoolkit.googleapis.com')
-      return Response.json({users:[{localId:JSON.parse(options.body).idToken}]});
+      return Response.json({users:[{localId:JSON.parse(options.body).idToken,createdAt:'1609459200000'}]});
     assert.equal(String(url),'https://api.minepi.com/v2/me');
     const id=options.headers.Authorization.slice('Bearer '.length);
     if(id==='expired')return Response.json({}, {status:401});

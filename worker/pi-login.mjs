@@ -1,5 +1,6 @@
 import {linkStore,linkedEmail,linkedPi,recentPasswordAccount,registeredPair,recordLink} from './pi-account-link.mjs';
 
+import {admitted,admitBirthDate,readRegistrationInput} from './registration.mjs';
 import {isSuspended,suspensionResponse} from './moderation.mjs';
 const enc=new TextEncoder();
 function encode(bytes) {
@@ -40,13 +41,18 @@ export async function revokeAccountSessions(env,uid){
 }
 
 // A Firebase custom token can create a missing account. Check that the linked password identity still exists before issuing one.
-async function emailAccountExists(env,emailUid) {
+async function firebaseAccount(env,uid){
   const access=await googleAccess(env,'https://www.googleapis.com/auth/identitytoolkit');
-  if(!access)return false;
-  const result=await fetch('https://identitytoolkit.googleapis.com/v1/projects/clipi-f67c0/accounts:lookup',{method:'POST',
-    headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({localId:[emailUid]}),signal:AbortSignal.timeout(8000)});
-  if(!result.ok)return false;
-  return (await result.json()).users?.some(user=>user.localId===emailUid&&user.email&&!user.disabled&&user.providerUserInfo?.some(p=>p.providerId==='password'))===true;
+  if(!access)return null;
+  const project=encodeURIComponent(env.FIREBASE_PROJECT_ID||'clipi-f67c0');
+  const result=await fetch('https://identitytoolkit.googleapis.com/v1/projects/'+project+'/accounts:lookup',{method:'POST',
+    headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({localId:[uid]}),signal:AbortSignal.timeout(8000)});
+  if(!result.ok)return null;
+  return (await result.json()).users?.find(user=>user.localId===uid&&!user.disabled)||null;
+}
+async function emailAccountExists(env,emailUid){
+  const user=await firebaseAccount(env,emailUid);
+  return !!(user?.email&&user.providerUserInfo?.some(p=>p.providerId==='password'));
 }
 export async function piLogin(request,env,json,apiKey) {
   if(request.method!=='POST')return json({error:'Method not allowed'},405);
@@ -88,6 +94,17 @@ export async function piLogin(request,env,json,apiKey) {
     if(!linking&&destination!==piUid&&!await emailAccountExists(env,emailUid).catch(()=>false)){
       destination=piUid;
       needsEmail=true;
+    }
+    // An unseen Pi identity must qualify before a Firebase custom token can create its account.
+    const {roomStore}=await import('./room-controls.mjs');
+    const q=await roomStore(env.PI_GIFTS_DB);
+    if(!await admitted(q,destination)){
+      const input=linking?{}:await readRegistrationInput(request);
+      const legacy=!input.birthDate?await firebaseAccount(env,destination).catch(()=>null):null;
+      if(!legacy||!await admitted(q,destination,legacy.createdAt)){
+        const denied=await admitBirthDate(q,destination,input.birthDate,json);
+        if(denied)return denied;
+      }
     }
     return json({token:await loginToken(env,destination),linked:Boolean(emailUid),needsEmail,original:destination===piUid,
       username:destination===piUid&&typeof username==='string'?username.slice(0,35):''});

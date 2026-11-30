@@ -2,6 +2,16 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "تاريخ الميلاد": "Date of birth",
+  "اليوم": "Day",
+  "الشهر": "Month",
+  "السنة": "Year",
+  "يجب أن يكون عمرك ١٨ سنة على الأقل لإنشاء حساب كليبي.": "You must be at least 18 to create a Clipi account.",
+  "متابعة التسجيل": "Continue registration",
+  "أدخل تاريخ ميلادك لإكمال التسجيل": "Enter your date of birth to finish registration",
+  "أدخل تاريخ ميلاد صحيحًا باليوم والشهر والسنة": "Enter a valid day, month and year of birth",
+  "التسجيل في كليبي متاح من عمر ١٨ سنة. لا يمكنك إنشاء حساب الآن.": "You must be at least 18 to register. You cannot create an account yet.",
+  "تعذّر التحقق من العمر. حاول مجددًا.": "Could not check your age. Please try again.",
   "تثبيت الإخفاء": "Confirm content removal",
   "تعيين مشرفين": "Assign supervisors",
   "مشرفو التطبيق": "App supervisors",

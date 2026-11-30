@@ -1,4 +1,6 @@
 import {nativeCommunityIdentity} from './verified-play.mjs';
+import {admitted,admitBirthDate,ageError,readRegistrationInput} from './registration.mjs';
+import {checkBirthDate} from '../pi-web/registration-age.mjs';
 import {communityPath} from './community-path.mjs';
 import {standardNumber} from './identity.mjs';
 import {supervisorAccount,hasLimit,limitedComment,limitedLive} from './supervisors.mjs';
@@ -139,7 +141,13 @@ export default {
         throw error;
       }
     }
-    if((path==='/account-number'&&request.method==='POST')||(shortFile&&request.method==='PUT')){
+    if(path==='/registration/check'&&request.method==='POST'){
+      const {birthDate}=await readRegistrationInput(request);
+      const code=checkBirthDate(birthDate);
+      return code?ageError(code,json):json({eligible:true});
+    }
+    const registration=path==='/registration/admit'&&request.method==='POST';
+    if(registration||(path==='/account-number'&&request.method==='POST')||(shortFile&&request.method==='PUT')){
       const token=(request.headers.get('Authorization')||'').match(/^Bearer ([^ ]{1,8192})$/)?.[1];
       if(!token)return json({error:'سجل الدخول'},401);
       const check=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+firebaseWebApiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:token})});
@@ -147,12 +155,18 @@ export default {
       const identity=(await check.json()).users?.[0];
       const uid=identity?.localId;
       if(!uid)return json({error:'سجل الدخول'},401);
-      const input=shortFile?null:await request.json().catch(()=>null);
+      const input=registration?await readRegistrationInput(request):shortFile?null:await request.json().catch(()=>null);
       if(mobile&&communityPath(path,input)!==requestedPath)return json({error:'غير مصرح'},403);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!(mobile&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!((mobile||registration)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await roomStore(env.PI_GIFTS_DB);
       if(await isSuspended(qAccount,uid)&&input?.op!=='premiumComplete')return suspensionResponse(json);
+      if(!await admitted(qAccount,uid,identity.createdAt)){
+        if(!registration)return ageError('AGE_REQUIRED',json);
+        const denied=await admitBirthDate(qAccount,uid,input.birthDate,json);
+        if(denied)return denied;
+      }
+      if(registration)return json({eligible:true});
       if(mobile&&input.op==='supervisorAccess'){
         const result=await supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
         const standard=await standardNumber(qAccount,uid);
@@ -330,7 +344,7 @@ export default {
     try {
       const project = env.FIREBASE_PROJECT_ID;
       const official=roomId===helpRoomId;
-      let fields, verifiedUid;
+      let fields, verifiedUid,verifiedCreatedAt;
       if(official){
         if(env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'Room unavailable'},404);
         if(!['/token','/room-control'].includes(path))return json({error:'غرفة المساعدة دائمة'},403);
@@ -339,7 +353,8 @@ export default {
           method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:match[1]}),signal:AbortSignal.timeout(8000)
         });
         if(!lookup.ok)return json({error:'تعذّر التحقق من الحساب'},[400,401,403].includes(lookup.status)?401:502);
-        verifiedUid=(await lookup.json()).users?.[0]?.localId;
+        const verified=(await lookup.json()).users?.[0];
+        verifiedUid=verified?.localId;verifiedCreatedAt=verified?.createdAt;
         if(!verifiedUid)return json({error:'Unauthorized'},401);
         fields={type:{stringValue:'audio'},status:{stringValue:'open'},ownerUid:{stringValue:''},name:{stringValue:helpRoomName}};
       }else{
@@ -363,6 +378,13 @@ export default {
         return json({error:'سجّل الدخول بحساب Pi'},403);
       if(env.PI_GIFTS_NETWORK==='mainnet'){
         const q=await roomStore(env.PI_GIFTS_DB);
+        if(!await admitted(q,claims.sub,verifiedCreatedAt)){
+          const check=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+firebaseWebApiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:match[1]}),signal:AbortSignal.timeout(8000)});
+          if(!check.ok)return json({error:'تعذّر التحقق من الحساب'},check.status===400?401:502);
+          const identity=(await check.json()).users?.[0];
+          if(identity?.localId!==claims.sub)return json({error:'سجل الدخول'},401);
+          if(!await admitted(q,claims.sub,identity.createdAt))return ageError('AGE_REQUIRED',json);
+        }
         const blocked=await q("SELECT DISTINCT target FROM case_action WHERE action='suspend' AND lifted_by IS NULL AND target IN (?,?)",claims.sub,fields?.ownerUid?.stringValue||'').all();
         if(blocked.results.some(row=>row.target===claims.sub))return suspensionResponse(json);
         if(blocked.results.length)return json({error:'انتهى البث'},404);

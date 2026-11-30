@@ -16,7 +16,7 @@ test('official help room accepts the first authenticated visitor after a day emp
     assert(new URL(url).pathname.endsWith('accounts:lookup'));
     const token=JSON.parse(req.body).idToken;
     const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));
-    return claims.sub==='unverified'?Response.json({}, {status:400}):Response.json({users:[{localId:claims.sub}]});
+    return claims.sub==='unverified'?Response.json({}, {status:400}):Response.json({users:[{localId:claims.sub,createdAt:'1609459200000'}]});
   });
   const sessions=new Map();
   async function post(uid,op,data={},path='/room-control'){

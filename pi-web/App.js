@@ -18,6 +18,7 @@ import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
 import MicFace from './MicFace';
 import GoldFrame from './GoldFrame';
+import {useRegistrationAge} from './RegistrationAge';
 import {Supervisors,LiveSupervision,useSupervisorAccess} from './Supervisors';
 import {HelpCenter} from './HelpCenter';
 import {brandIcon} from './clipi-brand.mjs';
@@ -1040,6 +1041,7 @@ export default function App(){
   const previousPage=useRef('home');
   const [mini,setMini]=useState(false);
   const [page,setPage]=useState('loading');
+  const registrationAge=useRegistrationAge(MEDIA_ENDPOINT);
   const [premiumView,setPremiumView]=useState({origin:'profile',service:'',viaCatalog:false});
   const [shortAuthor,setShortAuthor]=useState(null);
   const [peopleList,setPeopleList]=useState(null);
@@ -1108,7 +1110,7 @@ export default function App(){
     if(loginInProgress.current)return;
     loginInProgress.current=true;
     setBusy(true);setAuthError('');
-    try{await piLogin()}catch(error){setAuthError(uiError(error))}
+    try{await piLogin(false,null,registrationAge.ask)}catch(error){setAuthError(uiError(error))}
     finally{loginInProgress.current=false;setBusy(false)}
   }
   const [avatar,setAvatar]=useState('👤');
@@ -1715,6 +1717,7 @@ export default function App(){
     </div>;
   }
   function renderPage(){
+  if(registrationAge.form)return registrationAge.form;
   if(page==='earningsWallet')return <EarningsWalletScreen key={user.uid} request={supportRequest} onBack={()=>go('wallet')}/>;
   if(page==='loading')return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>clipi · {appText(words.wait)}</Text></View>;
   if(!user||page==='login')return signInFrame(<>

@@ -26,17 +26,25 @@ async function piRequest(path,session,body){
    headers:{Authorization:'Bearer '+session.accessToken,...(body?{'Content-Type':'application/json'}:{})},
    ...(body?{body:JSON.stringify(body)}:{})});
  const data=await response.json();
- if(!response.ok)throw Error(uiError(data.error,"تعذر تأكيد حساب PI"));
+ if(!response.ok)throw Object.assign(Error(uiError(data.error,"تعذر تأكيد حساب PI")),{code:data.code});
  return data;
 }
 async function enterPiSession(data){
  const {user}=await auth().signInWithCustomToken(data.token);
  if(data.username&&user.displayName!==data.username)await user.updateProfile({displayName:data.username});
 }
-export async function piLogin(original=false,expectedPiUid=null){
+export async function piLogin(original=false,expectedPiUid=null,askBirthDate){
  const session=await piSdk().authenticate(['username'],()=>{});
  if(expectedPiUid&&'pi:'+session.user.uid!==expectedPiUid)throw Error(ui('حساب Pi المفتوح مختلف عن حساب التطبيق.'));
- const data=await piRequest(original?'/auth/pi/original':'/auth/pi',session);
+ const path=original?'/auth/pi/original':'/auth/pi';
+ let data;
+ try{data=await piRequest(path,session)}
+ catch(error){
+   if(error.code!=='AGE_REQUIRED'||!askBirthDate)throw error;
+   const birthDate=await askBirthDate();
+   if(!birthDate)return;
+   data=await piRequest(path,session,{birthDate});
+ }
  await enterPiSession(data);
  return data;
 }
