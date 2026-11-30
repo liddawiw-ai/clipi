@@ -2,6 +2,7 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "المضيف ضمن قائمة الحظر لديك": "This host is on your block list",
   "إعادة محاولة إنهاء الجلسات": "Retry ending active sessions",
   "رفع حظر الغرفة": "Lift room ban",
   "لا يوجد محظورون في الغرفة": "No one is banned from this room",

@@ -229,7 +229,7 @@ function ConnectedMedia({gameSeats,onMediaControls,room,canPublish,guestMedia,au
     const slot=audioSlot(person,room.ownerUid);
     if(slot!==null)seats.set(slot,person);
   }
-  const camera=tracks.find(track=>track.participant.identity===room.ownerUid&&isTrackReference(track));
+  const camera=blocked.includes(room.ownerUid)?null:tracks.find(track=>track.participant.identity===room.ownerUid&&isTrackReference(track));
   const [busy,setBusy]=useState(false);
   const pending=useRef(false);
   const started=useRef(false);
@@ -590,7 +590,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       roomClosedRef.current=!d.exists||d.data()?.status==='closed';
       if(roomClosedRef.current)exitRoomOnce();
     });
-    const blockedSub=firestore().collection('users').doc(userId).collection('blocked').onSnapshot(s=>setBlocked(s.docs.map(d=>d.id)));
+    const blockedSub=firestore().collection('users').doc(userId).collection('blocked').onSnapshot(snapshot=>{
+      const ids=snapshot.docs.map(row=>row.id);setBlocked(ids);
+      if(!officialHelp&&ids.includes(room.ownerUid))exitRoomOnce();
+    });
     return()=>{unsub();blockedSub()};
   },[room.id,userId]);
   const admitted=Boolean(membership.state);
@@ -1599,6 +1602,7 @@ export default function App(){
     }
   }
   function enterRoom(room){
+    if(room.ownerUid&&blockedUsers.includes(room.ownerUid))return Alert.alert(ui('المضيف ضمن قائمة الحظر لديك'));
     setRoomProfileUid(null);
     if(room.status==='closed')return Alert.alert(ui("غرفة مغلقة"),ui("هذه الغرفة مغلقة الآن"));
     previousPage.current=['room','loading','login'].includes(pageRef.current)?'home':pageRef.current;setMini(false);
