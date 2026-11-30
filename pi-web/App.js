@@ -123,6 +123,20 @@ function WindowControl({label,icon,onPress,style}){
 
 
 
+function insidePiNet(){
+  return window.top!==window.self&&(document.referrer.startsWith('https://clipi5129.pinet.com/')||
+    location.ancestorOrigins?.[0]==='https://clipi5129.pinet.com');
+}
+function openBroadcastOutsideFrame(url){
+  const policy=document.permissionsPolicy||document.featurePolicy;
+  if(!insidePiNet()||!/Pi\s*Browser/i.test(navigator.userAgent)||!policy?.allowsFeature||
+    policy.allowsFeature('microphone')||navigator.userActivation?.isActive===false)return false;
+  try{
+    window.top.location.href=url;
+    return true;
+  }catch{return false}
+}
+
 const AUDIO_GUEST_SEATS=8;
 
 async function mediaRequest(path,body,signal){
@@ -544,7 +558,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   function onSeat({slot,person,anchor,micName,showMenu,toggleMic,micOn}){
     const request=++menuRequest.current;
     const locked=membership.state?.lockedSlots?.includes(slot)||(!canApprove&&membership.state?.locked);
-    if(!person&&!locked&&!showMenu&&(canApprove||micFree)){void moveToMic(slot);return}
+    if(!person&&!locked&&!showMenu&&(canApprove||micFree)){
+      if(!openBroadcastOutsideFrame(roomInvitationUrl(location.origin,room.id)))void moveToMic(slot);
+      return;
+    }
     // Measure the seat and the overlay in the same coordinate system on native and web.
     anchor?.measureInWindow((x,y,width,height)=>{
       roomSurface.current?.measureInWindow((rx,ry,rw,rh)=>{
@@ -629,6 +646,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   function stagePanel(){
     if(!isHost)return onStage?null:<Small title={requested?ui('إلغاء الطلب'):ui('طلب مقعد')} onPress={()=>{
       if(requested){void act('cancel');return}
+      if(openBroadcastOutsideFrame(roomInvitationUrl(location.origin,room.id)))return;
       Alert.alert(ui('طلب مقعد'),ui('اختر ما تريد تشغيله عند قبول طلبك.'),[
         {text:ui('إلغاء'),style:'cancel'},
         {text:ui('صوت فقط'),onPress:()=>{setGuestMedia({mic:true,camera:false});void act('request')}},
@@ -1124,10 +1142,7 @@ export default function App(){
   const [confirmation,setConfirmation]=useState(null),[smsCode,setSmsCode]=useState(''),[busy,setBusy]=useState(false),[authError,setAuthError]=useState('');
   const loginInProgress=useRef(false);
   const inPiBrowser=/Pi\s*Browser/i.test(navigator.userAgent);
-  const inPiNetFrame=window.top!==window.self&&(
-    document.referrer.startsWith('https://clipi5129.pinet.com/')||
-    location.ancestorOrigins?.[0]==='https://clipi5129.pinet.com'
-  );
+  const inPiNetFrame=insidePiNet();
   const showPiLogin=inPiBrowser||(window.top!==window.self&&!inPiNetFrame);
   async function loginWithPi(){
     if(loginInProgress.current)return;
@@ -1254,6 +1269,11 @@ export default function App(){
     if(!SHOW_UNRELEASED_DEMOS&&['earnings','payout','gifts','linkPiAccount'].includes(p))return;
     profileTrail.current=[];setPeopleList(null);showPage(p);
   };
+  function openBroadcastPage(destination){
+    const url=new URL('/room',location.origin);
+    url.searchParams.set('open',destination);
+    if(!openBroadcastOutsideFrame(url.href))go(destination);
+  }
   function openPremium(service=''){
     setPremiumView({origin:page,service,viaCatalog:false});
     go('premiumServices');
@@ -1584,6 +1604,12 @@ export default function App(){
     if(location.pathname==='/delete-account'){go('deleteAccount');return}
     const target=new URL(location.href);
     const open=target.searchParams.get('open');
+    if(open==='liveOptions'||open==='rooms'){
+      target.searchParams.delete('open');
+      window.history.replaceState(window.history.state,'',target);
+      go(open);
+      return;
+    }
     if(['account','entrances','vip','services'].includes(open)){
       target.searchParams.delete('open');
       window.history.replaceState(window.history.state,'',target);
@@ -1688,7 +1714,8 @@ export default function App(){
     const current=page==='profileEdit'||page==='accountSettings'||page==='earningsWallet'?'profile':page;
     return <ClipiDock items={items} page={page==='premiumServices'?premiumView.origin:current} onNavigate={destination=>{
       if(destination==='home'||destination==='rooms'){setDiscoveryFilter('all');setRoomSearch('')}
-      go(destination==='create'?'uploadShort':destination);
+      if(destination==='rooms')openBroadcastPage('rooms');
+      else go(destination==='create'?'uploadShort':destination);
     }}/>;
   }
   function layout(title,children,back){return <View style={S.page}><StatusBar barStyle="dark-content"/>{header(title,back)}<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.content}>{children}</ScrollView>{nav()}</View>}
@@ -1779,7 +1806,7 @@ export default function App(){
     if(own || uid===user.uid){go('profile');return;}
     setRoomProfileUid(null);setShortAuthor({uid,name:authorName,avatar:authorAvatar});go('shortAuthor');
   }} {...shortPlayerProps} translate={ui} key={user?.uid} dock={nav()} initialId={initialShort} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
-    onOpenLive={id=>{if(id)setInitialShort(id);go('liveOptions');}}/>;
+    onOpenLive={id=>{if(id)setInitialShort(id);openBroadcastPage('liveOptions');}}/>;
   if(page==='liveOptions'){
     function openRooms(kind){
       setDiscoveryFilter(kind);setRoomSearch('');go('rooms');
@@ -1803,7 +1830,7 @@ export default function App(){
     {!!draftCover&&<ProgramButton disabled={busy} label={appText('إزالة الغلاف')} onPress={()=>setDraftCover(null)}/>}
     <ProgramOptions value={myTags} choose={setTags}/><EventEditor tags={myTags} request={mediaRequest} locale={locale} onCreated={()=>setEventRevision(v=>v+1)}/><BroadcastName label={menu.broadcasterName} value={broadcastName} onChange={setBroadcastName} disabled={busy}/>
     <CircleChoice label={broadcastWords(locale).friends} checked={inviteAll} disabled={busy} onPress={()=>setInviteAll(value=>!value)}/></View>;
-  if(page==='previousRooms')return <HubScreen title={menu.previousRooms} action={{label:menu.back,onPress:()=>go('rooms')}} dock={nav()}>
+  if(page==='previousRooms')return <HubScreen title={menu.previousRooms} action={{label:menu.back,onPress:()=>openBroadcastPage('rooms')}} dock={nav()}>
     <PreviousRooms db={firestore()} uid={user.uid} request={mediaRequest} hostField={hostField} menu={menu} locale={locale} busy={busy}
       onResume={room=>createRoom(room.type,room.name,room)}/>
   </HubScreen>;
@@ -1827,7 +1854,7 @@ export default function App(){
         busy={busy} onCreate={()=>{
           if(discoveryFilter==='all'){go('create');return;}
           createRoom(discoveryFilter,broadcastName);
-        }} onEnter={enterRoom} onClose={closeMyRoom}/>
+        }} onEnter={room=>{if(!openBroadcastOutsideFrame(roomInvitationUrl(location.origin,room.id)))enterRoom(room)}} onClose={closeMyRoom}/>
       <HubRows items={[{label:menu.previousRooms,onPress:()=>go('previousRooms')}]}/>
     </HubScreen>;
   }
@@ -1923,7 +1950,7 @@ export default function App(){
         {icon:'♧',label:menu.agencies,onPress:()=>go('agencies')},
         {icon:'◇',label:menu.wallet,onPress:()=>go('wallet')},
         {icon:'#',label:menu.shop,onPress:()=>go('store')},
-        {icon:'♫',label:menu.rooms,onPress:()=>go('rooms')},
+        {icon:'♫',label:menu.rooms,onPress:()=>openBroadcastPage('rooms')},
         {icon:'✦',label:menu.host,onPress:()=>go('hostCenter')},
         {icon:'🎮',label:menu.games,onPress:()=>go('profileGames')},
         {icon:'♛',label:ui('العضوية الملكية'),onPress:()=>openPremium('vip')},
@@ -1936,7 +1963,7 @@ export default function App(){
     <AccountHub onPhoto={pickAccountPhoto} photoLabel={ui("اختيار صورة من الاستوديو")} name={name||user?.displayName||ui("مستخدم")} avatar={avatar} number={visibleNumber?.number}
       balance={rooms.filter(r=>r.status==='open'&&r.ownerUid===user?.uid).length} copy={{balance:ui("غرفي المفتوحة"),photo:ui("الصورة الشخصية")}} unit="♫"
       shortcuts={[{icon:'＋',label:ui("إنشاء غرفة"),onPress:()=>go('create')},{icon:'◇',label:ui("المحفظة"),onPress:()=>go('wallet')}]}
-      settings={[{label:ui("استعراض الغرف"),onPress:()=>go('rooms')},{label:ui("الإعدادات"),onPress:()=>go('accountSettings')}]}/>
+      settings={[{label:ui("استعراض الغرف"),onPress:()=>openBroadcastPage('rooms')},{label:ui("الإعدادات"),onPress:()=>go('accountSettings')}]}/>
   </HubScreen>;
   if(page==='supervisors'&&(supervision?.manage||supervision?.supervise))return <HubScreen title={appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')} action={{label:menu.back,onPress:()=>go('accountSettings')}} dock={nav()}>
     <Supervisors key={user.uid} request={supportRequest} manage={supervision.manage} newId={()=>crypto.randomUUID()} preview={clip=><video controls playsInline preload="none" style={{width:'100%',maxHeight:250}} src={'/shorts/media/'+encodeURIComponent(clip)}/>}/>
