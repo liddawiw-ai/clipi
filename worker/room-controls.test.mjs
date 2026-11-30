@@ -86,6 +86,23 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       const {pk}=await act(uid,'poll');
       assert.deepEqual([pk.first,pk.second],[10,10]);
     }
+    const expected=[10,10];
+    for(const [index,uid] of [host,other].entries()){
+      await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)','pk-self-'+index,uid,100,'self-support-'+index).run();
+      const selfGift={nonce:crypto.randomUUID(),recipient:uid,gift:'قلب الأصابع',cost:100};
+      const first=await act(uid,'paidGift',selfGift);
+      assert.equal(first.receipt.diamonds,100);
+      assert.deepEqual((await act(uid,'paidGift',selfGift)).receipt,first.receipt);
+      assert.equal((await act(uid,'paidGift',{...selfGift,nonce:crypto.randomUUID()})).status,409);
+      assert.equal((await readWallet(q,uid)).diamonds,0);
+      expected[index]+=100;
+      for(const observer of [host,other,viewer]){
+        const {pk}=await act(observer,'poll');
+        assert.deepEqual([pk.first,pk.second],expected);
+      }
+    }
+    assert.equal((await act(host,'giftRecipient',{recipient:host})).recipient.uid,host);
+    assert.equal((await act(viewer,'giftRecipient',{recipient:viewer})).status,409);
     await act(host,'pkEnd',{id:invitation.id});
     assert.equal((await act(viewer,'poll')).pk.state,'finished');
   });

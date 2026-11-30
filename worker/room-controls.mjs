@@ -256,7 +256,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     const target=await q(`SELECT m.uid,m.name,COALESCE(NULLIF(a.avatar,''),p.avatar) AS avatar
       FROM room_member m LEFT JOIN gift_avatar a ON a.uid=m.uid LEFT JOIN short_profile p ON p.uid=m.uid
       WHERE m.room=? AND m.uid=? AND m.banned=0 AND m.seen>=?`,room,input.recipient,cutoff).first();
-    if(!target||target.uid===user)return json({error:'المستلم غير متاح'},409);
+    if(!target||(target.uid===user&&!host))return json({error:'المستلم غير متاح'},409);
     const balance=await q('SELECT '+paidBalance+' AS diamonds',user,user).first();
     return json({recipient:target,senderDiamonds:balance.diamonds});
   }

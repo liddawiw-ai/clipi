@@ -14,7 +14,12 @@ export async function pkSnapshot(q,room,now,hostUid=null){
    ORDER BY created DESC LIMIT 1`,room,room,now-20,room,hostUid,now).first();
  if(!p)return null;
  if(p.state==='pending')return {id:p.id,state:'pending'};
- const score=await q("SELECT COALESCE(SUM(CASE WHEN g.room=? AND g.host=? THEN g.cost ELSE 0 END),0) AS first,COALESCE(SUM(CASE WHEN g.room=? AND g.host=? THEN g.cost ELSE 0 END),0) AS second FROM paid_room_gift g JOIN pk_gift_clock t ON t.sender=g.sender AND t.nonce=g.nonce WHERE t.stamp>=? AND t.stamp<? AND g.sender<>g.host AND (g.room=? OR g.room=?)",p.fromRoom,p.fromUid,p.toRoom,p.toUid,p.started,p.expires,p.fromRoom,p.toRoom).first();
+ const score=await q(`SELECT
+   COALESCE(SUM(CASE WHEN g.room=? AND g.host=? THEN g.cost ELSE 0 END),0) AS first,
+   COALESCE(SUM(CASE WHEN g.room=? AND g.host=? THEN g.cost ELSE 0 END),0) AS second
+   FROM paid_room_gift g JOIN pk_gift_clock t ON t.sender=g.sender AND t.nonce=g.nonce
+   WHERE t.stamp>=? AND t.stamp<? AND (g.room=? OR g.room=?)`,
+   p.fromRoom,p.fromUid,p.toRoom,p.toUid,p.started,p.expires,p.fromRoom,p.toRoom).first();
  const names=await q("SELECT (SELECT name FROM room_member WHERE room=? AND uid=?) AS firstName,(SELECT name FROM room_member WHERE room=? AND uid=?) AS secondName",p.fromRoom,p.fromUid,p.toRoom,p.toUid).first();
  return {id:p.id,state:p.expires<=now?'finished':p.state,fromRoom:p.fromRoom,toRoom:p.toRoom,fromUid:p.fromUid,toUid:p.toUid,expires:p.expires,serverTime:now,...score,...names};
 }
