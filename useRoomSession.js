@@ -5,7 +5,7 @@ import {useState,useRef,useEffect} from 'react';
 import auth from '@react-native-firebase/auth';
 import {randomUUID} from 'expo-crypto';
 
-export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar){
+export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,initialGame){
   const [session]=useState(()=>randomUUID());
   const [state,setState]=useState(null),[error,setError]=useState(''),[pinRequired,setPinRequired]=useState(false);
   const current=useRef({onEntry,onExit,username,equipped,avatar});
@@ -46,7 +46,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar){
     joinLock.current=true;
     setJoining(true);
     try{
-      await act('join',{pin,avatar:current.current.avatar,name:current.current.username,frame:!!current.current.equipped.frame,ride:equippedEntrance(current.current.equipped)});
+      await act('join',{pin,initialGame,avatar:current.current.avatar,name:current.current.username,frame:!!current.current.equipped.frame,ride:equippedEntrance(current.current.equipped)});
     }catch(error){if(alive.current)setError(uiError(error))}
     finally{joinLock.current=false;if(alive.current)setJoining(false)}
   }

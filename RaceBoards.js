@@ -1,9 +1,9 @@
 import {ui as appText} from './interface-language.mjs';
-import React, {useEffect, useMemo, useState} from 'react';
-import {Image, Pressable, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {Animated,Image, Pressable, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {choices, trackPos} from './TableRules.mjs';
 
-const ludoArt = require('./assets/tables37/ludo-inlay.jpg');
+const ludoArt=require('./assets/tables37/ludo-inlay.jpg');
 const jackarooArt = require('./assets/tables37/jackaroo-walnut.jpg');
 const seats = [
   {color:'#C94E43', shadow:'#7C2D29', light:'#FB9C83', name:'الأحمر'},
@@ -78,8 +78,10 @@ function tokenGroups(game){
   }));
   return [...clusters.values()];
 }
+const hopMs=210;
+const motionDuration=(kind,route)=>kind==='ludo'?(route.length-1)*hopMs:420;
 const disk = (size,color) => ({width:size,height:size,borderRadius:size/2,backgroundColor:color});
-function Piece({tone,diameter:d,piece,selected,available,stacked}){
+function Piece({tone,diameter:d,piece,selected,available,stacked,sculpted=false}){
   return <View pointerEvents="none" style={[disk(d,selected?'#F9DD88':available?'#FCF2CE':tone.shadow),s.center,{
     borderColor:selected?'#6A4A24':available?'#836641':'#523E31',borderWidth:available||selected?1.15:.7,
   }]}>
@@ -96,18 +98,35 @@ function Piece({tone,diameter:d,piece,selected,available,stacked}){
 }
 
 // A stack of identical square positions opens large, individually labeled selectors.
-export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=null}){
+export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=null,theme,kits=[],viewerSeat=0,fitHeight=false}){
   const {width}=useWindowDimensions();
-  const [size,setSize]=useState(0),[open,setOpen]=useState(null);
+  const [space,setSpace]=useState(0),[size,setSize]=useState(0),[open,setOpen]=useState(null),[motion,setMotion]=useState([]);
+  const quarter=((game.kind==='ludo'?3:1)-corner(game,viewerSeat)+4)%4;
+  const previous=useRef(game);
+  useEffect(()=>{
+    const old=previous.current;previous.current=game;
+    if(old.kind!==game.kind||old.count!==game.count)return;
+    const changed=[];
+    game.pieces.forEach((row,seat)=>row.forEach((p,piece)=>{
+      const before=old.pieces[seat][piece];if(before===p)return;
+      const route=[spot(old,seat,piece,before)];
+      if(before>=0&&p>before&&p-before<=13){for(let step=before+1;step<=p;step++)route.push(spot(game,seat,piece,step));}
+      else route.push(spot(game,seat,piece,p));
+      changed.push({seat,piece,route});
+    }));
+    if(!changed.length){setMotion([]);return;}
+    setMotion(changed);const timer=setTimeout(()=>setMotion([]),Math.max(...changed.map(m=>motionDuration(game.kind,m.route)))+45);return()=>clearTimeout(timer);
+  },[game.kind,game.count,JSON.stringify(game.pieces)]);
   const ludo=game.kind==='ludo',seat=activeSeat(game);
-  const groups=useMemo(()=>tokenGroups(game),[game]);
+  const groups=useMemo(()=>tokenGroups(game).map(group=>{const [x,y]=rotate([group.x,group.y],quarter);return {...group,x,y};}),[game,quarter]);
   const options=useMemo(()=>legalOptions??choices(game),[legalOptions,game]);
   const selectable=new Set(options.map(o=>o.id.split('/')[2]).filter(i=>i!==undefined).map(Number));
-  const permitted=p=>!!onPiece && p.seat===seat && selectable.has(p.piece);
+  const permitted=p=>!motion.length && !!onPiece && p.seat===seat && selectable.has(p.piece);
   const owner=seats[corner(game,seat)];
-  const pixels=size||Math.min(520,Math.max(1,width-56));
+  const limit=Math.max(1,Math.min(520,width-24,fitHeight&&space>0?space-8:520));
+  const pixels=size||limit;
   const hint=typeof hintOption==='string'?hintOption:hintOption?.id;
-  const targets=options.some(o=>o.id===hint)?destinations(game,hint,seat):[];
+  const targets=options.some(o=>o.id===hint)?destinations(game,hint,seat).map(p=>rotate(p,quarter)):[];
   const stack=groups.find(g=>g.key===open && g.pieces.filter(permitted).length>1);
   useEffect(()=>{setOpen(null);},[game.turn,game.die,game.note,game.winner]);
   function label(p){
@@ -117,9 +136,9 @@ export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=n
     setOpen(null);
     onPiece?.(p.seat,p.piece);
   }
-  return <View style={s.container}>
-    <View style={s.frame} onLayout={event=>{const w=event.nativeEvent.layout.width;if(w>0)setSize(w);}}>
-      <Image accessible={false} source={ludo?ludoArt:jackarooArt} resizeMode="stretch" style={s.art}/>
+  return <View style={[s.container,fitHeight&&{flex:1,minHeight:0,justifyContent:'center',alignItems:'center'}]} onLayout={e=>setSpace(e.nativeEvent.layout.height)}>
+    <View style={[s.frame,fitHeight&&{width:limit,height:limit,flexShrink:0},theme&&{outlineStyle:'solid',outlineWidth:3,outlineColor:theme.color}]} onLayout={event=>{const w=event.nativeEvent.layout.width;if(w>0)setSize(w);}}>
+      <View pointerEvents="none" style={[s.art,{transform:[{rotate:(quarter*90)+'deg'}]}]}>{ludo?<Image accessible={false} source={ludoArt} resizeMode="stretch" style={s.art}/>:<Image accessible={false} source={jackarooArt} resizeMode="stretch" style={s.art}/>}</View>
       {groups.map(group=>{
         const legal=group.pieces.filter(permitted);
         const selected=group.pieces.find(p=>p.seat===seat && p.piece===selectedPiece);
@@ -127,27 +146,45 @@ export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=n
         const d=pixels*(ludo ? (top.progress<0?.089:.060) : (top.progress<0?.061:.044));
         const target=Math.max(ludo?.062*pixels:.046*pixels,d);
         const pos={left:group.x*pixels-target/2,top:group.y*pixels-target/2,width:target,height:target};
-        const glyph=<Piece tone={tone} diameter={d} piece={top.piece} stacked={group.pieces.length}
+        const moving=motion.some(m=>m.seat===top.seat&&m.piece===top.piece);
+        const pawn=<Piece sculpted={ludo} tone={tone} diameter={d} piece={top.piece} stacked={group.pieces.length}
           available={legal.length>0} selected={!!selected}/>;
-        if(!legal.length)return <View key={group.key} accessible accessibilityLabel={label(top)} pointerEvents="none" style={[s.spot,pos]}>{glyph}</View>;
+        const glyph=kits[top.seat]?<View style={{borderWidth:2,borderColor:"#ffe2a3",borderRadius:d,boxShadow:"0 0 5px #a36e23"}}>{pawn}</View>:pawn;
+        if(!legal.length)return <View key={group.key} accessible accessibilityLabel={label(top)} pointerEvents="none" style={[s.spot,pos,moving&&group.pieces.length===1&&{opacity:0}]}>{glyph}</View>;
         return <Pressable key={group.key} accessibilityRole="button" accessibilityState={{selected:!!selected,expanded:legal.length>1?open===group.key:undefined}}
           accessibilityLabel={legal.length>1?appText('اختيار حجر من ')+legal.length+appText(' أحجار في الخانة'):label(legal[0])}
           onPress={()=>legal.length===1?select(legal[0]):setOpen(old=>old===group.key?null:group.key)}
-          style={[s.spot,pos,{zIndex:2}]}>{glyph}</Pressable>;
+          style={[s.spot,pos,{zIndex:2},moving&&group.pieces.length===1&&{opacity:0}]}>{glyph}</Pressable>;
       })}
+      {motion.map(({seat,piece,route})=><MotionPawn key={seat+'/'+piece} {...{seat,piece,route:route.map(p=>rotate(p,quarter)),game,pixels}}/>)}
       {targets.map(([x,y],i)=>{
         const d=pixels*(ludo?.050:.041);
         return <View key={'hint'+i} pointerEvents="none" style={[s.destination,{left:x*pixels-d/2,top:y*pixels-d/2,width:d,height:d,borderRadius:d/2}]}/>;
       })}
     </View>
-    {stack&&<View style={s.stackChoices}>
+    {stack&&<View style={[s.stackChoices,fitHeight&&{position:'absolute',bottom:0,left:0,right:0,zIndex:10,backgroundColor:'#29251f',padding:4}]}>
       {stack.pieces.filter(permitted).map(p=><Pressable key={p.piece} accessibilityRole="button" accessibilityLabel={label(p)}
         accessibilityState={{selected:selectedPiece===p.piece}} onPress={()=>select(p)} style={s.stackButton}>
-        <Piece tone={owner} diameter={22} piece={p.piece} available selected={selectedPiece===p.piece}/>
+        <Piece sculpted={ludo} tone={owner} diameter={22} piece={p.piece} available selected={selectedPiece===p.piece}/>
         <Text style={s.stackText}>{appText('حجر ')+arabic[p.piece]}</Text>
       </Pressable>)}
     </View>}
   </View>;
+}
+function MotionPawn({seat,piece,route,game,pixels}){
+  const point=useRef(new Animated.ValueXY()).current;
+  useEffect(()=>{
+    point.setValue({x:route[0][0]*pixels,y:route[0][1]*pixels});
+    const steps=route.slice(1).flatMap(([x,y],i)=>{
+      const [px,py]=route[i];
+      const hop=game.kind==='ludo';
+      const positions=hop?[[.5*(px+x),.5*(py+y)-.038],[x,y]]:[[x,y]];
+      return positions.map(([a,b])=>Animated.timing(point,{toValue:{x:a*pixels,y:b*pixels},duration:hop?hopMs/2:420/Math.max(1,route.length-1),useNativeDriver:true}));
+    });
+    const animation=Animated.sequence(steps);animation.start();return ()=>animation.stop();
+  },[route,pixels,game.kind,point]);
+  const d=pixels*(game.kind==='ludo'?.060:.044);
+  return <Animated.View pointerEvents="none" style={{position:'absolute',left:-d/2,top:-d/2,transform:point.getTranslateTransform(),zIndex:5}}><Piece tone={seats[corner(game,seat)]} diameter={d} piece={piece}/></Animated.View>;
 }
 export const RaceBoard=Board;
 const s=StyleSheet.create({

@@ -92,6 +92,25 @@ function Action({label,onPress,disabled}){
   return <TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={onPress} style={s.action}>
     <Text style={[s.text,{color:disabled?theme.secondary:theme.accent}]}>{label}</Text></TouchableOpacity>;
 }
+export function RoomBans({act}){
+  const [rows,setRows]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const active=useRef(false),request=useRef(act),lock=useRef(false);request.current=act;
+  async function load(uid){
+    if(lock.current)return;
+    lock.current=true;setBusy(true);setError('');
+    try{
+      const {bans}=await request.current(uid?'liftRoomBan':'roomBans',uid?{uid}:{});
+      if(active.current)setRows(bans);
+    }catch(e){if(active.current)setError(e.message)}
+    finally{lock.current=false;if(active.current)setBusy(false)}
+  }
+  useEffect(()=>{active.current=true;void load();return ()=>{active.current=false}},[]);
+  return <View style={{gap:8}}>
+    {rows?.map(row=><Action key={row.uid} disabled={busy} label={row.name+' · '+appText('رفع حظر الغرفة')} onPress={()=>load(row.uid)}/>)}
+    {rows?.length===0&&<Text style={s.text}>{appText('لا يوجد محظورون في الغرفة')}</Text>}
+    {!!error&&<><Text style={s.text}>{error}</Text><Action label={appText('إعادة المحاولة')} onPress={()=>load()}/></>}
+  </View>;
+}
 export function RoomAdmins({act}){
   const [data,setData]=useState({admins:[],friends:[],next:null}),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const active=useRef(false),locked=useRef(false),action=useRef(act);action.current=act;

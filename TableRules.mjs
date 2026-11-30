@@ -120,6 +120,7 @@ export function move(state,a,rng=Math.random){
   }
 
   if(g.kind==='ludo'&&a.type==='roll'&&!g.die){
+    g.rollNumber=(g.rollNumber||0)+1;
     g.die=1+Math.floor(rng()*6);g.note='نتيجة النرد '+g.die;
     if(!generate(g).length){g.note+=' · لا توجد حركة';if(g.die!==6)advance();g.die=0;}
     return g;
