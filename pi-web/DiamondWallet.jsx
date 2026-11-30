@@ -1,3 +1,4 @@
+import {recoverPiPayment} from './premium-payment';
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {BalanceCard} from './ClipiSurfaces';
 import React,{useState,useEffect,useRef} from 'react';
@@ -101,12 +102,7 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
       const session=await sdk.authenticate(['username','payments'],p=>{if(p.transaction?.txid)pending.push(p)});
       if('pi:'+session.user.uid!==paymentPiUid)throw Error(appText('ادخل بحساب PI نفسه'));
       const accessToken=session.accessToken;
-      for(const old of pending){
-        if(old.metadata?.kind==='native_diamonds'){
-          const result=await fetch('/external-checkout/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:old.metadata.order,paymentId:old.identifier,txid:old.transaction.txid,token:accessToken})});
-          if(!result.ok)throw Error(appText('راجع الدفعة السابقة في محفظة التطبيق الخارجي.'));
-        }else await payment('complete',{kind:old.metadata?.kind,roomId:old.metadata?.roomId,paymentId:old.identifier,txid:old.transaction?.txid,accessToken});
-      }
+      for(const old of pending)await recoverPiPayment(old,accessToken,uid);
       if(pending.length){await refresh();finish(appText('تمت مراجعة الدفعة السابقة'));return}
       await sdk.createPayment({amount:packPrice(diamonds),memo:'Clipi · '+diamonds+' diamonds',metadata:{kind:'diamond_pack',uid,diamonds,rate:diamondsPerPi}},{
         onReadyForServerApproval:id=>payment('approve',{paymentId:id,kind:'diamond_pack',accessToken}).catch(e=>setMessage(uiError(e))),

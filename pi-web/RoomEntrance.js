@@ -30,6 +30,26 @@ export function useRoomEntrances(minimized,blocked){
 }
 
 export function RoomEntrance({person,host,muted,onDone}){
+  if(person.ride===8||person.ride===9)return <PremiumArrival person={person} onDone={onDone}/>;
+  return <ClassicEntrance person={person} host={host} muted={muted} onDone={onDone}/>;
+}
+
+function PremiumArrival({person,onDone}){
+  const asset=person.ride===8?'ember-dragon':'midnight-car';
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  useEffect(()=>{
+    const timer=setTimeout(()=>onDone(person),reduced?1800:6500);
+    return ()=>clearTimeout(timer);
+  },[person,onDone,reduced]);
+  return <div className="clipi-premium-arrival" aria-hidden="true">
+    {reduced?<img src={'/premium-art/'+asset+'.jpg'} alt=""/>:
+      <video key={asset} autoPlay muted playsInline poster={'/premium-art/'+asset+'.jpg'} src={'/premium-art/'+asset+'.mp4'}
+        onEnded={()=>onDone(person)} onError={()=>onDone(person)}/>}
+    <strong>{person.name}</strong>
+  </div>;
+}
+
+function ClassicEntrance({person,host,muted,onDone}){
   const art=rides[Number(person.ride)];
   const timeline=useRef(new Animated.Value(0)).current;
   const [area,setArea]=useState(null);

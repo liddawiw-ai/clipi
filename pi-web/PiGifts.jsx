@@ -1,3 +1,4 @@
+import {recoverPiPayment} from './premium-payment';
 import {theme} from './ClipiTheme';
 import {ui} from './interface-language.mjs';
 import React, {useEffect, useRef, useState} from 'react';
@@ -63,7 +64,7 @@ export function PiGifts({roomId, recipient, sessionId, open, close, show}) {
     try {
       const pending = [];
       let accessToken;
-      const completeOld = payment => request('complete', {kind:payment.metadata?.kind,roomId:payment.metadata?.roomId, paymentId:payment.identifier, txid:payment.transaction?.txid, accessToken});
+      const completeOld = payment => payment.metadata?.kind==='premium_service'?recoverPiPayment(payment,accessToken,auth().currentUser?.uid):request('complete', {kind:payment.metadata?.kind,roomId:payment.metadata?.roomId, paymentId:payment.identifier, txid:payment.transaction?.txid, accessToken});
       const sdk=piSdk();
       const session = await sdk.authenticate(['username','payments'], payment => {
         if (!active() && !accessToken) return;

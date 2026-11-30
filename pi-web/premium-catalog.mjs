@@ -1,5 +1,5 @@
 // Proposed prices are integer millionths of Pi, never diamond balances.
-// New paid services remain unavailable until their fulfilment and receipt tests pass.
+// The Worker quotes and verifies each available purchase.
 export const serviceCatalog=Object.freeze([
  {id:'vip',ar:'العضوية الملكية',en:'Royal VIP',price:500000,days:7,icon:'crown',arDetail:'شارة ملكية وإطار ومؤثرات حصرية لمدة أسبوع.',enDetail:'Exclusive badge, frame and entrance effects for seven days.'},
  {id:'rooms',ar:'الغرف الملكية',en:'Royal rooms',price:200000,days:1,icon:'room',arDetail:'تصميم غرفة فاخر لمدة يوم.',enDetail:'Premium room appearance for one day.'},
@@ -11,4 +11,10 @@ export const serviceCatalog=Object.freeze([
  {id:'talents',ar:'سوق المواهب',en:'Talent marketplace',price:null,icon:'talent',arDetail:'تعليم وتدريب وعروض وخدمات إبداعية.',enDetail:'Teaching, coaching, performances and creative services.'}
 ].map(product=>Object.freeze(product)));
 export function displayPi(micro){if(!Number.isSafeInteger(micro)||micro<0)throw Error('Invalid price');return (micro/1000000).toFixed(6).replace(/\.?0+$/,'')||'0';}
-export const premiumCheckoutEnabled=false;
+
+export const premiumItems = Object.freeze({
+  crown: {slot:'frame', label:'إطار التاج'},
+  jade: {slot:'frame', label:'إطار اليشم'},
+  'ember-dragon': {slot:'entrance', label:'دخول تنين الجمر', ride:8},
+  'midnight-car': {slot:'entrance', label:'دخول سيارة منتصف الليل', ride:9}
+});

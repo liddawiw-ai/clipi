@@ -1,3 +1,4 @@
+import {premiumAccount,premiumAppearance} from './premium.mjs';
 import {verifiedPlayer} from './verified-play.mjs';
 import {hostEarnings} from './host-earnings.mjs';
 import {saveCover,saveHelpCover,coverResponse} from './room-cover.mjs';
@@ -64,6 +65,8 @@ export default {
         if(path==='/public-play.js')return new Response("const u=new URL(location.href);u.searchParams.set('entry','pi');location.replace(u.href);",{headers:{'Content-Type':'text/javascript','Cache-Control':'no-store'}});
       }
     }
+    if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/premium-art\/(ember-dragon|midnight-car)\.(mp4|jpg)$/.test(path))
+      return env.CLIPI_APP.fetch(request);
     if(request.method==='GET'&&(path==='/device-install/android'||path==='/device-install/ios'))return deviceInstall(request,path.split('/').pop());
     if(path.startsWith('/interface-copy/')&&request.method==='GET')return interfaceCopy(path,env);
     if((path==='/external-checkout/'||path==='/external-checkout.html')&&request.method==='GET'&&env.CLIPI_APP){
@@ -125,6 +128,13 @@ export default {
         return json({error:'سجّل الدخول بحساب Pi'},403);
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,await roomStore(env.PI_GIFTS_DB),uid,shortFile[1],json,env.CLIP_MEDIA);
       const input=await request.json().catch(()=>null);
+      if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(await roomStore(env.PI_GIFTS_DB),uid,input,env,json);
+      if(input?.op==='shortProfileSocial'||input?.op==='shortProfileFollow'){
+        const q=await roomStore(env.PI_GIFTS_DB);
+        const result=await shortAccount(q,uid,input,json,env.PI_GIFTS_NETWORK==='mainnet');
+        if(!result.ok)return result;
+        return json({...await result.json(),premium:await premiumAppearance(q,input.owner??uid)});
+      }
       if(['eventCreate','eventCancel','eventList','eventRemind','eventSeen'].includes(input?.op))return liveProgram(await roomStore(env.PI_GIFTS_DB),uid,input,json);
       if(input?.op==='roomNumber'||input?.op==='findRoomNumber'){
         if(input.op==='findRoomNumber'&&(typeof input.number!=='string'||!/^\d{7,15}$/.test(input.number)))return json({error:'معرّف غير صالح'},400);
