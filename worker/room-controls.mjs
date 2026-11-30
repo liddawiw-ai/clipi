@@ -1,3 +1,4 @@
+import {supervisorSchema,superviseLive,hasLimit,limitedComment,limitedLive} from './supervisors.mjs';
 import {isSuspended,suspensionResponse} from './moderation.mjs';
 import {premiumSchema,premiumAppearance} from './premium.mjs';
 import {premiumItems} from '../pi-web/premium-catalog.mjs';
@@ -89,7 +90,8 @@ const tables = [
     SELECT s.sender,s.room,s.recipient,s.cost FROM support_gift s
       WHERE NOT EXISTS (SELECT 1 FROM paid_room_gift p WHERE p.sender=s.sender AND p.nonce=s.nonce)
         AND NOT EXISTS (SELECT 1 FROM diamond_gift d WHERE d.sender=s.sender AND d.nonce=s.nonce)`,
-  'CREATE INDEX IF NOT EXISTS room_chat_recent ON room_chat(room,id)'
+  'CREATE INDEX IF NOT EXISTS room_chat_recent ON room_chat(room,id)',
+  ...supervisorSchema
 ];
 let initializing;
 export async function roomStore(db) {
@@ -124,6 +126,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   ]);
   const visit=input.session;
   if(member?.banned)return json({error:'أنت محظور من هذه الغرفة'},403);
+  if(host&&(input.op==='join'||path==='/token')&&(!member||member.seen<cutoff||member.visit!==visit)&&await hasLimit(q,user,'limitLive'))return json({error:limitedLive},403);
   if(path==='/token'){
     // Legacy admission is only available when a room has no managed microphone policy.
     if(room!==helpRoomId&&!visit&&!policy&&!member&&!await q('SELECT 1 FROM room_mic_mode WHERE room=?',room).first())return null;
@@ -132,7 +135,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(typeof visit!=='string'||!/^[a-f0-9-]{36}$/.test(visit))return json({error:'جلسة غير صالحة'},400);
   const op=input.op;
-  if(![...audioOps,'join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','giftRecipient','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
+  if(![...audioOps,'supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','giftRecipient','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
   if(room!==helpRoomId&&!host&&['join','poll','hostCard','giftRecipient'].includes(op)&&!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND seen>=?',room,ownerUid,cutoff).first())return json({error:'انتهى البث'},404);
   if(op==='join'){
     const name=String(input.name||'ضيف').trim().slice(0,35)||'ضيف';
@@ -163,6 +166,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   } else if(!member||member.visit!==visit||member.seen<cutoff)return json({error:'انتهت جلسة الغرفة'},403);
   if(type==='audio'&&host&&op==='join'&&room!==helpRoomId&&['ludo','jackaroo','pool'].includes(input.initialGame))
     await q('INSERT OR IGNORE INTO audio_table(room,kind,rev) VALUES(?,?,1)',room,input.initialGame).run();
+  if(op==='supervisorLive')return superviseLive(q,user,env.CLIPI_OWNER_UID,room,input,json,disconnect);
   if(audioOps.includes(op)){
     if(type!=='audio'||room===helpRoomId)return json({error:'غير متاح'},403);
     const issue=await audioOperation({q,input,room,user,host,member,now});
@@ -170,9 +174,9 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(host&&type==='video'&&op==='join')await q('INSERT OR REPLACE INTO pk_video_host(room,uid,title) VALUES(?,?,?)',room,user,String(roomTitle||'').slice(0,55)).run();
   if(['pkList','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return pkOperation({q,input,room,user,host,type,now,json});
-  const roles=await q(`SELECT EXISTS(SELECT 1 FROM clipi_app_admin WHERE uid=?) AS admin,
+  const roles=await q(`SELECT EXISTS(SELECT 1 FROM clipi_app_admin WHERE uid=?) AS admin, EXISTS(SELECT 1 FROM platform_supervisor WHERE uid=?) AS supervisor,
     EXISTS(SELECT 1 FROM room_admin WHERE uid=? AND room=COALESCE((SELECT root FROM room_continuation WHERE session=?),?)) AS roomAdmin`,
-    user,user,room,room).first();
+    user,user,user,room,room).first();
   const appStaff=!!roles.admin||await isAppOwner(q,user,env.CLIPI_OWNER_UID);
   const official=room===helpRoomId;
   const moderator=official?appStaff:host||appStaff||!!roles.roomAdmin;
@@ -384,6 +388,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(op==='supportGift'||op==='catalogGift')return json({error:'حدّث كليبي لإرسال الهدية من الماس المشترى'},409);
   if(op==='message'){
+    if(await hasLimit(q,user,'limitComment'))return json({error:limitedComment},403);
     const text=String(input.text||'').trim();
     if(!text||text.length>500)return json({error:'تعليق غير صالح'},400);
     const filter=await q('SELECT (SELECT words FROM room_chat_filter WHERE room=?) AS words, EXISTS(SELECT 1 FROM room_shield WHERE room=?) AS shield',room,room).first();
@@ -445,5 +450,5 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const media=op==='join'&&mediaToken?await mediaToken(mayPublish(me,host,type),!me.muted):undefined;
   const pending=challenge?.state==='pending';
   const audioTable=type==='audio'&&room!==helpRoomId?await audioSnapshot(q,room,user,people.results,ownerUid,now):null;
-  return json({audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse(),chat:history.results.reverse()});
+  return json({platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse(),chat:history.results.reverse()});
 }

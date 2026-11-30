@@ -18,6 +18,7 @@ import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
 import MicFace from './MicFace';
 import GoldFrame from './GoldFrame';
+import {Supervisors,LiveSupervision,useSupervisorAccess} from './Supervisors';
 import {HelpCenter} from './HelpCenter';
 import {brandIcon} from './clipi-brand.mjs';
 import {LoginCover,RoomStudio,BalanceCard} from './ClipiSurfaces';
@@ -730,6 +731,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           </>:roomMenu==='people'?<>
             {people.map(p=><View key={p.uid} style={{width:'100%',paddingVertical:6}}>
               <Text style={S.white}>{p.name}{p.uid===room.ownerUid?' 👑':''}</Text>
+              {membership.state?.platformSupervisor&&p.uid!==userId&&<LiveSupervision uid={p.uid} request={membership.act} newId={()=>crypto.randomUUID()}/>}
               {p.uid!==userId&&<View style={S.row}><Small plain title={ui('إبلاغ')} onPress={()=>startReport('participant',JSON.stringify([room.id,p.uid]))}/>
                 {canModerate(p.uid)&&<><Small plain title={p.muted?ui('إلغاء الكتم'):ui('كتم')} onPress={()=>act(p.muted?'unmute':'mute',{uid:p.uid})}/>
                   {(p.uid===room.ownerUid?p.seat>=0:p.seat>0)&&<Small plain title={ui('إنزال')} onPress={()=>act('demote',{uid:p.uid})}/>}
@@ -1055,6 +1057,7 @@ export default function App(){
     window.addEventListener('clipi-account-stopped',onStopped);
     return ()=>window.removeEventListener('clipi-account-stopped',onStopped);
   },[]);
+  const {access:supervision,retry:retryAccess}=useSupervisorAccess(user?.uid,page,supportRequest);
   const [tableInvite,setTableInvite]=useState(null);
   const [welcomeSeen,setWelcomeSeen]=useState(()=>{try{return sessionStorage.getItem('clipi.welcome.user')}catch{return null}});
   function dismissTableInvite(){
@@ -1502,6 +1505,7 @@ export default function App(){
     if(!label)return Alert.alert(ui("اسم الغرفة"),ui("أدخل الاسم"));
     creatingRoom.current=true;setBusy(true);
     try{
+      await supportRequest('supervisorStart');
       if(previous){
         const room=await openPreviousBroadcast(firestore(),mediaRequest,previous,user.uid,host,firestore.FieldValue.serverTimestamp());
         try{await assignDraftCover(room.id)}catch(error){Alert.alert(appText('تعذّر حفظ غلاف البث'),uiError(error))}
@@ -1871,6 +1875,7 @@ export default function App(){
       socialProfile={socialProfile(user.uid)} copy={menu}
       compactShortcuts
       shortcuts={[
+        ...(supervision?.manage||supervision?.supervise?[{icon:'♔',label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')+(supervision.unread?' · '+supervision.unread:''),onPress:()=>go('supervisors')}]:[]),
         {icon:'♧',label:menu.agencies,onPress:()=>go('agencies')},
         {icon:'◇',label:menu.wallet,onPress:()=>go('wallet')},
         {icon:'#',label:menu.shop,onPress:()=>go('store')},
@@ -1889,15 +1894,20 @@ export default function App(){
       shortcuts={[{icon:'＋',label:ui("إنشاء غرفة"),onPress:()=>go('create')},{icon:'◇',label:ui("المحفظة"),onPress:()=>go('wallet')}]}
       settings={[{label:ui("استعراض الغرف"),onPress:()=>go('rooms')},{label:ui("الإعدادات"),onPress:()=>go('accountSettings')}]}/>
   </HubScreen>;
+  if(page==='supervisors'&&(supervision?.manage||supervision?.supervise))return <HubScreen title={appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')} action={{label:menu.back,onPress:()=>go('accountSettings')}} dock={nav()}>
+    <Supervisors key={user.uid} request={supportRequest} manage={supervision.manage} newId={()=>crypto.randomUUID()} preview={clip=><video controls playsInline preload="none" style={{width:'100%',maxHeight:250}} src={'/shorts/media/'+encodeURIComponent(clip)}/>}/>
+  </HubScreen>;
   if(page==='help'||page==='deleteAccount')return <HelpCenter key={user.uid+page} request={supportRequest}
     newId={()=>crypto.randomUUID()} lang={locale} initialKind={page==='deleteAccount'?'deletion':null} onBack={()=>go('accountSettings')}/>;
   if(page==='linkPiAccount')return <HubScreen title={ui('ربط حساب Pi بحساب البريد')} action={{label:ui('رجوع'),onPress:()=>go('accountSettings')}} dock={nav()}>
     <LinkPiAccount key={user.uid} uid={user.uid} linked={visibleNumber?.piLoginLink==='linked'} onDone={confirmed=>{go('profile');if(confirmed)Alert.alert(ui('تم ربط الحسابين'));}}/>
   </HubScreen>;
-  if(page==='accountSettings'){
+  if(page==='accountSettings'||page==='supervisors'){
     return <HubScreen title={menu.settings} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
       <LanguageDropdown selected={locale} onPick={pickLocale} label={menu.changeLanguage}/>
       <HubRows items={[
+        ...(supervision?.manage||supervision?.supervise?[{label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')+(supervision.unread?' · '+supervision.unread:''),onPress:()=>go('supervisors')}]:[]),
+        ...(supervision?.failed?[{label:appText('تحديث صلاحيات الحساب'),onPress:retryAccess}]:[]),
         {label:menu.edit,onPress:()=>go('profileEdit')},
 
         {label:ui('صندوق الوارد والدعم'),onPress:()=>go('help')},

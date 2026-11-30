@@ -7,7 +7,7 @@ export function price(id){
   return lengthPrice*rare;
 }
 export const spend='(SELECT COALESCE(SUM(cost),0) FROM support_gift WHERE sender=?) + (SELECT COALESCE(SUM(cost),0) FROM diamond_gift WHERE sender=?) + (SELECT COALESCE(SUM(cost),0) FROM public_numbers WHERE uid=?)';
-export async function account(q,uid,input,allowance,json){
+export async function standardNumber(q,uid){
   let normal=await q('SELECT number FROM public_numbers WHERE uid=? AND cost=0',uid).first();
   for(let i=0;!normal&&i<32;i++){
     const n=String(1000000+crypto.getRandomValues(new Uint32Array(1))[0]%9000000);
@@ -15,6 +15,10 @@ export async function account(q,uid,input,allowance,json){
     await q('INSERT OR IGNORE INTO public_numbers(number,uid,cost) VALUES(?,?,0)',n,uid).run();
     normal=await q('SELECT number FROM public_numbers WHERE uid=? AND cost=0',uid).first();
   }
+  return normal;
+}
+export async function account(q,uid,input,allowance,json){
+  const normal=await standardNumber(q,uid);
   if(!normal)return json({error:'تعذّر تخصيص رقم الآن'},503);
   if(input.op==='buy'){
     const id=input.number;

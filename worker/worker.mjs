@@ -1,3 +1,7 @@
+import {nativeCommunityIdentity} from './verified-play.mjs';
+import {communityPath} from './community-path.mjs';
+import {standardNumber} from './identity.mjs';
+import {supervisorAccount,hasLimit,limitedComment,limitedLive} from './supervisors.mjs';
 import {isSuspended,suspensionResponse} from './moderation.mjs';
 import {entranceScenes,entranceAsset} from '../pi-web/entrance-scenes.mjs';
 import {premiumAccount,premiumAppearance} from './premium.mjs';
@@ -61,7 +65,10 @@ async function signToken(env, payload) {
 
 export default {
   async fetch(request, env) {
-    const path = new URL(request.url).pathname;
+    const requestedPath=new URL(request.url).pathname;
+    const mobile=request.method==='POST'&&['/mobile-community/account-number','/mobile-community/token','/mobile-community/room-control'].includes(requestedPath);
+    const path=mobile?requestedPath.slice('/mobile-community'.length):requestedPath;
+    if(mobile&&env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);
     if(env.PI_GIFTS_NETWORK==='mainnet'){
       if(path.startsWith('/play-api/'))return json({error:'Sign in to Clipi'},401);
       if(['GET','HEAD'].includes(request.method)&&env.CLIPI_APP){
@@ -140,11 +147,20 @@ export default {
       const identity=(await check.json()).users?.[0];
       const uid=identity?.localId;
       if(!uid)return json({error:'سجل الدخول'},401);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
+      const input=shortFile?null:await request.json().catch(()=>null);
+      if(mobile&&communityPath(path,input)!==requestedPath)return json({error:'غير مصرح'},403);
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!(mobile&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await roomStore(env.PI_GIFTS_DB);
-      const input=shortFile?null:await request.json().catch(()=>null);
       if(await isSuspended(qAccount,uid)&&input?.op!=='premiumComplete')return suspensionResponse(json);
+      if(mobile&&input.op==='supervisorAccess'){
+        const result=await supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+        const standard=await standardNumber(qAccount,uid);
+        const selected=await qAccount('SELECT number FROM selected_number WHERE uid=?',uid).first();
+        return json({...await result.json(),number:selected?.number||standard?.number});
+      }
+      if(typeof input?.op==='string'&&input.op.startsWith('supervisor'))return supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+      if(input?.op==='shortComment'&&await hasLimit(qAccount,uid,'limitComment'))return json({error:limitedComment},403);
       if(input?.op==='moderationStatus')return json({ok:true});
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA);
       if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(qAccount,uid,input,env,json);
@@ -306,6 +322,7 @@ export default {
     } catch {
       return json({ error: 'Invalid request' }, 400);
     }
+    if(mobile&&communityPath(path,input)!==requestedPath)return json({error:'غير مصرح'},403);
     if (typeof roomId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(roomId)) {
       return json({ error: 'Invalid room' }, 400);
     }
@@ -342,7 +359,7 @@ export default {
           typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 128) {
         return json({ error: 'Unauthorized' }, 401);
       }
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!await verifiedPlayer({localId:claims.sub},match[1],async()=>linkedPi(await linkStore(env),claims.sub)))
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!(mobile&&nativeCommunityIdentity(match[1],claims.sub,project))&&!await verifiedPlayer({localId:claims.sub},match[1],async()=>linkedPi(await linkStore(env),claims.sub)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       if(env.PI_GIFTS_NETWORK==='mainnet'){
         const q=await roomStore(env.PI_GIFTS_DB);
@@ -358,6 +375,7 @@ export default {
         const owner=fields.ownerUid?.stringValue;
         if(input.op==='resumeBroadcast'){
           if(!owner||owner!==claims.sub)return json({error:'لصاحب الغرفة فقط'},403);
+          if(await hasLimit(q,claims.sub,'limitLive'))return json({error:limitedLive},403);
           return json({session:await reserveBroadcast(q,roomId,owner)});
         }
         const root=await rootFor(q,roomId);

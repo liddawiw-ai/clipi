@@ -29,7 +29,7 @@ export async function supportCase(q,uid,owner,input,json,readLegacy){
     const rows=await q(`SELECT c.*,e.target,e.clip,e.excerpt,e.nonce,e.media,
       EXISTS(SELECT 1 FROM case_action a WHERE a.case_id=c.id AND a.action='hide') AS decidedHide,
       EXISTS(SELECT 1 FROM case_action a WHERE a.case_id=c.id AND a.action='suspend') AS decidedSuspend FROM support_case c LEFT JOIN case_evidence e ON e.case_id=c.id WHERE state='open' AND (?=1 OR kind='help')
-      AND NOT EXISTS(SELECT 1 FROM support_reply WHERE case_id=c.id) ORDER BY created,id LIMIT 100`,Number(ownerAccess)).all();
+      AND (kind NOT IN ('help','withdrawal-review') OR NOT EXISTS(SELECT 1 FROM support_reply WHERE case_id=c.id)) ORDER BY created,id LIMIT 100`,Number(ownerAccess)).all();
     return json({cases:rows.results,staff,ownerAccess,actions});
   }
   if(input.op==='caseList'){
