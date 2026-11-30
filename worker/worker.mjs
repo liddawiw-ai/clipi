@@ -182,7 +182,7 @@ export default {
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA);
       if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(qAccount,uid,input,env,json);
       if(input?.op==='shortOfficialState'||input?.op==='shortOfficialFollow'){
-        const owner=env.CLIPI_OFFICIAL_UID;
+        const owner=(await qAccount('SELECT uid FROM public_numbers WHERE number=? AND cost=0','9056366').first())?.uid;
         if(!owner||owner===uid)return json({available:false});
         const op=input.op==='shortOfficialFollow'?'shortProfileFollow':'shortProfileSocial';
         const result=await shortAccount(qAccount,uid,{op,owner,following:true,profile:input.profile},json,true);
