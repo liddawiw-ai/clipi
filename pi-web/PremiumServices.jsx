@@ -1,3 +1,6 @@
+import EntranceStage from './EntranceStage';
+import {entranceScenes,entranceAsset} from './entrance-scenes.mjs';
+import {unlockEffectsAudio} from './effect-audio.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {serviceCatalog,premiumItems} from './premium-catalog.mjs';
 import {interfaceLocale,ui,uiError} from './interface-language.mjs';
@@ -10,22 +13,16 @@ const periods={1:'يوم واحد',7:'أسبوع واحد',30:'٣٠ يومًا'}
 const pricing={collection:'حسب التصميم',equipment:'حسب القطعة',tickets:'يحدده المضيف',talents:'يحدده مقدّم الخدمة'};
 
 function EntrancePlayer({asset,label}){
-  const ref=useRef(null);
-  const [started,setStarted]=useState(false),[error,setError]=useState(false);
-  useEffect(()=>{
-    const video=ref.current;
-    return ()=>{video.pause();video.removeAttribute('src');video.load()};
-  },[]);
+  const [playing,setPlaying]=useState(false),[muted,setMuted]=useState(false),[failed,setFailed]=useState(false);
+  const ride=premiumItems[asset].ride;
   function play(){
-    const video=ref.current;
-    setError(false);setStarted(true);
-    video.src='/premium-art/'+asset+'.mp4';
-    video.play().catch(()=>{if(ref.current===video){setError(true);setStarted(false)}});
+    unlockEffectsAudio();setFailed(false);setPlaying(true);
   }
-  return <div className="premium-film">
-    <video ref={ref} playsInline muted preload="none" controls={started} poster={'/premium-art/'+asset+'.jpg'} aria-label={ui(label)}
-      onError={()=>{setStarted(false);setError(true)}}/>
-    {!started&&<button type="button" onClick={play}>{error?ui('تعذّر تشغيل المؤثر. أعد المحاولة.'):ui('تشغيل المؤثر')} ▸</button>}
+  return <div className="premium-film" role="group" aria-label={ui(label)}>
+    {playing?<EntranceStage ride={ride} muted={muted} onDone={ok=>{setFailed(!ok);setPlaying(false)}}/>:
+      <img className="entry-preview-still" alt="" src={entranceAsset(entranceScenes[ride].image)}/>}
+    {playing?<button type="button" onClick={()=>setMuted(v=>!v)}>{ui(muted?'تشغيل الصوت':'كتم الصوت')}</button>:
+      <button type="button" onClick={play}>{ui(failed?'تعذّر تشغيل المؤثر. أعد المحاولة.':'تشغيل المؤثر')} ▸</button>}
   </div>;
 }
 

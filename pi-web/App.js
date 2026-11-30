@@ -1502,10 +1502,15 @@ export default function App(){
     if(!isCurrent())return;
     if(location.pathname==='/delete-account'){go('deleteAccount');return}
     const target=new URL(location.href);
-    if(target.searchParams.get('open')==='account'){
+    const open=target.searchParams.get('open');
+    if(open==='account'||open==='entrances'){
       target.searchParams.delete('open');
       window.history.replaceState(window.history.state,'',target);
-      go('profile');return;
+      if(open==='entrances'){
+        setPremiumView({origin:'store',service:'collection',viaCatalog:false});
+        go('premiumServices');
+      }else go('profile');
+      return;
     }
     const publicGame=/^\/play\/(ludo|jackaroo|pool)\/?$/.exec(location.pathname)?.[1];
     const invite=gameInvitation(location)||(publicGame?{kind:publicGame,code:''}:null);

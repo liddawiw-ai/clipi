@@ -1,3 +1,4 @@
+import {entranceScenes,entranceAsset} from '../pi-web/entrance-scenes.mjs';
 import {premiumAccount,premiumAppearance} from './premium.mjs';
 import {verifiedPlayer} from './verified-play.mjs';
 import {hostEarnings} from './host-earnings.mjs';
@@ -21,6 +22,8 @@ import {roomStore,roomControls,helpRoomId,helpRoomName} from './room-controls.mj
 import { piLogin } from './pi-login.mjs';
 import {linkStore,linkedPi,linkedEmail} from './pi-account-link.mjs';
 import { piGifts } from './pi-gifts.mjs';
+
+const entranceAssets=new Set(Object.values(entranceScenes).flatMap(s=>[entranceAsset(s.image),entranceAsset(s.sound)]));
 
 async function approvalKey(secret) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
@@ -65,6 +68,7 @@ export default {
         if(path==='/public-play.js')return new Response("const u=new URL(location.href);u.searchParams.set('entry','pi');location.replace(u.href);",{headers:{'Content-Type':'text/javascript','Cache-Control':'no-store'}});
       }
     }
+    if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&entranceAssets.has(path))return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/premium-art\/(ember-dragon|midnight-car)\.(mp4|jpg)$/.test(path))
       return env.CLIPI_APP.fetch(request);
     if(request.method==='GET'&&(path==='/device-install/android'||path==='/device-install/ios'))return deviceInstall(request,path.split('/').pop());

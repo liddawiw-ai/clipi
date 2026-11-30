@@ -1,4 +1,5 @@
 import {build} from 'esbuild';
+import {entranceScenes} from './entrance-scenes.mjs';
 import {copyFile,readFile,mkdir,writeFile,cp} from 'node:fs/promises';
 import {publicGames,discoveryPage,sitemap,robots} from './public-pages.mjs';
 await build({entryPoints:['main.jsx'],bundle:true,minify:true,outfile:'dist/clipi-app.js',loader:{'.js':'jsx','.mp3':'dataurl','.jpg':'dataurl','.png':'dataurl','.gif':'dataurl'},alias:{'react-native':'react-native-web'},define:{CLIPI_WEB_APP_ID:JSON.stringify(process.env.CLIPI_WEB_APP_ID||''),CLIPI_WEB_APPCHECK_KEY:JSON.stringify(process.env.CLIPI_WEB_APPCHECK_KEY||''),global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
@@ -28,3 +29,7 @@ for(const id of ['welcome','ludo','jackaroo','pool'])
   await copyFile('assets/arena/'+id+'.jpg','dist/game-art/'+id+'.jpg');
 
 await cp('assets/premium','dist/premium-art',{recursive:true});
+
+await mkdir('dist/entrance-fx/v3',{recursive:true});
+for(const file of new Set(Object.values(entranceScenes).flatMap(s=>[s.image,s.sound])))
+  await copyFile('assets/entrances/'+file,'dist/entrance-fx/v3/'+file);

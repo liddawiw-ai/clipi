@@ -1,20 +1,12 @@
 import {useEffect} from 'react';
 
-let context;
-function unlock(){
-  const AudioContext=window.AudioContext||window.webkitAudioContext;
-  if(!AudioContext)return;
-  try{
-    context??=new AudioContext();
-    if(context.state==='suspended')context.resume().catch(()=>{});
-  }catch{}
-}
-for(const type of ['pointerdown','keydown'])window.addEventListener(type,unlock,{passive:true});
+import {effectsContext} from './effect-audio.mjs';
 export default function GiftAudio({source}){
   useEffect(()=>{
     let active=true,node,gain;
     const abort=new AbortController();
     async function play(){
+      const context=effectsContext();
       if(!context||context.state!=='running')return;
       const res=await fetch(source,{signal:abort.signal});
       if(!res.ok)return;

@@ -1,0 +1,95 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {entranceScenes,entranceAsset,entrancePose} from './entrance-scenes.mjs';
+import {dragonRenderer,softwareDragon} from './dragon-flight.mjs';
+import EntranceSound,{loadEntranceSound} from './EntranceSound';
+import EntranceRibbon from './EntranceRibbon';
+import {effectsContext,unlockEffectsAudio} from './effect-audio.mjs';
+import {ui} from './interface-language.mjs';
+import './entrances.css';
+
+export default function EntranceStage({ride,muted=false,name,host=false,onDone}){
+  const scene=entranceScenes[ride],root=useRef(null),body=useRef(null),bitmap=useRef(null),surface=useRef(null);
+  const done=useRef(onDone),silent=useRef(muted);done.current=onDone;silent.current=muted;
+  const [started,setStarted]=useState(0);
+  const [locked,setLocked]=useState(()=>effectsContext()?.state!=='running');
+  useEffect(()=>{
+    const check=()=>setLocked(effectsContext()?.state!=='running');
+    check();window.addEventListener('clipi-effects-ready',check);
+    return ()=>window.removeEventListener('clipi-effects-ready',check);
+  },[]);
+  useEffect(()=>{
+    const stage=root.current,figure=body.current,img=bitmap.current;
+    let shown=false,disposed=false,finished=false,raf=0,timer=0,audioWait=0,renderer=null,canvas=null,resize;
+    const duration=scene?.ms||2050, reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let width=stage.clientWidth,height=stage.clientHeight;
+    function measure(){width=stage.clientWidth;height=stage.clientHeight}
+    if(window.ResizeObserver){resize=new ResizeObserver(measure);resize.observe(stage)}
+    else window.addEventListener('resize',measure);
+    function finish(){
+      if(disposed||finished)return;
+      finished=true;clearTimeout(timer);cancelAnimationFrame(raf);setStarted(0);done.current?.(shown);
+    }
+    function visibility(){if(document.hidden)finish()}
+    document.addEventListener('visibilitychange',visibility);
+    function start(visible){
+      if(disposed||finished||document.hidden){if(document.hidden)finish();return}
+      clearTimeout(timer);measure();
+      shown=visible;
+      if(visible&&scene.style==='dragon'&&!reduced){
+        canvas=document.createElement('canvas');canvas.width=1152;canvas.height=768;
+        renderer=dragonRenderer(canvas,img);
+        if(!renderer){canvas=document.createElement('canvas');renderer=softwareDragon(canvas,img)}
+        if(renderer){surface.current.appendChild(canvas);img.style.visibility='hidden'}
+      }
+      const clock=performance.now();
+      stage.style.setProperty('--entry-duration',duration+'ms');
+      stage.dataset.playing='true';
+      let lastDraw=-100;
+      function draw(now){
+        if(disposed||finished)return;
+        const elapsed=now-clock,t=Math.min(1,Math.max(0,elapsed/duration));
+        if(visible){
+          const [x,y,scale,angle]=reduced?[.5,.48,.86,0]:entrancePose(scene.poses,t);
+          const aspect=img.naturalWidth/img.naturalHeight;
+          const base=Math.min(width,height*aspect*.94),h=base/aspect;
+          figure.style.width=base+'px';figure.style.height=h+'px';
+          figure.style.transform='translate3d('+(x*width-base/2)+'px,'+(y*height-h/2)+'px,0) rotate('+angle+'deg) scale('+scale+')';
+          figure.style.opacity=String(Math.max(0,Math.min(1,t/.07,(1-t)/.09)));
+          if(renderer&&elapsed-lastDraw>=1000/30-1){
+            lastDraw=elapsed;
+            if(!renderer.draw(elapsed/1000)){img.style.visibility='visible';canvas.style.display='none'}
+          }
+        }
+        if(t<1)raf=requestAnimationFrame(draw);else finish();
+      }
+      if(visible)setStarted(clock);
+      draw(clock);timer=setTimeout(finish,duration+170);
+    }
+    // Listening for load before adding the source also handles cached artwork.
+    async function ready(){
+      img.onload=img.onerror=null;
+      const sound=silent.current?null:loadEntranceSound(entranceAsset(scene.sound));
+      if(sound)await Promise.race([sound,new Promise(resolve=>{audioWait=setTimeout(resolve,250)})]);
+      if(!disposed&&!finished)start(img.naturalWidth>0);
+    }
+    if(scene){
+      timer=setTimeout(finish,5000);
+      img.onload=ready;img.onerror=()=>start(false);img.src=entranceAsset(scene.image);
+    }else start(false);
+    return ()=>{
+      disposed=true;clearTimeout(timer);clearTimeout(audioWait);cancelAnimationFrame(raf);
+      if(img){img.onload=img.onerror=null;img.style.visibility='visible'}
+      renderer?.dispose();canvas?.remove();resize?.disconnect();window.removeEventListener('resize',measure);
+      document.removeEventListener('visibilitychange',visibility);
+    };
+  },[scene]);
+  return <div ref={root} className="clipi-entry-stage" data-ride={ride}>
+    {scene&&<div ref={body} className={'clipi-entry-body fx-'+scene.style} aria-hidden="true">
+      <img ref={bitmap} alt="" draggable="false"/><span ref={surface} className="clipi-entry-rig"/>
+      <i className="clipi-entry-highlight"/>
+    </div>}
+    {name&&scene&&started>0&&locked&&!muted&&<button className="clipi-entry-enable" type="button" onClick={unlockEffectsAudio}>{ui('تشغيل الصوت')}</button>}
+    {name&&<EntranceRibbon name={name} role={host?'صاحب الغرفة':null}/>}
+    {scene&&started>0&&<EntranceSound source={entranceAsset(scene.sound)} startedAt={started} muted={muted}/>}
+  </div>;
+}
