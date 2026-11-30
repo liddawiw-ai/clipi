@@ -1,12 +1,15 @@
 // Both login methods keep their original provider identifiers. The link only changes the default Clipi sign-in destination.
 const schema = 'CREATE TABLE IF NOT EXISTS clipi_pi_login_link(pi_uid TEXT PRIMARY KEY NOT NULL,email_uid TEXT UNIQUE NOT NULL)';
-const ready = new WeakMap();
+const ready = new WeakSet();
 export async function linkStore(env) {
   if (env.PI_GIFTS_NETWORK !== 'mainnet') return null;
   const db = env.PI_GIFTS_DB;
   if (!db) throw Error('Missing login database');
-  if (!ready.has(db)) ready.set(db,db.prepare(schema).run().catch(e=>{ready.delete(db);throw e;}));
-  await ready.get(db);
+  if (!ready.has(db)) {
+    const exists=await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='clipi_pi_login_link'").first();
+    if(!exists)await db.prepare(schema).run();
+    ready.add(db);
+  }
   return db;
 }
 export async function linkedEmail(db,piUid) {

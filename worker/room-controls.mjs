@@ -1,6 +1,6 @@
 import {registrationSchema} from './registration.mjs';
 import {supervisorSchema,superviseLive,hasLimit,limitedComment,limitedLive} from './supervisors.mjs';
-import {isSuspended,suspensionResponse} from './moderation.mjs';
+import {moderationSchema,isSuspended,suspensionResponse} from './moderation.mjs';
 import {premiumSchema,premiumAppearance} from './premium.mjs';
 import {premiumItems} from '../pi-web/premium-catalog.mjs';
 import {earningsPreferences} from './host-earnings.mjs';
@@ -19,6 +19,7 @@ import {diamondGifts} from './diamond-gifts.mjs';
 import {pkSchema,pkOperation,pkSnapshot} from './pk-challenges.mjs';
 import {audioGameSchema,audioSnapshot,audioOperation} from './audio-games.mjs';
 const audioOps=['audioMode','audioJoin','audioLeave','audioStart','audioMove','audioPerk','audioClassic'];
+const publicNumbersSchema='CREATE TABLE IF NOT EXISTS public_numbers(number TEXT PRIMARY KEY,uid TEXT NOT NULL,cost INTEGER NOT NULL)';
 const tables = [
   ...premiumSchema,
   ...pkSchema,
@@ -28,7 +29,7 @@ const tables = [
   ...programSchema,
   appOwnerSchema,
   'CREATE TABLE IF NOT EXISTS room_public_number (number INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL UNIQUE)',
-  'CREATE TABLE IF NOT EXISTS public_numbers(number TEXT PRIMARY KEY,uid TEXT NOT NULL,cost INTEGER NOT NULL)',
+  publicNumbersSchema,
   'CREATE UNIQUE INDEX IF NOT EXISTS one_standard_number ON public_numbers(uid) WHERE cost=0',
   'CREATE TABLE IF NOT EXISTS selected_number(uid TEXT PRIMARY KEY,number TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS audio_host_theme(uid TEXT PRIMARY KEY,theme TEXT NOT NULL,image TEXT)',
@@ -95,15 +96,32 @@ const tables = [
   ...supervisorSchema,
   ...registrationSchema
 ];
-let initializing;
-export async function roomStore(db) {
-  initializing??=Promise.resolve().then(()=>db.batch(tables.map(sql=>db.prepare(sql)))).catch(error=>{
-    initializing=undefined;
-    throw error;
-  });
-  await initializing;
-  return (sql,...args)=>db.prepare(sql).bind(...args);
+// Each legacy bootstrap applied all its statements atomically. Inspect the catalog so
+// existing installations only run missing migrations, including after a Worker restart.
+function schemaStore(schema) {
+  const ready=new WeakSet();
+  return async db=>{
+    const query=(sql,...args)=>db.prepare(sql).bind(...args);
+    if(ready.has(db))return query;
+    const {results}=await query("SELECT name FROM sqlite_master WHERE type IN ('table','index','view','trigger')").all();
+    const existing=new Set(results.map(row=>row.name));
+    const policyActive=existing.has('registration_policy') &&
+      await query('SELECT 1 FROM registration_policy WHERE id=1').first();
+    const missing=schema.filter(sql=>{
+      const create=/^CREATE (?:UNIQUE )?(?:TABLE|INDEX|VIEW|TRIGGER) IF NOT EXISTS (\w+)/i.exec(sql);
+      if(create)return !existing.has(create[1]);
+      const drop=/^DROP TRIGGER IF EXISTS (\w+)/i.exec(sql);
+      if(drop)return existing.has(drop[1]);
+      if(sql===registrationSchema.at(-1))return !policyActive;
+      return true;
+    });
+    if(missing.length)await db.batch(missing.map(sql=>db.prepare(sql)));
+    ready.add(db);
+    return query;
+  };
 }
+export const roomStore=schemaStore(tables);
+export const loginStore=schemaStore([appOwnerSchema,publicNumbersSchema,...moderationSchema,...registrationSchema]);
 // Existing audio rooms use seat 0 for the owner's main mic and for listeners.
 // Number 9 represents a deliberate move to the main mic. An off-stage owner uses -1.
 export const helpRoomId='clipi-admin-help';

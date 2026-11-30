@@ -69,9 +69,9 @@ export async function piLogin(request,env,json,apiKey) {
     const piUid='pi:'+uid;
     const db=await linkStore(env);
     let emailUid=await linkedEmail(db,piUid);
+    const {loginStore}=await import('./room-controls.mjs');
+    const q=await loginStore(env.PI_GIFTS_DB);
     if(db){
-      const {roomStore}=await import('./room-controls.mjs');
-      const q=await roomStore(db);
       if(await isSuspended(q,piUid)||(emailUid&&await isSuspended(q,emailUid)))return suspensionResponse(json);
     }
     if(linking){
@@ -96,8 +96,6 @@ export async function piLogin(request,env,json,apiKey) {
       needsEmail=true;
     }
     // An unseen Pi identity must qualify before a Firebase custom token can create its account.
-    const {roomStore}=await import('./room-controls.mjs');
-    const q=await roomStore(env.PI_GIFTS_DB);
     if(!await admitted(q,destination)){
       const input=linking?{}:await readRegistrationInput(request);
       const legacy=!input.birthDate?await firebaseAccount(env,destination).catch(()=>null):null;

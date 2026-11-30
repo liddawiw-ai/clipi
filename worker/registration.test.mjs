@@ -49,6 +49,18 @@ test('new Pi and Android accounts require the age check on the server, legacy ac
     assert.equal((await post(path,'new-pi',{birthDate:'2001-02-30'})).code,'DATE_INVALID');
   }
   assert.ok((await post('/auth/pi','existing')).token);
+  // A cold Worker serving an existing member must be able to sign in when room
+  // upgrades are pending. The authentication schema has already been applied.
+  sql.exec('DROP INDEX short_friend_inbox');
+  const originalDb=env.PI_GIFTS_DB;
+  env.PI_GIFTS_DB={
+    prepare:stmt,
+    batch(){throw Error('Unrelated migration must not run during sign-in')}
+  };
+  try{
+    assert.ok((await post('/auth/pi','existing')).token);
+    assert.equal(sql.prepare("SELECT 1 FROM sqlite_master WHERE name='short_friend_inbox'").get(),undefined);
+  }finally{env.PI_GIFTS_DB=originalDb}
   assert.ok((await post('/auth/pi','new-pi',{birthDate:adult})).token);
   assert.ok((await post('/auth/pi','new-pi')).token);
   for(const uid of ['native-minor','native-adult']){
