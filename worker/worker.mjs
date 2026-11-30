@@ -157,10 +157,10 @@ export default {
       if(!uid)return json({error:'سجل الدخول'},401);
       const input=registration?await readRegistrationInput(request):shortFile?null:await request.json().catch(()=>null);
       if(mobile&&communityPath(path,input)!==requestedPath)return json({error:'غير مصرح'},403);
-      // Android 48 sends these read-only video operations to the original account endpoint.
+      // Android 48 sends these video and social operations to the original account endpoint.
       // Preserve Firebase verification, age admission and suspension checks; never extend payment access.
-      const legacyMobileVideoRead=requestedPath==='/account-number'&&['shortList','shortLookup','shortState','shortProfileList'].includes(input?.op);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!((mobile||registration||legacyMobileVideoRead)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
+      const legacyMobileCommunity=requestedPath==='/account-number'&&['shortList','shortLookup','shortState','shortProfileList','shortProfileSocial','shortProfilePeople','shortProfileFollow','shortFriend'].includes(input?.op);
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!((mobile||registration||legacyMobileCommunity)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await roomStore(env.PI_GIFTS_DB);
       if(await isSuspended(qAccount,uid)&&input?.op!=='premiumComplete')return suspensionResponse(json);
@@ -181,7 +181,15 @@ export default {
       if(input?.op==='moderationStatus')return json({ok:true});
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA);
       if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(qAccount,uid,input,env,json);
-      if(input?.op==='shortProfileSocial'||input?.op==='shortProfileFollow'){
+      if(input?.op==='shortOfficialState'||input?.op==='shortOfficialFollow'){
+        const owner=env.CLIPI_OFFICIAL_UID;
+        if(!owner||owner===uid)return json({available:false});
+        const op=input.op==='shortOfficialFollow'?'shortProfileFollow':'shortProfileSocial';
+        const result=await shortAccount(qAccount,uid,{op,owner,following:true,profile:input.profile},json,true);
+        if(!result.ok)return result;
+        return json({available:true,following:(await result.json()).following});
+      }
+      if(input?.op==='shortFriend'||input?.op==='shortProfileSocial'||input?.op==='shortProfileFollow'){
         const q=qAccount;
         const result=await shortAccount(q,uid,input,json,env.PI_GIFTS_NETWORK==='mainnet');
         if(!result.ok)return result;

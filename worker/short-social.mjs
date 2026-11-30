@@ -1,6 +1,13 @@
 const reactionIds = new Set(['heart','spark','clap']);
 const isJpeg = (s,limit) => typeof s==='string' && s.length<=limit && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(s);
 export const socialSchema = [
+  'CREATE TABLE IF NOT EXISTS short_friend_request(sender TEXT NOT NULL,recipient TEXT NOT NULL,accepted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(sender,recipient),CHECK(sender<>recipient))',
+  'CREATE UNIQUE INDEX IF NOT EXISTS short_friend_pair ON short_friend_request(min(sender,recipient),max(sender,recipient))',
+  'CREATE INDEX IF NOT EXISTS short_friend_inbox ON short_friend_request(recipient,sender)',
+  `CREATE TRIGGER IF NOT EXISTS short_friend_accept AFTER UPDATE OF accepted ON short_friend_request WHEN NEW.accepted=1 BEGIN
+    INSERT OR IGNORE INTO short_follow(viewer,owner) VALUES(NEW.sender,NEW.recipient),(NEW.recipient,NEW.sender);
+    DELETE FROM short_friend_request WHERE sender=NEW.sender AND recipient=NEW.recipient;
+  END`,
   'CREATE TABLE IF NOT EXISTS short_profile(uid TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS short_follow(viewer TEXT, owner TEXT, PRIMARY KEY(viewer,owner))',
   'CREATE INDEX IF NOT EXISTS short_follow_by_owner ON short_follow(owner,viewer)',
@@ -33,6 +40,13 @@ export async function profilePeople(q,viewer,input,json){
   const owner=input.owner??viewer,after=input.after??'';
   if(typeof owner!=='string'||!owner||owner.length>128||typeof after!=='string'||after.length>128)
     return json({error:'طلب غير صالح'},400);
+  if(input.kind==='requests'){
+    if(owner!==viewer)return json({error:'غير مصرح'},403);
+    const rows=await q(`SELECT r.sender AS uid,p.name,p.avatar FROM short_friend_request r
+      LEFT JOIN short_profile p ON p.uid=r.sender WHERE r.recipient=? AND r.sender>? ORDER BY r.sender LIMIT 31`,viewer,after).all();
+    const people=rows.results.slice(0,30);
+    return json({people,next:rows.results.length>30?people.at(-1).uid:null});
+  }
   const incoming=input.kind==='followers';
   if(!incoming&&input.kind!=='friends'&&input.kind!=='followingCount')return json({error:'طلب غير صالح'},400);
   const person=incoming?'f.viewer':'f.owner',account=incoming?'f.owner':'f.viewer';
@@ -51,6 +65,21 @@ export async function profileSocial(q,viewer,input,json) {
   const owner=input.owner??viewer;
   if(typeof owner!=='string'||!owner||owner.length>128)return json({error:'طلب غير صالح'},400);
   if(input.op==='shortProfileSocial'&&owner===viewer)await saveShortProfile(q,viewer,input.profile);
+  if(input.op==='shortFriend'){
+    if(owner===viewer||owner==='clipi:official')return json({error:'طلب غير صالح'},400);
+    if(input.action==='request'){
+      const target=await q('SELECT 1 WHERE EXISTS(SELECT 1 FROM public_numbers WHERE uid=?) OR EXISTS(SELECT 1 FROM short_profile WHERE uid=?)',owner,owner).first();
+      if(!target)return json({error:'الحساب غير موجود'},404);
+      await saveShortProfile(q,viewer,input.profile);
+      await q(`INSERT OR IGNORE INTO short_friend_request(sender,recipient) SELECT ?,? WHERE NOT
+        (EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=?) AND EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=?))`,viewer,owner,viewer,owner,owner,viewer).run();
+    }else if(input.action==='accept'){
+      await q('UPDATE short_friend_request SET accepted=1 WHERE sender=? AND recipient=?',owner,viewer).run();
+    }else if(input.action==='decline'||input.action==='cancel'){
+      const outgoing=input.action==='cancel';
+      await q('DELETE FROM short_friend_request WHERE sender=? AND recipient=?',outgoing?viewer:owner,outgoing?owner:viewer).run();
+    }else return json({error:'طلب غير صالح'},400);
+  }
   if(input.op==='shortProfileFollow'){
     if(owner===viewer||typeof input.following!=='boolean')return json({error:'اختيار متابعة غير صالح'},400);
     if(input.following){
@@ -70,7 +99,11 @@ export async function profileSocial(q,viewer,input,json) {
     EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=?) AS following,
     COALESCE((SELECT number FROM selected_number WHERE uid=?),
       (SELECT number FROM public_numbers WHERE uid=? AND cost=0)) AS number`,owner,owner,owner,viewer,owner,owner,owner).first();
-  return json({...state,following:!!state.following});
+  const relation=await q(`SELECT EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=?) AS reverse,
+    EXISTS(SELECT 1 FROM short_friend_request WHERE sender=? AND recipient=?) AS incoming,
+    EXISTS(SELECT 1 FROM short_friend_request WHERE sender=? AND recipient=?) AS outgoing`,owner,viewer,owner,viewer,viewer,owner).first();
+  const pendingCount=owner===viewer?(await q('SELECT COUNT(*) AS n FROM short_friend_request WHERE recipient=?',viewer).first()).n:undefined;
+  return json({...state,following:!!state.following,pendingCount,friendship:relation.incoming?'incoming':relation.outgoing?'outgoing':state.following&&relation.reverse?'friends':'none'});
 }
 export async function socialComments(q,uid,input,json,owner) {
   const {op,clip}=input;

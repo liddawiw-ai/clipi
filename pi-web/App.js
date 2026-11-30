@@ -1544,11 +1544,11 @@ export default function App(){
     if(location.pathname==='/delete-account'){go('deleteAccount');return}
     const target=new URL(location.href);
     const open=target.searchParams.get('open');
-    if(open==='account'||open==='entrances'){
+    if(['account','entrances','vip','services'].includes(open)){
       target.searchParams.delete('open');
       window.history.replaceState(window.history.state,'',target);
-      if(open==='entrances'){
-        setPremiumView({origin:'store',service:'collection',viaCatalog:false});
+      if(open!=='account'){
+        setPremiumView({origin:open==='entrances'?'store':'profile',service:open==='entrances'?'collection':open==='vip'?'vip':'',viaCatalog:false});
         go('premiumServices');
       }else go('profile');
       return;

@@ -35,7 +35,7 @@ export const shortSchema = [
 export async function shortAccount(q, uid, input, json, hasStorage) {
   const {op,clip} = input;
   if(op==='shortProfilePeople')return profilePeople(q,uid,input,json);
-  if(op==='shortProfileSocial'||op==='shortProfileFollow')return profileSocial(q,uid,input,json);
+  if(op==='shortFriend'||op==='shortProfileSocial'||op==='shortProfileFollow')return profileSocial(q,uid,input,json);
   if (op === 'shortProfileList') {
     const owner = input.owner ?? uid;
     const before = input.before ?? Number.MAX_SAFE_INTEGER;

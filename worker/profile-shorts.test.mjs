@@ -105,7 +105,7 @@ test('profile people pages resolve outgoing, incoming and mutual follows using t
     const totals=(await api('visitor','shortProfileSocial',{owner:'a',profile:{name:'Wrong person'}})).body;
     assert.deepEqual([totals.friends,totals.followers,totals.followingCount],[1,31,2]);
     assert.equal(q("SELECT name FROM short_profile WHERE uid='a'").first().name,'Ali');
-    assert.equal((await list('requests')).status,400);
+    assert.equal((await list('requests')).status,403);
     assert.equal((await list('followers',{})).status,400);
     await api('b','shortProfileFollow',{owner:'a',following:false});
     assert.deepEqual((await list('friends')).body,{people:[],next:null});
