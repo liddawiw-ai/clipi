@@ -14,11 +14,11 @@ export async function saveShortProfile(q,uid,profile) {
   const displayAvatar=isJpeg(avatar,36000) || (avatar.length<=16&&!avatar.startsWith('data:')) ? avatar : '';
   await q('INSERT INTO short_profile(uid,name,avatar) VALUES(?,?,?) ON CONFLICT(uid) DO UPDATE SET name=excluded.name,avatar=excluded.avatar',uid,profile.name.trim().slice(0,35),displayAvatar).run();
 }
-const counts = (q,clip) => q('SELECT COUNT(*) AS count FROM short_comment WHERE clip=?',clip).first();
+const counts = (q,clip) => q('SELECT COUNT(*) AS count FROM visible_short_comments WHERE clip=?',clip).first();
 export async function authorState(q,uid,clip,owner) {
   const state=await q(`SELECT p.name,p.avatar,
     EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=?) AS following,
-    (SELECT COUNT(*) FROM short_comment WHERE clip=?) AS commentCount
+    (SELECT COUNT(*) FROM visible_short_comments WHERE clip=?) AS commentCount
     FROM (SELECT 1) LEFT JOIN short_profile p ON p.uid=?`,uid,owner,clip,owner).first();
   return {owner,authorName:state.name||(owner==='clipi:official'?'Clipi':'صاحب المقطع'),authorAvatar:state.avatar||'',following:!!state.following,commentCount:state.commentCount,social:true};
 }
@@ -35,7 +35,7 @@ export async function profileSocial(q,viewer,input,json) {
     if(input.following){
       const target=await q(`SELECT 1 WHERE EXISTS(SELECT 1 FROM public_numbers WHERE uid=? AND cost=0)
         OR EXISTS(SELECT 1 FROM short_profile WHERE uid=?)
-        OR EXISTS(SELECT 1 FROM short_clip WHERE owner=? AND object_key IS NOT NULL)`,owner,owner,owner).first();
+        OR EXISTS(SELECT 1 FROM visible_short_clips WHERE owner=? AND object_key IS NOT NULL)`,owner,owner,owner).first();
       if(!target)return json({error:'الحساب غير موجود'},404);
     }
     await setFollowing(q,viewer,owner,input.following);
@@ -59,26 +59,26 @@ export async function socialComments(q,uid,input,json,owner) {
   }
   if(op==='shortCommentLike'){
     const id=Number(input.commentId);
-    if(typeof input.liked!=='boolean'||!Number.isSafeInteger(id)||!await q('SELECT 1 FROM short_comment WHERE clip=? AND rowid=?',clip,id).first())return json({error:'التعليق غير متاح'},404);
-    if(input.liked)await q('INSERT OR IGNORE INTO short_comment_heart(comment_id,uid) SELECT rowid,? FROM short_comment WHERE rowid=? AND clip=?',uid,id,clip).run();
-    else await q('DELETE FROM short_comment_heart WHERE comment_id=? AND uid=? AND EXISTS(SELECT 1 FROM short_comment WHERE rowid=? AND clip=?)',id,uid,id,clip).run();
+    if(typeof input.liked!=='boolean'||!Number.isSafeInteger(id)||!await q('SELECT 1 FROM visible_short_comments WHERE clip=? AND rowid=?',clip,id).first())return json({error:'التعليق غير متاح'},404);
+    if(input.liked)await q('INSERT OR IGNORE INTO short_comment_heart(comment_id,uid) SELECT rowid,? FROM visible_short_comments WHERE rowid=? AND clip=?',uid,id,clip).run();
+    else await q('DELETE FROM short_comment_heart WHERE comment_id=? AND uid=? AND EXISTS(SELECT 1 FROM visible_short_comments WHERE rowid=? AND clip=?)',id,uid,id,clip).run();
     const result=await q('SELECT COUNT(*) AS likes,COALESCE(MAX(uid=?),0) AS liked,COALESCE(MAX(uid=?),0) AS creatorLiked FROM short_comment_heart WHERE comment_id=?',uid,owner,id).first();
     return json({...result,id});
   }
   const parent=input.parent==null?null:Number(input.parent);
-  if(parent!==null && (!Number.isSafeInteger(parent)||!await q('SELECT 1 FROM short_comment c LEFT JOIN short_comment_meta m USING(uid,nonce) WHERE c.clip=? AND c.rowid=? AND m.parent IS NULL',clip,parent).first()))return json({error:'التعليق الأصلي غير متاح'},404);
+  if(parent!==null && (!Number.isSafeInteger(parent)||!await q('SELECT 1 FROM visible_short_comments c LEFT JOIN short_comment_meta m USING(uid,nonce) WHERE c.clip=? AND c.rowid=? AND m.parent IS NULL',clip,parent).first()))return json({error:'التعليق الأصلي غير متاح'},404);
   if(op==='shortComment'){
     const body=typeof input.body==='string'?input.body.trim():'';
     const media=input.media||'';
     if((!body&&!media)||body.length>450||!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(String(input.nonce))||!(media===''||reactionIds.has(media)||isJpeg(media,85000)))return json({error:'تعذّر قبول التعليق أو المرفق'},400);
     await saveShortProfile(q,uid,input.profile);
     // Metadata is written first. A partial attempt is invisible to readers until the comment exists.
-    await q('INSERT OR IGNORE INTO short_comment_meta(uid,nonce,clip,parent,created,media) SELECT ?,?,?,?,?,? WHERE ? OR EXISTS(SELECT 1 FROM short_clip WHERE id=? AND object_key IS NOT NULL)',uid,input.nonce,clip,parent,Date.now(),media,owner==='clipi:official'?1:0,clip).run();
+    await q('INSERT OR IGNORE INTO short_comment_meta(uid,nonce,clip,parent,created,media) SELECT ?,?,?,?,?,? WHERE ? OR EXISTS(SELECT 1 FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL)',uid,input.nonce,clip,parent,Date.now(),media,owner==='clipi:official'?1:0,clip).run();
     const stored=await q('SELECT clip,parent,media FROM short_comment_meta WHERE uid=? AND nonce=?',uid,input.nonce).first();
     if(!stored)return json({error:'الفيديو غير متاح'},404);
     if(stored.clip!==clip||stored.parent!==parent||stored.media!==media)return json({error:'طلب إرسال مختلف'},409);
     await q('INSERT OR IGNORE INTO short_comment(clip,uid,nonce,body) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM short_comment_meta WHERE uid=? AND nonce=? AND clip=?)',clip,uid,input.nonce,body,uid,input.nonce,clip).run();
-    const existing=await q('SELECT clip,body FROM short_comment WHERE uid=? AND nonce=?',uid,input.nonce).first();
+    const existing=await q('SELECT clip,body FROM visible_short_comments WHERE uid=? AND nonce=?',uid,input.nonce).first();
     if(!existing)return json({error:'الفيديو غير متاح'},404);
     if(existing.clip!==clip||existing.body!==body)return json({error:'طلب إرسال مختلف'},409);
   }
@@ -87,8 +87,8 @@ export async function socialComments(q,uid,input,json,owner) {
     (SELECT COUNT(*) FROM short_comment_heart h WHERE h.comment_id=c.rowid) AS likes,
     EXISTS(SELECT 1 FROM short_comment_heart h WHERE h.comment_id=c.rowid AND h.uid=?) AS liked,
     EXISTS(SELECT 1 FROM short_comment_heart h WHERE h.comment_id=c.rowid AND h.uid=?) AS creatorLiked,
-    (SELECT COUNT(*) FROM short_comment_meta r JOIN short_comment t ON t.uid=r.uid AND t.nonce=r.nonce WHERE r.clip=c.clip AND r.parent=c.rowid) AS replyCount
-    FROM short_comment c LEFT JOIN short_comment_meta m ON m.uid=c.uid AND m.nonce=c.nonce LEFT JOIN short_profile p ON p.uid=c.uid
+    (SELECT COUNT(*) FROM short_comment_meta r JOIN visible_short_comments t ON t.uid=r.uid AND t.nonce=r.nonce WHERE r.clip=c.clip AND r.parent=c.rowid) AS replyCount
+    FROM visible_short_comments c LEFT JOIN short_comment_meta m ON m.uid=c.uid AND m.nonce=c.nonce LEFT JOIN short_profile p ON p.uid=c.uid
     WHERE c.clip=? AND m.parent IS ? AND c.rowid<? ORDER BY c.rowid DESC LIMIT 21`,uid,owner,clip,parent,before).all();
   const comments=rows.results.slice(0,20);
   return json({comments,count:(await counts(q,clip)).count,next:rows.results.length>20?comments.at(-1).id:null,social:true});

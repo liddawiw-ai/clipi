@@ -1,3 +1,4 @@
+import {isSuspended,suspensionResponse} from './moderation.mjs';
 import {premiumSchema,premiumAppearance} from './premium.mjs';
 import {premiumItems} from '../pi-web/premium-catalog.mjs';
 import {earningsPreferences} from './host-earnings.mjs';
@@ -113,15 +114,16 @@ async function pinHash(secret,room,pin){
   const key=await crypto.subtle.importKey('raw',bytes.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
   return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,bytes.encode(JSON.stringify([room,pin])))),n=>n.toString(16).padStart(2,'0')).join('');
 }
-export async function roomControls({env,input,room,user,host,ownerUid,type,path,json,disconnect,mediaToken,roomTitle=''}){
+export async function roomControls({env,input,room,user,host,ownerUid,type,path,json,disconnect,mediaToken,roomTitle='',accountChecked=false}){
   const q=await roomStore(env.PI_GIFTS_DB);
+  if(!accountChecked&&await isSuspended(q,user))return suspensionResponse(json);
   const now=Math.floor(Date.now()/1000), cutoff=now-90;
   const [policy,member]=await Promise.all([
     q('SELECT * FROM room_policy WHERE room=?',room).first(),
     q('SELECT * FROM room_member WHERE room=? AND uid=?',room,user).first()
   ]);
   const visit=input.session;
-  if(member?.banned)return json({error:'أخرجك المضيف من الغرفة'},403);
+  if(member?.banned)return json({error:'أنت محظور من هذه الغرفة'},403);
   if(path==='/token'){
     // Legacy admission is only available when a room has no managed microphone policy.
     if(room!==helpRoomId&&!visit&&!policy&&!member&&!await q('SELECT 1 FROM room_mic_mode WHERE room=?',room).first())return null;
@@ -130,7 +132,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(typeof visit!=='string'||!/^[a-f0-9-]{36}$/.test(visit))return json({error:'جلسة غير صالحة'},400);
   const op=input.op;
-  if(![...audioOps,'join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','giftRecipient','hostCard','roomAdmins','setRoomAdmin','inviteChoices','inviteFriends','inviteAtStart','pkList','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
+  if(![...audioOps,'join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','giftRecipient','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
   if(room!==helpRoomId&&!host&&['join','poll','hostCard','giftRecipient'].includes(op)&&!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND seen>=?',room,ownerUid,cutoff).first())return json({error:'انتهى البث'},404);
   if(op==='join'){
     const name=String(input.name||'ضيف').trim().slice(0,35)||'ضيف';
@@ -178,8 +180,17 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     return json({error:'غرفة المساعدة مفتوحة ويديرها فريق كليبي'},403);
   }
   if(op==='roomAdmins'||op==='setRoomAdmin'){
-    if(!moderator)return json({error:'للمضيف فقط'},403);
+    if(!host&&!appStaff)return json({error:'للمضيف فقط'},403);
     return manageRoomAdmins(q,await rootFor(q,room),ownerUid,user,input,json);
+  }
+  if(op==='roomBans'||op==='liftRoomBan'){
+    if(!moderator)return json({error:'غير مصرح'},403);
+    if(op==='liftRoomBan'){
+      if(typeof input.uid!=='string'||!input.uid||input.uid.length>128)return json({error:'طلب غير صالح'},400);
+      await q("UPDATE room_member SET banned=0,seen=0,visit='',seat=0,waiting=0,muted=0 WHERE room=? AND uid=? AND banned=1",room,input.uid).run();
+    }
+    const bans=await q('SELECT uid,name FROM room_member WHERE room=? AND banned=1 ORDER BY name,uid',room).all();
+    return json({bans:bans.results});
   }
   if(op==='inviteChoices'||op==='inviteFriends'||op==='inviteAtStart'){
     if(!moderator||(op==='inviteAtStart'&&!host))return json({error:'للمضيف فقط'},403);
@@ -347,7 +358,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       if(!(await requested.run()).meta.changes)return json({error:'المقعد ممتلئ أو انتهى الطلب'},409);
     }else{
       const update={reject:'waiting=0',demote:uid===ownerUid?'seat=-1,waiting=0,muted=0':'seat=0,waiting=0,muted=0',kick:uid===ownerUid?"seat=-1,waiting=0,seen=0,visit=''":'seat=0,waiting=0,banned=1',ban:'seat=0,waiting=0,banned=1',eject:"seat=0,waiting=0,seen=0,visit=''",mute:'muted=1',unmute:'muted=0'}[op];
-      await q('UPDATE room_member SET '+update+' WHERE room=? AND uid=?',room,uid).run();
+      const changed=await q('UPDATE room_member SET '+update+' WHERE room=? AND uid=? AND banned=0',room,uid).run();
+      if(!changed.meta.changes&&!(op==='ban'&&await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=1',room,uid).first()))return json({error:'المشارك غير متاح'},404);
       if(['ban','eject','kick','mute','demote'].includes(op))await disconnect(uid);
     }
   }

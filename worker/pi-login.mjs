@@ -1,5 +1,6 @@
 import {linkStore,linkedEmail,linkedPi,recentPasswordAccount,registeredPair,recordLink} from './pi-account-link.mjs';
 
+import {isSuspended,suspensionResponse} from './moderation.mjs';
 const enc=new TextEncoder();
 function encode(bytes) {
   return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
@@ -28,6 +29,16 @@ export async function googleAccess(env,scope){
   return typeof access==='string'&&access?access:null;
 }
 
+export async function revokeAccountSessions(env,uid){
+  const access=await googleAccess(env,'https://www.googleapis.com/auth/identitytoolkit');
+  if(!access)throw Error('Session revocation unavailable');
+  const url='https://identitytoolkit.googleapis.com/v1/projects/'+encodeURIComponent(env.FIREBASE_PROJECT_ID)+'/accounts:update';
+  const response=await fetch(url,{method:'POST',signal:AbortSignal.timeout(8000),
+    headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},
+    body:JSON.stringify({localId:uid,validSince:String(Math.floor(Date.now()/1000))})});
+  if(!response.ok)throw Error('Session revocation failed');
+}
+
 // A Firebase custom token can create a missing account. Check that the linked password identity still exists before issuing one.
 async function emailAccountExists(env,emailUid) {
   const access=await googleAccess(env,'https://www.googleapis.com/auth/identitytoolkit');
@@ -52,6 +63,11 @@ export async function piLogin(request,env,json,apiKey) {
     const piUid='pi:'+uid;
     const db=await linkStore(env);
     let emailUid=await linkedEmail(db,piUid);
+    if(db){
+      const {roomStore}=await import('./room-controls.mjs');
+      const q=await roomStore(db);
+      if(await isSuspended(q,piUid)||(emailUid&&await isSuspended(q,emailUid)))return suspensionResponse(json);
+    }
     if(linking){
       if(!db || request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({error:'طلب ربط غير صالح'},400);
       const input=await request.json();

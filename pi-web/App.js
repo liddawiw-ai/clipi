@@ -1,5 +1,5 @@
 import {uiError,ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
-import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,FriendPicker,InviteInbox,MicFreedom} from './BroadcastFriends';
+import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,RoomBans,FriendPicker,InviteInbox,MicFreedom} from './BroadcastFriends';
 import WelcomeScreen from './WelcomeScreen';
 import {gameInvitation} from './game-invitations.mjs';
 import PkChallenges from './PkChallenges';
@@ -133,7 +133,7 @@ async function mediaRequest(path,body,signal){
     headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json'},
     body:JSON.stringify(body),
   });
-  if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(ui(data.error)||ui("تعذر الاتصال بخدمة البث (")+response.status+')')}
+  if(!response.ok){const data=await response.json().catch(()=>({}));if(data.code==='ACCOUNT_SUSPENDED')window.dispatchEvent(new CustomEvent('clipi-account-stopped',{detail:user.uid}));throw new Error(ui(data.error)||ui("تعذر الاتصال بخدمة البث (")+response.status+')')}
   return response.json();
 }
 
@@ -436,6 +436,13 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   useStartInvites(!!(inviteFriends&&isHost&&(mediaControls?.micOn||mediaControls?.cameraOn)),membership.act);
   const micFree=membership.state?.micFree!==false;
   const canApprove=isHost||membership.state?.roomAdmin||membership.state?.appStaff;
+  const canAssignAdmin=!officialHelp&&(isHost||membership.state?.appStaff);
+  function confirmRoomBan(uid,name){
+    Alert.alert(ui('حظر من الغرفة'),name+' · '+ui('سيُمنع من العودة حتى رفع الحظر.'),[
+      {text:ui('إلغاء'),style:'cancel'},
+      {text:ui('حظر من الغرفة'),style:'destructive',onPress:()=>act('ban',{uid})}
+    ]);
+  }
   const canEditCover=isHost||(officialHelp&&membership.state?.appStaff);
   const canModerate=uid=>uid===room.ownerUid?!!membership.state?.appStaff:canApprove;
   const broadcast=broadcastWords(locale);
@@ -562,6 +569,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       options.push({text:menuPerson?.muted?ui('إلغاء الكتم'):ui('كتم'),onPress:()=>act(menuPerson?.muted?'unmute':'mute',{uid})},
         {text:ui('إنزال'),onPress:()=>act('demote',{uid})},
         {text:ui('طرد'),onPress:()=>act('eject',{uid})});
+      if(uid!==room.ownerUid)options.push({text:ui('حظر من الغرفة'),onPress:()=>confirmRoomBan(uid,menuPerson?.name||uid)});
     }
     options.push({text:ui('إرسال هدية'),onPress:()=>openGifts(uid===userId&&!isHost?null:uid)});
     if(canApprove){
@@ -644,7 +652,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         catch(e){Alert.alert(ui('تعذر حذف الرسالة'),uiError(e))}
       }}])});
     if(m.userUid&&!own){
-      options.push({text:ui('إبلاغ'),onPress:()=>startReport('message',JSON.stringify([room.id,m.userUid,String(m.id)]))});
+      options.push({text:ui('إبلاغ'),onPress:()=>startReport('message',JSON.stringify([room.id,m.userUid,String(m.id),m.legacy?'firestore':'room']))});
       options.push({text:ui('حظر المستخدم'),onPress:()=>blockUser(m.userUid)});
     }
     if(options.length)setMessageMenu({title:m.userName,options});
@@ -695,7 +703,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   }
   function goBackFromRoomMenu(){
     if(roomMenu==='terms'||roomMenu==='privacy')setRoomMenu(policyOrigin);
-    else if(roomMenu==='cover'||roomMenu==='themes'||roomMenu==='filter'||roomMenu==='people'||roomMenu==='friends'||roomMenu==='roomGames'||roomMenu==='admins')setRoomMenu('settings');
+    else if(roomMenu==='cover'||roomMenu==='themes'||roomMenu==='filter'||roomMenu==='people'||roomMenu==='friends'||roomMenu==='roomGames'||roomMenu==='admins'||roomMenu==='bans')setRoomMenu('settings');
     else closeRoomMenu();
   }
   const roomSettings=<Modal visible={roomMenu!==null&&!minimized} transparent animationType="fade" onRequestClose={goBackFromRoomMenu}>
@@ -705,11 +713,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={closeRoomMenu}/>
       <KeyboardAvoidingView style={S.roomMenuPanel} behavior={Platform.OS==='ios'?'padding':undefined}>
         <View style={S.hostSettingsHeading}>
-          <Text style={S.title}>{roomMenu==='cover'?appText('غلاف البث'):roomMenu==='admins'?appText('أدمن الغرفة'):roomMenu==='friends'?broadcast.invite:roomMenu==='filter'?ui('الكلمات المحظورة'):roomMenu==='people'?ui('المشاركون'):roomMenu==='themes'?ui("ثيمات الغرفة"):ui("إعدادات الغرفة")}</Text>
-          <WindowControl icon={['themes','filter','people','friends','admins'].includes(roomMenu)?'‹':'×'} label={['themes','filter','people','friends','admins'].includes(roomMenu)?ui("رجوع"):ui("إغلاق")} onPress={goBackFromRoomMenu}/>
+          <Text style={S.title}>{roomMenu==='cover'?appText('غلاف البث'):roomMenu==='bans'?appText('المحظورون من الغرفة'):roomMenu==='admins'?appText('أدمن الغرفة'):roomMenu==='friends'?broadcast.invite:roomMenu==='filter'?ui('الكلمات المحظورة'):roomMenu==='people'?ui('المشاركون'):roomMenu==='themes'?ui("ثيمات الغرفة"):ui("إعدادات الغرفة")}</Text>
+          <WindowControl icon={['themes','filter','people','friends','admins','bans'].includes(roomMenu)?'‹':'×'} label={['themes','filter','people','friends','admins','bans'].includes(roomMenu)?ui("رجوع"):ui("إغلاق")} onPress={goBackFromRoomMenu}/>
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.roomMenuItems}>
-          {roomMenu==='roomGames'&&audio&&isHost&&!officialHelp?<RoomGamePicker kind={roomGame} choose={changeGame}/>:roomMenu==='admins'&&canApprove?<RoomAdmins act={membership.act}/>:roomMenu==='friends'&&canApprove?<FriendPicker act={membership.act} locale={locale}/>:roomMenu==='cover'&&canEditCover?<>
+          {roomMenu==='roomGames'&&audio&&isHost&&!officialHelp?<RoomGamePicker kind={roomGame} choose={changeGame}/>:roomMenu==='bans'&&canApprove?<RoomBans act={membership.act}/>:roomMenu==='admins'&&canAssignAdmin?<RoomAdmins act={membership.act}/>:roomMenu==='friends'&&canApprove?<FriendPicker act={membership.act} locale={locale}/>:roomMenu==='cover'&&canEditCover?<>
             <RoomOption title={appText('اختيار غلاف البث')} disabled={roomActionPending} onPress={()=>editRoomCover()}/>
             <RoomOption title={appText('إزالة الغلاف')} disabled={roomActionPending} onPress={()=>editRoomCover(true)}/>
           </>:roomMenu==='filter'&&canApprove?<>
@@ -722,7 +730,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
               {p.uid!==userId&&<View style={S.row}><Small plain title={ui('إبلاغ')} onPress={()=>startReport('participant',JSON.stringify([room.id,p.uid]))}/>
                 {canModerate(p.uid)&&<><Small plain title={p.muted?ui('إلغاء الكتم'):ui('كتم')} onPress={()=>act(p.muted?'unmute':'mute',{uid:p.uid})}/>
                   {(p.uid===room.ownerUid?p.seat>=0:p.seat>0)&&<Small plain title={ui('إنزال')} onPress={()=>act('demote',{uid:p.uid})}/>}
-                  <Small plain title={ui('طرد')} onPress={()=>act('eject',{uid:p.uid})}/></>}
+                  <Small plain title={ui('طرد')} onPress={()=>act('eject',{uid:p.uid})}/>
+                  {p.uid!==room.ownerUid&&<Small plain title={ui('حظر من الغرفة')} onPress={()=>confirmRoomBan(p.uid,p.name)}/>}</>}
                 {!blocked.includes(p.uid)&&<Small plain title={ui('حظر المستخدم')} onPress={()=>blockUser(p.uid)}/>}</View>}
             </View>)}
           </>:roomMenu==='themes'&&canApprove?<>
@@ -751,7 +760,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
             {canApprove&&<RoomOption title={appText(membership.state?.shield?'إيقاف وضع الحماية':'تفعيل وضع الحماية')} disabled={roomActionPending}
               onPress={()=>updateRoomSettings({shield:!membership.state?.shield})}/>}
             {canApprove&&<>
-              {!officialHelp&&<RoomOption title={appText('تعيين أدمن')} onPress={()=>setRoomMenu('admins')}/>}
+              <RoomOption title={ui('المحظورون من الغرفة')} onPress={()=>setRoomMenu('bans')}/>
+              {canAssignAdmin&&<RoomOption title={appText('تعيين أدمن')} onPress={()=>setRoomMenu('admins')}/>}
               {canEditCover&&<RoomOption title={appText('تغيير غلاف البث')} onPress={()=>setRoomMenu('cover')}/>}
               {audio&&isHost&&!officialHelp&&<RoomOption title={appText("نوع الغرفة")} onPress={()=>setRoomMenu("roomGames")}/>}
               <RoomOption title={broadcast.invite} onPress={()=>setRoomMenu('friends')}/>
@@ -1034,7 +1044,12 @@ export default function App(){
   const [followRevision,setFollowRevision]=useState(0);
   const [reportComment,setReportComment]=useState(null);
   const [initialShort,setInitialShort]=useState(()=>new URLSearchParams(location.hash.slice(1)).get('short'));
-  const [user,setUser]=useState(null);
+  const [user,setUser]=useState(null),[stoppedUid,setStoppedUid]=useState(null);
+  useEffect(()=>{
+    const onStopped=event=>{if(event.detail&&auth().currentUser?.uid===event.detail)setStoppedUid(event.detail)};
+    window.addEventListener('clipi-account-stopped',onStopped);
+    return ()=>window.removeEventListener('clipi-account-stopped',onStopped);
+  },[]);
   const [tableInvite,setTableInvite]=useState(null);
   const [welcomeSeen,setWelcomeSeen]=useState(()=>{try{return sessionStorage.getItem('clipi.welcome.user')}catch{return null}});
   function dismissTableInvite(){
@@ -1055,10 +1070,21 @@ export default function App(){
     const token=await who.getIdToken();
     const res=await fetch(MEDIA_ENDPOINT+'/account-number',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,number})});
     const data=await res.json();
+    if(data.code==='ACCOUNT_SUSPENDED'&&auth().currentUser?.uid===who.uid)setStoppedUid(who.uid);
     if(!res.ok)throw Error(ui(data.error)||ui("تعذر فتح متجر الأرقام"));
+    if(auth().currentUser?.uid===who.uid)setStoppedUid(null);
     if(auth().currentUser?.uid===who.uid){setIdentity({...data,uid:who.uid});setNumberError('')}
   }
   useEffect(()=>{if(user?.uid)numbers().catch(e=>setNumberError(uiError(e)));else setIdentity(null)},[user?.uid,page]);
+  useEffect(()=>{
+    if(!user?.uid){setStoppedUid(null);return}
+    const refresh=()=>{if(!document.hidden)void mediaRequest('/account-number',{op:'moderationStatus'}).then(()=>{
+      if(auth().currentUser?.uid===user.uid)setStoppedUid(null);
+    }).catch(()=>{})};
+    const timer=setInterval(refresh,60000);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh)};
+  },[user?.uid]);
   const numberAction=(op,n)=>numbers(op,n).catch(e=>Alert.alert(ui("أرقام كليبي"),uiError(e)));
 
   const [name,setName]=useState(''),[phone,setPhone]=useState(''),[country,setCountry]=useState(0),[countriesOpen,setCountriesOpen]=useState(false),[accepted,setAccepted]=useState(false);
@@ -1865,6 +1891,11 @@ export default function App(){
   if(page==='games'||page==='game')return <HubScreen title={menu.games} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><ProfileGames key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
   return <View style={S.page}><Btn title={ui("الرئيسية")} onPress={()=>go('home')}/></View>;
   }
+  if(user&&stoppedUid===user.uid)return <View style={[S.page,{padding:28,justifyContent:'center'}]}>
+    <Text accessibilityRole="header" style={S.title}>{ui('حسابك موقوف بقرار من إدارة كليبي')}</Text>
+    <Btn title={ui('تحديث')} onPress={()=>numbers().catch(e=>Alert.alert(ui('الحساب'),uiError(e)))}/>
+    <Btn title={ui('تسجيل الخروج')} onPress={logout}/>
+  </View>;
   return <View style={{flex:1}}>
     <div key={page} data-clipi-page={page} inert={Boolean(activeRoom&&!mini)} aria-hidden={Boolean(activeRoom&&!mini)} style={{position:'absolute',inset:0,display:'flex',flexDirection:'column',overflow:'hidden',isolation:'isolate',zIndex:0,visibility:activeRoom&&!mini?'hidden':'visible',pointerEvents:activeRoom&&!mini?'none':'auto',backgroundColor:theme.canvas}}>
       {(!activeRoom||mini)&&renderPage()}

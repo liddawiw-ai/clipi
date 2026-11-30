@@ -1,3 +1,4 @@
+import {isSuspended,suspensionResponse} from './moderation.mjs';
 import {entranceScenes,entranceAsset} from '../pi-web/entrance-scenes.mjs';
 import {premiumAccount,premiumAppearance} from './premium.mjs';
 import {verifiedPlayer} from './verified-play.mjs';
@@ -19,7 +20,7 @@ import {accountCheckout,externalPayment} from './external-checkout.mjs';
 import {linkHostWallet,readWallet} from './diamond-wallet.mjs';
 import {account} from './identity.mjs';
 import {roomStore,roomControls,helpRoomId,helpRoomName} from './room-controls.mjs';
-import { piLogin } from './pi-login.mjs';
+import { piLogin,revokeAccountSessions } from './pi-login.mjs';
 import {linkStore,linkedPi,linkedEmail} from './pi-account-link.mjs';
 import { piGifts } from './pi-gifts.mjs';
 
@@ -34,6 +35,15 @@ const firebaseWebApiKey='AIzaSyAjP8dTGO_XdWrtmNRZQS4fifNalGzI2wI';
 
 function base64url(bytes) {
   return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
+async function removeParticipant(env,room,identity,actor){
+  const now=Math.floor(Date.now()/1000);
+  const admin=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:actor,nbf:now-5,exp:now+30,video:{roomAdmin:true,room}});
+  const origin=new URL(env.LIVEKIT_URL.replace('wss:','https:')).origin;
+  const result=await fetch(origin+'/twirp/livekit.RoomService/RemoveParticipant',{method:'POST',headers:{Authorization:'Bearer '+admin,'Content-Type':'application/json'},
+    body:JSON.stringify({room,identity}),signal:AbortSignal.timeout(8000)});
+  if(!result.ok&&result.status!==404)throw Error('Removal failed');
 }
 
 function json(data, status = 200) {
@@ -87,7 +97,7 @@ export default {
     }
     if(path==='/active-rooms'&&request.method==='GET'){
       const q=await roomStore(env.PI_GIFTS_DB);
-      const rows=await q('SELECT h.room,l.language,l.topic,c.revision AS cover FROM room_host h LEFT JOIN room_continuation chain ON chain.session=h.room LEFT JOIN room_cover c ON c.root=COALESCE(chain.root,h.room) LEFT JOIN room_listing l ON l.room=h.room JOIN room_member m ON m.room=h.room AND m.uid=h.uid WHERE m.seen>=? ORDER BY m.seen DESC LIMIT 200',Math.floor(Date.now()/1000)-90).all();
+      const rows=await q('SELECT h.room,l.language,l.topic,c.revision AS cover FROM room_host h LEFT JOIN room_continuation chain ON chain.session=h.room LEFT JOIN room_cover c ON c.root=COALESCE(chain.root,h.room) LEFT JOIN room_listing l ON l.room=h.room JOIN room_member m ON m.room=h.room AND m.uid=h.uid WHERE m.seen>=? AND NOT EXISTS(SELECT 1 FROM case_action a WHERE a.target=h.uid AND a.action=\'suspend\' AND a.lifted_by IS NULL) ORDER BY m.seen DESC LIMIT 200',Math.floor(Date.now()/1000)-90).all();
       const rooms=rows.results.map(row=>row.room).filter(id=>id!==helpRoomId);
       const supportRoom=env.PI_GIFTS_NETWORK==='mainnet'?{
         id:helpRoomId,type:'audio',name:helpRoomName,status:'open',
@@ -115,6 +125,8 @@ export default {
       try {
         return await serveShort(request,env.SHORT_VIDEOS,query,shortFile[1],json,env.CLIP_MEDIA);
       } catch (error) {
+        if (/no such table: (?:main\.)?visible_short_clips\b/i.test(error.message))
+          return serveShort(request,env.SHORT_VIDEOS,await roomStore(env.PI_GIFTS_DB),shortFile[1],json,env.CLIP_MEDIA);
         if (/no such table: (?:main\.)?short_clip\b/i.test(error.message))
           return json({error:'الفيديو غير موجود'},404);
         throw error;
@@ -130,19 +142,22 @@ export default {
       if(!uid)return json({error:'سجل الدخول'},401);
       if(env.PI_GIFTS_NETWORK==='mainnet'&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
-      if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,await roomStore(env.PI_GIFTS_DB),uid,shortFile[1],json,env.CLIP_MEDIA);
-      const input=await request.json().catch(()=>null);
-      if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(await roomStore(env.PI_GIFTS_DB),uid,input,env,json);
+      const qAccount=await roomStore(env.PI_GIFTS_DB);
+      const input=shortFile?null:await request.json().catch(()=>null);
+      if(await isSuspended(qAccount,uid)&&input?.op!=='premiumComplete')return suspensionResponse(json);
+      if(input?.op==='moderationStatus')return json({ok:true});
+      if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA);
+      if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(qAccount,uid,input,env,json);
       if(input?.op==='shortProfileSocial'||input?.op==='shortProfileFollow'){
-        const q=await roomStore(env.PI_GIFTS_DB);
+        const q=qAccount;
         const result=await shortAccount(q,uid,input,json,env.PI_GIFTS_NETWORK==='mainnet');
         if(!result.ok)return result;
         return json({...await result.json(),premium:await premiumAppearance(q,input.owner??uid)});
       }
-      if(['eventCreate','eventCancel','eventList','eventRemind','eventSeen'].includes(input?.op))return liveProgram(await roomStore(env.PI_GIFTS_DB),uid,input,json);
+      if(['eventCreate','eventCancel','eventList','eventRemind','eventSeen'].includes(input?.op))return liveProgram(qAccount,uid,input,json);
       if(input?.op==='roomNumber'||input?.op==='findRoomNumber'){
         if(input.op==='findRoomNumber'&&(typeof input.number!=='string'||!/^\d{7,15}$/.test(input.number)))return json({error:'معرّف غير صالح'},400);
-        const q=await roomStore(env.PI_GIFTS_DB);
+        const q=qAccount;
         const numberBase=1000000;
         const room=input.op==='roomNumber'?input.room:
           (await q('SELECT room FROM room_public_number WHERE number=?',Number(input.number)-numberBase).first())?.room;
@@ -162,7 +177,7 @@ export default {
       }
       if(input?.op==='roomCover'&&input.room===helpRoomId){
         if(env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'الغرفة غير متاحة'},404);
-        return saveHelpCover(await roomStore(env.PI_GIFTS_DB),helpRoomId,uid,env.CLIPI_OWNER_UID,input.image,json);
+        return saveHelpCover(qAccount,helpRoomId,uid,env.CLIPI_OWNER_UID,input.image,json);
       }
       if(input?.op==='roomTag'||input?.op==='roomCover'){
         if(typeof input.room!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(input.room))return json({error:'طلب غير صالح'},400);
@@ -171,37 +186,56 @@ export default {
         if(!doc.ok)return json({error:'الغرفة غير متاحة'},doc.status===404?404:403);
         const fields=(await doc.json()).fields;
         if(fields?.ownerUid?.stringValue!==uid||fields.status?.stringValue!=='open')return json({error:'غير مصرح'},403);
-        const q=await roomStore(env.PI_GIFTS_DB);
+        const q=qAccount;
         if(input.op==='roomCover')return saveCover(q,input.room,uid,fields,input.image,json);
         return tagRoom(q,uid,input.room,input,json);
       }
       if(['roomInviteInbox','dismissRoomInvite'].includes(input?.op))
-        return invitationInbox(await roomStore(env.PI_GIFTS_DB),uid,input,json);
+        return invitationInbox(qAccount,uid,input,json);
       if(input?.op==='hostLevels'){
         const owner=input.owner??uid;
         if(typeof owner!=='string'||!owner||owner.length>128)return json({error:'الحساب غير صالح'},400);
-        const q=await roomStore(env.PI_GIFTS_DB);
+        const q=qAccount;
         return json(await q(`SELECT
           (SELECT COALESCE(SUM(cost),0) FROM room_level_gifts WHERE recipient=?) AS received,
           (SELECT COALESCE(SUM(cost),0) FROM room_level_gifts WHERE sender=?) AS sent`,owner,owner).first());
       }
       if(input?.op==='myRoomContinuations'){
-        const q=await roomStore(env.PI_GIFTS_DB);
+        const q=qAccount;
         return json({links:(await q('SELECT previous,session FROM room_continuation WHERE owner=?',uid).all()).results});
       }
-      if(typeof input?.op==='string'&&input.op.startsWith('table'))return profileTables(await roomStore(env.PI_GIFTS_DB),uid,input,json);
-      if(typeof input?.op==='string'&&input.op.startsWith('trial'))return trialAccount(await roomStore(env.PI_GIFTS_DB),uid,env.CLIPI_OWNER_UID,input,json);
-      if(typeof input?.op==='string'&&input.op.startsWith('agency'))return agencyAccount(await roomStore(env.PI_GIFTS_DB),uid,env.CLIPI_OWNER_UID,input,json);
-      if(input?.op==='shortDelete')return deleteShort(await roomStore(env.PI_GIFTS_DB),uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA);
-      if(typeof input?.op==='string'&&input.op.startsWith('short'))return shortAccount(await roomStore(env.PI_GIFTS_DB),uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS));
+      if(typeof input?.op==='string'&&input.op.startsWith('table'))return profileTables(qAccount,uid,input,json);
+      if(typeof input?.op==='string'&&input.op.startsWith('trial'))return trialAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+      if(typeof input?.op==='string'&&input.op.startsWith('agency'))return agencyAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+      if(input?.op==='shortDelete')return deleteShort(qAccount,uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA);
+      if(typeof input?.op==='string'&&input.op.startsWith('short'))return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS));
       if(['externalCreate','externalOrders','externalStoreAccount'].includes(input?.op))return accountCheckout(env,uid,input,new URL(request.url).origin);
-      if(['caseCreate','caseList','caseQueue','caseReviewed','caseReply'].includes(input?.op)){
-        return supportCase(await roomStore(env.PI_GIFTS_DB),uid,env.CLIPI_OWNER_UID,input,json);
+      if(['caseCreate','caseList','caseQueue','caseReviewed','caseReply','caseDecision','caseLift'].includes(input?.op)){
+        const readLegacy=async(room,id,reportedUid)=>{
+          if(!/^[a-zA-Z0-9_-]{1,128}$/.test(room)||typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(id))return null;
+          const doc=await fetch('https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(env.FIREBASE_PROJECT_ID)+'/databases/(default)/documents/rooms/'+room+'/messages/'+id,
+            {headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(8000)});
+          if(!doc.ok)return null;
+          const fields=(await doc.json()).fields;
+          return fields?.userUid?.stringValue===reportedUid?{target:reportedUid,excerpt:fields.text?.stringValue||''}:null;
+        };
+        const result=await supportCase(qAccount,uid,env.CLIPI_OWNER_UID,input,json,readLegacy);
+        if(result.ok&&input.op==='caseDecision'&&input.action==='suspend'){
+          const sanction=await qAccount("SELECT target FROM case_action WHERE case_id=? AND action='suspend' AND lifted_by IS NULL AND sessions_synced=0",input.id).first();
+          if(!sanction)return result;
+          const sessions=await qAccount(`SELECT m.room,m.uid FROM room_member m JOIN case_action a ON a.target=m.uid
+            WHERE a.case_id=? AND a.action='suspend' AND a.lifted_by IS NULL AND m.seen>=unixepoch()-90`,input.id).all();
+          const closed=await Promise.allSettled([revokeAccountSessions(env,sanction.target),
+            ...sessions.results.map(m=>removeParticipant(env,'clipi:web:'+m.room,m.uid,uid))]);
+          if(closed.some(item=>item.status==='rejected'))return json({error:'تم إيقاف الحساب. أعد محاولة إنهاء الجلسات.'},503);
+          await qAccount("UPDATE case_action SET sessions_synced=1 WHERE case_id=? AND action='suspend' AND lifted_by IS NULL",input.id).run();
+        }
+        return result;
       }
       if(['hostEarnings','saveReceivingMethod','linkReceivingContact','requestWithdrawalReview'].includes(input?.op))
-        return hostEarnings(await roomStore(env.PI_GIFTS_DB),uid,input,json,env,identity);
+        return hostEarnings(qAccount,uid,input,json,env,identity);
       if(input?.op==='wallet'||input?.op==='linkHostWallet'||input?.op==='saveHostWalletDraft'){
-        const q=await roomStore(env.PI_GIFTS_DB);
+        const q=qAccount;
         const linkedPiUid=uid.startsWith('pi:')?null:await linkedPi(await linkStore(env),uid);
         if(input.op==='saveHostWalletDraft'){
           if(!uid.startsWith('pi:')&&!linkedPiUid)return json({error:'Pi account required'},403);
@@ -219,7 +253,7 @@ export default {
          return json({...wallet,linkedPiUid,walletDraftAddress:draft?.address??null});
       }
       if(!input||!['read','buy','equip'].includes(input.op))return json({error:'طلب غير صالح'},400);
-      const q=await roomStore(env.PI_GIFTS_DB);
+      const q=qAccount;
       const result=await account(q,uid,input,100+(env.CLIPI_OWNER_UID===uid?100000000:0),json);
       if(input.op!=='read'||!result.ok||env.PI_GIFTS_NETWORK!=='mainnet')return result;
       const owner=await q('SELECT 1 FROM clipi_app_owner WHERE uid=?',uid).first();
@@ -310,6 +344,12 @@ export default {
       }
       if(env.PI_GIFTS_NETWORK==='mainnet'&&!await verifiedPlayer({localId:claims.sub},match[1],async()=>linkedPi(await linkStore(env),claims.sub)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
+      if(env.PI_GIFTS_NETWORK==='mainnet'){
+        const q=await roomStore(env.PI_GIFTS_DB);
+        const blocked=await q("SELECT DISTINCT target FROM case_action WHERE action='suspend' AND lifted_by IS NULL AND target IN (?,?)",claims.sub,fields?.ownerUid?.stringValue||'').all();
+        if(blocked.results.some(row=>row.target===claims.sub))return suspensionResponse(json);
+        if(blocked.results.length)return json({error:'انتهى البث'},404);
+      }
       const type = fields?.type?.stringValue;
       const status = fields?.status?.stringValue;
       if(path==='/room-control'&&env.PI_GIFTS_NETWORK==='mainnet'&&['resumeBroadcast','currentBroadcast'].includes(input.op)){
@@ -351,20 +391,16 @@ export default {
         const otherUid=pk.fromRoom===roomId?pk.toUid:pk.fromUid;
         const online=await q('SELECT uid FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?',other,otherUid,now-90).first();
         const policy=await q('SELECT length(pin)>0 AS protected FROM room_policy WHERE room=?',other).first();
-        if(!online||policy?.protected)return json({error:'PK stream unavailable'},409);
+        if(!online||policy?.protected||await isSuspended(q,otherUid))return json({error:'PK stream unavailable'},409);
+        if(await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=1',other,claims.sub).first())return json({error:'أنت محظور من هذه الغرفة'},403);
         const identity='pk-view-'+crypto.randomUUID();
         const token=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:identity,nbf:now-5,exp:now+120,video:{roomJoin:true,room:'clipi:web:'+other,canSubscribe:true,canPublish:false,canPublishData:false}});
         return json({serverUrl:env.LIVEKIT_URL,token,uid:otherUid});
       }
       let admission;
       if (env.PI_GIFTS_NETWORK==='mainnet' && (path==='/token'||path==='/room-control')){
-        const disconnect=async identity=>{
-          const admin=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:claims.sub,nbf:now-5,exp:now+30,video:{roomAdmin:true,room:liveRoom}});
-          const origin=new URL(env.LIVEKIT_URL.replace('wss:','https:')).origin;
-          const result=await fetch(origin+'/twirp/livekit.RoomService/RemoveParticipant',{method:'POST',headers:{Authorization:'Bearer '+admin,'Content-Type':'application/json'},body:JSON.stringify({room:liveRoom,identity}),signal:AbortSignal.timeout(8000)});
-          if(!result.ok&&result.status!==404)throw Error('Removal failed');
-        };
-        admission=await roomControls({env,input,room:roomId,user:claims.sub,host,ownerUid:fields.ownerUid?.stringValue,type,path,json,disconnect,mediaToken,roomTitle:fields.name?.stringValue||''});
+        const disconnect=identity=>removeParticipant(env,liveRoom,identity,claims.sub);
+        admission=await roomControls({env,input,accountChecked:true,room:roomId,user:claims.sub,host,ownerUid:fields.ownerUid?.stringValue,type,path,json,disconnect,mediaToken,roomTitle:fields.name?.stringValue||''});
         if(admission instanceof Response)return admission;
       }
       if (path !== '/token') {

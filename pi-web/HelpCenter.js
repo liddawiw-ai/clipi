@@ -1,4 +1,5 @@
 import {uiError,ui as appText} from './interface-language.mjs';
+import {Alert} from './services';
 import {theme} from './ClipiTheme';
 import React,{useEffect,useRef,useState} from 'react';
 import {ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
@@ -13,13 +14,14 @@ export function HelpCenter({request,newId,lang='ar',initialKind=null,initialSubj
  const [replies,setReplies]=useState({});
  const [kind,choose]=useState(initialKind),[subject,setSubject]=useState(initialSubject),[detail,setDetail]=useState('');
  const [data,setData]=useState(null),[queue,setQueue]=useState(null),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
+ const [actions,setActions]=useState([]),[ownerAccess,setOwnerAccess]=useState(false);
  const pending=useRef(false),alive=useRef(true),attempt=useRef(null),revision=useRef(0);
  async function refresh(staff=false){
    const ticket=++revision.current;
    try{
      const result=await request(staff?'caseQueue':'caseList');
      if(!alive.current||ticket!==revision.current)return;
-     if(staff)setQueue(result.cases);else{setData(result);setQueue(null)}
+     if(staff){setQueue(result.cases);setActions(result.actions||[]);setOwnerAccess(!!result.ownerAccess)}else{setData(result);setQueue(null)}
    }catch(error){if(alive.current)setMessage(uiError(error))}
  }
  useEffect(()=>{alive.current=true;void refresh();return()=>{alive.current=false}},[]);
@@ -35,6 +37,17 @@ export function HelpCenter({request,newId,lang='ar',initialKind=null,initialSubj
      setMessage(t('رقم الطلب')+' · '+r.id);await refresh();
    }catch(error){if(alive.current)setMessage(uiError(error))}
    finally{pending.current=false;if(alive.current)setBusy(false)}
+ }
+ function decision(item,action,lift=false){
+   const label=lift?(action==='hide'?'إعادة إظهار المحتوى':'رفع إيقاف الحساب'):(action==='hide'?'إخفاء المحتوى':'إيقاف الحساب');
+   const perform=async()=>{
+     if(pending.current)return;
+     pending.current=true;setBusy(true);setMessage('');
+     try{await request(lift?'caseLift':'caseDecision',{id:item.id||item.case_id,action});await refresh(true)}
+     catch(e){if(alive.current){setMessage(uiError(e));await refresh(true)}}
+     finally{pending.current=false;if(alive.current)setBusy(false)}
+   };
+   Alert.alert(t(label),t('الحساب المعني')+' · '+item.target,[{text:t('إلغاء'),style:'cancel'},{text:t(label),onPress:perform}]);
  }
  function button(label,press,disabled=false){
    return <TouchableOpacity accessibilityRole="button" disabled={disabled} style={[s.button,disabled&&{opacity:.5}]} onPress={press}><Text style={s.action}>{t(label)}</Text></TouchableOpacity>;
@@ -65,8 +78,17 @@ export function HelpCenter({request,newId,lang='ar',initialKind=null,initialSubj
      <Text selectable style={s.text}>{t('رقم الطلب')} · {item.id}</Text>
      {!queue&&item.question&&<Text style={s.text}>{item.question}</Text>}
      {!!item.reply&&<Text selectable style={s.text}>{t('رد الإدارة')} · {item.reply}</Text>}
-     {queue&&<><Text selectable style={s.text}>{t('معرّف الحساب')} · {item.uid}</Text>
+     {queue&&<><Text selectable style={s.text}>{t('مقدّم الطلب')} · {item.uid}</Text>
        {!!item.subject&&<Text selectable style={s.text}>{item.kind==='comment'?formatComment(item.subject):item.subject}</Text>}{!!item.detail&&<Text selectable style={s.text}>{item.detail}</Text>}
+       {ownerAccess&&item.target&&<View style={{gap:6}}>
+         <Text selectable style={s.text}>{t('الحساب المعني')} · {item.target}</Text>
+         {!!item.excerpt&&<Text selectable style={s.text}>{item.excerpt}</Text>}
+         {item.media?.startsWith('data:image/jpeg;base64,')&&<img alt={t('صورة التعليق')} src={item.media} style={{maxWidth:'100%',maxHeight:240,objectFit:'contain'}}/>}
+         {item.media&&['heart','spark','clap'].includes(item.media)&&<Text>{({heart:'❤️',spark:'✨',clap:'👏'})[item.media]}</Text>}
+         {item.kind==='video'&&item.clip&&!item.decidedHide&&<video src={'/shorts/media/'+encodeURIComponent(item.clip)} controls preload="none" playsInline style={{width:'100%',maxHeight:260}}/>}
+         {!item.decidedSuspend&&button('إيقاف الحساب',()=>decision(item,'suspend'),busy)}
+         {item.clip&&!item.decidedHide&&button('إخفاء المحتوى',()=>decision(item,'hide'),busy)}
+       </View>}
        {['help','withdrawal-review'].includes(item.kind)&&<>
          <TextInput style={s.input} multiline maxLength={800} value={replies[item.id]||''} accessibilityLabel={t('رد الإدارة')} placeholder={t('رد الإدارة')} onChangeText={value=>setReplies(old=>({...old,[item.id]:value}))}/>
          {button(t('إرسال الرد'),async()=>{if(pending.current)return;pending.current=true;setBusy(true);
@@ -76,6 +98,12 @@ export function HelpCenter({request,newId,lang='ar',initialKind=null,initialSubj
        {!['help','deletion','withdrawal-review'].includes(item.kind)&&button(appText('تأكيد المراجعة'),async()=>{try{await request('caseReviewed',{id:item.id});await refresh(true)}catch(e){setMessage(uiError(e))}})}
      </>}
    </View>)}
+   {queue&&ownerAccess&&actions.length>0&&<><Text style={s.title}>{t('إجراءات الإشراف السارية')}</Text>
+      {actions.map(a=><View key={a.case_id+a.action} style={s.card}><Text selectable style={s.text}>{t('الحساب المعني')} · {a.target}</Text>
+        <Text selectable style={s.text}>{t('رقم الطلب')} · {a.case_id}</Text>
+        {a.action==='suspend'&&!a.sessions_synced&&button('إعادة محاولة إنهاء الجلسات',()=>decision(a,'suspend'),busy)}
+        {button(a.action==='hide'?'إعادة إظهار المحتوى':'رفع إيقاف الحساب',()=>decision(a,a.action,true),busy)}</View>)}
+   </>}
    {(queue||data?.cases)?.length===0&&<Text style={s.text}>{t('لا توجد طلبات')}</Text>}
  </ScrollView>;
 }

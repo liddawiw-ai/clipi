@@ -2,6 +2,7 @@ import {linkStore,linkedEmail} from './pi-account-link.mjs';
 import {validPack} from './diamond-wallet.mjs';
 import {roomStore} from './room-controls.mjs';
 import { gifts } from './gift-catalog.mjs';
+import {isSuspended,suspensionResponse} from './moderation.mjs';
 const roomPattern = /^[A-Za-z0-9_-]{1,128}$/;
 const identifierPattern = /^[A-Za-z0-9_-]{1,128}$/;
 export const roseAmount = 0.1;
@@ -102,6 +103,10 @@ export async function piGifts(request, env, json) {
       }
     }
     if (action === 'approve') {
+      if(mainnet&&!payment.status?.developer_approved){
+        const q=await roomStore(env.PI_GIFTS_DB);
+        if(await isSuspended(q,'pi:'+identity.uid)||(packRequest&&await isSuspended(q,metadata.uid)))return suspensionResponse(json);
+      }
       if(packRequest){
         const q=await roomStore(env.PI_GIFTS_DB);
         await q('INSERT OR IGNORE INTO diamond_checkout(payment,uid) VALUES(?,?)',paymentId,metadata.uid).run();

@@ -13,10 +13,12 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
   const lastBalanceResponse=useRef(0);
   async function act(op,extra={}){
     const index=++sequence.current;
-    const token=await auth().currentUser?.getIdToken();
+    const account=auth().currentUser;
+    const token=await account?.getIdToken();
     const response=await fetch('/room-control',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,roomId,session,...extra}),signal:AbortSignal.timeout(12000)});
     const data=await response.json();
     if(!response.ok){
+      if(data.code==='ACCOUNT_SUSPENDED')window.dispatchEvent(new CustomEvent('clipi-account-stopped',{detail:account?.uid}));
       if(alive.current){
         if(data.pinRequired)setPinRequired(true);
         if(op==='poll'&&[403,404].includes(response.status)){current.current.onExit(ui(data.error));return}
@@ -32,7 +34,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
       lastApplied.current=Math.max(lastApplied.current,index);
       setState(previous=>previous?.pk?.id===extra.id?{...previous,pk:null}:previous);
     }
-    if(['giftRecipient','hostCard','roomAdmins','setRoomAdmin','inviteChoices','inviteFriends','inviteAtStart','pkList','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return data;
+    if(['giftRecipient','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return data;
     if(op==='paidGift')return data.receipt;
     if(!alive.current||!data.people||index<lastApplied.current)return;
     lastApplied.current=index;

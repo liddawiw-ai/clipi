@@ -93,7 +93,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       assert.deepEqual((await act(admin,'poll')).words,['filter']);
       assert.equal((await act(guest,'poll')).words,undefined);
       assert.equal((await act(admin,'inviteFriends',{uids:[guest]})).sent,1);
-      assert.equal((await act(admin,'setRoomAdmin',{uid:owner,enabled:false})).status,400);
+      assert.equal((await act(admin,'setRoomAdmin',{uid:owner,enabled:false})).status,403);
       const post=(await act(owner,'message',{text:'filter'})).chat.at(-1);
       assert.equal((await act(admin,'deleteMessage',{id:post.id})).status,403);
       assert.equal((await act(admin,'pinMessage',{id:post.id})).status,403);

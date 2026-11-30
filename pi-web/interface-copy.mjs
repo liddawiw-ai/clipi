@@ -2,6 +2,24 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "إعادة محاولة إنهاء الجلسات": "Retry ending active sessions",
+  "رفع حظر الغرفة": "Lift room ban",
+  "لا يوجد محظورون في الغرفة": "No one is banned from this room",
+  "سيُمنع من العودة حتى رفع الحظر.": "They cannot rejoin until the room ban is lifted.",
+  "المحظورون من الغرفة": "Banned room members",
+  "أنت محظور من هذه الغرفة": "You are banned from this room",
+  "حسابك موقوف بقرار من إدارة كليبي": "Your Clipi account has been suspended",
+  "إخفاء المحتوى": "Hide reported content",
+  "إعادة إظهار المحتوى": "Restore reported content",
+  "إيقاف الحساب": "Suspend account",
+  "رفع إيقاف الحساب": "Lift account suspension",
+  "إجراءات الإشراف السارية": "Active moderation actions",
+  "مقدّم الطلب": "Submitted by",
+  "الحساب المعني": "Reported account",
+  "لا يمكن إيقاف حساب المالك": "The owner account cannot be suspended",
+  "تعذّر التحقق من صاحب البلاغ عليه": "The reported account could not be verified",
+  "تم إيقاف الحساب. أعد محاولة إنهاء الجلسات.": "Account suspended. Retry ending active sessions.",
+
   ...Object.fromEntries(serviceCatalog.flatMap(p=>[[p.ar,p.en],[p.arDetail,p.enDetail]])),
   "يتطلب امتلاك المقتنى": "This collectible is required",
   "سعر غير صالح": "Enter a valid price",

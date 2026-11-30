@@ -1,7 +1,9 @@
 import {isAppOwner} from './app-owners.mjs';
+import {attachEvidence,decideCase,moderationQueue,reportEvidence} from './moderation.mjs';
 const kinds=['video','comment','room','participant','message','purchase','deletion','help'];
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-export async function supportCase(q,uid,owner,input,json){
+export async function supportCase(q,uid,owner,input,json,readLegacy){
+  if(input.op==='caseDecision'||input.op==='caseLift')return decideCase(q,uid,owner,input,json);
   const ownerAccess=await isAppOwner(q,uid,owner);
   const staff=ownerAccess||Boolean(await q('SELECT 1 FROM clipi_app_admin WHERE uid=?',uid).first());
   if(input.op==='caseReply'){
@@ -23,9 +25,12 @@ export async function supportCase(q,uid,owner,input,json){
       if(!ownerAccess)return json({error:'غير مصرح'},403);
       await q("UPDATE support_case SET state='reviewed' WHERE id=? AND kind NOT IN ('deletion','help','withdrawal-review') AND state='open'",input.id).run();
     }
-    const rows=await q(`SELECT c.* FROM support_case c WHERE state='open' AND (?=1 OR kind='help')
+    const actions=ownerAccess?await moderationQueue(q):[];
+    const rows=await q(`SELECT c.*,e.target,e.clip,e.excerpt,e.nonce,e.media,
+      EXISTS(SELECT 1 FROM case_action a WHERE a.case_id=c.id AND a.action='hide') AS decidedHide,
+      EXISTS(SELECT 1 FROM case_action a WHERE a.case_id=c.id AND a.action='suspend') AS decidedSuspend FROM support_case c LEFT JOIN case_evidence e ON e.case_id=c.id WHERE state='open' AND (?=1 OR kind='help')
       AND NOT EXISTS(SELECT 1 FROM support_reply WHERE case_id=c.id) ORDER BY created,id LIMIT 100`,Number(ownerAccess)).all();
-    return json({cases:rows.results,staff});
+    return json({cases:rows.results,staff,ownerAccess,actions});
   }
   if(input.op==='caseList'){
     const rows=await q(`SELECT c.id,c.kind,c.created,c.state,r.body AS reply,CASE WHEN c.kind IN ('help','withdrawal-review') THEN c.detail END AS question FROM support_case c LEFT JOIN support_reply r ON r.case_id=c.id WHERE c.uid=? ORDER BY COALESCE(r.created,c.created) DESC,c.rowid DESC LIMIT 30`,uid).all();
@@ -48,6 +53,7 @@ export async function supportCase(q,uid,owner,input,json){
     if(!row)return json({error:'التعليق غير متاح'},404);
     subject=JSON.stringify(row);
   }
+  const evidence=['video','comment','room','participant','message'].includes(kind)?await reportEvidence(q,kind,subject,readLegacy):null;
   const now=Math.floor(Date.now()/1000);
   await q(`INSERT OR IGNORE INTO support_case(id,uid,kind,subject,detail,created)
     SELECT ?,?,?,?,?,? WHERE ?='deletion' OR
@@ -55,5 +61,6 @@ export async function supportCase(q,uid,owner,input,json){
   const row=kind==='deletion'
     ?await q("SELECT id FROM support_case WHERE uid=? AND kind='deletion' AND state='open'",uid).first()
     :await q('SELECT id FROM support_case WHERE id=? AND uid=? AND kind=? AND subject=? AND detail=?',id,uid,kind,subject,detail.trim()).first();
+  if(row)await attachEvidence(q,row.id,evidence);
   return row?json({id:row.id}):json({error:'تعذر تسجيل الطلب الآن. حاول لاحقًا.'},429);
 }
