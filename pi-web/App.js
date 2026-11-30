@@ -22,6 +22,7 @@ import {HelpCenter} from './HelpCenter';
 import {brandIcon} from './clipi-brand.mjs';
 import {LoginCover,RoomStudio,BalanceCard} from './ClipiSurfaces';
 import ClipiCollection from './ClipiCollection';
+import PremiumServices from './PremiumServices';
 import GiftFX from './GiftEffect';
 import {DiamondWallet} from './DiamondWallet';
 import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption} from './RoomControls';
@@ -1789,6 +1790,7 @@ export default function App(){
     <AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>
     <ProfileShorts playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid} translate={ui}/>
   </HubScreen>;
+  if(page==='premiumServices')return <HubScreen title={locale==='ar'?'خدمات كليبي':'Premium services'} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><PremiumServices locale={locale} onExisting={id=>go(id==='equipment'?'profileGames':id==='tickets'?'hostCenter':'store')}/></HubScreen>;
   if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><ProfileGames invitation={tableInvite} onDismissInvitation={dismissTableInvite} key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
   if(page==='agencies')return <HubScreen title={menu.agencies} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><AgencyScreen key={user.uid} request={mediaRequest}/></HubScreen>;
   if(page==='profile')return <HubScreen title={menu.account}
@@ -1803,6 +1805,7 @@ export default function App(){
         {icon:'♫',label:menu.rooms,onPress:()=>go('rooms')},
         {icon:'✦',label:menu.host,onPress:()=>go('hostCenter')},
         {icon:'🎮',label:menu.games,onPress:()=>go('profileGames')},
+        {icon:'♛',label:locale==='ar'?'خدمات كليبي':'Premium services',onPress:()=>go('premiumServices')},
       ]}>
       <ProfileShorts playerProps={shortPlayerProps} key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} translate={ui}/>
     </AccountHub>
