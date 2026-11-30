@@ -14,6 +14,7 @@ import {RoomGiftSheet} from './RoomControls';
 
 import {FeedAction,FeedIcon,FeedSheet} from './FeedControls';
 import {shortsLookahead, starterPoster} from './ShortMedia';
+const starterClips=Object.keys(starters).map(id=>({id,owner:'clipi:official'}));
 const asVideo=(item,endpoint)=>starters[item.id]||endpoint+'/shorts/media/'+item.id;
 const copy={title:'صندوق الهدايا',close:'إغلاق',balance:'الماس المشترى',wallet:'المحفظة',shop:'شراء الماس',send:'إرسال'};
 
@@ -179,7 +180,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
       {!!stats?.overlay&&<div dir="auto" style={{position:'absolute',top:'36%',left:'10%',right:'10%',textAlign:'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:22,fontWeight:700,color:'#fff',textShadow:'0 2px 6px #000',pointerEvents:'none'}}>{stats.overlay}</div>}
     </View>
     {isCurrent&&!showing&&<>
-    <VideoTapSurface clipId={item.id} paused={showPlay} playing={playing} onPlaybackPress={togglePlayback}
+    <VideoTapSurface clipId={item.id} resumeOnTouch={!paused&&!playing} paused={showPlay} playing={playing} onPlaybackPress={togglePlayback}
       playbackLabel={translate(showPlay?'استئناف الفيديو':'إيقاف الفيديو مؤقتًا')}
       onDoubleTap={confirm=>like(true,confirm)}/>
     <div aria-hidden="true" className="clipi-clip-shade"/>
@@ -232,7 +233,8 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   const ahead=shortsLookahead();
   const windowHeight=useWindowDimensions().height;
   const [firstIndex] = useState(() => Math.max(0, profileFeed?.clips.findIndex(clip => clip.id === initialId) ?? 0));
-  const [homeItems,setItems]=useState([]),[active,setActive]=useState(firstIndex),[height,setHeight]=useState(fromProfile?windowHeight:0),[error,setError]=useState('');
+  const firstStarter=initialId?starterClips.find(clip=>clip.id===initialId):starterClips[0];
+  const [homeItems,setItems]=useState(()=>firstStarter?[firstStarter]:[]),[active,setActive]=useState(firstIndex),[height,setHeight]=useState(windowHeight),[error,setError]=useState('');
   const [retry,setRetry]=useState(0),[notice,setNotice]=useState('');
   const items=profileFeed?.clips ?? homeItems;
   const removed=useRef(new Set()),list=useRef(null);
@@ -270,7 +272,10 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
           else if(new URLSearchParams(location.hash.slice(1)).get('short')===initialId)setNotice(translate('هذا الفيديو لم يعد متاحًا'));
         }
         else if(selected)all.unshift(...all.splice(all.indexOf(selected),1));
-        setActive(0);setItems(all);setError('');
+        // Keep the already mounted opening video while the personalized feed arrives.
+        if(firstStarter)all.unshift(firstStarter);
+        if(!clips.length)all.push(...starterClips.filter(clip=>!all.some(row=>row.id===clip.id)));
+        setItems(all);setError('');
       }catch{if(current)setError(appText('تعذّر تحميل المقاطع الجديدة'));}
     })();
     return ()=>{current=false;mounted.current=false;};
@@ -308,7 +313,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   const poster=starterPoster(items[active]?.id);
   return <div className="clipi-feed-shell">
     <div className="clipi-ambient" aria-hidden="true" style={poster?{'--scene':'url('+poster+')'}:undefined}/>
-    <div className="clipi-feed-stage"><View style={s.screen} onLayout={e=>{if(!locked.current)setHeight(Math.round(e.nativeEvent.layout.height));}}>
+    <div className="clipi-feed-stage"><View style={s.screen} onLayout={e=>{if(!locked.current&&e.nativeEvent.layout.height>0)setHeight(Math.round(e.nativeEvent.layout.height));}}>
     {height>0&&<FlatList ref={list} initialScrollIndex={firstIndex || undefined} data={items} scrollEnabled={!viewMode} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5} removeClippedSubviews={false} extraData={[active,muted,playable,viewMode,warm]} keyExtractor={x=>x.id} pagingEnabled snapToInterval={height} decelerationRate="fast"
       showsVerticalScrollIndicator={false} style={Platform.OS==='web'?{scrollSnapType:'y mandatory'}:null}
       getItemLayout={(_,i)=>({length:height,offset:i*height,index:i})} onViewableItemsChanged={Platform.OS==='web'?undefined:visible} viewabilityConfig={visibility}

@@ -61,7 +61,10 @@ export function Player({source, initialVideo, active=true, muted=true, preload='
   useLayoutEffect(() => {
     video.preload = preload;
     if (poster) video.poster = poster;
-    if (video.getAttribute('src') !== source) video.src = source;
+    if (video.getAttribute('src') !== source) {
+      video.src = source;
+      video.load();
+    }
   }, [video, preload, poster, source]);
 
   useLayoutEffect(() => {

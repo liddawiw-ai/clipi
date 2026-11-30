@@ -17,7 +17,7 @@ const video=await readFile(new URL('../../assets/shorts/palace.mp4',import.meta.
 const files=new Map(output.outputFiles.map(file=>['/'+file.path.split('/').pop(),file.contents]));
 const server=createServer((req,res)=>{
   const url=new URL(req.url,'http://localhost');
-  if(/^\/shorts\/media\/(fixture|one|two|three)$/.test(url.pathname)){
+  if(/^\/shorts\/media\/(fixture|one|two|three)$/.test(url.pathname)||/^\/shorts\/starter\/(palace|aurora|dunes)\.mp4$/.test(url.pathname)){
     const offset=Number(/^bytes=(\d+)-/.exec(req.headers.range||'')?.[1]||0);
     res.writeHead(req.headers.range?206:200,{'Content-Type':'video/mp4','Accept-Ranges':'bytes',
       ...(req.headers.range?{'Content-Range':`bytes ${offset}-${video.length-1}/${video.length}`}:{})});
@@ -107,6 +107,20 @@ try{
     assert.ok(await page.getByText('حفظ',{exact:true}).count()>=1);
     assert.deepEqual(errors,[]);await page.close();console.log('PASS',locale,role,'partial white sheet, decoded video frames and unchanged user text');
   }
+  for(const mode of ['empty','slow']){
+    const cold=await browser.newPage({viewport:{width:390,height:844},isMobile:true});
+    await cold.goto(`http://127.0.0.1:${server.address().port}/?lang=ar&role=user&${mode}`);
+    const first=cold.locator('video').first();
+    await cold.waitForFunction(()=>{const v=document.querySelector('video');return v?.currentSrc.endsWith('/palace.mp4')&&v.muted&&v.currentTime>0.1});
+    if(mode==='slow'){
+      const original=await first.elementHandle();
+      await cold.evaluate(()=>window.releaseCatalog());
+      await cold.waitForFunction(()=>Array.from(document.querySelectorAll('video')).some(v=>v.src.endsWith('/fixture')));
+      assert.equal(await original.evaluate(v=>v===document.querySelector('video')&&!v.paused),true);
+    }
+    await cold.close();
+  }
+  console.log('PASS first muted video plays with a delayed or empty catalog');
   const restricted=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
   await restricted.addInitScript(()=>{
     // Model a browser that blocks both declarative and scripted autoplay.
@@ -118,16 +132,18 @@ try{
       if(this instanceof HTMLMediaElement&&String(name).toLowerCase()==='autoplay')return;
       return attribute.call(this,name,value);
     };
+    let tapped=false;
+    window.addEventListener('click',event=>{if(event.isTrusted)tapped=true},{capture:true});
     const play=HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play=function(){
-      return navigator.userActivation.isActive ? play.call(this)
+      return tapped && navigator.userActivation.isActive ? play.call(this)
         : Promise.reject(new DOMException('Gesture required','NotAllowedError'));
     };
   });
   await restricted.goto(`http://127.0.0.1:${server.address().port}/?lang=ar&role=user`);
   await restricted.waitForFunction(()=>{
     const v=document.querySelector('video');
-    return v && v.readyState>=2 && v.paused && v.currentTime===0;
+    return v && v.getAttribute('src') && v.paused && v.currentTime===0;
   });
   await restricted.getByRole('button',{name:'استئناف الفيديو',exact:true}).tap();
   await restricted.waitForFunction(()=>{

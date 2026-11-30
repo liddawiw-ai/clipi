@@ -5,7 +5,7 @@ const heartSize = 40;
 const nearby = (point, x, y, radius) => Math.hypot(point.x - x, point.y - y) <= radius;
 const activeHeart = require('./assets/actions/like-on.png');
 
-export default function VideoTapSurface({clipId, onDoubleTap, onPlaybackPress, playbackLabel, paused, playing}) {
+export default function VideoTapSurface({clipId, onDoubleTap, onPlaybackPress, playbackLabel, paused, playing, resumeOnTouch}) {
   const start = useRef(null);
   const firstTap = useRef(null);
   const generation = useRef(0);
@@ -64,9 +64,12 @@ export default function VideoTapSurface({clipId, onDoubleTap, onPlaybackPress, p
     if (!previous || now - previous.time > 320 || !nearby(previous, x, y, 32)) {
       clearTimeout(singleTimer.current);
       firstTap.current = {x, y, time: now};
+      // WebViews can require play() within the touch event, before the double-tap timer.
+      const resumed = Platform.OS === 'web' && resumeOnTouch;
+      if (resumed) onPlaybackPress();
       singleTimer.current = setTimeout(() => {
         firstTap.current = null;
-        onPlaybackPress();
+        if (!resumed) onPlaybackPress();
       }, 320);
       return;
     }

@@ -14,7 +14,10 @@ async function request(path,input){
     case 'shortProfileList':
       if(input.owner!=='host'||uid!=='user') throw Error('Expected a visitor viewing the host');
       return {clips:['one','two','three'].map(id=>({...clip,id,title:id})),canDelete:false,nextCursor:null};
-    case 'shortList': return {clips:[clip]};
+    case 'shortList':
+      if(params.has('empty'))return {clips:[]};
+      if(params.has('slow'))await new Promise(resolve=>{window.releaseCatalog=resolve});
+      return {clips:[clip]};
     case 'shortLike': return {liked:input.liked,likes:Number(input.liked)};
     case 'shortState': return {owner:'host',authorName:'إغلاق',canDelete:clip.canDelete,social:true,commentCount:1};
     case 'shortComments': return {comments:[{id:'1',uid:'guest',name:'مشاركة',body:'حفظ',created:Date.now()}],social:true};
@@ -23,6 +26,6 @@ async function request(path,input){
 }
 createRoot(document.getElementById('app')).render(
   params.has('profile') ? <ProfileShorts authorUid="host" request={request} endpoint={location.origin}
-    playerProps={{viewer:{uid},roomLabels:accountLabels[locale],gifts:[]}}/> : <ShortVideoHome viewer={{uid}} request={request} endpoint={location.origin} roomLabels={accountLabels[locale]}
+    playerProps={{viewer:{uid},roomLabels:accountLabels[locale],gifts:[]}}/> : <ShortVideoHome initialId={params.has('empty')||params.has('slow')?undefined:'fixture'} viewer={{uid}} request={request} endpoint={location.origin} roomLabels={accountLabels[locale]}
     onReport={()=>{}} gifts={[]}/>
 );
