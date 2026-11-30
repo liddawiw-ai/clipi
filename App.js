@@ -20,6 +20,7 @@ import GiftFX from './GiftMotion';
 import {theme} from './ClipiTheme';
 import MicFace from './MicFace';
 import GoldFrame from './GoldFrame';
+import {useRegistrationAge} from './RegistrationAge';
 import {Supervisors,LiveSupervision,useSupervisorAccess} from './Supervisors';
 import {HelpCenter} from './HelpCenter';
 import {LoginCover,RoomStudio,BalanceCard} from './ClipiSurfaces';
@@ -1406,6 +1407,7 @@ export default function App(){
   const menu = accountLabels[locale];
   const previousPage=useRef('home');const [mini,setMini]=useState(false);
   const [page,setPage]=useState('loading');
+  const registrationAge=useRegistrationAge(MEDIA_ENDPOINT);
   const searchMemory=useRef({});
 
   const [shortAuthor,setShortAuthor]=useState(null);
@@ -1504,6 +1506,18 @@ export default function App(){
   }
   const profileSetupRef=useRef(false);
   const currentSessionUidRef=useRef(undefined);
+  const smsBirthDate=useRef(null);
+  async function admitMobile(account,birthDate){
+    const token=await account.getIdToken();
+    const result=await fetch(MEDIA_ENDPOINT+'/registration/admit',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(birthDate?{birthDate}:{})});
+    const data=await result.json();
+    if(!result.ok||data.eligible!==true)throw Object.assign(Error(data.error||'تعذّر التحقق من العمر. حاول مجددًا.'),{code:data.code});
+    if(auth().currentUser?.uid!==account.uid)throw Error('انتهت جلسة الدخول');
+  }
+  async function admitBeforeProfile(account,birthDate){
+    try{await admitMobile(account,birthDate)}
+    catch(e){if(auth().currentUser?.uid===account.uid)await auth().signOut();throw e}
+  }
   // جميع هذه الأرصدة عرض محلي فقط، لا تُمنح فعليًا لكل حساب على Firebase.
   const [wallet,setWallet]=useState({welcome:WELCOME,purchased:0,owner:0});
   const walletRef=useRef({welcome:WELCOME,purchased:0,owner:0});
@@ -1707,6 +1721,23 @@ export default function App(){
         phaseRef.current='betting';setPhase('betting');setSeconds(30);
         clearTimeout(timerRef.current);
       }
+      if(u){
+        if(profileSetupRef.current)return;
+        try{
+          try{await admitMobile(u)}
+          catch(e){
+            if(e.code!=='AGE_REQUIRED'||!active||auth().currentUser?.uid!==u.uid)throw e;
+            const birthDate=await registrationAge.ask();
+            if(!birthDate){if(auth().currentUser?.uid===u.uid)await auth().signOut();return}
+            if(!active||auth().currentUser?.uid!==u.uid)return;
+            await admitMobile(u,birthDate);
+          }
+        }catch(e){
+          if(active&&auth().currentUser?.uid===u.uid){setAuthError(uiError(e,'تعذّر التحقق من العمر. حاول مجددًا.'));await auth().signOut()}
+          return;
+        }
+        if(!active||auth().currentUser?.uid!==u.uid)return;
+      }
       setUser(u);
       setDraftCover(null);setRooms([]);setActiveRoom(null);setBroadcastName('');setInviteAll(false);setInviteRoomId(null);setRoomProfileUid(null);
       if(u){
@@ -1817,7 +1848,10 @@ export default function App(){
         await auth().signInWithEmailAndPassword(address,password);
         return;
       }
+      const birthDate=await registrationAge.ask();
+      if(!birthDate)return;
       const {user:created}=await auth().createUserWithEmailAndPassword(address,password);
+      await admitBeforeProfile(created,birthDate);setUser(created);
       const displayName=name.trim();
       try{await created.updateProfile({displayName});}
       catch(error){console.warn('Email profile update failed',error.code);}
@@ -1866,7 +1900,7 @@ export default function App(){
     if(local.length<7||local.length>15)return Alert.alert(appText('الهاتف'),appText('أدخل رقم هاتف صحيح من 7 إلى 15 رقمًا'));
     Keyboard.dismiss();
     setBusy(true);setAuthError('');
-    try{const c=await auth().signInWithPhoneNumber(COUNTRIES[country][1]+local);setConfirmation(c);setSmsCode('');go('verify')}
+    try{const dob=await registrationAge.ask();if(!dob)return; smsBirthDate.current=dob;const c=await auth().signInWithPhoneNumber(COUNTRIES[country][1]+local);setConfirmation(c);setSmsCode('');go('verify')}
     catch(e){const message=phoneAuthMessage(e);setAuthError(message);Alert.alert(appText('تعذر إرسال SMS'),uiError(message))}
     finally{setBusy(false)}
   }
@@ -1877,6 +1911,7 @@ export default function App(){
     setBusy(true);setAuthError('');
     try{
       const credential=await confirmation.confirm(smsCode.trim());
+      await admitBeforeProfile(credential.user,smsBirthDate.current);smsBirthDate.current=null;
       // A valid SMS code must not be reported as invalid if Firestore is unavailable.
       try{await saveProfile(credential.user,name.trim())}
       catch(e){console.warn('Profile save failed:',e.message);Alert.alert(appText('تعذر حفظ الملف الشخصي'),appText('تم تسجيل الدخول بنجاح، لكن تعذر حفظ الاسم مؤقتًا. يمكنك المحاولة لاحقًا.'));}
@@ -1890,7 +1925,9 @@ export default function App(){
     if(!accepted)return Alert.alert(appText('الشروط'),appText('وافق على الشروط أولاً'));
     if(!GOOGLE_WEB_CLIENT_ID)return Alert.alert(appText('إعداد Google'),appText('أضف EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID في بيئة EAS، وفعّل Google في Firebase'));
     setBusy(true);setAuthError('');
+    profileSetupRef.current=true;
     try{
+      const dob=await registrationAge.ask();if(!dob)return;
       if(Platform.OS==='android')await GoogleSignin.hasPlayServices({showPlayServicesUpdateDialog:true});
       const result=await GoogleSignin.signIn();
       if(result.type==='cancelled')return;
@@ -1898,29 +1935,33 @@ export default function App(){
       if(!token)throw new Error(appText('Google لم يرجع ID Token'));
       const credential=auth.GoogleAuthProvider.credential(token);
       const signed=await auth().signInWithCredential(credential);
+      await admitBeforeProfile(signed.user,dob);
       try{await saveProfile(signed.user,signed.user.displayName||name.trim())}
       catch(profileError){console.warn('Google profile sync:',profileError.message)}
       setUser(signed.user);go(pageRef.current==='profile'?'profile':accountLanding());
     }catch(e){if(e?.code!=='SIGN_IN_CANCELLED'&&e?.code!=='12501'){
       const detail=e?.code==='10'?'تعذر التحقق من إعدادات Google لهذا الإصدار.':e?.message||'تعذر تسجيل الدخول باستخدام Google.';setAuthError(uiError(detail));Alert.alert(appText('فشل تسجيل Google'),uiError(detail))
-    }}finally{setBusy(false)}
+    }}finally{profileSetupRef.current=false;setBusy(false)}
   }
   async function facebookLogin(){
     if(busy)return;
     if(!accepted)return Alert.alert(appText('الشروط'),appText('وافق على الشروط أولاً'));
     if(!FACEBOOK_CONFIGURED)return Alert.alert(appText('إعداد Facebook'),appText('أكمل EXPO_PUBLIC_FACEBOOK_APP_ID وEXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN وإعداد مزود Facebook في Firebase قبل تسجيل الدخول'));
     setBusy(true);setAuthError('');
+    profileSetupRef.current=true;
     try{
+      const dob=await registrationAge.ask();if(!dob)return;
       const credential=await facebookCredential();
       if(!credential)return;
       const signed=await auth().signInWithCredential(credential);
+      await admitBeforeProfile(signed.user,dob);
       try{await saveProfile(signed.user,signed.user.displayName||name.trim())}
       catch(profileError){console.warn('Facebook profile sync:',profileError.message)}
       setUser(signed.user);go(pageRef.current==='profile'?'profile':accountLanding());
     }catch(e){if(e?.code!=='SIGN_IN_CANCELLED'&&e?.code!=='12501'){
       const detail=e?.message||'راجع Facebook App ID وإعداد Firebase';setAuthError(uiError(detail));Alert.alert(appText('فشل تسجيل Facebook'),uiError(detail))
     }}
-    finally{setBusy(false)}
+    finally{profileSetupRef.current=false;setBusy(false)}
   }
   async function logout(){
     try{await auth().signOut();try{await GoogleSignin.signOut()}catch(_e){}if(FACEBOOK_CONFIGURED){try{require('react-native-fbsdk-next').LoginManager.logOut()}catch(_e){}}setOwnerDemo(false);setOwnerGranted(false);setBalance({welcome:WELCOME,purchased:0,owner:0});setPayoutDrafts([]);setSupportLog([]);setReceived(0);setSpent(0);go('login')}
@@ -2100,9 +2141,10 @@ export default function App(){
     <Text style={S.languageFocus}>{menu.changeLanguage} · {menu.languageName}  ⌃</Text>
     </TouchableOpacity></View>;
   function renderPage(){
+  if(registrationAge.form)return registrationAge.form;
+  if(page==='loading'||(!user&&!['login','verify'].includes(page)))return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>{appText("Clipi · تحميل الحساب...")}</Text></View>;
   if(page==='diamondShop')return layout(appText('شراء الماس'),<DiamondShop uid={user.uid} isCurrentUser={uid=>auth().currentUser?.uid===uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} externalAllowed={Constants.expoConfig?.extra?.directCheckout===true&&(Platform.OS==='android'||(Platform.OS==='ios'&&Constants.expoConfig?.extra?.internalIosCheckout===true))}/>,back);
   if(page==='earningsWallet')return <EarningsWalletScreen request={supportRequest} onBack={back}/>;
-  if(page==='loading')return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>{appText("Clipi · تحميل الحساب...")}</Text></View>;
   if(page==='login'||page==='verify')return <View style={{flex:1,backgroundColor:theme.canvas}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.content}>
     <LoginCover image={require('./assets/clipi-icon.png')}/>{page==='verify'&&languageButton}<View style={{backgroundColor:theme.paper,borderRadius:24,padding:18}}>
     {page==='verify'?<><Text style={S.label}>{appText("رمز التحقق SMS")}</Text><TextInput style={S.input} value={smsCode} onChangeText={setSmsCode} keyboardType="number-pad" maxLength={6} placeholder={appText("ستة أرقام")}/><Btn title={busy?appText('جارٍ التحقق...'):appText('تأكيد الرمز')} disabled={busy} onPress={verifySms}/><Btn title={appText("تغيير رقم الهاتف")} color={theme.sea} onPress={()=>go('login')}/></>:
