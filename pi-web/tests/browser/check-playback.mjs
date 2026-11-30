@@ -110,17 +110,19 @@ try{
   for(const mode of ['empty','slow']){
     const cold=await browser.newPage({viewport:{width:390,height:844},isMobile:true});
     await cold.goto(`http://127.0.0.1:${server.address().port}/?lang=ar&role=user&${mode}`);
-    const first=cold.locator('video').first();
-    await cold.waitForFunction(()=>{const v=document.querySelector('video');return v?.currentSrc.endsWith('/palace.mp4')&&v.muted&&v.currentTime>0.1});
     if(mode==='slow'){
-      const original=await first.elementHandle();
+      await cold.waitForFunction(()=>typeof window.releaseCatalog==='function');
+      assert.equal(await cold.locator('video').count(),0);
       await cold.evaluate(()=>window.releaseCatalog());
-      await cold.waitForFunction(()=>Array.from(document.querySelectorAll('video')).some(v=>v.src.endsWith('/fixture')));
-      assert.equal(await original.evaluate(v=>v===document.querySelector('video')&&!v.paused),true);
+      await cold.waitForFunction(()=>{const v=document.querySelector('video');return v?.currentSrc.endsWith('/fixture')&&v.muted&&v.currentTime>0.1});
+    }else{
+      await cold.getByRole('status').filter({hasText:'لا توجد فيديوهات بعد'}).waitFor();
+      assert.equal(await cold.locator('video').count(),0);
     }
+    assert.equal(await cold.locator('video[src*="/shorts/starter/"]').count(),0);
     await cold.close();
   }
-  console.log('PASS first muted video plays with a delayed or empty catalog');
+  console.log('PASS no demo clips during empty or delayed catalog; first real clip autoplays');
   const restricted=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
   await restricted.addInitScript(()=>{
     // Model a browser that blocks both declarative and scripted autoplay.
