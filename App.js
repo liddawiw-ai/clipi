@@ -1,6 +1,6 @@
 import {ClipiSearch,ActivityList} from './DiscoveryScreens';
 import {stopShortPlayback} from './short-playback.mjs';
-import AppAdminScreen from './AppAdminScreen';
+import {communityPath} from './community-path.mjs';
 import {createRoundClock} from './greedy-clock.mjs';
 import {uiError,setInterfaceLanguage} from './interface-language.mjs';
 import {ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
@@ -20,6 +20,7 @@ import GiftFX from './GiftMotion';
 import {theme} from './ClipiTheme';
 import MicFace from './MicFace';
 import GoldFrame from './GoldFrame';
+import {Supervisors,LiveSupervision,useSupervisorAccess} from './Supervisors';
 import {HelpCenter} from './HelpCenter';
 import {LoginCover,RoomStudio,BalanceCard} from './ClipiSurfaces';
 import ClipiCollection from './ClipiCollection';
@@ -419,7 +420,7 @@ async function mediaRequest(path,body,signal){
   const user=auth().currentUser;
   if(!user)throw new Error(appText('انتهت جلسة الدخول'));
   const idToken=await user.getIdToken();
-  const response=await fetch(MEDIA_ENDPOINT+path,{
+  const response=await fetch(MEDIA_ENDPOINT+communityPath(path,body),{
     method:'POST',signal,
     headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json'},
     body:JSON.stringify(body?.op?.startsWith('short')?{...body,includePhotos:true}:body),
@@ -1005,6 +1006,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           </>:roomMenu==='people'?<>
             {people.map(p=><View key={p.uid} style={{width:'100%',paddingVertical:6}}>
               <Text style={S.white}>{p.name}{p.uid===room.ownerUid?' 👑':''}</Text>
+              {membership.state?.platformSupervisor&&p.uid!==userId&&<LiveSupervision uid={p.uid} request={membership.act} newId={Crypto.randomUUID}/>}
               {p.uid!==userId&&<View style={S.row}><Small plain title={appText('إبلاغ')} onPress={()=>startReport('participant',JSON.stringify([room.id,p.uid]))}/>
                 {canModerate(p.uid)&&<><Small plain title={p.muted?appText('إلغاء الكتم'):appText('كتم')} onPress={()=>act(p.muted?'unmute':'mute',{uid:p.uid})}/>
                   {(p.uid===room.ownerUid?p.seat>=0:p.seat>0)&&<Small plain title={appText('إنزال')} onPress={()=>act('demote',{uid:p.uid})}/>}
@@ -1434,6 +1436,7 @@ export default function App(){
     return ()=>sub.remove();
   },[]);
   const [user,setUser]=useState(null);
+  const {access:supervision,retry:retryAccess}=useSupervisorAccess(user?.uid,page,supportRequest);
   const [giftWallet,setGiftWallet]=useState(null),[giftWalletError,setGiftWalletError]=useState('');
   const [walletRequest,setWalletRequest]=useState(0);
   const funded=giftWallet?.uid===user?.uid?giftWallet?.data:null;
@@ -1951,6 +1954,7 @@ export default function App(){
     if(!label)return Alert.alert(appText('اسم الغرفة'),appText('أدخل الاسم'));
     creatingRoom.current=true;setBusy(true);
     try{
+      await supportRequest('supervisorStart');
       if(previous){
         const room=await openPreviousBroadcast(firestore(),mediaRequest,previous,user.uid,host,firestore.FieldValue.serverTimestamp());
         try{await assignDraftCover(room.id)}catch(error){Alert.alert(appText('تعذّر حفظ غلاف البث'),uiError(error))}
@@ -2262,17 +2266,14 @@ export default function App(){
     <ProfileShorts header={<AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>} playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid}/>
   </HubScreen>;
   if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:back}} dock={nav()}><ProfileGames key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
-  if(page==='appAdmins' && visibleNumber?.canManageAppAdmins)return <HubScreen title={appText('تعيين أدمن للتطبيق')} action={{label:menu.back,onPress:back}} dock={nav()}>
-    <AppAdminScreen key={user.uid} request={mediaRequest}/>
-  </HubScreen>;
   if(page==='agencies')return <HubScreen title={menu.agencies} action={{label:menu.back,onPress:back}} dock={nav()}><AgencyScreen key={user.uid} request={mediaRequest}/></HubScreen>;
   if(page==='profile'||page==='appAdmins')return <HubScreen scrollable={false} title={menu.account}
     backAction={itinerary.current.index>0?{label:menu.back,onPress:back}:null} action={{label:menu.settings,onPress:()=>go('accountSettings')}} dock={nav()}>
-    <ProfileShorts playerProps={shortPlayerProps} key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} header={<AccountHub onPhoto={pickAccountPhoto} photoLabel={appText("اختيار صورة من الاستوديو")} name={name||user?.displayName||'مستخدم'} avatar={avatar} number={visibleNumber?.number}
+    <ProfileShorts playerProps={shortPlayerProps} key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} header={<AccountHub onPhoto={pickAccountPhoto} photoLabel={appText("اختيار صورة من الاستوديو")} name={name||user?.displayName||'مستخدم'} avatar={avatar} number={visibleNumber?.number||supervision?.number}
       socialProfile={socialProfile(user.uid)} copy={menu}
       compactShortcuts
       shortcuts={[
-        ...(visibleNumber?.canManageAppAdmins?[{icon:'♔',label:appText('تعيين أدمن للتطبيق'),onPress:()=>go('appAdmins')},{icon:'≡',label:appText('سجل قرارات الإدارة'),onPress:()=>go('adminDecisions')}]:[]),
+        ...(supervision?.manage||supervision?.supervise?[{icon:'♔',label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')+(supervision.unread?' · '+supervision.unread:''),onPress:()=>go('supervisors')}]:[]),
         {icon:'◷',label:appText('سجل المشاهدة'),onPress:()=>go('watchHistory')},
         {icon:'♧',label:menu.agencies,onPress:()=>go('agencies')},
         {icon:'◇',label:menu.wallet,onPress:()=>go('wallet')},
@@ -2283,10 +2284,13 @@ export default function App(){
       ]}/>} />
   </HubScreen>;
   if(page==='hostCenter')return <HubScreen title={menu.host} action={{label:menu.back,onPress:back}} dock={nav()}>
-    <AccountHub onPhoto={pickAccountPhoto} photoLabel={appText("اختيار صورة من الاستوديو")} name={name||user?.displayName||appText('مستخدم')} avatar={avatar} number={visibleNumber?.number}
+    <AccountHub onPhoto={pickAccountPhoto} photoLabel={appText("اختيار صورة من الاستوديو")} name={name||user?.displayName||appText('مستخدم')} avatar={avatar} number={visibleNumber?.number||supervision?.number}
       balance={rooms.filter(r=>r.status==='open'&&r.ownerUid===user?.uid).length} copy={{balance:appText('غرفي المفتوحة'),photo:appText('الصورة الشخصية')}} unit="♫"
       shortcuts={[{icon:'＋',label:appText("إنشاء غرفة"),onPress:()=>go('create')},{icon:'◇',label:appText("المحفظة"),onPress:()=>go('wallet')}]}
       settings={[{label:appText("استعراض الغرف"),onPress:()=>go('rooms')},{label:appText("الإعدادات"),onPress:()=>go('accountSettings')}]}/>
+  </HubScreen>;
+  if(page==='supervisors'&&(supervision?.manage||supervision?.supervise))return <HubScreen title={appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')} action={{label:menu.back,onPress:()=>go('accountSettings')}} dock={nav()}>
+    <Supervisors key={user.uid} request={supportRequest} manage={supervision.manage} newId={Crypto.randomUUID} preview={clip=><Small title={appText('فتح الفيديو')} onPress={()=>Linking.openURL(MEDIA_ENDPOINT+'/shorts/media/'+encodeURIComponent(clip))}/>}/>
   </HubScreen>;
   if(page==='help'||page==='deleteAccount')return <HelpCenter key={user.uid+page} request={supportRequest}
     newId={Crypto.randomUUID} lang={locale} initialKind={page==='deleteAccount'?'deletion':null} onBack={back}/>;
@@ -2295,10 +2299,12 @@ export default function App(){
       label:(code===locale?'✓ ':'')+labels.languageName,onPress:()=>selectLanguage(code)
     }))}/>
   </HubScreen>;
-  if(page==='accountSettings'){
+  if(page==='accountSettings'||page==='supervisors'){
     return <HubScreen title={menu.settings} action={{label:menu.back,onPress:back}} dock={nav()}>
 
       <HubRows items={[
+        ...(supervision?.manage||supervision?.supervise?[{label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')+(supervision.unread?' · '+supervision.unread:''),onPress:()=>go('supervisors')}]:[]),
+        ...(supervision?.failed?[{label:appText('تحديث صلاحيات الحساب'),onPress:retryAccess}]:[]),
         {label:menu.edit,onPress:()=>go('profileEdit')},
         {label:menu.changeLanguage,onPress:()=>go('accountLanguage')},
         {label:appText('صندوق الوارد والدعم'),onPress:()=>go('help')},

@@ -1,3 +1,4 @@
+import {communityPath} from './community-path.mjs';
 import {uiError,ui as appText} from './interface-language.mjs';
 import {equippedEntrance,incomingEntries} from './entranceStyles.mjs';
 import {useState,useRef,useEffect} from 'react';
@@ -15,7 +16,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar){
   async function act(op,extra={}){
     const index=++sequence.current;
     const token=await auth().currentUser?.getIdToken();
-    const response=await fetch('https://clipi-mainnet.liddawiw.workers.dev/room-control',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,roomId,session,...extra})});
+    const response=await fetch('https://clipi-mainnet.liddawiw.workers.dev'+communityPath('/room-control',{op}),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,roomId,session,...extra})});
     const data=await response.json();
     if(!response.ok){
       if(alive.current){
