@@ -22,9 +22,19 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
   const call=async(user,op,extra={},path='/room-control',room='test',ownerUid='host',type='audio')=>{
     if(!visits.has(user))visits.set(user,crypto.randomUUID());
     const result=await roomControls({env:{PI_GIFTS_DB:db,LIVEKIT_API_SECRET:'fixture',CLIPI_OWNER_UID:'host'},room,user,ownerUid,host:user===ownerUid,type,path,
-      input:{name:user,op,session:visits.get(user),...extra},json:(body,status=200)=>({status,...body}),disconnect:async uid=>kicks.push(uid)});
+      input:{name:user,op,session:visits.get(user),...extra},json:(body,status=200)=>({status,...body}),disconnect:async uid=>kicks.push(uid),mediaToken:async canPublish=>({canPublish})});
     return result;
   };
+  await t.test('a free audio seat grants the mic immediately and stepping down returns listener access',async()=>{
+    const act=(uid,op,extra)=>call(uid,op,extra,'/room-control','quick-seats','seat-owner');
+    assert.equal((await act('seat-owner','join')).media.canPublish,true);
+    assert.equal((await act('seat-guest','join')).media.canPublish,false);
+    assert.equal((await act('seat-guest','move',{slot:0})).status,409);
+    assert.equal((await act('seat-guest','move',{slot:1})).media.canPublish,true);
+    assert.equal((await act('seat-guest','poll')).media,undefined);
+    assert.equal((await act('seat-guest','stepDown')).media.canPublish,false);
+    assert.equal((await act('seat-guest','request',{slot:2})).media.canPublish,true);
+  });
   await t.test('video admission returns primary media before PK, with invitations delivered on the host poll',async t=>{
     const enter=async(room,user,ownerUid)=>{
       const session=crypto.randomUUID();visits.set(user,session);
