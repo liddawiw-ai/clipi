@@ -787,21 +787,22 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     }catch(error){Alert.alert(appText("الغرفة"),uiError(error))}
     finally{roomActionLock.current=false;setRoomActionPending(false)}
   }
+  const allowSelfGift=isHost&&!!pk;
   function openGifts(uid){
     if(giftSending.current)return;
     Keyboard.dismiss();
     setGiftIssue('');
     setGiftNotice('');
-    setGiftTarget(uid&&uid!==userId?uid:null);
+    setGiftTarget(uid&&(uid!==userId||allowSelfGift)?uid:null);
     setGiftOpen(true);
   }
   const giftPeople=people.filter(person=>!blocked.includes(person.uid))
     .map(person=>person.uid===userId?{...person,avatar}:person)
     .sort((a,b)=>Number(b.uid===room.ownerUid)-Number(a.uid===room.ownerUid));
-  const defaultRecipient=room.ownerUid!==userId?room.ownerUid:null;
+  const defaultRecipient=room.ownerUid!==userId||allowSelfGift?room.ownerUid:null;
   const recipientUid=giftTarget||defaultRecipient;
   const selectedPerson=giftPeople.find(person=>person.uid===recipientUid);
-  const recipientReady=giftOpen&&!minimized&&!!selectedPerson&&recipientUid!==userId;
+  const recipientReady=giftOpen&&!minimized&&!!selectedPerson&&(recipientUid!==userId||allowSelfGift);
   useEffect(()=>{
     if(!giftNotice)return;
     const timer=setTimeout(()=>setGiftNotice(''),6500);
@@ -889,7 +890,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         {text:appText('إنزال'),onPress:()=>act('demote',{uid})},
         {text:appText('طرد'),onPress:()=>act('eject',{uid})});
     }
-    options.push({text:appText('إرسال هدية'),onPress:()=>openGifts(uid===userId?null:uid)});
+    options.push({text:appText('إرسال هدية'),onPress:()=>openGifts(uid)});
     if(canApprove){
       if(!uid&&!menuLocked){
         for(const person of requests)options.push({text:appText('صعود')+' · '+person.name,key:person.uid,
@@ -1201,7 +1202,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       </TouchableOpacity>}
     {chatVisible&&membership.state.slow>0&&<Text style={S.tiny}>{appText('مهلة الدردشة')} · {membership.state.slow} {appText('ثانية')}</Text>}
     {chatVisible&&!keyboardOn&&<ScrollView ref={chatRef} style={S.chat} contentContainerStyle={{padding:7}}><Text style={S.tiny}>{appText("اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.")}</Text>{[...legacyChat,...(membership.state?.chat||[])].filter(m=>!blocked.includes(m.userUid)).map(m=><TouchableOpacity key={m.id} onLongPress={()=>moderateMessage(m)} style={S.bubble}><Text style={S.white}><Text style={{color:GOLD}}>{m.userName||appText('مستخدم')}: </Text>{m.text}</Text></TouchableOpacity>)}</ScrollView>}
-    <RoomGiftSheet recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId}
+    <RoomGiftSheet recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId} allowSelf={allowSelfGift}
         act={membership.act} onSelect={openGifts}/>} visible={giftOpen&&!minimized} recipientReady={recipientReady}
       gifts={GIFTS} allLabel="الكل" translate={appText}
       copy={{title:appText("صندوق الهدايا"),close:"إغلاق",balance:"الماس المشترى",wallet:"المحفظة",shop:"شراء الماس",send:"إرسال"}}
