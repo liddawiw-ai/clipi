@@ -14,7 +14,6 @@ import {RoomGiftSheet} from './RoomControls';
 
 import {FeedAction,FeedIcon,FeedSheet} from './FeedControls';
 import {shortsLookahead, starterPoster} from './ShortMedia';
-const starterClips=Object.keys(starters).map(id=>({id,owner:'clipi:official'}));
 const asVideo=(item,endpoint)=>starters[item.id]||endpoint+'/shorts/media/'+item.id;
 const copy={title:'صندوق الهدايا',close:'إغلاق',balance:'الماس المشترى',wallet:'المحفظة',shop:'شراء الماس',send:'إرسال'};
 
@@ -233,8 +232,8 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   const ahead=shortsLookahead();
   const windowHeight=useWindowDimensions().height;
   const [firstIndex] = useState(() => Math.max(0, profileFeed?.clips.findIndex(clip => clip.id === initialId) ?? 0));
-  const firstStarter=initialId?starterClips.find(clip=>clip.id===initialId):starterClips[0];
-  const [homeItems,setItems]=useState(()=>firstStarter?[firstStarter]:[]),[active,setActive]=useState(firstIndex),[height,setHeight]=useState(windowHeight),[error,setError]=useState('');
+  const [catalogReady,setCatalogReady]=useState(false);
+  const [homeItems,setItems]=useState([]),[active,setActive]=useState(firstIndex),[height,setHeight]=useState(windowHeight),[error,setError]=useState('');
   const [retry,setRetry]=useState(0),[notice,setNotice]=useState('');
   const items=profileFeed?.clips ?? homeItems;
   const removed=useRef(new Set()),list=useRef(null);
@@ -263,7 +262,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
         const {clips}=await request('/account-number',{op:'shortList'});
         if(!current)return;
         page.current=clips.length===30?clips.at(-1).cursor:null;
-        const all=clips.filter(c=>!removed.current.has(c.id));
+        const all=clips.filter(c=>!Object.hasOwn(starters,c.id)&&!removed.current.has(c.id));
         const selected=all.find(c=>c.id===initialId);
         if(initialId&&!selected&&!removed.current.has(initialId)&&/^[0-9a-f-]{36}$/i.test(initialId)){
           const {clip}=await request('/account-number',{op:'shortLookup',clip:initialId});
@@ -272,10 +271,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
           else if(new URLSearchParams(location.hash.slice(1)).get('short')===initialId)setNotice(translate('هذا الفيديو لم يعد متاحًا'));
         }
         else if(selected)all.unshift(...all.splice(all.indexOf(selected),1));
-        // Keep the already mounted opening video while the personalized feed arrives.
-        if(firstStarter)all.unshift(firstStarter);
-        if(!clips.length)all.push(...starterClips.filter(clip=>!all.some(row=>row.id===clip.id)));
-        setItems(all);setError('');
+        setItems(all);setCatalogReady(true);setError('');
       }catch{if(current)setError(appText('تعذّر تحميل المقاطع الجديدة'));}
     })();
     return ()=>{current=false;mounted.current=false;};
@@ -288,7 +284,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
       const {clips}=await request('/account-number',{op:'shortList',before:page.current});
       if(!mounted.current)return;
       page.current=clips.length===30?clips.at(-1).cursor:null;
-      setItems(old=>old.concat(clips.filter(c=>!removed.current.has(c.id)&&!old.some(x=>x.id===c.id))));
+      setItems(old=>old.concat(clips.filter(c=>!Object.hasOwn(starters,c.id)&&!removed.current.has(c.id)&&!old.some(x=>x.id===c.id))));
     }catch{if(mounted.current)setError(appText('تعذّر تحميل المقاطع الجديدة'));}
     finally{loading.current=false;}
   }
@@ -328,6 +324,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
       </button>
     </div>
     )}
+    {!fromProfile&&!items.length&&!error&&<div role="status" style={{position:'absolute',top:'45%',left:20,right:20,textAlign:'center',color:'#fff',pointerEvents:'none'}}>{catalogReady?translate('لا توجد فيديوهات بعد'):translate('جارٍ تحميل الفيديوهات...')}</div>}
     {!!notice&&<div className="clipi-feed-notice" role="status">{appText(notice)}</div>}
     {!viewMode&&!!error&&<Pressable accessibilityRole="button" onPress={()=>setRetry(n=>n+1)} style={s.retry}><Text style={s.count}>{appText(error)}{appText(" · إعادة المحاولة")}</Text></Pressable>}
   </View><div style={viewMode?{visibility:'hidden'}:undefined}>{dock}</div></div></div>;
