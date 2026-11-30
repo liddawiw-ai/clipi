@@ -22,6 +22,7 @@ import {HelpCenter} from './HelpCenter';
 import {brandIcon} from './clipi-brand.mjs';
 import {LoginCover,RoomStudio,BalanceCard} from './ClipiSurfaces';
 import ClipiCollection from './ClipiCollection';
+import PremiumServices from './PremiumServices';
 import GiftFX from './GiftEffect';
 import {DiamondWallet} from './DiamondWallet';
 import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption} from './RoomControls';
@@ -1024,6 +1025,7 @@ export default function App(){
   const previousPage=useRef('home');
   const [mini,setMini]=useState(false);
   const [page,setPage]=useState('loading');
+  const [premiumView,setPremiumView]=useState({origin:'profile',service:'',viaCatalog:false});
   const [shortAuthor,setShortAuthor]=useState(null);
   const [roomProfileUid,setRoomProfileUid]=useState(null);
   const [draftGame,setDraftGame]=useState(null);
@@ -1184,6 +1186,15 @@ export default function App(){
   const total=wallet.welcome+wallet.purchased+(ownerDemo?wallet.owner:0);
   const available=wallet.welcome+wallet.purchased+(ownerDemo?wallet.owner:0);
   const go=p=>{if(!SHOW_UNRELEASED_DEMOS&&['earnings','payout','gifts','linkPiAccount'].includes(p))return;pageRef.current=p;setPage(p)};
+  function openPremium(service=''){
+    setPremiumView({origin:page,service,viaCatalog:false});
+    go('premiumServices');
+  }
+  function backFromPremium(){
+    if(premiumView.viaCatalog){
+      setPremiumView({...premiumView,service:'',viaCatalog:false});
+    }else go(premiumView.origin);
+  }
   const payoutCountryInfo=PAYOUT_COUNTRIES.find(c=>c[0]===payoutCountry)||PAYOUT_COUNTRIES[0];
   const payoutOptions=PAYOUT_WALLETS[payoutCountry]||PAYOUT_WALLETS.OTHER;
   function choosePayoutCountry(code){
@@ -1588,7 +1599,7 @@ export default function App(){
       {id:'profile',icon:'◎',label:ui('حسابي')}
     ];
     const current=page==='profileEdit'||page==='accountSettings'||page==='earningsWallet'?'profile':page;
-    return <ClipiDock items={items} page={current} onNavigate={destination=>{
+    return <ClipiDock items={items} page={page==='premiumServices'?premiumView.origin:current} onNavigate={destination=>{
       if(destination==='home'||destination==='rooms'){setDiscoveryFilter('all');setRoomSearch('')}
       go(destination==='create'?'uploadShort':destination);
     }}/>;
@@ -1780,6 +1791,7 @@ export default function App(){
   </>,()=>go('earnings'));
 
   if(page==='store')return <HubScreen title={ui("المتجر")} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
+    <HubRows items={[{label:ui('معاينة المقتنيات ومؤثرات الدخول'),onPress:()=>openPremium('collection')}]}/>
     <ClipiCollection copy={{store:ui("المتجر"),frame:ui("إطارات"),ride:ui("مؤثرات الدخول"),numbers:ui("أرقام مميزة"),owned:ui("مقتنياتي"),buy:ui("شراء"),equip:ui("تفعيل"),remove:ui("إزالة"),retry:ui("إعادة تحميل الأرقام"),translate:ui}}
       goods={GOODS} identity={visibleNumber} inventory={inventory} equipped={equipped} error={numberError}
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
@@ -1788,6 +1800,10 @@ export default function App(){
   if(page==='shortAuthor' && shortAuthor)return <HubScreen title={shortAuthor.name} action={{label:ui('رجوع'),onPress:()=>roomProfileUid&&activeRoom?setMini(false):go('home')}} dock={nav()}>
     <AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>
     <ProfileShorts playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid} translate={ui}/>
+  </HubScreen>;
+  if(page==='premiumServices')return <HubScreen key={premiumView.service} title={ui('خدمات كليبي')} action={{label:menu.back,onPress:backFromPremium}} dock={nav()}>
+    <PremiumServices service={premiumView.service} onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}
+      uid={user.uid} name={name||user.displayName} avatar={avatar} onExisting={id=>go(id==='equipment'?'profileGames':id==='tickets'?'hostCenter':'store')}/>
   </HubScreen>;
   if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><ProfileGames invitation={tableInvite} onDismissInvitation={dismissTableInvite} key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
   if(page==='agencies')return <HubScreen title={menu.agencies} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><AgencyScreen key={user.uid} request={mediaRequest}/></HubScreen>;
@@ -1803,6 +1819,8 @@ export default function App(){
         {icon:'♫',label:menu.rooms,onPress:()=>go('rooms')},
         {icon:'✦',label:menu.host,onPress:()=>go('hostCenter')},
         {icon:'🎮',label:menu.games,onPress:()=>go('profileGames')},
+        {icon:'♛',label:ui('العضوية الملكية'),onPress:()=>openPremium('vip')},
+        {icon:'✧',label:ui('خدمات كليبي'),onPress:()=>openPremium()},
       ]}>
       <ProfileShorts playerProps={shortPlayerProps} key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} translate={ui}/>
     </AccountHub>

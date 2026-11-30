@@ -104,12 +104,13 @@ export function AccountPhoto({avatar,label,onPress}){
   </TouchableOpacity>;
 }
 
-function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,children}){
+function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premium,children}){
   return <View style={s.account}><View pointerEvents="none" style={s.royalHalo}/><View pointerEvents="none" style={s.royalRing}/><View style={s.royalBrand}><Text style={s.royalCrown}>♛</Text><View style={{alignItems:"center"}}><Text style={s.royalWordmark}>clipi</Text><Text style={s.royalSubtitle}>Live &amp; Clips</Text></View></View>
     <View style={s.identity}>
-      <View style={s.photoColumn}><AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel}/>{followAction}</View>
+      <View style={s.photoColumn}><div className={premium?.frame?'clipi-profile-frame frame-'+premium.frame:undefined}><AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel}/></div>{followAction}</View>
       <View style={{flex:1}}>
         <Text style={s.profileName} numberOfLines={2}>{name}</Text>
+        {premium?.vip&&<span className="clipi-vip-badge">{appText('الشارة الملكية')} · VIP</span>}
         {(number!=null||onPhoto)&&<Text style={s.profileId}>{appText('معرّف الحساب')} · {number??'…'}</Text>}
       </View>
     </View>
@@ -145,7 +146,7 @@ function SocialAccountCard({socialProfile,labels,...identity}){
     accessibilityState={{selected:!!state?.following,disabled:!state||saving}} disabled={!state||saving} onPress={toggle} style={s.followAction}>
     <Text style={s.followText}>{state?.following?labels.followed:labels.follow}</Text>
   </TouchableOpacity>;
-  return <IdentityCard {...identity} number={identity.number??state?.number} followAction={followAction}>
+  return <IdentityCard {...identity} number={identity.number??state?.number} premium={state?.premium} followAction={followAction}>
     <View style={s.socialCounts}>{['friends','followers','followingCount'].map(key=><View key={key} accessible
       accessibilityLabel={labels[key]+' '+(state?.[key]??'…')} style={s.socialCount}>
       <Text style={s.socialValue}>{state?.[key]??'…'}</Text><Text style={s.socialLabel}>{labels[key]}</Text>
