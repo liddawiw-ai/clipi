@@ -646,12 +646,15 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   },[room.id,admitted]);
   const [guestRequestedMic,setGuestRequestedMic]=useState(false);
   function stagePanel(){
-    if(!isHost)return onStage?null:<Small title={requested?ui('إلغاء الطلب'):ui('طلب مقعد')} onPress={()=>{
-      setGuestRequestedMic(!requested);
-      void act(requested?'cancel':'request');
-    }}/>;
-
-    return null;
+    if(isHost||onStage)return null;
+    const label=requested?ui('إلغاء الطلب'):audio?ui('طلب مايك'):ui('طلب مقعد');
+    return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label}
+      accessibilityState={{selected:!!requested}} style={S.joinButton} onPress={()=>{
+        if(!audio)setGuestRequestedMic(!requested);
+        void act(requested?'cancel':'request');
+      }}>
+      <Text aria-hidden={true} style={{fontSize:21,color:'#fff'}}>{requested?'⌛':audio?'🎙️':'🙋'}</Text>
+    </TouchableOpacity>;
   }
   const [filterDraft,setFilterDraft]=useState('');
   const [messageMenu,setMessageMenu]=useState(null);
@@ -971,7 +974,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("إرسال التعليق")}
             style={[S.sendButton,(sending||!message.trim())&&{opacity:.5}]}
             disabled={sending||!message.trim()} onPress={sendMessage}><Text style={S.white}>➤</Text></TouchableOpacity>
-          {audio&&!isHost&&!onStage&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={requested?appText('إلغاء طلب المايك'):appText('طلب مايك')} accessibilityState={{selected:!!requested}} style={S.joinButton} onPress={()=>act(requested?'cancel':'request')}><Text style={[S.white,requested&&{color:GOLD}]}>{requested?appText('إلغاء الطلب'):appText('طلب مايك')}</Text></TouchableOpacity>}
+          {audio&&stagePanel()}
 
         </View>
         {!keyboardOn&&<>
@@ -2062,7 +2065,7 @@ const S=StyleSheet.create({
   micPopover:{position:'absolute',width:156,padding:6,borderWidth:1,borderColor:theme.line,borderRadius:16,backgroundColor:theme.glass,elevation:3},
   micPopoverTitle:{color:theme.accent,textAlign:'center',fontSize:13,padding:6,fontWeight:'800'},
   micPopoverAction:{minHeight:40,justifyContent:'center',alignItems:'center',borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.line,backgroundColor:'transparent'},
-  joinButton:{minWidth:40,height:38,justifyContent:'center',alignItems:'center',borderWidth:1,borderColor:theme.line,borderRadius:18,marginLeft:4,backgroundColor:theme.paper},
+  joinButton:{width:44,height:44,justifyContent:'center',alignItems:'center',borderRadius:22,marginLeft:4,backgroundColor:'rgba(0,0,0,0.48)'},
   roomDock:{flexDirection:'row',alignItems:'center',gap:4,paddingBottom:2},
   roomComment:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',paddingEnd:3},
   roomSeatAction:{alignSelf:'flex-end',marginBottom:5},
