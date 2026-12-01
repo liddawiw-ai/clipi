@@ -16,6 +16,7 @@ import {shortSchema} from './short-videos.mjs';
 import {walletSchema,paidBalance} from './diamond-wallet.mjs';
 import {diamondGifts} from './diamond-gifts.mjs';
 // Room membership is scoped to a browser visit. Seat allocation is one atomic D1 statement.
+import {callWaiting,pendingCallMode} from './video-host-call.mjs';
 import {pkSchema,pkOperation,pkSnapshot} from './pk-challenges.mjs';
 import {audioGameSchema,audioSnapshot,audioOperation} from './audio-games.mjs';
 const audioOps=['audioMode','audioJoin','audioLeave','audioStart','audioMove','audioPerk','audioClassic'];
@@ -155,7 +156,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(typeof visit!=='string'||!/^[a-f0-9-]{36}$/.test(visit))return json({error:'جلسة غير صالحة'},400);
   const op=input.op;
-  if(![...audioOps,'supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','giftRecipient','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
+  if(![...audioOps,'supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','giftRecipient','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
   if(room!==helpRoomId&&!host&&['join','poll','hostCard','giftRecipient'].includes(op)&&!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND seen>=?',room,ownerUid,cutoff).first())return json({error:'انتهى البث'},404);
   if(op==='join'){
     const name=String(input.name||'ضيف').trim().slice(0,35)||'ضيف';
@@ -193,7 +194,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(issue)return json({error:issue[0]},issue[1]);
   }
   if(host&&type==='video'&&op==='join')await q('INSERT OR REPLACE INTO pk_video_host(room,uid,title) VALUES(?,?,?)',room,user,String(roomTitle||'').slice(0,55)).run();
-  if(['pkList','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return pkOperation({q,input,room,user,host,type,now,json});
+  if(['pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return pkOperation({q,input,room,user,host,type,now,json});
   const roles=await q(`SELECT EXISTS(SELECT 1 FROM clipi_app_admin WHERE uid=?) AS admin, EXISTS(SELECT 1 FROM platform_supervisor WHERE uid=?) AS supervisor,
     EXISTS(SELECT 1 FROM room_admin WHERE uid=? AND room=COALESCE((SELECT root FROM room_continuation WHERE session=?),?)) AS roomAdmin`,
     user,user,user,room,room).first();
@@ -300,7 +301,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(!moved.meta.changes)return json({error:'المايك مشغول أو مقفل'},409);
   }
   if(op==='stepDown'){
-    if(type!=='audio')return json({error:'المقعد غير صالح'},400);
+    if(type!=='audio'&&(host||type!=='video'))return json({error:'المقعد غير صالح'},400);
     const released=await q(`UPDATE room_member SET seat=?,waiting=0 WHERE room=? AND uid=? AND visit=?
       AND (seat>0 OR (? AND seat=0))`,host?-1:0,room,user,visit,Number(host)).run();
     if(released.meta.changes)await disconnect(user);
@@ -360,9 +361,12 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     UPDATE room_member SET seat=(SELECT n FROM available),waiting=0 WHERE room=? AND uid=? AND banned=0 AND seen>=? AND seat=0 AND (SELECT n FROM available) IS NOT NULL AND `+condition,capacity,slot,slot,room,room,cutoff,room,uid,cutoff);
   if(op==='request'&&!host){
     const slot=input.slot;
+    const call=input.callMode===undefined?null:callWaiting(input.callMode);
+    if(input.callMode!==undefined&&(type!=='video'||!call||slot!==undefined))return json({error:'طلب غير صالح'},400);
+    if(call&&await q('SELECT 1 FROM room_member WHERE room=? AND uid<>? AND seat>0 AND banned=0 AND seen>=?',room,user,cutoff).first())return json({error:'مقعد الضيف مشغول'},409);
     if(slot!==undefined&&(type!=='audio'||!Number.isInteger(slot)||slot<0||slot>capacity))return json({error:'المقعد غير صالح'},400);
     if(slot!==undefined&&slot>0&&!input.permissionOnly)await claim(user,'NOT EXISTS(SELECT 1 FROM room_policy p WHERE p.room=room_member.room AND locked=1) AND NOT EXISTS(SELECT 1 FROM room_mic_mode f WHERE f.room=room_member.room AND f.free=0)',slot).run();
-    await q('UPDATE room_member SET waiting=? WHERE room=? AND uid=? AND seat=0',input.permissionOnly===true&&slot!==undefined?slot+2:1,room,user).run();
+    await q('UPDATE room_member SET waiting=? WHERE room=? AND uid=? AND seat=0',call??(input.permissionOnly===true&&slot!==undefined?slot+2:1),room,user).run();
   }
   if(op==='cancel')await q('UPDATE room_member SET waiting=0 WHERE room=? AND uid=?',room,user).run();
   if(['approve','reject','demote','ban','eject','kick','mute','unmute'].includes(op)){
@@ -371,7 +375,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     const uid=input.uid;
     if(op==='approve'){
       const pending=await q('SELECT waiting FROM room_member WHERE room=? AND uid=?',room,uid).first();
-      const slot=input.slot??(pending?.waiting>=2?pending.waiting-2:undefined);
+      const slot=input.slot??(type==='audio'&&pending?.waiting>=2?pending.waiting-2:undefined);
       if(slot!==undefined&&(type!=='audio'||!Number.isInteger(slot)||slot<0||slot>8))return json({error:'المقعد غير صالح'},400);
       const requested=slot===0
         ?q(`UPDATE room_member SET seat=9,waiting=0 WHERE room=? AND uid=? AND seat=0 AND banned=0 AND waiting>0 AND seen>=?
@@ -465,6 +469,12 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     q('SELECT slot FROM room_lock WHERE room=?',room).all(),
     type==='video'&&op!=='join'?pkSnapshot(q,room,now,host?user:null):null
   ]);
+  if(type==='video'){
+    for(const person of people.results){
+      const mode=pendingCallMode(person.waiting);
+      if(mode){person.callMode=mode;person.waiting=1}
+    }
+  }
   const me=people.results.find(person=>person.uid===user);
   if(!me)return json({error:'انتهت جلسة الغرفة'},403);
   const publisher=mayPublish(me,host,type);

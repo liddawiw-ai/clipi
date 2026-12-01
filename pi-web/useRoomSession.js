@@ -34,7 +34,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
       lastApplied.current=Math.max(lastApplied.current,index);
       setState(previous=>previous?.pk?.id===extra.id?{...previous,pk:null}:previous);
     }
-    if(['giftRecipient','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return data;
+    if(['giftRecipient','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return data;
     if(op==='paidGift')return data.receipt;
     if(!alive.current||!data.people||index<lastApplied.current)return;
     lastApplied.current=index;

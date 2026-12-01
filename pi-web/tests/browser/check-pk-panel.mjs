@@ -25,13 +25,14 @@ export async function checkPkPanel(browser){
     `}
   });
   const controls=page=>page.locator('[aria-modal="true"]');
-  let challenge=null,failAccept=false,round=0;
+  let challenge=null,failAccept=false,autoAvailable=false,round=0;
   const actions=[];
   async function openHost(uid){
     const page=await browser.newPage();
     await page.exposeFunction('roomAction',(op,extra)=>{
       actions.push([uid,op]);
       if(op==='pkInvite')challenge={id:'round-'+(++round),toUid:'guest',state:'pending',expires:1060};
+      if(op==='pkAuto'&&autoAvailable&&!challenge)challenge={id:'auto-'+(++round),fromUid:uid,toUid:'guest',state:'pending',expires:1060};
       if(op==='pkAccept'){
         assert.equal(extra.id,challenge.id);
         if(failAccept)throw Error('Connection failed');
@@ -81,6 +82,27 @@ export async function checkPkPanel(browser){
       await host.getByText('إغلاق',{exact:true}).click();
       for(const p of [guest,host])await p.evaluate(()=>window.roomUpdate({}));
     }
+    await host.getByText('PK menu',{exact:true}).click();
+    const search=host.getByRole('button',{name:'بحث تلقائي عن منافس'});
+    const stop=host.getByRole('button',{name:'إيقاف البحث'});
+    await search.click();
+    await host.getByText('جارٍ البحث عن مضيف متاح…').waitFor();
+    await stop.click();
+    await search.waitFor();
+    autoAvailable=true;
+    await search.click();
+    await host.getByText(/بانتظار قبول الدعوة/).waitFor();
+    await stop.click();
+    await search.waitFor();
+    assert.equal(challenge,null);
+    await search.click();
+    await host.getByText(/بانتظار قبول الدعوة/).waitFor();
+    await guest.evaluate(id=>window.roomUpdate({invitationId:id}),challenge.id);
+    await guest.getByText('قبول',{exact:true}).click();
+    await controls(guest).waitFor({state:'detached'});
+    await controls(host).waitFor({state:'detached',timeout:8000});
+    assert.equal(challenge.state,'active');
+    console.log('PASS auto PK search, stop, cancel invitation and accept on the other host');
     console.log('PASS both hosts return to the live PK after acceptance and retain manual end controls');
   }finally{await Promise.all([guest.close(),host.close()])}
 }

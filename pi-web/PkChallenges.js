@@ -1,5 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {View,Text,Modal,ScrollView,TouchableOpacity} from 'react-native';
+import PkAutoSearch from './PkAutoSearch';
 import {ui} from './interface-language.mjs';
 const action={backgroundColor:'#155f57',borderRadius:10,padding:10,marginVertical:3};
 export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId,activePk}){
@@ -7,9 +8,10 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId,a
  const current=useRef({act,onOpen,onClose});current.current={act,onOpen,onClose};
  const lock=useRef(false),mounted=useRef(false),lastInvite=useRef(null);
  const lastStarted=useRef(null);
+ const [searching,setSearching]=useState(false);
  function dismissAtStart(id){
   if(!id||id===lastStarted.current)return;
-  lastStarted.current=id;
+  lastStarted.current=id;setSearching(false);
   current.current.onClose();
  }
  useLayoutEffect(()=>{
@@ -25,6 +27,7 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId,a
    const challenge=next?.challenge;
    if(challenge?.state==='pending'&&challenge.id===lastStarted.current)return;
    if(challenge?.state==='active')dismissAtStart(challenge.id);
+   if(challenge?.state==='pending'&&challenge.toUid===uid)setSearching(false);
    setData(next);setError('');
   }
   catch(e){if(mounted.current)setError(e.message||ui('تعذّر الاتصال'));}
@@ -35,11 +38,11 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId,a
   return()=>{mounted.current=false;};
  },[]);
  useEffect(()=>{
-  if(!open)return;
+  if(!open){setSearching(false);return}
   let stopped=false,timer;
-  async function poll(){await command('pkList');if(!stopped)timer=setTimeout(poll,3500);}
+  async function poll(){await command(searching?'pkAuto':'pkList');if(!stopped)timer=setTimeout(poll,3500);}
   void poll();return()=>{stopped=true;clearTimeout(timer);};
- },[open]);
+ },[open,searching]);
  const challenge=data?.challenge,incoming=challenge?.state==='pending'&&challenge.toUid===uid;
  useEffect(()=>{
   if(!invitationId||lastInvite.current===invitationId||lastStarted.current===invitationId)return;
@@ -61,10 +64,15 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId,a
     <Text style={{fontSize:24,fontWeight:'800',color:'#173e38'}}>PK</Text>
     {!!error&&<Text style={{color:'#a32232'}}>{error}</Text>}
     <ScrollView keyboardShouldPersistTaps="handled">
+     {(!challenge||searching)&&<PkAutoSearch searching={searching} busy={busy} pending={!!challenge}
+       onStart={()=>setSearching(true)} onStop={()=>{
+         setSearching(false);
+         if(challenge?.state==='pending'&&challenge.fromUid===uid)void command('pkEnd',{id:challenge.id,pendingOnly:true});
+       }}/>}
      {challenge?<View>
        <Text style={{color:'#173e38',fontWeight:'700'}}>{challenge.state==='active'?ui('تم قبول طلب التحدي'):incoming?ui('طلب تحدي جديد'):ui('بانتظار قبول الدعوة')} · {seconds}s</Text>
-       {incoming?<>{button(ui('قبول'),()=>command('pkAccept',{id:challenge.id}))}{button(ui('رفض'),()=>command('pkReject',{id:challenge.id}))}</>:button(ui('إنهاء'),()=>command('pkEnd',{id:challenge.id}))}
-     </View>:<View><Text style={{color:'#173e38'}}>{ui('المضيفون المتصلون')}</Text>
+       {incoming?<>{button(ui('قبول'),()=>command('pkAccept',{id:challenge.id}))}{button(ui('رفض'),()=>command('pkReject',{id:challenge.id}))}</>:!searching&&button(ui('إنهاء'),()=>command('pkEnd',{id:challenge.id}))}
+     </View>:!searching&&<View><Text style={{color:'#173e38'}}>{ui('المضيفون المتصلون')}</Text>
       {!data?.hosts?.length&&<Text style={{color:'#425b58'}}>{ui('لا يوجد مضيفون متاحون')}</Text>}
       {(data?.hosts||[]).map(h=><View key={h.room} style={{padding:6}}><Text style={{color:'#173e38'}}>{h.name} {h.title?'· '+h.title:''}</Text>{button(ui('دعوة')+' PK',()=>command('pkInvite',{targetRoom:h.room}))}</View>)}
      </View>}
