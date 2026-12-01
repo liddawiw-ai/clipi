@@ -85,7 +85,7 @@ export default function AudioRoomGame({table,uid,owner,people,act,requestMic,wai
   return <><div className="clipi-room-game-stage" ref={flash}>
     {result?<Text accessibilityLiveRegion="polite" style={ink}>{ui('فاز ')+winners}</Text>:game?
       <Play key={players.join('/')} g={game} me={me} names={names} kits={kits} effects={effects} busy={busy}
-        send={action=>run('audioMove',{action})} theme={boardTheme} roomBoard={layout}/>:
+        send={action=>run('audioMove',{action,tableOnly:kind==='ludo'})} theme={boardTheme} roomBoard={layout}/>:
       <>{idle}<Text accessibilityLiveRegion="polite" style={ink}>{ui('بانتظار اللاعبين')+' · '+players.length+'/'+capacity}</Text></>}
     <div className="clipi-room-game-toolbar">{controls}</div>
     {!!error&&!shop&&<Text style={ink}>{error}</Text>}

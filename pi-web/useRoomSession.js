@@ -3,7 +3,7 @@ import {uiError,ui} from './interface-language.mjs';
 import {useState,useRef,useEffect} from 'react';
 import {auth} from './services';
 
-export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,initialGame){
+export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,initialGame,minimized){
   const [session]=useState(()=>crypto.randomUUID());
   const [state,setState]=useState(null),[error,setError]=useState(''),[pinRequired,setPinRequired]=useState(false);
   const current=useRef({onEntry,onExit,username,equipped,avatar});
@@ -12,6 +12,8 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
   const [supportBalance,setSupportBalance]=useState(null);
   const lastBalanceResponse=useRef(0),lastPkCount=useRef(0);
   const [pkInvitationCount,setPkInvitationCount]=useState(0);
+  const ludoRevision=useRef(0);
+  ludoRevision.current=state?.audioTable?.rev??0;
   async function act(op,extra={}){
     const index=++sequence.current;
     const account=auth().currentUser;
@@ -41,10 +43,18 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     }
     if(['giftRecipient','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return data;
     if(op==='paidGift')return data.receipt;
+    if(op==='ludoSync'||(op==='audioMove'&&extra.tableOnly&&data.audioTable&&!data.people)){
+      if(alive.current&&data.audioTable)setState(previous=>
+        previous&&data.audioTable.rev>(previous.audioTable?.rev??0)?{...previous,audioTable:data.audioTable}:previous);
+      return data;
+    }
     if(!alive.current||!data.people||index<lastApplied.current)return;
     lastApplied.current=index;
     const {known:next,arrivals}=incomingEntries(known.current,data.people,auth().currentUser?.uid);
-    known.current=next;setState(data);setError('');setPinRequired(false);
+    known.current=next;
+    setState(previous=>(previous?.audioTable?.rev??0)>(data.audioTable?.rev??0)
+      ?{...data,audioTable:previous.audioTable}:data);
+    setError('');setPinRequired(false);
     if(arrivals.length)current.current.onEntry(arrivals);
   }
   const [joining,setJoining]=useState(false);
@@ -74,5 +84,20 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     timer=setTimeout(poll,3500);
     return()=>{stopped=true;clearTimeout(timer)};
   },[roomId,joined]);
+  const ludo=state?.audioTable;
+  const playingLudo=!minimized&&ludo?.kind==='ludo'&&ludo.game?.winner===null&&
+    ludo.players.includes(auth().currentUser?.uid);
+  useEffect(()=>{
+    if(!playingLudo)return;
+    let stopped=false,timer;
+    async function sync(){
+      if(!document.hidden){
+        try{await act('ludoSync',{rev:ludoRevision.current})}catch{}
+      }
+      if(!stopped)timer=setTimeout(sync,750);
+    }
+    timer=setTimeout(sync,750);
+    return()=>{stopped=true;clearTimeout(timer)};
+  },[roomId,playingLudo]);
   return {state,pkInvitationCount,supportBalance,error,pinRequired,joining,join,act,session};
 }

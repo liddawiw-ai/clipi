@@ -60,7 +60,7 @@ export function Play({g,me,names,send,busy,theme,kits=[],effects=[],roomBoard}){
   const {width}=useWindowDimensions();
   const cardWidth=Math.max(18,Math.min(roomBoard?34:49,Math.floor((width-48)/Math.max(1,g.hands?.[me]?.length||1))-6));
   const lastDie=g.die||Number(g.note?.match(/نتيجة النرد ([1-6])/)?.[1])||0;
-  const boardProps={fitHeight:true,fitWidth:!!roomBoard,kits,viewerSeat:Math.max(0,me),theme,game:g,
+  const boardProps={fitHeight:true,fitWidth:!!roomBoard,fastLudo:!!roomBoard&&g.kind==='ludo',kits,viewerSeat:Math.max(0,me),theme,game:g,
     selectedPiece:piece,legalOptions:locked?[]:eligible,hintOption:piece!=null&&matches.length===1?matches[0].id:null,onPiece:tapPawn};
   return <View style={{flex:1,minHeight:0,gap:4}}>
     <Text accessibilityLiveRegion="polite" style={[styles.heading,{padding:5,fontSize:14,borderRadius:12,backgroundColor:g.winner!==null?'#805c20':myTurn?'#176348':'#28394f'}]}>{g.winner!==null?appText('فاز ')+winning:g.turn===me?appText('دورك · ')+names[me]:appText('الدور · ')+names[g.turn]}</Text>

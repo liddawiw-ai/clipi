@@ -15,7 +15,7 @@ function scope(item,kind,room){return item==='frame'?'all':item==='rental'?kind+
 async function inventory(q,user,kind,room,now){
   return (await q('SELECT item,color,until FROM audio_perk WHERE uid=? AND scope IN (?,?,?) AND (until=0 OR until>?)',user,'all',kind,kind+'/'+room,now).all()).results;
 }
-export async function audioSnapshot(q,room,user,people,owner,now){
+export async function audioSnapshot(q,room,user,owner,now){
   const row=await q('SELECT * FROM audio_table WHERE room=?',room).first();
   if(!row?.kind)return {rev:row?.rev||0,kind:null};
   const ids=JSON.parse(row.players);

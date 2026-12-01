@@ -63,9 +63,9 @@ export function Die({value,rollKey,canRoll,busy,onRoll,royal,compact}){
       frame++;
       if(frame===tumbleFrames.length){clearInterval(timer);setStep(-1);}
       else setStep(frame);
-    },58);
+    },compact?32:58);
     return ()=>clearInterval(timer);
-  },[rollKey,motionLimited]);
+  },[rollKey,motionLimited,compact]);
   const [face,rotation,rise]=step<0?[value||5,0,0]:tumbleFrames[step];
   const pips={1:[[1,1]],2:[[0,0],[2,2]],3:[[0,0],[1,1],[2,2]],4:[[0,0],[2,0],[0,2],[2,2]],5:[[0,0],[2,0],[1,1],[0,2],[2,2]],6:[[0,0],[2,0],[0,1],[2,1],[0,2],[2,2]]};
   const id=React.useId().replace(/[^a-zA-Z0-9_-]/g,'');

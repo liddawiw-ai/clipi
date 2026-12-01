@@ -159,7 +159,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(typeof visit!=='string'||!/^[a-f0-9-]{36}$/.test(visit))return json({error:'جلسة غير صالحة'},400);
   const op=input.op;
-  if(![...audioOps,'supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','giftRecipient','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
+  if(![...audioOps,'ludoSync','supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','giftRecipient','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
   if(room!==helpRoomId&&!host&&['join','poll','hostCard','giftRecipient'].includes(op)&&!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND seen>=?',room,ownerUid,cutoff).first())return json({error:'انتهى البث'},404);
   if(op==='join'){
     const name=String(input.name||'ضيف').trim().slice(0,35)||'ضيف';
@@ -188,6 +188,12 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       return json({error:'تغيرت صلاحية الدخول، أعد المحاولة',pinRequired:!host&&Boolean(currentPolicy?.protected)},403);
     }
   } else if(!member||member.visit!==visit||member.seen<cutoff)return json({error:'انتهت جلسة الغرفة'},403);
+  if(op==='ludoSync'){
+    if(type!=='audio'||room===helpRoomId)return json({error:'غير متاح'},403);
+    const table=await q('SELECT rev FROM audio_table WHERE room=?',room).first();
+    if((table?.rev??0)===input.rev)return json({});
+    return json({audioTable:await audioSnapshot(q,room,user,ownerUid,now)});
+  }
   if(type==='audio'&&host&&op==='join'&&room!==helpRoomId&&['ludo','jackaroo','pool'].includes(input.initialGame))
     await q('INSERT OR IGNORE INTO audio_table(room,kind,rev) VALUES(?,?,1)',room,input.initialGame).run();
   if(op==='supervisorLive')return superviseLive(q,user,env.CLIPI_OWNER_UID,room,input,json,disconnect);
@@ -195,6 +201,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(type!=='audio'||room===helpRoomId)return json({error:'غير متاح'},403);
     const issue=await audioOperation({q,input,room,user,host,member,now,mobile});
     if(issue)return json({error:issue[0]},issue[1]);
+    if(op==='audioMove'&&input.tableOnly===true)return json({audioTable:await audioSnapshot(q,room,user,ownerUid,now)});
   }
   if(host&&type==='video'&&op==='join')await q('INSERT OR REPLACE INTO pk_video_host(room,uid,title) VALUES(?,?,?)',room,user,String(roomTitle||'').slice(0,55)).run();
   if(['pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return pkOperation({q,input,room,user,host,type,now,json});
@@ -484,6 +491,6 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const changedSeat=member&&['move','stepDown','request'].includes(op)&&mayPublish(member,host,type)!==publisher;
   const media=(op==='join'||changedSeat)&&mediaToken?await mediaToken(publisher,!me.muted):undefined;
   const pending=challenge?.state==='pending';
-  const audioTable=type==='audio'&&room!==helpRoomId?await audioSnapshot(q,room,user,people.results,ownerUid,now):null;
+  const audioTable=type==='audio'&&room!==helpRoomId?await audioSnapshot(q,room,user,ownerUid,now):null;
   return json({platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse(),chat:history.results.reverse()});
 }
