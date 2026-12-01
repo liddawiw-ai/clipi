@@ -3,11 +3,11 @@ import {Text,TouchableOpacity,View} from 'react-native';
 import MicFace from './MicFace';
 import {ui} from './interface-language.mjs';
 import {colorForSeat} from './RaceBoards';
-import './room-ludo.css';
+import './room-game.css';
 
 const positions=['bottom','left','top','right'];
 
-export function LudoPlayerMic({person,viewer,host,act,onPress,micOn,secured}){
+export function GamePlayerMic({person,viewer,host,act,onPress,micOn,secured}){
   const anchor=useRef(null),action=useRef(act);
   action.current=act;
   const [portrait,setPortrait]=useState(null);
@@ -29,9 +29,9 @@ export function LudoPlayerMic({person,viewer,host,act,onPress,micOn,secured}){
   </TouchableOpacity>;
 }
 
-export default function RoomLudoLayout({game,players,viewerSeat,people,looks,renderSeat,running,children}){
+export default function RoomGameLayout({game,players,viewerSeat,people,looks,renderSeat,running,children}){
   const active=running&&game.winner===null;
-  return <div className={'clipi-room-ludo-grid'+(game.count===2?' clipi-ludo-duel':'')} dir="ltr" data-testid="room-ludo-table">
+  return <div className={'clipi-room-game-grid'+(game.count===2?' clipi-game-duel':'')} dir="ltr" data-testid={'room-'+game.kind+'-table'}>
     <View style={{minHeight:0,minWidth:0,gridArea:'board'}}>{children}</View>
     {Array.from({length:game.count},(_,index)=>{
       const person=people.find(row=>row.uid===players[index]);
@@ -40,9 +40,9 @@ export default function RoomLudoLayout({game,players,viewerSeat,people,looks,ren
       const current=active&&players.length>=2&&game.turn===index;
       const frame=looks.find(look=>look.uid===person?.uid&&look.item==='frame');
       return <div key={person?.uid||index} data-seat={positions[offset]} data-player={person?.uid}
-        aria-current={current?'true':undefined} data-turn={current?'true':undefined} className="clipi-ludo-seat"
-        style={{gridArea:positions[offset],'--seat-color':frame?.color||colorForSeat(game,index)}}>
-        {person?renderSeat(person,{secured:running?game.pieces[index].filter(piece=>piece===56).length:null}):<span aria-label={ui('مقعد فارغ')}>🎙</span>}
+        aria-current={current?'true':undefined} data-turn={current?'true':undefined} className="clipi-game-seat"
+        style={{gridArea:positions[offset],'--seat-color':frame?.color||(game.kind==='pool'?'#77bca7':colorForSeat(game,index))}}>
+        {person?renderSeat(person,{secured:running&&game.kind!=='pool'?game.pieces[index].filter(piece=>game.kind==='jackaroo'?piece>=64:piece===56).length:null}):<span aria-label={ui('مقعد فارغ')}>🎙</span>}
       </div>;
     })}
   </div>;

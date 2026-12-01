@@ -28,12 +28,12 @@ export function CardFace({rank,suit,width=49}){
   if(Object.hasOwn(cardFaces,suit))return <Sprite source={cardFaces[suit]} frame={rank-1} columns={7} rows={2} width={width} height={height}/>;
   return <View style={[styles.legacyCard,{width,height}]}><Text style={styles.rank}>{cardName(rank)}</Text></View>;
 }
-export function LastCard({card,player}){
+export function LastCard({card,player,compact}){
   const label=ui('آخر ورقة')+' · '+player;
   return <View accessible accessibilityLabel={label+'، '+cardLabel(card.rank,card.suit)}
     style={{flexDirection:'row-reverse',gap:8,alignItems:'center',marginTop:2}}>
-    <CardFace rank={card.rank} suit={card.suit} width={30}/>
-    <Text style={{color:'#48544D',fontSize:13,fontWeight:'600'}}>{label}</Text>
+    <CardFace rank={card.rank} suit={card.suit} width={compact?19:30}/>
+    <Text style={{color:compact?'#fff1d6':'#48544D',fontSize:13,fontWeight:'600'}}>{label}</Text>
   </View>;
 }
 export function PlayingCard({rank,suit,enabled,selected,onPress,royal,width=49}){

@@ -1,4 +1,4 @@
-import {checkRoomLudo} from './check-room-ludo.mjs';
+import {checkRoomGames} from './check-room-games.mjs';
 import {checkPhotoSlideshow} from './check-photo-slideshow.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -165,7 +165,7 @@ try{
   console.log('PASS white center play button starts video when autoplay is blocked without touching sound');
   await checkPhotoSlideshow(browser);
   await checkRoomCapture(browser);
-  await checkRoomLudo(browser);
+  await checkRoomGames(browser);
   await checkPkPanel(browser);
   await checkNavigation(browser);
   await checkGameTables(browser);

@@ -1,4 +1,4 @@
-import RoomLudoLayout from './RoomLudoLayout';
+import RoomGameLayout from './RoomGameLayout';
 import React,{useEffect,useRef,useState,useMemo} from 'react';
 import {View,Text,Pressable,ScrollView,Modal} from 'react-native';
 import {Play} from './ProfileGames';
@@ -42,7 +42,7 @@ function Sheet({close,children}){
 }
 export default function AudioRoomGame({table,uid,owner,people,act,requestMic,waiting,renderSeat}){
   const {kind,players,game,rev,owned,looks}=table,host=uid===owner,me=players.indexOf(uid);
-  const [shop,setShop]=useState(false),[item,pick]=useState(null),[color,paint]=useState(perkColors[0]),[error,fail]=useState(''),[busy,setBusy]=useState(false),[sound,setSound]=useState(soundEnabled),[expanded,expand]=useState(false),[pulse,setPulse]=useState(0);
+  const [shop,setShop]=useState(false),[item,pick]=useState(null),[color,paint]=useState(perkColors[0]),[error,fail]=useState(''),[busy,setBusy]=useState(false),[sound,setSound]=useState(soundEnabled),[pulse,setPulse]=useState(0);
   const lock=useRef(false),nonce=useRef(''),flash=useRef(null),last=useRef(null);
   const active=game&&game.winner===null,capacity=Math.max(...seatsFor(kind));
   const self=people.find(p=>p.uid===uid),onMic=self&&(self.seat>0||host&&self.seat===0);
@@ -50,7 +50,7 @@ export default function AudioRoomGame({table,uid,owner,people,act,requestMic,wai
   const kits=players.map(id=>looks.some(x=>x.uid===id&&x.item==='kit'));
   const effects=players.map(id=>looks.some(x=>x.uid===id&&x.item==='effect'));
   useEffect(()=>{
-    if(kind==='ludo'&&last.current?.game?.winner===null&&game?.winner!=null)gameSound('win');
+    if(last.current?.game?.winner===null&&game?.winner!=null)gameSound('win');
     if(game&&last.current&&last.current.rev!==rev&&last.current.game&&effects[last.current.game.turn]&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
       moveEffect(flash.current,kind);
     last.current={game,rev};
@@ -67,14 +67,7 @@ export default function AudioRoomGame({table,uid,owner,people,act,requestMic,wai
   // Keep this local preview separate from the authoritative multiplayer match.
   const idleBoard=useMemo(()=>match(kind,number),[kind,number]);
   const boardTheme=table.theme?{color:kind==='pool'?'#19504b':'#eabe72'}:null;
-  function seat(index){
-    const id=players[index],p=people.find(x=>x.uid===id),frame=looks.find(x=>x.uid===id&&x.item==='frame');
-    return <View key={index} style={{minWidth:66,alignItems:'center',padding:3,borderRadius:14,borderWidth:frame?2:0,borderColor:frame?.color}}>
-      {p?renderSeat(p):<Text style={ink}>{'🎙 '+(index+1)}</Text>}
-    </View>;
-  }
-  const perspective=me<0?0:me,at=offset=>(perspective+offset)%number;
-  const sideStyle={position:'absolute',top:'48%',zIndex:2,backgroundColor:'#182837eb',borderRadius:12};
+  const perspective=Math.max(0,me);
   const controls=<>
     {me<0&&players.length<capacity&&!active&&<Btn disabled={busy||!!waiting} label={ui(onMic?'انضم إلى الطاولة':waiting?'بانتظار الموافقة':'اصعد إلى المايك')} press={onMic?()=>run('audioJoin'):requestMic}/>}
     {me>=0&&<Btn disabled={busy} label={ui('مغادرة الطاولة')} press={()=>{if(!active||window.confirm(ui('مغادرة الطاولة تنهي الجولة. متابعة؟')))run('audioLeave');}}/>}
@@ -82,37 +75,21 @@ export default function AudioRoomGame({table,uid,owner,people,act,requestMic,wai
     <Btn label={ui('امتيازات اللعبة')} press={()=>{pick(null);fail('');setShop(true);}}/>
     <Btn label={sound?'🔊':'🔇'} press={()=>{setGameSound(!sound);setSound(!sound);}}/>
   </>;
-  const ludo=kind==='ludo';
-  const result=ludo&&game&&game.winner!==null;
-  const renderLudoBoard=props=><RoomLudoLayout game={props.game} players={players} people={people} looks={looks}
-    viewerSeat={perspective} running={!!active} renderSeat={renderSeat}><Board {...props}/></RoomLudoLayout>;
-  const integrated=<div className="clipi-room-ludo-stage" ref={flash}>
-    {result?<Text accessibilityLiveRegion="polite" style={ink}>{ui('فاز ')+names[game.winner]}</Text>:game?
+  const result=game&&game.winner!==null;
+  const winners=result&&(kind==='jackaroo'?[names[game.winner],names[game.winner+2]].join(' · '):names[game.winner]);
+  const layout=(state,board)=><RoomGameLayout game={state} players={players} people={people} looks={looks}
+    viewerSeat={perspective} running={!!active} renderSeat={renderSeat}>{board}</RoomGameLayout>;
+  const idle=kind==='pool'
+    ?<BilliardTable game={idleBoard} me={-1} locked theme={boardTheme} roomBoard={layout}/>
+    :layout(idleBoard,<Board game={idleBoard} viewerSeat={perspective} fitHeight fitWidth legalOptions={[]} theme={boardTheme}/>);
+  return <><div className="clipi-room-game-stage" ref={flash}>
+    {result?<Text accessibilityLiveRegion="polite" style={ink}>{ui('فاز ')+winners}</Text>:game?
       <Play key={players.join('/')} g={game} me={me} names={names} kits={kits} effects={effects} busy={busy}
-        send={action=>run('audioMove',{action})} theme={boardTheme} roomBoard={renderLudoBoard}/>:
-      <>{renderLudoBoard({game:idleBoard,viewerSeat:perspective,fitHeight:true,fitWidth:true,legalOptions:[],theme:boardTheme})}
-        <Text accessibilityLiveRegion="polite" style={ink}>{ui('بانتظار اللاعبين')+' · '+players.length+'/'+capacity}</Text></>}
-    <div className="clipi-room-ludo-toolbar">{controls}</div>
+        send={action=>run('audioMove',{action})} theme={boardTheme} roomBoard={layout}/>:
+      <>{idle}<Text accessibilityLiveRegion="polite" style={ink}>{ui('بانتظار اللاعبين')+' · '+players.length+'/'+capacity}</Text></>}
+    <div className="clipi-room-game-toolbar">{controls}</div>
     {!!error&&!shop&&<Text style={ink}>{error}</Text>}
-  </div>;
-  const board=ludo?null:<View ref={flash} style={{gap:4,padding:6,borderRadius:15,backgroundColor:table.theme?'#433321':'#15253a',borderWidth:1,borderColor:table.theme?'#eabe72':'#40536b'}}>
-    <View style={row}>{seat(at(number===4?2:1))}</View>
-    <View style={{justifyContent:'center',minHeight:number>2?100:0}}>
-    {number===4&&<View style={[sideStyle,{left:0}]}>{seat(at(3))}</View>}{number>2&&<View style={[sideStyle,{right:0}]}>{seat(at(number===4?1:2))}</View>}
-    {game?<View style={{height:kind==='pool'?330:400,marginHorizontal:number>2?30:0}}><Play key={kind+'/'+players.join('/')} g={game} me={me} names={names} kits={kits} effects={effects} busy={busy} send={action=>run('audioMove',{action})} theme={table.theme?{color:kind==='pool'?'#19504b':'#eabe72'}:null}/></View>:<View style={{gap:4,marginHorizontal:number>2?30:0}}>
-      <View testID="audio-game-waiting-board" style={{height:kind==='pool'?330:300,justifyContent:'center',alignItems:'center'}}>
-        {kind==='pool'?<BilliardTable game={idleBoard} me={-1} locked send={()=>{}} theme={boardTheme}/>:<Board game={idleBoard} viewerSeat={perspective} fitHeight legalOptions={[]} theme={boardTheme}/>}
-      </View>
-      <Text accessibilityLiveRegion="polite" style={ink}>{ui('بانتظار اللاعبين')+' · '+players.length+'/'+capacity}</Text>
-    </View>}</View>
-    <View style={row}>{seat(at(0))}</View>
-    <View style={row}>
-      {controls}
-      {!expanded&&<Btn label="⛶" press={()=>expand(true)}/>}
-    </View>
-    {!!error&&!shop&&<Text style={ink}>{error}</Text>}
-  </View>;
-  return <>{ludo?integrated:!expanded&&<ScrollView nestedScrollEnabled>{board}</ScrollView>}{!ludo&&expanded&&<Sheet close={()=>expand(false)}>{board}</Sheet>}
+  </div>
     {shop&&<Sheet close={()=>setShop(false)}><Text style={ink}>{ui('امتيازات اللعبة')}</Text>
       {Object.entries(roomPerks).filter(([,p])=>!p.host||host).map(([key,p])=><Btn key={key} selected={item===key} label={ui(p.label)+' · '+(have(key)?ui('مملوك'):p.cost+' 💎')+' · '+(p.days?p.days+' '+ui('يوم'):ui(key==='rental'?'لهذا البث':'دائم'))+' · '+ui('معاينة')} press={()=>select(key)}/>)}
       {item&&<>{item==='frame'&&<View style={row}>{perkColors.map(c=><Pressable key={c} accessibilityRole="button" accessibilityLabel={c} onPress={()=>paint(c)} style={{width:36,height:36,borderRadius:18,backgroundColor:c,borderColor:'white',borderWidth:color===c?3:0}}/>)}</View>}
