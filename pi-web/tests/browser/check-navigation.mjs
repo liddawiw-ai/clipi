@@ -234,6 +234,7 @@ export async function checkNavigation(browser) {
       [2, 'uploadShort']
     ]) {
       await dock.getByRole('tab').nth(i).click();
+      if (name === 'uploadShort') await root.locator('video[playsinline]').waitFor();
       await pageFull(name);
       if(name==='rooms'){
         await root.getByRole('button',{name:lang==='ar'?/غرفة أدمن كليبي/:/Clipi Admin Room/}).waitFor();
@@ -244,7 +245,6 @@ export async function checkNavigation(browser) {
       }
       if (name === 'uploadShort') {
         assert.equal(await p.locator('.clipi-feed-shell video').count(), 0);
-        await root.locator('video[playsinline]').waitFor();
         await p
           .getByRole('button', {
             name: lang === 'ar' ? 'رجوع' : 'Back',
