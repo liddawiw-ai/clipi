@@ -22,16 +22,26 @@ test('wallet linking uses the verified Pi identity and keeps accounts separate',
   };
   const env={PI_GIFTS_DB:db,PI_GIFTS_TESTNET:'1'};
   const addresses={first:'G'+'A'.repeat(55),second:'G'+'B'.repeat(55)};
+  const receipt='car_receipt',txid='a'.repeat(64);
+  let paymentUser='first';
+  const firebaseToken=uid=>'fixture.'+Buffer.from(JSON.stringify({sub:uid,firebase:{sign_in_provider:'custom'}})).toString('base64url')+'.test';
   t.mock.method(globalThis,'fetch',async(url,options)=>{
-    if(new URL(url).hostname==='identitytoolkit.googleapis.com')
-      return Response.json({users:[{localId:JSON.parse(options.body).idToken,createdAt:'1609459200000'}]});
+    if(new URL(url).hostname==='identitytoolkit.googleapis.com'){
+      const claims=JSON.parse(Buffer.from(JSON.parse(options.body).idToken.split('.')[1],'base64url'));
+      return Response.json({users:[{localId:claims.sub,createdAt:'1609459200000'}]});
+    }
+    if(url==='https://api.minepi.com/v2/payments/'+receipt){
+      assert.equal(options.headers.Authorization,'Key fixture');
+      return Response.json({identifier:receipt,user_uid:paymentUser,network:'Pi Network',direction:'user_to_app',
+        from_address:addresses.second,status:{developer_completed:true,transaction_verified:true},transaction:{txid}});
+    }
     assert.equal(String(url),'https://api.minepi.com/v2/me');
     const id=options.headers.Authorization.slice('Bearer '.length);
     if(id==='expired')return Response.json({}, {status:401});
     return Response.json({uid:id==='missing'?'second':id,wallet_address:addresses[id]});
   });
   const request=(uid,op,body={})=>worker.fetch(new Request('https://clipi.test/account-number',{
-    method:'POST',headers:{Authorization:'Bearer '+uid},body:JSON.stringify({op,...body})
+    method:'POST',headers:{Authorization:'Bearer '+firebaseToken(uid)},body:JSON.stringify({op,...body})
   }),env);
   const link=(uid,accessToken,extra)=>request('pi:'+uid,'linkHostWallet',{accessToken,...extra});
   const status=async uid=>(await (await request('pi:'+uid,'wallet')).json()).walletAddress;
@@ -51,7 +61,15 @@ test('wallet linking uses the verified Pi identity and keeps accounts separate',
   assert.equal(firstWallet.walletAddress,addresses.first);
   assert.equal((await request('pi:second','saveHostWalletDraft',{walletAddress:'invalid'})).status,400);
   assert.equal((await request('unlinked-email','saveHostWalletDraft',{walletAddress:addresses.second})).status,403);
-  for(let i=0;i<2;i++)assert.equal((await link('second','second',{uid:'pi:first',walletAddress:addresses.first})).status,200);
+  assert.equal((await link('second','second',{walletAddress:addresses.first})).status,422);
+  assert.equal(await status('second'),null);
+  env.PI_GIFTS_NETWORK='mainnet';
+  env.PI_NETWORK_API_KEY='fixture';
+  sql.prepare("INSERT INTO premium_order(id,uid,sku,network,price,created,payment,txid,granted) VALUES('car_order','pi:second','midnight-car','Pi Network',1,1,?,?,1)").run(receipt,txid);
+  assert.equal((await link('second','missing',{walletAddress:addresses.second})).status,422);
+  paymentUser='second';
+  assert.equal((await link('second','missing',{walletAddress:addresses.second})).status,200);
+  assert.equal((await link('second','missing',{walletAddress:addresses.first,replaceWallet:true})).status,422);
   assert.equal(await status('second'),addresses.second);
   assert.equal(await status('first'),addresses.first);
   assert.equal((await request('unlinked-email','linkHostWallet',{accessToken:'first'})).status,403);

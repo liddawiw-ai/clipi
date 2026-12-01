@@ -42,7 +42,7 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
     return ()=>{active=false;revision.current++;clearInterval(timer);document.removeEventListener('visibilitychange',sync)};
   },[uid]);
   async function linkWallet(){
-    if(editingWallet&&!/^G[A-Z2-7]{55}$/.test(walletDraft)){setLinkMessage(appText('أدخل عنوان محفظة صالحًا'));return}
+    if((editingWallet||walletDraft)&&!/^G[A-Z2-7]{55}$/.test(walletDraft)){setLinkMessage(appText('أدخل عنوان محفظة صالحًا'));return}
     if(lock.current)return;
     lock.current=true;setBusy(true);setLinkMessage('');
     try{
@@ -53,20 +53,26 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
       if(auth().currentUser?.uid!==uid||'pi:'+session.user.uid!==paymentPiUid)
         throw Error(appText('حساب Pi المفتوح مختلف عن حساب التطبيق.'));
       const token=await user.getIdToken();
-      const response=await fetch('/account-number',{method:'POST',
+      const verify=walletAddress=>fetch('/account-number',{method:'POST',
         headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-        body:JSON.stringify({op:'linkHostWallet',accessToken:session.accessToken,walletAddress:editingWallet?walletDraft:(walletDraft||data?.walletDraftAddress||undefined),replaceWallet:editingWallet})});
-      const result=await response.json();
+        body:JSON.stringify({op:'linkHostWallet',accessToken:session.accessToken,walletAddress,replaceWallet:editingWallet})});
+      const selected=walletDraft||undefined;
+      let response=await verify(selected);
       if(response.status===422&&typeof sdk.Wallet?.getUserMigratedWalletAddresses==='function'){
+        let choices=[];
         try{
           const migrated=await sdk.Wallet.getUserMigratedWalletAddresses();
-          if(auth().currentUser?.uid===uid){
-            const choices=[...new Set((migrated?.wallets||[]).map(w=>w.publicKey).filter(a=>typeof a==='string'&&/^G[A-Z2-7]{55}$/.test(a)))];
-            setWalletChoices(choices);
-            if(choices.length===1)setWalletDraft(choices[0]);
-          }
+          choices=[...new Set((migrated?.wallets||[]).map(w=>w.publicKey).filter(a=>typeof a==='string'&&/^G[A-Z2-7]{55}$/.test(a)))];
         }catch{}
+        if(auth().currentUser?.uid===uid){
+          setWalletChoices(choices);
+          if(!selected&&choices.length===1){
+            setWalletDraft(choices[0]);
+            response=await verify(choices[0]);
+          }
+        }
       }
+      const result=await response.json();
       if(!response.ok)throw Error(uiError(result.error,'تعذّر ربط المحفظة. حاول مجددًا.'));
       if(auth().currentUser?.uid===uid){
         revision.current++;

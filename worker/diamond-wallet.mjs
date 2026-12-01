@@ -38,35 +38,38 @@ export async function linkHostWallet(q, accountUid, piUid, accessToken, json, en
   }
   if (typeof identity?.uid !== 'string' || 'pi:' + identity.uid !== piUid)
     return json({error:'حساب Pi المفتوح مختلف عن حساب التطبيق.'}, 409);
-  if (replaceWallet && (typeof requestedAddress !== 'string' || !/^G[A-Z2-7]{55}$/.test(requestedAddress))) return json({error:'Invalid wallet address'},400);
+  const hasRequestedAddress=typeof requestedAddress==='string'&&/^G[A-Z2-7]{55}$/.test(requestedAddress);
+  if ((replaceWallet||requestedAddress!==undefined)&&!hasRequestedAddress) return json({error:'Invalid wallet address'},400);
   let address = identity.wallet_address;
-  if (replaceWallet && address !== requestedAddress) address = null;
+  if (hasRequestedAddress && address !== requestedAddress) address = null;
   // When Pi does not expose the address in /me, verify an explicitly selected
   // address against an already settled, account-owned Mainnet purchase.
   if (!/^G[A-Z2-7]{55}$/.test(address || '') &&
       env?.PI_GIFTS_NETWORK === 'mainnet' && env.PI_NETWORK_API_KEY &&
-      typeof requestedAddress === 'string' && /^G[A-Z2-7]{55}$/.test(requestedAddress)) {
-    const receipts = await q('SELECT payment,txid FROM diamond_purchase WHERE uid=? ORDER BY rowid DESC LIMIT 5',accountUid).all();
-    for (const receipt of receipts.results || []) {
+      hasRequestedAddress) {
+    const [packs,items] = await Promise.all([
+      q("SELECT payment,txid FROM diamond_purchase WHERE uid=? AND payment NOT LIKE '%:%' ORDER BY rowid DESC LIMIT 5",accountUid).all(),
+      q("SELECT payment,txid FROM premium_order WHERE uid=? AND network='Pi Network' AND granted IS NOT NULL AND closed=0 AND txid IS NOT NULL ORDER BY granted DESC LIMIT 5",accountUid).all()
+    ]);
+    const receipts = [...packs.results,...items.results];
+    const matched = await Promise.all(receipts.map(async receipt=>{
       try {
         const response = await fetch('https://api.minepi.com/v2/payments/'+encodeURIComponent(receipt.payment),{
           headers:{Authorization:'Key '+env.PI_NETWORK_API_KEY},signal:AbortSignal.timeout(3000)
         });
-        if (!response.ok) continue;
+        if (!response.ok) return false;
         const p=await response.json();
-        if (p.identifier===receipt.payment && p.user_uid===identity.uid &&
+        return p.identifier===receipt.payment && p.user_uid===identity.uid &&
             p.direction==='user_to_app' && p.network==='Pi Network' &&
             p.status?.developer_completed===true && p.status?.transaction_verified===true &&
             !p.status.cancelled && !p.status.user_cancelled &&
-            p.transaction?.txid===receipt.txid && p.from_address===requestedAddress) {
-          address=requestedAddress;break;
-        }
-      } catch {}
-    }
+            p.transaction?.txid===receipt.txid && p.from_address===requestedAddress;
+      } catch { return false; }
+    }));
+    if (matched.includes(true)) address=requestedAddress;
   }
   if (typeof address !== 'string' || !/^G[A-Z2-7]{55}$/.test(address))
-    return json({error:'لم يشارك Pi عنوان محفظتك. افتح محفظتك ثم أعد المحاولة.'}, 422);
-  if (replaceWallet && address !== requestedAddress) return json({error:'تعذّر التحقق من العنوان الجديد'},422);
+    return json({error:hasRequestedAddress?'تعذّر توثيق العنوان المحدد مع Pi. يمكنك حفظه للمراجعة.':'لم يشارك Pi عنوان محفظتك. افتح محفظتك ثم أعد المحاولة.'}, 422);
   await q('INSERT INTO host_pi_wallet(uid,address) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET address=excluded.address', accountUid, address).run();
   return json({walletAddress:address});
 }

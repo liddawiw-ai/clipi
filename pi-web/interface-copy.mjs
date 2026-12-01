@@ -323,6 +323,7 @@ export const english = {
   "تم ربط محفظتك.": "Your wallet is linked.",
   "تعذّر ربط المحفظة. حاول مجددًا.": "Could not link your wallet. Please try again.",
   "لم يشارك Pi عنوان محفظتك. افتح محفظتك ثم أعد المحاولة.": "Pi did not share a wallet address. Open your Pi wallet and try again.",
+  "تعذّر توثيق العنوان المحدد مع Pi. يمكنك حفظه للمراجعة.": "Pi could not verify the selected wallet address. You can save it for review.",
   "غلاف البث": "Broadcast cover",
   "اختيار غلاف البث": "Choose broadcast cover",
   "تغيير غلاف البث": "Change broadcast cover",
