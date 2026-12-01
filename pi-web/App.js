@@ -478,6 +478,13 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const canModerate=uid=>uid===room.ownerUid?!!membership.state?.appStaff:canApprove;
   const broadcast=broadcastWords(locale);
   const requests=people.filter(p=>p.waiting&&!blocked.includes(p.uid));
+  const pendingRequestIds=JSON.stringify(canApprove?requests.map(person=>person.uid).sort():[]);
+  const previousRequests=useRef(new Set());
+  useEffect(()=>{
+    const ids=JSON.parse(pendingRequestIds);
+    if(ids.some(id=>!previousRequests.current.has(id)))setStagePanelVisible(true);
+    previousRequests.current=new Set(ids);
+  },[pendingRequestIds]);
   const requested=self?.waiting;
   const act=(op,extra)=>membership.act(op,extra).catch(e=>Alert.alert(ui("الغرفة"),uiError(e)));
   const [seatMenu,setSeatMenu]=useState(null);
@@ -640,7 +647,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const [guestRequestedMic,setGuestRequestedMic]=useState(false);
   function stagePanel(){
     if(!isHost)return onStage?null:<Small title={requested?ui('إلغاء الطلب'):ui('طلب مقعد')} onPress={()=>{
-      if(!requested&&openBroadcastOutsideFrame(roomInvitationUrl(location.origin,room.id)))return;
       setGuestRequestedMic(!requested);
       void act(requested?'cancel':'request');
     }}/>;
@@ -926,8 +932,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {!audio&&<View pointerEvents="none" style={{height:Math.max(0,Math.min(200,roomViewport*.40-micStageHeight)),flexShrink:1}}/>}
 
     <View style={{flex:1,minHeight:0,overflow:'hidden',justifyContent:'flex-end'}}>
-    {canApprove&&stagePanelVisible&&!keyboardOn&&<ScrollView style={mediaStyles.requests}>
-      {!requests.length&&<Text style={S.white}>{ui("لا توجد طلبات مايك")}</Text>}
+    {canApprove&&stagePanelVisible&&requests.length>0&&!minimized&&<ScrollView accessibilityLiveRegion="polite" style={mediaStyles.requests}>
+      <Text style={S.white}>{ui("طلبات المقاعد")} ({requests.length})</Text>
       {requests.map(item=><View key={item.uid} style={S.seatRequest}>
         <Text numberOfLines={1} style={S.white}>{item.name}</Text>
         <Small title={ui("قبول")} onPress={()=>act('approve',{uid:item.uid})}/>
