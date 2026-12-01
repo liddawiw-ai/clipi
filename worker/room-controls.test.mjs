@@ -25,6 +25,23 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       input:{name:user,op,session:visits.get(user),...extra},json:(body,status=200)=>({status,...body}),disconnect:async uid=>kicks.push(uid),mediaToken:async canPublish=>({canPublish})});
     return result;
   };
+  for(const type of ['audio','video']){
+    await t.test(type+' stage request reaches the host and resolves for the viewer',async()=>{
+      const act=(uid,op,extra)=>call(uid,op,extra,'/room-control','requests-'+type,'request-host',type);
+      const host='request-host',viewer='request-viewer';
+      await act(host,'join');await act(viewer,'join');
+      for(const decision of ['cancel','reject','approve']){
+        await act(viewer,'request');
+        const snapshot=await act(host,'poll');
+        assert.equal(snapshot.people.find(p=>p.uid===viewer).waiting,1);
+        if(decision==='cancel')await act(viewer,'cancel');
+        else assert.equal((await act(host,decision,{uid:viewer})).status,200);
+        const self=(await act(viewer,'poll')).people.find(p=>p.uid===viewer);
+        assert.equal(self.waiting,0);
+        assert.equal(self.seat>0,decision==='approve');
+      }
+    });
+  }
   await t.test('a free audio seat grants the mic immediately and stepping down returns listener access',async()=>{
     const act=(uid,op,extra)=>call(uid,op,extra,'/room-control','quick-seats','seat-owner');
     assert.equal((await act('seat-owner','join')).media.canPublish,true);

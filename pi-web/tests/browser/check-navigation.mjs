@@ -133,6 +133,7 @@ export async function checkNavigation(browser) {
           name.endsWith('.js') ? 'application/javascript' : 'text/css',
           Buffer.from(bundle.get(name))
         );
+      if(name==='/shorts/media/navigation-fixture')return send('video/mp4',readFileSync(new URL('../../assets/shorts/palace.mp4',import.meta.url)));
       if(name.startsWith('/game-art/'))return send('image/jpeg',readFileSync(new URL('../../assets/arena/'+path.basename(name),import.meta.url)));
       if (name.startsWith('/shorts/starter/'))
         return send(
@@ -147,7 +148,7 @@ export async function checkNavigation(browser) {
       if(name.startsWith('/room-covers/'))return send('image/jpeg',readFileSync(new URL('../../assets/shorts/palace.jpg',import.meta.url)));
       const op = route.request().postDataJSON()?.op;
       const fixtures = {
-        shortList: { clips: [] },
+        shortList: { clips: [{id:'navigation-fixture',owner:'creator',name:'Test creator'}] },
         shortState: { social: true, likes: 0, commentCount: 0 },
         shortProfileList: { clips: [], nextCursor: null },
         roomInviteInbox: { invites: [] },
@@ -162,12 +163,12 @@ export async function checkNavigation(browser) {
     });
     await p.goto('https://clipi.local/room?signedOut=1&firstVisit=1');
     await p.getByRole('button', {name: /Change language.*English/}).waitFor();
-    await p.getByRole('button', {name: 'Sign in with PI', exact: true}).waitFor();
+    assert.match(await p.getByRole('link', {name: 'Continue in Pi Browser'}).getAttribute('href'), /^https:\/\/clipi5129\.pinet\.com\/room/);
     assert.equal(await p.getByRole('button', {name: 'Sign in with email', exact:true}).count(), 0);
     await p.goto('https://clipi.local/room?emailSession=1&firstVisit=1');
-    await p.getByRole('button', {name: 'Sign in with PI', exact:true}).waitFor();
+    assert.match(await p.getByRole('link', {name: 'Continue in Pi Browser'}).getAttribute('href'), /^https:\/\/clipi5129\.pinet\.com\/room/);
     assert.equal(await p.locator('input[type=password]').count(), 0);
-    console.log('PASS signed-out and previously email-authenticated visitors use the Pi login page');
+    console.log('PASS signed-out and previously email-authenticated visitors can continue in Pi Browser from an external browser');
     await p.goto('https://clipi.local/room');
     const root = p.locator('[data-clipi-page]'),
       dock = p.locator('.clipi-dock'),
@@ -248,7 +249,8 @@ export async function checkNavigation(browser) {
         }
       }
       if (name === 'uploadShort') {
-        assert.equal(await p.locator('video').count(), 0);
+        assert.equal(await p.locator('.clipi-feed-shell video').count(), 0);
+        await root.locator('video[playsinline]').waitFor();
         await p
           .getByRole('button', {
             name: lang === 'ar' ? 'رجوع' : 'Back',
@@ -309,6 +311,7 @@ async function checkLoginLanguages(page, initialLanguage) {
   if (initialLanguage !== 'ar') {
     await trigger.click();
     await sheet.getByRole('button', {name:'العربية', exact:true}).click();
+    await sheet.getByRole('button', {name:'Confirm',exact:true}).click();
   }
   await trigger.scrollIntoViewIfNeeded();
   const before = await trigger.boundingBox();
@@ -320,7 +323,7 @@ async function checkLoginLanguages(page, initialLanguage) {
     JSON.stringify({ message:'The wheel must end at the top of the language field', bounds, field }));
   assert.ok(bounds.width < field.width && Math.abs(bounds.x + bounds.width/2 - field.x - field.width/2) < 2);
   if (before.y > 240) assert.ok(Math.abs(before.y-field.y) < 2, 'Opening the picker moved the language field');
-  assert.equal(await sheet.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(255, 255, 255, 0.9)');
+  assert.match(await sheet.evaluate(el => getComputedStyle(el).backgroundImage), /linear-gradient/);
   const chosen = await wheel.locator('[aria-pressed="true"]').boundingBox();
   const area = await wheel.boundingBox();
   assert.ok(Math.abs(chosen.y + chosen.height/2 - area.y - area.height/2) < 2);
@@ -336,12 +339,13 @@ async function checkLoginLanguages(page, initialLanguage) {
   await touch.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
   await touch.detach();
   await page.waitForFunction(() => document.querySelector('.clipi-language-wheel').scrollTop < 1);
-  await sheet.getByRole('button', {name:'حفظ',exact:true}).click();
+  await sheet.getByRole('button', {name:'تأكيد',exact:true}).click();
   const english = page.getByRole('button', {name:/Change language/});
   await english.waitFor();
   await page.reload();
   await english.click();
   await sheet.getByRole('button', {name:'العربية',exact:true}).click();
+  await sheet.getByRole('button', {name:'Confirm',exact:true}).click();
   await page.getByRole('button', {name:/تغيير اللغة/}).waitFor();
   await trigger.click();
   await page.keyboard.press('Escape');

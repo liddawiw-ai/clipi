@@ -236,6 +236,14 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   const [catalogReady,setCatalogReady]=useState(false);
   const [homeItems,setItems]=useState([]),[active,setActive]=useState(firstIndex),[height,setHeight]=useState(windowHeight),[error,setError]=useState('');
   const [retry,setRetry]=useState(0),[notice,setNotice]=useState('');
+  const [storeLinks,setStoreLinks]=useState(false);
+  useEffect(()=>{
+    const url=new URL(location.href);
+    if(fromProfile||url.searchParams.get('deviceStore')!=='unavailable')return;
+    setNotice(roomLabels?.deviceStoreNotice||appText('التطبيق غير متاح في المتجر حالياً'));
+    url.searchParams.delete('deviceStore');
+    history.replaceState(history.state,'',url);
+  },[fromProfile,roomLabels]);
   const items=profileFeed?.clips ?? homeItems;
   const removed=useRef(new Set()),list=useRef(null);
   useEffect(()=>{
@@ -321,6 +329,13 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     {fromProfile ? !viewMode && <Pressable accessibilityRole="button" accessibilityLabel={translate('رجوع')}
       onPress={profileFeed.onClose} style={s.back}><Text style={s.backIcon}>‹</Text></Pressable> : (
       <div className="clipi-feed-header" style={viewMode?{visibility:'hidden'}:undefined}>
+      <button type="button" className="clipi-download-app" aria-expanded={storeLinks}
+        onClick={()=>setStoreLinks(open=>!open)}>{roomLabels?.downloadApp||translate('حمّل التطبيق')}</button>
+      {storeLinks&&<section className="clipi-install-links" aria-label={roomLabels?.downloadApp||translate('حمّل التطبيق')}>
+        <a href="/device-install/android">Google Play</a>
+        <a href="/device-install/ios">App Store</a>
+        <button type="button" aria-label={translate('إغلاق')} onClick={()=>setStoreLinks(false)}>×</button>
+      </section>}
       <button type="button" onClick={()=>onOpenLive(items[active]?.id)} className="clipi-feed-live">
         <FeedIcon name="live" size={21}/>{goLiveLabel}
       </button>

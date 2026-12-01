@@ -50,7 +50,7 @@ function ProductShelf({service,uid,name,avatar}){
     if(lock.current)return;
     lock.current=true;setBusy(true);setStatus('');
     try{
-      const message=await action();
+      const message=action?await action():'';
       if(mounted.current)setStatus(message||'');
     }catch(e){if(mounted.current)setStatus(uiError(e))}
     finally{
@@ -103,7 +103,7 @@ function ProductShelf({service,uid,name,avatar}){
       <button disabled={busy||!draft.trim()}>{ui('حفظ السعر')}</button>
     </form>}
     {status&&<p role="status">{ui(status)}</p>}
-    {!data&&<button disabled={busy} onClick={()=>run(()=>refresh())}>{ui('تحديث المشتريات')}</button>}
+    {!data&&<button disabled={busy} onClick={()=>run()}>{ui('تحديث المشتريات')}</button>}
   </>;
 }
 

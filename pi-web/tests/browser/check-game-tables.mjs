@@ -20,7 +20,7 @@ export async function checkGameTables(browser) {
   };};
   const errors=[],contexts=[];
   async function open(player,signedOut=false){
-    const ctx=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2});
+    const ctx=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,userAgent:"Mozilla/5.0 PiBrowser"});
     contexts.push(ctx);
     const page=await ctx.newPage();
     await page.addInitScript(({player,signedOut})=>{
