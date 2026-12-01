@@ -89,7 +89,3 @@ button.clipi-profile-tile{position:relative;display:block;aspect-ratio:2 / 3;wid
 .clipi-feed-header .clipi-feed-live svg{color:#fff}
 .clipi-feed-header .clipi-download-app{min-width:0;max-width:65%;overflow-wrap:anywhere}
 .clipi-download-app:focus-visible{outline:2px solid #8ceecb;outline-offset:1px}
-
-.clipi-install-links{position:absolute;top:100%;right:0;display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:12px;background:#173a35;color:white;pointer-events:auto}
-.clipi-install-links a,.clipi-install-links button{color:inherit}
-.clipi-install-links button{background:transparent;border:0;font-size:22px}

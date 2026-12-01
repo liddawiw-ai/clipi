@@ -196,18 +196,12 @@ export async function checkNavigation(browser) {
     await pageFull('home');
     const downloadLabel=lang==='en'?'Download the app':'حمّل التطبيق';
     const downloadButton=p.getByRole('button',{name:downloadLabel,exact:true});
-    await downloadButton.click();
-    const stores=p.getByRole('region',{name:downloadLabel});
-    assert.equal(await stores.getByRole('link').count(),2);
-    assert.equal(await stores.getByRole('link',{name:'Google Play'}).getAttribute('href'),'/device-install/android');
-    assert.equal(await stores.getByRole('link',{name:'App Store'}).getAttribute('href'),'/device-install/ios');
-    await stores.getByRole('button').click();
-    await stores.waitFor({state:'hidden'});
+    assert.equal(await downloadButton.count(),0);
+    assert.equal(await p.locator('a[href^="/device-install/"]').count(),0);
     const liveButton=p.locator('.clipi-feed-live');
-    const [downloadBox,liveBox,stageBox]=await Promise.all([downloadButton,liveButton,p.locator('.clipi-feed-stage')].map(el=>el.boundingBox()));
-    assert.ok(downloadBox.x>=stageBox.x && downloadBox.x+downloadBox.width<=liveBox.x+0.5);
+    const [liveBox,stageBox]=await Promise.all([liveButton,p.locator('.clipi-feed-stage')].map(el=>el.boundingBox()));
     assert.ok(Math.abs(stageBox.x+stageBox.width-liveBox.x-liveBox.width)<=12);
-    for(const button of [downloadButton,liveButton])assert.equal(await button.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+    assert.equal(await liveButton.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
 
     await p.locator('.action-more').click();
     await p.waitForFunction(() => {
