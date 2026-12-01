@@ -47,7 +47,7 @@ async function checkRoomOpening(browser,bundle){
     await page.route('**/*',async route=>{
       const {hostname,pathname}=new URL(route.request().url());
       if(hostname==='clipi5129.pinet.com'){
-        const permissions=pathname==='/with-mic'?'camera; microphone':'camera';
+        const permissions=pathname==='/with-both'?'camera; microphone':pathname==='/mic-only'?'microphone':'camera';
         return route.fulfill({contentType:'text/html',body:'<iframe title="PiNet" src="https://clipi.local/room" allow="'+permissions+'"></iframe>'});
       }
       if(hostname!=='clipi.local')return route.abort();
@@ -77,15 +77,15 @@ async function checkRoomOpening(browser,bundle){
       await route.fulfill({json:{ok:true}});
       await start.waitFor();
     }
-    for(const microphone of [false,true]){
-      await page.goto('https://clipi5129.pinet.com/'+(microphone?'with-mic':'without-mic'));
+    for(const policy of ['camera-only','mic-only','with-both']){
+      await page.goto('https://clipi5129.pinet.com/'+policy);
       const embedded=page.frameLocator('iframe');
       await embedded.locator('.clipi-feed-live').click();
-      const app=microphone?embedded:page;
+      const app=policy==='with-both'?embedded:page;
       await app.locator('[data-clipi-page="liveOptions"]').waitFor();
-      assert.equal(new URL(page.url()).hostname,microphone?'clipi5129.pinet.com':'clipi.local');
+      assert.equal(new URL(page.url()).hostname,policy==='with-both'?'clipi5129.pinet.com':'clipi.local');
     }
-    console.log('PASS Go Live keeps an enabled PiNet frame and opens the direct broadcast screen when the frame blocks microphone access');
+    console.log('PASS Go Live keeps an enabled PiNet frame and opens the direct broadcast screen when the frame blocks camera or microphone access');
     console.log('PASS audio seats and video stage appear before the create request completes, with a working back button');
   }finally{await page.close()}
 }

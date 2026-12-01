@@ -38,7 +38,7 @@ import {choosePhoto} from './photo';
 import {Image} from 'react-native';
 import {useRoomSession} from './useRoomSession';
 import {copyRoomInvitation,roomInvitationId,roomInvitationUrl,shareRoomInvitation} from './room-invitations.mjs';
-import React,{useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {View,Text,TextInput,TouchableOpacity,ScrollView,StyleSheet,Animated,Keyboard,KeyboardAvoidingView,Platform,StatusBar,useWindowDimensions,Easing,Share,Modal} from 'react-native';
 import LinkPiAccount from './LinkPiAccount';
 import {auth,firestore,piLogin,Alert} from './services';
@@ -127,10 +127,10 @@ function insidePiNet(){
   return window.top!==window.self&&(document.referrer.startsWith('https://clipi5129.pinet.com/')||
     location.ancestorOrigins?.[0]==='https://clipi5129.pinet.com');
 }
-function openBroadcastOutsideFrame(url){
+function openBroadcastOutsideFrame(url,needsCamera=false){
   const policy=document.permissionsPolicy||document.featurePolicy;
   if(!insidePiNet()||!/Pi\s*Browser/i.test(navigator.userAgent)||!policy?.allowsFeature||
-    policy.allowsFeature('microphone')||navigator.userActivation?.isActive===false)return false;
+    (policy.allowsFeature('microphone')&&(!needsCamera||policy.allowsFeature('camera')))||navigator.userActivation?.isActive===false)return false;
   try{
     window.top.location.href=url;
     return true;
@@ -205,7 +205,7 @@ function RoomMedia(props){
   return <RoomMediaSession {...props} runtime={loadRoomMediaRuntime()}/>;
 }
 
-function RoomMediaSession({gameSeats,onConnectionChange,room,userId,canPublish,autoMic,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,people,initialMedia,speakerMuted,onMediaControls}){
+function RoomMediaSession({gameSeats,onConnectionChange,room,userId,canPublish,autoMic,autoCamera,onCameraIntent,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,people,initialMedia,speakerMuted,onMediaControls}){
   const {AudioSession,LiveKitRoom}=runtime;
   const [credentials,setCredentials]=useState(()=>initialMedia?.canPublish===canPublish?initialMedia:null);
   const firstToken=useRef(credentials);
@@ -258,11 +258,11 @@ function RoomMediaSession({gameSeats,onConnectionChange,room,userId,canPublish,a
     onConnected={()=>{failures.current=0;setError('');onConnectionChange?.(true)}}
     onError={()=>setError(ui("تعذر الاتصال بالبث"))}
     onDisconnected={()=>{onConnectionChange?.(false);setError(ui("انقطع اتصال البث"))}}>
-    <ConnectedMedia gameSeats={gameSeats} onMediaControls={onMediaControls} runtime={runtime} room={room} autoMic={autoMic} canPublish={canPublish} audio={audio} blocked={blocked} guests={guests} people={people} lockedSlots={lockedSlots} allMicsLocked={allMicsLocked} onSeat={onSeat}/>
+    <ConnectedMedia gameSeats={gameSeats} onMediaControls={onMediaControls} runtime={runtime} room={room} autoMic={autoMic} autoCamera={autoCamera} onCameraIntent={onCameraIntent} canPublish={canPublish} audio={audio} blocked={blocked} guests={guests} people={people} lockedSlots={lockedSlots} allMicsLocked={allMicsLocked} onSeat={onSeat}/>
   </LiveKitRoom>;
 }
 
-export function ConnectedMedia({gameSeats,onMediaControls,room,canPublish,autoMic,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,people}){
+export function ConnectedMedia({gameSeats,onMediaControls,room,canPublish,autoMic,autoCamera,onCameraIntent,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,people}){
   const {VideoTrack,isTrackReference,useConnectionState,useLocalParticipant,useParticipants,useTracks,ConnectionState,Track}=runtime;
   const state=useConnectionState();
   const {localParticipant,isMicrophoneEnabled,isCameraEnabled}=useLocalParticipant();
@@ -300,23 +300,41 @@ export function ConnectedMedia({gameSeats,onMediaControls,room,canPublish,autoMi
     document.addEventListener('visibilitychange',resumeGrantedMicrophone);
     return()=>{active=false;document.removeEventListener('visibilitychange',resumeGrantedMicrophone)};
   },[canPublish,autoMic,micAllowed,state,localParticipant,ConnectionState.Connected]);
-  async function toggle(source, enabled){
-    if(!canPublish||state!==ConnectionState.Connected||pending.current)return;
-    if(source==='camera'){
-      if(audio)return;
-    }else{
-      if(!micAllowed)return;
-      micHandled.current=true;
-    }
+  const cameraHandled=useRef(false);
+  const changeCamera=useCallback(async enabled=>{
+    if(audio||!canPublish||state!==ConnectionState.Connected||pending.current)return;
+    cameraHandled.current=true;
     pending.current=true;
     setBusy(true);
     setDeviceIssue('');
-    try{
-      if(source==='camera')await localParticipant.setCameraEnabled(!isCameraEnabled);
-      else await localParticipant.setMicrophoneEnabled(enabled??!isMicrophoneEnabled);
-    }catch{
-      setDeviceIssue(ui(source==='camera'?'تعذّر فتح الكاميرا':'تحقق من أذونات الميكروفون.'));
+    onCameraIntent?.(enabled);
+    try{await localParticipant.setCameraEnabled(enabled)}
+    catch{
+      onCameraIntent?.(false);
+      setDeviceIssue(ui('تعذّر فتح الكاميرا'));
     }finally{
+      pending.current=false;
+      setBusy(false);
+    }
+  },[audio,canPublish,state,ConnectionState.Connected,localParticipant,onCameraIntent]);
+  useEffect(()=>{
+    if(!autoCamera||audio||!canPublish||state!==ConnectionState.Connected||isCameraEnabled||cameraHandled.current)return;
+    const start=()=>{
+      if(!document.hidden&&!cameraHandled.current&&!pending.current)void changeCamera(true);
+    };
+    start();
+    document.addEventListener('visibilitychange',start);
+    return ()=>document.removeEventListener('visibilitychange',start);
+  },[autoCamera,audio,canPublish,state,ConnectionState.Connected,isCameraEnabled,busy,changeCamera]);
+  async function toggleMic(){
+    if(!canPublish||!micAllowed||state!==ConnectionState.Connected||pending.current)return;
+    micHandled.current=true;
+    pending.current=true;
+    setBusy(true);
+    setDeviceIssue('');
+    try{await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled)}
+    catch{setDeviceIssue(ui('تحقق من أذونات الميكروفون.'))}
+    finally{
       pending.current=false;
       setBusy(false);
     }
@@ -338,7 +356,7 @@ export function ConnectedMedia({gameSeats,onMediaControls,room,canPublish,autoMi
   const canControl=canPublish&&state===ConnectionState.Connected;
   // Both the header and the settings menu control the same live participant.
   const actions=useRef(null);
-  actions.current={mic:()=>toggle('microphone'),camera:()=>toggle('camera'),flip:switchCamera};
+  actions.current={mic:toggleMic,camera:()=>changeCamera(!isCameraEnabled),flip:switchCamera};
   useEffect(()=>{
     if(!canControl)return;
     onMediaControls({micOn:isMicrophoneEnabled,cameraOn:isCameraEnabled,busy,
@@ -348,7 +366,7 @@ export function ConnectedMedia({gameSeats,onMediaControls,room,canPublish,autoMi
   return <>
     {!audio&&camera&&!blocked.includes(room.ownerUid)&&<VideoTrack trackRef={camera} style={StyleSheet.absoluteFillObject}/>}
     {!audio&&guestCamera&&<View pointerEvents="none" style={mediaStyles.guest}><VideoTrack trackRef={guestCamera} style={StyleSheet.absoluteFillObject}/></View>}
-    {audio?<RoomMicrophones {...{room,people,participants,lockedSlots,allMicsLocked,onSeat}} gameSeats={gameSeats} micOn={isMicrophoneEnabled} toggleMic={()=>toggle('microphone')}/>:
+    {audio?<RoomMicrophones {...{room,people,participants,lockedSlots,allMicsLocked,onSeat}} gameSeats={gameSeats} micOn={isMicrophoneEnabled} toggleMic={toggleMic}/>:
       state===ConnectionState.Connected&&!camera&&<Text style={[mediaStyles.status,mediaStyles.videoStatus]}>{ui("كاميرا المضيف مغلقة")}</Text>}
     {!!deviceIssue&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{deviceIssue}</Text>}
   </>;
@@ -406,6 +424,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const inviteUrl=roomInvitationUrl(location.origin,room.id);
   const [closingRoom,setClosingRoom]=useState(false);
   const [speakerMuted,setSpeakerMuted]=useState(false);
+  const [hostWantsCamera,setHostWantsCamera]=useState(true);
   const [mediaControls,setMediaControls]=useState(null);
   const [giftNotice,setGiftNotice]=useState('');
   const [giftIssue,setGiftIssue]=useState('');
@@ -876,7 +895,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {audio&&(!roomTheme||officialHelp)&&<GoldFrame stage tone="audioRoom"/>}
     {officialHelp&&<Image accessible={false} pointerEvents="none" source={helpCoverImage} resizeMode="contain" style={{position:'absolute',width:'72%',height:'45%',left:'14%',top:'33%'}}/>}
     {roomTheme&&!officialHelp&&<Image pointerEvents="none" resizeMode="cover" style={[StyleSheet.absoluteFillObject,{width:'100%',height:'100%'}]} source={{uri:MEDIA_ENDPOINT+'/themes/'+(['palace','aurora','dunes'].includes(roomTheme)?roomTheme+'.jpg':encodeURIComponent(room.id)+'/'+roomTheme)}}/>}
-    {!audio&&<View style={split?{position:'absolute',top:0,left:0,width:'50%',height:pkHeight,overflow:'hidden'}:StyleSheet.absoluteFillObject}><RoomMedia onConnectionChange={setPrimaryConnected} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} autoMic={!minimized&&(isHost||guestRequestedMic)} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(videoCanPublish)+String(!!self?.muted)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/></View>}
+    {!audio&&<View style={split?{position:'absolute',top:0,left:0,width:'50%',height:pkHeight,overflow:'hidden'}:StyleSheet.absoluteFillObject}><RoomMedia onConnectionChange={setPrimaryConnected} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} autoCamera={isHost&&!minimized&&hostWantsCamera} onCameraIntent={isHost?setHostWantsCamera:undefined} autoMic={!minimized&&(isHost||guestRequestedMic)} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(videoCanPublish)+String(!!self?.muted)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/></View>}
     {!audio&&split&&<View style={{position:'absolute',top:0,right:0,width:'50%',height:pkHeight,overflow:'hidden'}}><PkOpponent key={pk.id} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted}/></View>}
     {!audio&&split&&!keyboardOn&&<View pointerEvents="none" style={{position:'absolute',top:pkHeight,left:0,right:0,zIndex:1}}><PkScore pk={pk} roomId={room.id}/></View>}
     <Modal visible={!!(report||messageMenu)&&!minimized} transparent animationType="fade"
@@ -915,13 +934,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
             <Text style={[S.roomControlGlyph,S.roomMenuDots,headerOnImage&&S.onVideo]}>⋮</Text>
           </TouchableOpacity>
         </View>
-        {!minimized&&mediaControls&&<View style={S.cameraActions}>
-          {!mediaControls.micOn&&!self?.muted&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("تشغيل الميكروفون")} disabled={mediaControls.busy}
-            style={S.roomMenuTrigger} onPress={mediaControls.mic}><Text style={[S.roomControlGlyph,headerOnImage&&S.onVideo]}>🎙</Text></TouchableOpacity>}
-          {!audio&&mediaControls.cameraOn&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("تبديل الكاميرا")} disabled={mediaControls.busy}
+        {!minimized&&!audio&&mediaControls&&<View style={S.cameraActions}>
+          {mediaControls.cameraOn&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("تبديل الكاميرا")} disabled={mediaControls.busy}
             style={S.roomMenuTrigger} onPress={mediaControls.flip}><Text style={[S.roomControlGlyph,S.onVideo]}>⟲</Text></TouchableOpacity>}
-          {!audio&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={mediaControls.cameraOn?ui("إغلاق الكاميرا"):ui("تشغيل الكاميرا")} disabled={mediaControls.busy}
-            style={S.roomMenuTrigger} onPress={mediaControls.camera}><Text style={[S.roomControlGlyph,S.onVideo]}>{mediaControls.cameraOn?'📹':'📷'}</Text></TouchableOpacity>}
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={mediaControls.cameraOn?ui("إغلاق الكاميرا"):ui("تشغيل الكاميرا")} disabled={mediaControls.busy}
+            style={S.roomMenuTrigger} onPress={mediaControls.camera}><Text style={[S.roomControlGlyph,S.onVideo]}>{mediaControls.cameraOn?'📹':'📷'}</Text></TouchableOpacity>
         </View>}
       </View>
       {!minimized&&officialHelp&&<Image accessible accessibilityLabel={appText(helpRoom.name)} source={helpCoverImage} resizeMode="contain" style={{width:46,height:46,borderRadius:12}}/>}
@@ -982,7 +999,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           {!audio&&isHost&&<RoomAction icon="PK" label="PK" active={pkOpen} onPress={()=>setPkOpen(true)}/>}
           {canApprove&&<RoomAction icon="👥" label={broadcast.invite} onPress={()=>setRoomMenu('friends')}/>}
           <RoomAction icon="▦" label={ui("إعدادات الغرفة")} onPress={()=>setRoomMenu('settings')}/>
-  
+          <RoomAction icon={speakerMuted?'🔇':'🔊'} label={speakerMuted?ui("تشغيل سماعة الغرفة"):ui("كتم سماعة الغرفة")}
+            active={speakerMuted} onPress={()=>setSpeakerMuted(value=>!value)}/>
           <RoomAction icon="▤" label={chatVisible?ui("إخفاء الدردشة"):ui("إظهار الدردشة")} active={chatVisible}
             onPress={()=>setChatVisible(value=>!value)}/>
         </>}
@@ -1274,7 +1292,7 @@ export default function App(){
   function openBroadcastPage(destination){
     const url=new URL('/room',location.origin);
     url.searchParams.set('open',destination);
-    if(!openBroadcastOutsideFrame(url.href))go(destination);
+    if(!openBroadcastOutsideFrame(url.href,true))go(destination);
   }
   function openPremium(service=''){
     setPremiumView({origin:page,service,viaCatalog:false});

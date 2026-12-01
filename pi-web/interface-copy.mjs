@@ -341,6 +341,8 @@ export const english = {
   "اكتب كل كلمة في سطر": "Enter one term per line",
   "المشاركون": "Participants",
   "حفظ": "Save",
+  "تعذّر فتح الكاميرا": "Could not open the camera",
+  "تحقق من أذونات الميكروفون.": "Check your microphone permission.",
   "تعذّر تبديل الكاميرا": "Could not switch cameras",
   "تبديل الكاميرا": "Switch camera",
   "الدعم وطلباتي": "Support and requests",

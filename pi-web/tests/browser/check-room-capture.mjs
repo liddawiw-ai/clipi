@@ -18,16 +18,25 @@ export async function checkRoomCapture(browser){
       import {Room,Track,ConnectionState} from 'livekit-client';
       import {ConnectedMedia} from './App';
       const participant=new Room().localParticipant;
-      const runtime={Track,ConnectionState,useConnectionState:()=>ConnectionState.Connected,
-        useLocalParticipant:()=>({localParticipant:participant,isMicrophoneEnabled:false,isCameraEnabled:false}),
+      const runtime={Track,ConnectionState,useConnectionState:()=>window.connectionState,
         useParticipants:()=>[],useTracks:()=>[]};
       function Fixture(){
         const [controls,setControls]=useState(null);
         const [config,setConfig]=useState(window.initialRoom);
+        const [hostWantsCamera,setHostWantsCamera]=useState(true);
+        const [cameraOn,setCameraOn]=useState(false);
+        if(window.simulateCamera){
+          participant.setCameraEnabled=async enabled=>{
+            window.cameraChanges.push(enabled);
+            setCameraOn(enabled);
+          };
+        }
         window.updateRoom=setConfig;
-        return <><ConnectedMedia runtime={runtime} room={{ownerUid:'host'}} people={[]} guests={{}}
+        return <><ConnectedMedia key={config.session} runtime={{...runtime,useLocalParticipant:()=>({
+          localParticipant:participant,isCameraEnabled:cameraOn,isMicrophoneEnabled:false
+        })}} autoCamera={config.host&&!config.minimized&&hostWantsCamera} onCameraIntent={config.host?setHostWantsCamera:undefined} room={{ownerUid:'host'}} people={[]} guests={{}}
           blocked={[]} onMediaControls={setControls} {...config}/>
-          {controls&&<><button onClick={controls.camera}>Camera</button><button onClick={controls.mic}>Mic</button></>}
+          {controls&&<><button disabled={controls.busy} onClick={controls.camera}>Camera</button><button onClick={controls.mic}>Mic</button></>}
           <output>{controls?'publisher':'viewer'}</output></>;
       }
       createRoot(document.querySelector('main')).render(<Fixture/>);
@@ -40,6 +49,7 @@ export async function checkRoomCapture(browser){
     for(const [audio,canPublish,permission] of [[true,true,'prompt'],[false,true,'prompt'],[false,true,'denied'],[false,true,'unsupported'],[true,true,'granted'],[false,true,'granted'],[false,false,'granted']]){
       await page.goto('https://capture.local/');
       await page.evaluate(({audio,canPublish,permission})=>{
+        window.connectionState='connected';
         window.initialRoom={audio,canPublish,autoMic:false};
         window.deviceRequests=[];
         window.permissionChecks=[];
@@ -74,6 +84,49 @@ export async function checkRoomCapture(browser){
       await page.waitForFunction(length=>window.deviceRequests.length>=length,expected.length);
       assert.deepEqual(await page.evaluate(()=>window.deviceRequests),expected);
     }
-    console.log('PASS room entry, minimized rooms, viewers and microphone use never request the camera. Only a video camera tap requests it, even after denial.');
+    // A new host can be waiting for LiveKit or for the room to become visible.
+    await page.goto('https://capture.local/');
+    await page.evaluate(()=>{
+      window.initialRoom={host:true,audio:false,canPublish:true,minimized:true,session:1};
+      window.connectionState='connecting';
+      window.simulateCamera=true;
+      window.cameraChanges=[];
+    });
+    await page.addScriptTag({content:script});
+    await page.locator('output').getByText('viewer').waitFor();
+    await page.evaluate(()=>{
+      window.connectionState='connected';
+      window.updateRoom({...window.initialRoom});
+    });
+    await page.locator('output').getByText('publisher').waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.cameraChanges),[]);
+    await page.evaluate(()=>window.updateRoom({...window.initialRoom,minimized:false}));
+    await page.waitForFunction(()=>window.cameraChanges.length===1);
+    const cameraButton=page.getByRole('button',{name:'Camera'});
+    await cameraButton.click();
+    assert.deepEqual(await page.evaluate(()=>window.cameraChanges),[true,false]);
+    await page.evaluate(()=>window.updateRoom({...window.initialRoom,minimized:false,session:2}));
+    await cameraButton.waitFor();
+    await cameraButton.click();
+    assert.deepEqual(await page.evaluate(()=>window.cameraChanges),[true,false,true]);
+
+    // Use the SDK's real capture path when permission is denied, including manual retry.
+    await page.goto('https://capture.local/');
+    await page.evaluate(()=>{
+      window.initialRoom={host:true,audio:false,canPublish:true};
+      window.connectionState='connected';
+      window.deviceRequests=[];
+      navigator.mediaDevices.getUserMedia=async constraints=>{
+        window.deviceRequests.push([!!constraints.audio,!!constraints.video]);
+        throw new DOMException('Device denied','NotAllowedError');
+      };
+    });
+    await page.addScriptTag({content:script});
+    await page.waitForFunction(()=>window.deviceRequests.length===1);
+    await page.evaluate(()=>window.updateRoom({...window.initialRoom,session:2}));
+    await cameraButton.click();
+    await page.waitForFunction(()=>window.deviceRequests.length>=2);
+    assert.deepEqual(await page.evaluate(()=>window.deviceRequests),[[false,true],[false,true]]);
+    console.log('PASS host video starts on connection/restore, remembers manual off across media sessions, and permits retry after denial. Audio rooms, viewers and guests never auto-start video.');
   }finally{await page.close()}
 }
