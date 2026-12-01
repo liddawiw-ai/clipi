@@ -96,6 +96,23 @@ export async function checkRoomCapture(browser){
       await page.waitForFunction(length=>window.deviceRequests.length>=length,expected.length);
       assert.deepEqual(await page.evaluate(()=>window.deviceRequests),expected);
     }
+    // A host opening an audio broadcast can request the microphone even when Pi
+    // Browser cannot report its permission state.
+    await page.goto('https://capture.local/');
+    await page.evaluate(()=>{
+      window.connectionState='connected';
+      window.initialRoom={audio:true,canPublish:true,autoMic:true,promptMic:true};
+      window.deviceRequests=[];
+      navigator.permissions.query=async()=>{throw TypeError('Unsupported')};
+      navigator.mediaDevices.getUserMedia=async constraints=>{
+        window.deviceRequests.push([!!constraints.audio,!!constraints.video]);
+        throw new DOMException('Device denied','NotAllowedError');
+      };
+    });
+    await page.addScriptTag({content:script});
+    await page.waitForFunction(()=>window.deviceRequests.length===1);
+    assert.deepEqual(await page.evaluate(()=>window.deviceRequests),[[true,false]]);
+
     for(const [lang,width] of [['ar',320],['en',390]]){
       await page.setViewportSize({width,height:640});
       await page.goto('https://capture.local/');
