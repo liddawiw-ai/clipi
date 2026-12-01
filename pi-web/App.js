@@ -433,6 +433,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   },[room.id,userId]);
 
   const isHost=!officialHelp&&room.ownerUid===userId;
+  const canChangeRoomType=audio&&isHost;
   const [message,setMessage]=useState(''),[sending,setSending]=useState(false);
   const [pin,setPin]=useState('');
   const [roomActionPending,setRoomActionPending]=useState(false);
@@ -822,6 +823,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     else if(roomMenu==='cover'||roomMenu==='themes'||roomMenu==='filter'||roomMenu==='people'||roomMenu==='friends'||roomMenu==='roomGames'||roomMenu==='admins'||roomMenu==='bans')setRoomMenu('settings');
     else closeRoomMenu();
   }
+  const roomSettingsSubmenu=['themes','filter','people','friends','roomGames','admins','bans'].includes(roomMenu);
   const roomSettings=<Modal visible={roomMenu!==null&&!minimized} transparent animationType="fade" onRequestClose={goBackFromRoomMenu}>
     {roomMenu==='terms'||roomMenu==='privacy'
       ?<PolicySheet key={roomMenu} page={roomMenu} endpoint={MEDIA_ENDPOINT} onClose={goBackFromRoomMenu}/>
@@ -829,11 +831,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={closeRoomMenu}/>
       <KeyboardAvoidingView style={S.roomMenuPanel} behavior={Platform.OS==='ios'?'padding':undefined}>
         <View style={S.hostSettingsHeading}>
-          <Text style={S.title}>{roomMenu==='cover'?appText('غلاف البث'):roomMenu==='bans'?appText('المحظورون من الغرفة'):roomMenu==='admins'?appText('أدمن الغرفة'):roomMenu==='friends'?broadcast.invite:roomMenu==='filter'?ui('الكلمات المحظورة'):roomMenu==='people'?ui('المشاركون'):roomMenu==='themes'?ui("ثيمات الغرفة"):ui("إعدادات الغرفة")}</Text>
-          <WindowControl icon={['themes','filter','people','friends','admins','bans'].includes(roomMenu)?'‹':'×'} label={['themes','filter','people','friends','admins','bans'].includes(roomMenu)?ui("رجوع"):ui("إغلاق")} onPress={goBackFromRoomMenu}/>
+          <Text style={S.title}>{roomMenu==='roomGames'?appText('نوع الغرفة'):roomMenu==='cover'?appText('غلاف البث'):roomMenu==='bans'?appText('المحظورون من الغرفة'):roomMenu==='admins'?appText('أدمن الغرفة'):roomMenu==='friends'?broadcast.invite:roomMenu==='filter'?ui('الكلمات المحظورة'):roomMenu==='people'?ui('المشاركون'):roomMenu==='themes'?ui("ثيمات الغرفة"):ui("إعدادات الغرفة")}</Text>
+          <WindowControl icon={roomSettingsSubmenu?'‹':'×'} label={roomSettingsSubmenu?ui("رجوع"):ui("إغلاق")} onPress={goBackFromRoomMenu}/>
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.roomMenuItems}>
-          {roomMenu==='roomGames'&&audio&&isHost&&!officialHelp?<RoomGamePicker kind={roomGame} choose={changeGame}/>:roomMenu==='bans'&&canApprove?<RoomBans act={membership.act}/>:roomMenu==='admins'&&canAssignAdmin?<RoomAdmins act={membership.act}/>:roomMenu==='friends'&&canApprove?<FriendPicker act={membership.act} locale={locale}/>:roomMenu==='cover'&&canEditCover?<>
+          {roomMenu==='roomGames'&&canChangeRoomType?<RoomGamePicker kind={roomGame} choose={changeGame}/>:roomMenu==='bans'&&canApprove?<RoomBans act={membership.act}/>:roomMenu==='admins'&&canAssignAdmin?<RoomAdmins act={membership.act}/>:roomMenu==='friends'&&canApprove?<FriendPicker act={membership.act} locale={locale}/>:roomMenu==='cover'&&canEditCover?<>
             <RoomOption title={appText('اختيار غلاف البث')} disabled={roomActionPending} onPress={()=>editRoomCover()}/>
             <RoomOption title={appText('إزالة الغلاف')} disabled={roomActionPending} onPress={()=>editRoomCover(true)}/>
           </>:roomMenu==='filter'&&canApprove?<>
@@ -859,6 +861,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
               catch(e){Alert.alert(ui("ثيم الغرفة"),uiError(e))}
             }}/>
           </>:<>
+            {canChangeRoomType&&<RoomOption title={appText('نوع الغرفة')} onPress={()=>setRoomMenu('roomGames')}/>}
             <RoomOption title={ui("مشاركة الغرفة")} onPress={()=>{
               closeRoomMenu();
               setShareStatus('');
@@ -880,7 +883,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
               <RoomOption title={ui('المحظورون من الغرفة')} onPress={()=>setRoomMenu('bans')}/>
               {canAssignAdmin&&<RoomOption title={appText('تعيين أدمن')} onPress={()=>setRoomMenu('admins')}/>}
               {canEditCover&&<RoomOption title={appText('تغيير غلاف البث')} onPress={()=>setRoomMenu('cover')}/>}
-              {audio&&isHost&&!officialHelp&&<RoomOption title={appText("نوع الغرفة")} onPress={()=>setRoomMenu("roomGames")}/>}
               <RoomOption title={broadcast.invite} onPress={()=>setRoomMenu('friends')}/>
               {audio&&<MicFreedom label={broadcast.free} value={micFree} disabled={roomActionPending} onChange={value=>updateRoomSettings({micFree:value})}/>}
               <RoomOption title={ui('الكلمات المحظورة')} onPress={()=>{setFilterDraft((membership.state.words||[]).join('\n'));setRoomMenu('filter')}}/>
@@ -1065,7 +1067,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
 
         </View>
         {!keyboardOn&&<>
-          {audio&&isHost&&!officialHelp&&<RoomAction icon="🎮" label={appText("الألعاب")} active={!!roomGame} onPress={()=>setRoomMenu("roomGames")}/>}
+          {canChangeRoomType&&<RoomAction icon="🎮" label={appText('نوع الغرفة')} active={!!roomGame} onPress={()=>setRoomMenu('roomGames')}/>}
           {!audio&&isHost&&<PkChallenges act={membership.act} uid={userId} count={membership.pkInvitationCount} activePk={pk}/>}
           {canApprove&&<RoomAction icon="👥" label={broadcast.invite} onPress={()=>setRoomMenu('friends')}/>}
           <RoomAction icon="▦" label={ui("إعدادات الغرفة")} onPress={()=>setRoomMenu('settings')}/>
