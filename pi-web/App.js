@@ -3,6 +3,10 @@ import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,RoomBans,FriendPi
 import WelcomeScreen from './WelcomeScreen';
 import {gameInvitation} from './game-invitations.mjs';
 import VideoHostCall from './VideoHostCall';
+import {createPortal} from 'react-dom';
+import VideoGuestLayout from './VideoGuestLayout';
+import {VideoSourceButton} from './VideoSourceAudio';
+import VideoMicButton from './VideoMicButton';
 import PkChallenges from './PkChallenges';
 import {PkOpponent,PkScore,useActivePk} from './PkStage';
 import RoomHostCard,{useRoomHost} from './RoomHostCard';
@@ -205,7 +209,7 @@ function RoomMedia(props){
   return <RoomMediaSession {...props} runtime={loadRoomMediaRuntime()}/>;
 }
 
-function RoomMediaSession({gameSeats,onConnectionChange,room,userId,canPublish,autoMic,promptMic,autoCamera,onCameraIntent,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,people,initialMedia,speakerMuted,onMediaControls}){
+function RoomMediaSession({mutedSources,gameSeats,onConnectionChange,room,userId,canPublish,autoMic,promptMic,onMicIntent,guestMount,autoCamera,onCameraIntent,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,people,initialMedia,speakerMuted,onMediaControls}){
   const {AudioSession,LiveKitRoom}=runtime;
   const [credentials,setCredentials]=useState(()=>initialMedia?.canPublish===canPublish?initialMedia:null);
   const firstToken=useRef(credentials);
@@ -254,15 +258,15 @@ function RoomMediaSession({gameSeats,onConnectionChange,room,userId,canPublish,a
   if(!MEDIA_CONFIGURED)return <Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{ui("عنوان خدمة البث غير مضبوط")}</Text>;
   if(error)return <>{seats}<View style={mediaStyles.notice}><Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{appText(error)}</Text><Small title={ui("إعادة الاتصال")} onPress={()=>{failures.current=0;reconnect()}}/></View></>;
   if(!credentials||credentials.canPublish!==canPublish)return seats;
-  return <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} speakerMuted={speakerMuted}
+  return <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} speakerMuted={speakerMuted} mutedSources={mutedSources}
     onConnected={()=>{failures.current=0;setError('');onConnectionChange?.(true)}}
     onError={()=>setError(ui("تعذر الاتصال بالبث"))}
     onDisconnected={()=>{onConnectionChange?.(false);setError(ui("انقطع اتصال البث"))}}>
-    <ConnectedMedia gameSeats={gameSeats} onMediaControls={onMediaControls} runtime={runtime} room={room} autoMic={autoMic} promptMic={promptMic} autoCamera={autoCamera} onCameraIntent={onCameraIntent} canPublish={canPublish} audio={audio} blocked={blocked} guests={guests} people={people} lockedSlots={lockedSlots} allMicsLocked={allMicsLocked} onSeat={onSeat}/>
+    <ConnectedMedia gameSeats={gameSeats} onMediaControls={onMediaControls} runtime={runtime} room={room} autoMic={autoMic} promptMic={promptMic} onMicIntent={onMicIntent} guestMount={guestMount} autoCamera={autoCamera} onCameraIntent={onCameraIntent} canPublish={canPublish} audio={audio} blocked={blocked} guests={guests} people={people} lockedSlots={lockedSlots} allMicsLocked={allMicsLocked} onSeat={onSeat}/>
   </LiveKitRoom>;
 }
 
-export function ConnectedMedia({gameSeats,onMediaControls,room,canPublish,autoMic,promptMic,autoCamera,onCameraIntent,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,people}){
+export function ConnectedMedia({gameSeats,onMediaControls,room,canPublish,autoMic,promptMic,onMicIntent,guestMount,autoCamera,onCameraIntent,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,people}){
   const {VideoTrack,isTrackReference,useConnectionState,useLocalParticipant,useParticipants,useTracks,ConnectionState,Track}=runtime;
   const state=useConnectionState();
   const {localParticipant,isMicrophoneEnabled,isCameraEnabled}=useLocalParticipant();
@@ -281,9 +285,9 @@ export function ConnectedMedia({gameSeats,onMediaControls,room,canPublish,autoMi
   const guestCamera=tracks.find(track=>Object.prototype.hasOwnProperty.call(guests,track.participant.identity)&&!blocked.includes(track.participant.identity)&&isTrackReference(track));
   const camera=blocked.includes(room.ownerUid)?null:tracks.find(track=>track.participant.identity===room.ownerUid&&isTrackReference(track));
   const [busy,setBusy]=useState(false);
-  const [deviceIssue,setDeviceIssue]=useState('');
+  const [deviceIssue,setDeviceIssue]=useState(''),[micIssue,setMicIssue]=useState('');
   const pending=useRef(false);
-  const micHandled=useRef(false);
+  const micHandled=useRef(false),micStartup=useRef(null);
   useEffect(()=>{
     if(!canPublish||!autoMic||!micAllowed||state!==ConnectionState.Connected||micHandled.current)return;
     let active=true;
@@ -296,13 +300,16 @@ export function ConnectedMedia({gameSeats,onMediaControls,room,canPublish,autoMi
       }
       if(!active||document.hidden||micHandled.current)return;
       micHandled.current=true;
+      if(!audio){pending.current=true;setBusy(true);}
       try{await localParticipant.setMicrophoneEnabled(true)}
-      catch{if(active)setDeviceIssue(ui('تحقق من أذونات الميكروفون.'))}
+      catch{if(active)setMicIssue(ui('تحقق من أذونات الميكروفون.'))}
+      finally{if(!audio){pending.current=false;setBusy(false);}}
     }
-    void resumeGrantedMicrophone();
-    document.addEventListener('visibilitychange',resumeGrantedMicrophone);
-    return()=>{active=false;document.removeEventListener('visibilitychange',resumeGrantedMicrophone)};
-  },[canPublish,autoMic,promptMic,micAllowed,state,localParticipant,ConnectionState.Connected]);
+    const resume=()=>{micStartup.current=resumeGrantedMicrophone()};
+    resume();
+    document.addEventListener('visibilitychange',resume);
+    return()=>{active=false;document.removeEventListener('visibilitychange',resume)};
+  },[audio,canPublish,autoMic,promptMic,micAllowed,state,localParticipant,ConnectionState.Connected]);
   const cameraHandled=useRef(false);
   const changeCamera=useCallback(async enabled=>{
     if(audio||!canPublish||state!==ConnectionState.Connected||pending.current)return;
@@ -322,21 +329,23 @@ export function ConnectedMedia({gameSeats,onMediaControls,room,canPublish,autoMi
   },[audio,canPublish,state,ConnectionState.Connected,localParticipant,onCameraIntent]);
   useEffect(()=>{
     if(!autoCamera||audio||!canPublish||state!==ConnectionState.Connected||isCameraEnabled||cameraHandled.current)return;
-    const start=()=>{
-      if(!document.hidden&&!cameraHandled.current&&!pending.current)void changeCamera(true);
+    let current=true;
+    const start=async()=>{
+      await micStartup.current;
+      if(current&&!document.hidden&&!cameraHandled.current&&!pending.current)void changeCamera(true);
     };
     start();
     document.addEventListener('visibilitychange',start);
-    return ()=>document.removeEventListener('visibilitychange',start);
+    return ()=>{current=false;document.removeEventListener('visibilitychange',start);};
   },[autoCamera,audio,canPublish,state,ConnectionState.Connected,isCameraEnabled,busy,changeCamera]);
   async function toggleMic(){
     if(!canPublish||!micAllowed||state!==ConnectionState.Connected||pending.current)return;
     micHandled.current=true;
     pending.current=true;
     setBusy(true);
-    setDeviceIssue('');
-    try{await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled)}
-    catch{setDeviceIssue(ui('تحقق من أذونات الميكروفون.'))}
+    setMicIssue('');
+    try{await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);onMicIntent?.(!isMicrophoneEnabled)}
+    catch{setMicIssue(ui('تحقق من أذونات الميكروفون.'))}
     finally{
       pending.current=false;
       setBusy(false);
@@ -368,9 +377,10 @@ export function ConnectedMedia({gameSeats,onMediaControls,room,canPublish,autoMi
   },[onMediaControls,canControl,isMicrophoneEnabled,isCameraEnabled,busy]);
   return <>
     {!audio&&camera&&!blocked.includes(room.ownerUid)&&<VideoTrack trackRef={camera} style={StyleSheet.absoluteFillObject}/>}
-    {!audio&&guestCamera&&<View pointerEvents="none" style={mediaStyles.guest}><VideoTrack trackRef={guestCamera} style={StyleSheet.absoluteFillObject}/></View>}
+    {!audio&&guestCamera&&guestMount&&createPortal(<VideoTrack trackRef={guestCamera} style={StyleSheet.absoluteFillObject}/>,guestMount)}
     {audio?<RoomMicrophones {...{room,people,participants,lockedSlots,allMicsLocked,onSeat}} gameSeats={gameSeats} micOn={isMicrophoneEnabled} toggleMic={toggleMic}/>:
       state===ConnectionState.Connected&&!camera&&<Text style={[mediaStyles.status,mediaStyles.videoStatus]}>{ui("كاميرا المضيف مغلقة")}</Text>}
+    {!!micIssue&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{micIssue}</Text>}
     {!!deviceIssue&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{deviceIssue}</Text>}
   </>;
 }
@@ -380,7 +390,6 @@ const mediaStyles=StyleSheet.create({
   videoStatus:{marginTop:140,color:'#FFF',textShadowColor:'#10241D',textShadowOffset:{width:0,height:1},textShadowRadius:3},
   notice:{alignItems:'center'},
   requests:{maxHeight:110,backgroundColor:theme.paper},
-  guest:{position:'absolute',right:12,bottom:185,width:116,height:150,zIndex:2,overflow:'hidden',borderRadius:12,borderWidth:2,borderColor:GOLD},
 });
 
 function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHostProfile,userId,username,avatar,equipped,diamonds,onExit,onMinimize,onWallet,minimized}){
@@ -481,8 +490,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const people=useMemo(()=>(membership.state?.people||[]).map(person=>person.uid===room.ownerUid?{...person,avatar:hostPhoto}:person),[membership.state?.people,room.ownerUid,hostPhoto]);
   const guests=useMemo(()=>Object.fromEntries(people.filter(p=>p.uid!==room.ownerUid&&p.seat>0).map(p=>[p.uid,p.name])),[people,room.ownerUid]);
   const self=people.find(p=>p.uid===userId);
-  const onStage=audio?audioSlot(self,room.ownerUid)!==null:!!self?.seat;
-  const isGuest=Boolean(self?.seat&&!self?.muted);
+  const onStage=audio?audioSlot(self,room.ownerUid)!==null:self?.seat>0;
+  const isGuest=self?.seat>0&&!self?.muted;
   const videoCanPublish=isHost?(self?.seat??0)>=0:isGuest;
   const audioCanPublish=onStage&&!self?.muted;
   useStartInvites(!!(inviteFriends&&isHost&&(mediaControls?.micOn||mediaControls?.cameraOn)),membership.act);
@@ -665,7 +674,15 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       setLegacyChat(snapshot.docs.map(d=>({...d.data(),id:d.id,legacy:true})));
     },()=>{});
   },[room.id,admitted]);
-  const [guestRequestedMic,setGuestRequestedMic]=useState(false);
+  const [videoMicWanted,setVideoMicWanted]=useState(true);
+  const [guestMount,setGuestMount]=useState(null);
+  const [mutedSources,setMutedSources]=useState([]);
+  const guestId=Object.keys(guests)[0];
+  function sourceButton(uid,host){
+    return <VideoSourceButton host={host} muted={mutedSources.includes(uid)} onClick={()=>
+      setMutedSources(old=>old.includes(uid)?old.filter(id=>id!==uid):[...old,uid])}/>;
+  }
+  useEffect(()=>{if(!isHost&&!onStage)setVideoMicWanted(true)},[isHost,onStage]);
   const [callChooserOpen,setCallChooserOpen]=useState(!!room.offerHostCall);
   const [guestCallMode,setGuestCallMode]=useState(null);
   const [guestWantsCamera,setGuestWantsCamera]=useState(false);
@@ -682,7 +699,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     const label=requested?ui('إلغاء الطلب'):audio?ui('طلب مايك'):ui('طلب مقعد');
     return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label}
       accessibilityState={{selected:!!requested}} style={S.joinButton} onPress={()=>{
-        if(!audio)setGuestRequestedMic(!requested);
         void act(requested?'cancel':'request');
       }}>
       <Text aria-hidden={true} style={{fontSize:21,color:'#fff'}}>{requested?'⌛':audio?'🎙️':'🙋'}</Text>
@@ -908,7 +924,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {audio&&(!roomTheme||officialHelp)&&<GoldFrame stage tone="audioRoom"/>}
     {officialHelp&&<Image accessible={false} pointerEvents="none" source={helpCoverImage} resizeMode="contain" style={{position:'absolute',width:'72%',height:'45%',left:'14%',top:'33%'}}/>}
     {roomTheme&&!officialHelp&&<Image pointerEvents="none" resizeMode="cover" style={[StyleSheet.absoluteFillObject,{width:'100%',height:'100%'}]} source={{uri:MEDIA_ENDPOINT+'/themes/'+(['palace','aurora','dunes'].includes(roomTheme)?roomTheme+'.jpg':encodeURIComponent(room.id)+'/'+roomTheme)}}/>}
-    {!audio&&<View style={split?{position:'absolute',top:0,left:0,width:'50%',height:pkHeight,overflow:'hidden'}:StyleSheet.absoluteFillObject}><RoomMedia onConnectionChange={setPrimaryConnected} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} autoCamera={!minimized&&(isHost?hostWantsCamera:onStage&&!!guestCallMode&&guestWantsCamera)} onCameraIntent={isHost?setHostWantsCamera:setGuestWantsCamera} autoMic={!minimized&&(isHost||guestRequestedMic||!!guestCallMode)} promptMic={!isHost&&onStage&&!!guestCallMode} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(videoCanPublish)+String(!!self?.muted)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/></View>}
+    {!audio&&<View style={split?{position:'absolute',top:0,left:0,width:'50%',height:pkHeight,overflow:'hidden'}:StyleSheet.absoluteFillObject}><RoomMedia onConnectionChange={setPrimaryConnected} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} autoCamera={!minimized&&(isHost?hostWantsCamera:onStage&&!!guestCallMode&&guestWantsCamera)} onCameraIntent={isHost?setHostWantsCamera:setGuestWantsCamera} autoMic={!minimized&&videoMicWanted&&(isHost||onStage)} promptMic onMicIntent={setVideoMicWanted} guestMount={guestMount} mutedSources={mutedSources} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(videoCanPublish)+String(!!self?.muted)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/></View>}
     {!audio&&split&&<View style={{position:'absolute',top:0,right:0,width:'50%',height:pkHeight,overflow:'hidden'}}><PkOpponent key={pk.id} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted}/></View>}
     {!audio&&split&&!keyboardOn&&<View pointerEvents="none" style={{position:'absolute',top:pkHeight,left:0,right:0,zIndex:1}}><PkScore pk={pk} roomId={room.id}/></View>}
     <Modal visible={!!(report||messageMenu)&&!minimized} transparent animationType="fade"
@@ -947,6 +963,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           </TouchableOpacity>
         </View>
         {!minimized&&!audio&&mediaControls&&<View style={S.cameraActions}>
+          <VideoMicButton controls={mediaControls} moderated={!!self?.muted}/>
           {mediaControls.cameraOn&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("تبديل الكاميرا")} disabled={mediaControls.busy}
             style={S.roomMenuTrigger} onPress={mediaControls.flip}><Text style={[S.roomControlGlyph,S.onVideo]}>⟲</Text></TouchableOpacity>}
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={mediaControls.cameraOn?ui("إغلاق الكاميرا"):ui("تشغيل الكاميرا")} disabled={mediaControls.busy}
@@ -963,6 +980,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {audio&&roomGame&&!minimized&&!keyboardOn&&<View testID="room-game-panel" style={{flex:3,minHeight:110,overflow:'hidden',backgroundColor:'#142747'}}><AudioRoomGame key={roomGame} table={audioTable} uid={userId} owner={room.ownerUid} people={people} act={membership.act} requestMic={requestGameMic} waiting={self?.waiting} renderSeat={gameMic}/></View>}
     {!audio&&<View pointerEvents="none" style={{height:Math.max(0,Math.min(200,roomViewport*.40-micStageHeight)),flexShrink:1}}/>}
 
+    <VideoGuestLayout audio={audio} attach={setGuestMount} controls={!audio&&guestId&&!minimized&&<>
+      {!isHost&&sourceButton(room.ownerUid,true)}
+      {guestId!==userId&&sourceButton(guestId,false)}
+    </>}>
     <View style={{flex:1,minHeight:0,overflow:'hidden',justifyContent:'flex-end'}}>
     {canApprove&&stagePanelVisible&&requests.length>0&&!minimized&&<ScrollView accessibilityLiveRegion="polite" style={mediaStyles.requests}>
       <Text style={S.white}>{ui("طلبات المقاعد")} ({requests.length})</Text>
@@ -980,6 +1001,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {chatVisible&&membership.state.slow>0&&<Text style={S.tiny}>{ui('مهلة الدردشة')} · {membership.state.slow} {ui('ثانية')}</Text>}
     {chatVisible&&!keyboardOn&&<ScrollView ref={chatRef} testID="room-chat-feed" style={S.chat} contentContainerStyle={{padding:7,flexGrow:1,justifyContent:'flex-end'}} onContentSizeChange={()=>chatRef.current?.scrollToEnd?.({animated:false})}><Text style={S.tiny}>{ui("اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.")}</Text>{[...legacyChat,...(membership.state?.chat||[])].filter(m=>!blocked.includes(m.userUid)).slice(-60).map(m=><TouchableOpacity key={m.id} onLongPress={()=>moderateMessage(m)} style={S.bubble}><Text style={S.white}><Text style={{color:GOLD}}>{m.userName||ui("مستخدم")}: </Text>{m.text}</Text></TouchableOpacity>)}</ScrollView>}
     </View>
+    </VideoGuestLayout>
     <RoomGiftSheet recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId} allowSelf={isHost}
         act={membership.act} onSelect={openGifts}/>} visible={giftOpen&&!minimized} recipientReady={recipientReady}
       gifts={GIFTS} allLabel="الكل" translate={ui}

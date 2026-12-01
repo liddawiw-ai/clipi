@@ -17,9 +17,14 @@ export async function checkRoomCapture(browser){
       import {createRoot} from 'react-dom/client';
       import {Room,Track,ConnectionState} from 'livekit-client';
       import {ConnectedMedia} from './App';
+      import VideoMicButton from './VideoMicButton';
+      import VideoGuestLayout from './VideoGuestLayout';
+      import {setInterfaceLanguage} from './interface-language.mjs';
       const participant=new Room().localParticipant;
       const runtime={Track,ConnectionState,useConnectionState:()=>window.connectionState,
-        useParticipants:()=>[],useTracks:()=>[]};
+        useParticipants:()=>[],useTracks:()=>window.hasGuest?[{participant:{identity:'guest'}}]:[],
+        isTrackReference:()=>true,VideoTrack:()=> <video data-testid="guest-camera"/>};
+      setInterfaceLanguage(window.testLang||'ar');
       function Fixture(){
         const [controls,setControls]=useState(null);
         const [config,setConfig]=useState(window.initialRoom);
@@ -31,12 +36,19 @@ export async function checkRoomCapture(browser){
             setCameraOn(enabled);
           };
         }
+        const [micOn,setMicOn]=useState(false),[wantsMic,setWantsMic]=useState(true);
+        const [mount,setMount]=useState(null);
+        if(window.simulateMic)participant.setMicrophoneEnabled=async enabled=>{window.micChanges.push(enabled);setMicOn(enabled)};
         window.updateRoom=setConfig;
         return <><ConnectedMedia key={config.session} runtime={{...runtime,useLocalParticipant:()=>({
-          localParticipant:participant,isCameraEnabled:cameraOn,isMicrophoneEnabled:false
-        })}} autoCamera={config.host&&!config.minimized&&hostWantsCamera} onCameraIntent={config.host?setHostWantsCamera:undefined} room={{ownerUid:'host'}} people={[]} guests={{}}
-          blocked={[]} onMediaControls={setControls} {...config}/>
+          localParticipant:participant,isCameraEnabled:cameraOn,isMicrophoneEnabled:micOn
+        })}} autoCamera={config.host&&!config.minimized&&hostWantsCamera} onCameraIntent={config.host?setHostWantsCamera:undefined} room={{ownerUid:'host'}} people={[]} guests={{guest:'Guest'}} guestMount={mount}
+          blocked={[]} onMediaControls={setControls} {...config} autoMic={config.autoMic&&wantsMic} onMicIntent={setWantsMic}/>
           {controls&&<><button disabled={controls.busy} onClick={controls.camera}>Camera</button><button onClick={controls.mic}>Mic</button></>}
+          {controls&&window.simulateMic&&<VideoMicButton controls={controls}/>}
+          {window.hasGuest&&<div style={{height:220,display:'flex',flexDirection:'column'}}>
+            <VideoGuestLayout attach={setMount}><div data-testid="comments" style={{flex:1,minWidth:0,overflow:'hidden'}}>Chat</div></VideoGuestLayout>
+          </div>}
           <output>{controls?'publisher':'viewer'}</output></>;
       }
       createRoot(document.querySelector('main')).render(<Fixture/>);
@@ -83,6 +95,32 @@ export async function checkRoomCapture(browser){
       expected.push([true,false]);
       await page.waitForFunction(length=>window.deviceRequests.length>=length,expected.length);
       assert.deepEqual(await page.evaluate(()=>window.deviceRequests),expected);
+    }
+    for(const [lang,width] of [['ar',320],['en',390]]){
+      await page.setViewportSize({width,height:640});
+      await page.goto('https://capture.local/');
+      await page.evaluate(lang=>{
+        window.testLang=lang;window.hasGuest=true;window.simulateMic=true;
+        window.micChanges=[];window.connectionState='connected';
+        window.initialRoom={audio:false,canPublish:false,autoMic:true,promptMic:true,session:1};
+      },lang);
+      await page.addStyleTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.css')).text});
+      await page.addScriptTag({content:script});
+      await page.locator('output').getByText('viewer').waitFor();
+      assert.deepEqual(await page.evaluate(()=>window.micChanges),[]);
+      await page.evaluate(()=>window.updateRoom({...window.initialRoom,canPublish:true}));
+      await page.waitForFunction(()=>window.micChanges.length===1);
+      const mic=page.locator('button[aria-pressed]');
+      await mic.click();
+      await page.waitForFunction(()=>window.micChanges.length===2);
+      await page.evaluate(()=>window.updateRoom({...window.initialRoom,canPublish:true,session:2}));
+      await mic.waitFor();await mic.click();
+      assert.deepEqual(await page.evaluate(()=>window.micChanges),[true,false,true]);
+      const tile=await page.locator('.clipi-guest-tile').boundingBox();
+      const chat=await page.getByTestId('comments').boundingBox();
+      assert.ok(tile.width>60&&tile.height>60);
+      assert.ok(lang==='ar'?tile.x+tile.width<=chat.x+1:chat.x+chat.width<=tile.x+1);
+      assert.ok(await page.locator('.clipi-guest-tile video').count());
     }
     // A new host can be waiting for LiveKit or for the room to become visible.
     await page.goto('https://capture.local/');

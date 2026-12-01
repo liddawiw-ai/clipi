@@ -1,0 +1,6 @@
+.clipi-guest-row{position:relative;display:flex;flex:1;flex-direction:row;min-height:0;min-width:0;overflow:hidden}
+.clipi-guest-side{display:flex;flex-direction:column;align-self:flex-end;align-items:stretch;gap:3px;width:clamp(72px,27%,116px);max-height:100%;margin-inline-end:9px}
+.clipi-guest-side:has(>.clipi-guest-tile:only-child:empty){display:none}
+.clipi-source-button{border:0;border-radius:8px;min-height:28px;font:600 12px system-ui;color:white;background:#152c29dc;cursor:pointer}
+.clipi-guest-tile{position:relative;min-height:0;width:100%;aspect-ratio:116/150;overflow:hidden;box-sizing:border-box;border:2px solid #d7ac58;border-radius:12px;background:#14201e;pointer-events:none}
+.clipi-guest-tile:empty{display:none}
