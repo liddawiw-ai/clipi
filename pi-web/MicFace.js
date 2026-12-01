@@ -2,9 +2,9 @@ import React from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 import {theme} from './ClipiTheme';
 
-export default function MicFace({main, person, host, locked, speaking}) {
+export default function MicFace({main, compact, person, host, locked, speaking}) {
   const portrait = person?.avatar?.startsWith('data:image/');
-  return <View pointerEvents="none" style={[s.seat, main && s.main, person && s.occupied,
+  return <View pointerEvents="none" style={[s.seat, main && s.main, compact && s.compact, person && s.occupied,
     host && s.host, speaking && s.live, person?.frame && s.frame]}>
     {portrait ? <Image source={{uri:person.avatar}} style={s.photo}/> : person?.avatar ?
       <Text style={s.avatar}>{person.avatar}</Text> : person?.name ?
@@ -20,6 +20,7 @@ export default function MicFace({main, person, host, locked, speaking}) {
 
 const s = StyleSheet.create({
   seat:{width:49,height:49,borderRadius:25,borderWidth:1,borderColor:'#AFCABD',backgroundColor:theme.paper,alignItems:'center',justifyContent:'center'},
+  compact:{width:31,height:31,borderRadius:16},
   main:{width:68,height:68,borderRadius:34},
   occupied:{backgroundColor:theme.mint,borderWidth:2,borderColor:'#79AD97'},
   host:{backgroundColor:theme.sand,borderColor:theme.brass},

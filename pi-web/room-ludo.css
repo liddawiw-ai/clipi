@@ -1,0 +1,7 @@
+.clipi-room-ludo-stage{display:flex;flex:1;flex-direction:column;gap:3px;min-height:0;padding:4px 5px;background:linear-gradient(145deg,#14283c,#1a3446 58%,#152b39);overflow:hidden}
+.clipi-room-ludo-grid{display:grid;flex:1;min-width:0;min-height:0;grid-template-columns:clamp(46px,14%,85px) minmax(0,1fr) clamp(46px,14%,85px);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:". top ." "left board right" ". bottom .";gap:2px}
+.clipi-room-ludo-grid.clipi-ludo-duel{grid-template-columns:minmax(0,1fr);grid-template-areas:"top" "board" "bottom"}
+.clipi-ludo-seat{box-sizing:border-box;min-width:0;max-width:90px;min-height:24px;align-self:center;justify-self:center;padding:2px 4px;border:1px solid var(--seat-color,#59748a);border-radius:10px;background:#172b3a;color:#fff;display:grid;justify-items:center;overflow:hidden}
+.clipi-ludo-seat[data-seat=left],.clipi-ludo-seat[data-seat=right]{width:100%}
+.clipi-ludo-seat[data-turn=true]{outline:2px solid #ffd880;outline-offset:1px;box-shadow:0 0 12px #f9c35488;background:#594526}
+.clipi-room-ludo-toolbar{display:flex;justify-content:center;align-items:center;gap:4px;flex-wrap:wrap}

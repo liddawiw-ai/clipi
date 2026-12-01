@@ -27,7 +27,7 @@ function IconAction({symbol,label,onPress,selected=false,disabled=false}){
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected,disabled}} onPress={onPress} disabled={disabled} style={{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:12,borderWidth:1,borderColor:colors.line,backgroundColor:selected?colors.green:'#21354a',opacity:disabled?.52:1}}><Text style={{fontSize:19,color:selected?'#20170c':colors.ink}}>{symbol}</Text></Pressable>;
 }
 const rules={ludo:'نزّل الحجر بالستة. ارجع حجر الخصم إذا وصلت لخانته خارج الخانات الآمنة. الستة تعطي رمية إضافية. يلزم العدد الدقيق لإيصال الأحجار الأربعة.',jackaroo:'على نفس الجهاز، اختر ورقة تمرّرها لشريكك عند التوزيع. الآس والملك ينزّلان حجرًا أو يتحركان ١ و١٣. الأربعة ترجع للخلف، السبعة تُقسَم بين حجرين، والجاك يبدّل حجرين. باقي الأوراق تتحرك بقيمتها والملكة ١٢. بعد تأمين أحجارك تلعب بأحجار زميلك.',pool:'المس القماش لتوجيه العصا، واختر القوة ثم اضرب. أول كرة ملوّنة تدخل بضربة صحيحة تحدد مجموعتك. بعد إنهاء مجموعتك أدخل الثمانية. الخطأ يعطي الخصم الكرة البيضاء باليد. إدخال الثمانية مبكرًا يخسّر الجولة.'};
-export function Play({g,me,names,send,busy,theme,kits=[],effects=[]}){
+export function Play({g,me,names,send,busy,theme,kits=[],effects=[],roomBoard}){
   const [cardIndex,setCardIndex]=useState(null),[piece,setPiece]=useState(null),[rollKey,setRollKey]=useState(0);
   const card=cardIndex===null?null:g.hands?.[me]?.[cardIndex];
   const previous=useRef(g);
@@ -60,15 +60,17 @@ export function Play({g,me,names,send,busy,theme,kits=[],effects=[]}){
   const {width}=useWindowDimensions();
   const cardWidth=Math.max(18,Math.min(49,Math.floor((width-48)/Math.max(1,g.hands?.[me]?.length||1))-6));
   const lastDie=g.die||Number(g.note?.match(/نتيجة النرد ([1-6])/)?.[1])||0;
+  const boardProps={fitHeight:true,fitWidth:!!roomBoard,kits,viewerSeat:Math.max(0,me),theme,game:g,
+    selectedPiece:piece,legalOptions:locked?[]:eligible,hintOption:piece!=null&&matches.length===1?matches[0].id:null,onPiece:tapPawn};
   return <View style={{flex:1,minHeight:0,gap:4}}>
     <Text accessibilityLiveRegion="polite" style={[styles.heading,{padding:5,fontSize:14,borderRadius:12,backgroundColor:g.winner!==null?'#805c20':myTurn?'#176348':'#28394f'}]}>{g.winner!==null?appText('فاز ')+winning:g.turn===me?appText('دورك · ')+names[me]:appText('الدور · ')+names[g.turn]}</Text>
     {pool?<BilliardTable kit={kits[g.turn]} theme={theme} game={g} me={me} locked={locked} send={send}/>:<>
-      <View style={styles.row}>{names.map((name,i)=><View key={i} style={{flexDirection:'row-reverse',alignItems:'center',gap:4,paddingVertical:4,paddingHorizontal:8,borderRadius:9,borderWidth:1,borderColor:i===g.turn?'#BB872F':'#ded6c8',backgroundColor:i===g.turn?'#f9e8af':'#f7f3e9'}}>
-        <View style={{width:9,height:9,borderRadius:5,backgroundColor:colorForSeat(g,i)}}/><Text style={{color:'#283d32',fontSize:12}}>{name+'  '+secured(i)+'/4'}</Text></View>)}</View>
-      <View style={{flex:1,minHeight:0,justifyContent:"center",alignItems:"center"}}><Board fitHeight kits={kits} viewerSeat={Math.max(0,me)} theme={theme} game={g} selectedPiece={piece} legalOptions={locked?[]:eligible} hintOption={piece!=null&&matches.length===1?matches[0].id:null} onPiece={tapPawn}/></View>
-      {!jack&&<View style={{flexDirection:'row-reverse',alignItems:'center',gap:6,height:68,flexShrink:0,overflow:'hidden'}}>
-        <View style={{width:70,height:68,flexShrink:0,alignItems:'center',justifyContent:'center'}}><Die royal={kits[g.turn]} value={lastDie} rollKey={rollKey} canRoll={myTurn&&!g.die} busy={busy} onRoll={()=>send({type:'roll'})}/></View>
-        <View style={{flex:1,minWidth:0,height:68,justifyContent:'center',alignItems:'flex-start'}}>
+      {!roomBoard&&<View style={styles.row}>{names.map((name,i)=><View key={i} style={{flexDirection:'row-reverse',alignItems:'center',gap:4,paddingVertical:4,paddingHorizontal:8,borderRadius:9,borderWidth:1,borderColor:i===g.turn?'#BB872F':'#ded6c8',backgroundColor:i===g.turn?'#f9e8af':'#f7f3e9'}}>
+        <View style={{width:9,height:9,borderRadius:5,backgroundColor:colorForSeat(g,i)}}/><Text style={{color:'#283d32',fontSize:12}}>{name+'  '+secured(i)+'/4'}</Text></View>)}</View>}
+      <View style={{flex:1,minHeight:0,justifyContent:"center",alignItems:"center"}}>{roomBoard?roomBoard(boardProps):<Board {...boardProps}/>}</View>
+      {!jack&&<View style={{flexDirection:'row-reverse',alignItems:'center',gap:6,height:roomBoard?49:68,flexShrink:0,overflow:'hidden'}}>
+        <View style={{width:70,height:roomBoard?49:68,flexShrink:0,alignItems:'center',justifyContent:'center'}}><Die compact={!!roomBoard} royal={kits[g.turn]} value={lastDie} rollKey={rollKey} canRoll={myTurn&&!g.die} busy={busy} onRoll={()=>send({type:'roll'})}/></View>
+        <View style={{flex:1,minWidth:0,height:roomBoard?49:68,justifyContent:'center',alignItems:'flex-start'}}>
           {!!g.die&&myTurn&&<Text numberOfLines={2} style={[styles.text,{fontSize:13,lineHeight:18}]}>{appText("المس الحجر المضيء لتحريكه")}</Text>}
         </View></View>}
       {jack&&<>{kits.some(Boolean)&&<View style={styles.row}>{names.map((name,i)=>kits[i]&&<View key={i} accessibilityLabel={name} style={{backgroundColor:'#173450',borderRadius:5,borderColor:'#efc26b',borderWidth:2,paddingHorizontal:8}}><Text style={{fontSize:15,color:'#efc26b'}}>✥</Text></View>)}</View>}{!!g.lastCard&&<LastCard card={g.lastCard} player={names[g.lastCard.seat]}/>}<Text style={styles.text}>{myTurn?(g.exchange?appText('اختر ورقة تمرّرها إلى شريكك'):card==null?appText('اختر ورقة من يدك'):eligible.some(o=>o.id.endsWith('/pass'))?appText('مرّر الورقة لإنهاء الدور'):appText('المس الحجر المضيء لاختيار الحركة')):appText('أوراقك')}</Text>

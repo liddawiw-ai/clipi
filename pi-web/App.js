@@ -1,3 +1,4 @@
+import {LudoPlayerMic} from './RoomLudoLayout';
 import LiveRoomMusic from './LiveRoomMusic';
 import {uiError,ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
 import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,RoomBans,FriendPicker,InviteInbox,MicFreedom} from './BroadcastFriends';
@@ -174,7 +175,7 @@ function RoomMicrophones({room,people=[],participants=[],lockedSlots=[],allMicsL
     const slot=audioSlot(person,room.ownerUid);
     if(slot!==null)seats.set(slot,person);
   }
-  function renderMic(slot){
+  function renderMic(slot,compact=false){
     const person=seats.get(slot);
     const main=slot===0;
     const locked=lockedSlots.includes(slot)||allMicsLocked;
@@ -184,11 +185,22 @@ function RoomMicrophones({room,people=[],participants=[],lockedSlots=[],allMicsL
       toggleMic,micOn});
     return <TouchableOpacity key={slot} ref={node=>{seatRefs.current[slot]=node}}
       testID={'room-mic-'+slot} accessibilityRole="button" accessibilityLabel={micName+(person?' · '+person.name:'')}
-      style={main?S.hostSeat:S.seatItem} disabled={!onSeat} onPress={()=>press(false)} onLongPress={()=>press(true)}>
-      <MicFace main={main} person={person} host={!!person&&person.uid===room.ownerUid}
+      style={compact?{alignItems:'center',minWidth:48,maxWidth:70,flexShrink:0}:main?S.hostSeat:S.seatItem} disabled={!onSeat} onPress={()=>press(false)} onLongPress={()=>press(true)}>
+      <MicFace compact={compact} main={main} person={person} host={!!person&&person.uid===room.ownerUid}
         locked={locked} speaking={!!live?.isMicrophoneEnabled&&!person?.muted}/>
-      <Text numberOfLines={1} style={[main?S.hostSeatName:S.tiny,S.micCaption]}>{person?.name||(main?micName:slot)}</Text>
+      <Text numberOfLines={1} style={[!compact&&main?S.hostSeatName:S.tiny,S.micCaption,compact&&{fontSize:10}]}>{person?.name||(main?micName:slot)}</Text>
     </TouchableOpacity>;
+  }
+  if(gameSeats?.ludo){
+    const outside=Array.from({length:AUDIO_GUEST_SEATS},(_,i)=>i+1).filter(slot=>
+      !gameSeats.players.includes(seats.get(slot)?.uid)&&(seats.has(slot)||gameSeats.show));
+    return <View style={{flexDirection:'row',alignItems:'center',minHeight:41,gap:3,paddingHorizontal:6}}>
+      {!gameSeats.players.includes(room.ownerUid)&&renderMic(0,true)}
+      <ScrollView horizontal style={{flex:1}} contentContainerStyle={{alignItems:'center',gap:3}}>
+        {outside.map(slot=>renderMic(slot,true))}
+      </ScrollView>
+      <Small title={ui(gameSeats.show?'إخفاء المايكات الفارغة':'المايكات')} onPress={gameSeats.toggle}/>
+    </View>;
   }
   return gameSeats?<>{!gameSeats.players.includes(room.ownerUid)&&renderMic(0)}<Small title={ui("المايكات")} onPress={gameSeats.toggle}/>{gameSeats.show&&<View style={S.seatGrid}>{Array.from({length:AUDIO_GUEST_SEATS},(_,i)=>renderMic(i+1))}</View>}</>:<>{renderMic(0)}<View style={S.seatGrid}>{Array.from({length:AUDIO_GUEST_SEATS},(_,i)=>renderMic(i+1))}</View></>;
 }
@@ -474,6 +486,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const pkHeight='54%';
 
   const audioTable=membership.state?.audioTable,roomGame=audioTable?.kind;
+  const ludoInRoom=roomGame==='ludo';
+  const ludoFinished=ludoInRoom&&audioTable.game?.winner!=null;
+  const ludoStage=ludoInRoom&&!ludoFinished&&!keyboardOn;
   useEffect(()=>{
     const events=membership.state?.giftEvents;
     if(!Array.isArray(events))return;
@@ -618,8 +633,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     try{await membership.act('audioMode',{kind,rev:audioTable?.rev||0,confirm});setRoomMenu(null);}
     catch(e){Alert.alert(ui('الغرفة'),uiError(e));}
   }
-  function gameMic(person){
+  function gameMic(person,details){
     const slot=audioSlot(person,room.ownerUid);
+    if(details)return <LudoPlayerMic person={person.uid===userId?{...person,avatar}:person} viewer={userId}
+      host={person.uid===room.ownerUid} act={membership.act} micOn={mediaControls?.micOn} secured={details.secured}
+      onPress={anchor=>onSeat({slot,person,anchor,micName:person.name,toggleMic:mediaControls?.mic,micOn:mediaControls?.micOn})}/>;
     let anchor;
     return <TouchableOpacity ref={node=>{anchor=node;}} accessibilityRole="button" accessibilityLabel={person.name} onPress={()=>onSeat({slot,person,anchor,micName:person.name,toggleMic:mediaControls?.mic,micOn:mediaControls?.micOn})}><Text numberOfLines={1} style={{maxWidth:88,color:'#fff',textAlign:'center'}}>{(person.uid===room.ownerUid?'♛ ':'')+(person.muted?'🔇 ':'🎙 ')+person.name}</Text></TouchableOpacity>;
   }
@@ -923,6 +941,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       <Small title={ui("رجوع")} onPress={isHost?closeHostedRoom:exitRoomOnce}/>
     </View>;
   }
+  const ludoChatHeight=chatVisible?Math.max(64,Math.min(120,roomViewport*.14))
+    :canApprove&&stagePanelVisible&&requests.length?88:22;
   return <KeyboardAvoidingView style={[S.room,{backgroundColor:audio?theme.canvas:theme.ink}]} behavior={Platform.OS==='ios'?'padding':undefined}>
     <StatusBar barStyle="dark-content"/>
     {audio&&(!roomTheme||officialHelp)&&<GoldFrame stage tone="audioRoom"/>}
@@ -980,16 +1000,16 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           locale={locale} act={membership.act} lastGiftId={lastGiftId}
           onProfile={()=>onHostProfile(room.ownerUid,hostSummary.profileName||room.ownerName||room.host,hostPhoto)}/>}
     </View>
-    {audio&&<RoomMedia gameSeats={roomGame?{players:audioTable.players,show:showAudioSeats,toggle:()=>setShowAudioSeats(v=>!v)}:null} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} autoMic={!minimized} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(audioCanPublish)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/>}
+    {audio&&<RoomMedia gameSeats={roomGame&&!ludoFinished?{ludo:ludoInRoom,players:audioTable.players,show:showAudioSeats,toggle:()=>setShowAudioSeats(v=>!v)}:null} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} autoMic={!minimized} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(audioCanPublish)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/>}
     </View>
-    {audio&&roomGame&&!minimized&&!keyboardOn&&<View testID="room-game-panel" style={{flex:3,minHeight:110,overflow:'hidden',backgroundColor:'#142747'}}><AudioRoomGame key={roomGame} table={audioTable} uid={userId} owner={room.ownerUid} people={people} act={membership.act} requestMic={requestGameMic} waiting={self?.waiting} renderSeat={gameMic}/></View>}
+    {audio&&roomGame&&!minimized&&!keyboardOn&&<View testID="room-game-panel" style={ludoInRoom?{flex:ludoFinished?0:1,minHeight:ludoFinished?83:120,overflow:'hidden'}:{flex:3,minHeight:110,overflow:'hidden',backgroundColor:'#142747'}}><AudioRoomGame key={roomGame} table={audioTable} uid={userId} owner={room.ownerUid} people={people} act={membership.act} requestMic={requestGameMic} waiting={self?.waiting} renderSeat={gameMic}/></View>}
     {!audio&&<View pointerEvents="none" style={{height:Math.max(0,Math.min(200,roomViewport*.40-micStageHeight)),flexShrink:1}}/>}
 
     <VideoGuestLayout audio={audio} attach={setGuestMount} controls={!audio&&!minimized&&(guestId||mutedSources.includes(room.ownerUid))&&<>
       {!isHost&&sourceButton(room.ownerUid,true)}
       {guestId&&guestId!==userId&&sourceButton(guestId,false)}
     </>}>
-    <View style={{flex:1,minHeight:0,overflow:'hidden',justifyContent:'flex-end'}}>
+    <View style={{flex:ludoStage?0:1,height:ludoStage?ludoChatHeight:undefined,minHeight:0,overflow:'hidden',justifyContent:'flex-end'}}>
     {canApprove&&stagePanelVisible&&requests.length>0&&!minimized&&<ScrollView accessibilityLiveRegion="polite" style={mediaStyles.requests}>
       <Text style={S.white}>{ui("طلبات المقاعد")} ({requests.length})</Text>
       {requests.map(item=><View key={item.uid} style={S.seatRequest}>

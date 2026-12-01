@@ -45,7 +45,7 @@ export function PlayingCard({rank,suit,enabled,selected,onPress,royal,width=49})
 }
 
 const tumbleFrames=[[3,-15,-2],[6,9,-5],[2,18,-6],[5,-8,-4],[1,5,-1],[4,-3,0]];
-export function Die({value,rollKey,canRoll,busy,onRoll,royal}){
+export function Die({value,rollKey,canRoll,busy,onRoll,royal,compact}){
   const [motionLimited,setMotionLimited]=useState(false),[step,setStep]=useState(-1);
   const previousRoll=useRef(rollKey);
   useEffect(()=>{
@@ -70,7 +70,7 @@ export function Die({value,rollKey,canRoll,busy,onRoll,royal}){
   const pips={1:[[1,1]],2:[[0,0],[2,2]],3:[[0,0],[1,1],[2,2]],4:[[0,0],[2,0],[0,2],[2,2]],5:[[0,0],[2,0],[1,1],[0,2],[2,2]],6:[[0,0],[2,0],[0,1],[2,1],[0,2],[2,2]]};
   const id=React.useId().replace(/[^a-zA-Z0-9_-]/g,'');
   const paint=name=>'url(#'+id+name+')';
-  const die=<svg aria-hidden="true" width="64" height="62" viewBox="0 0 100 100" style={{display:'block',transform:'translateY('+rise+'px) rotate('+rotation+'deg)'}}>
+  const die=<svg aria-hidden="true" width={compact?47:64} height={compact?45:62} viewBox="0 0 100 100" style={{display:'block',transform:'translateY('+rise+'px) rotate('+rotation+'deg)'}}>
     <defs>
       <linearGradient id={id+'red'} x2=".75" y2="1"><stop stopColor={royal?"#fff4a0":"#ff7977"}/><stop offset=".33" stopColor={royal?"#d99b31":"#f4384e"}/><stop offset="1" stopColor={royal?"#90522b":"#a01031"}/></linearGradient>
       <linearGradient id={id+'blue'} x2=".85" y2="1"><stop stopColor="#538eff"/><stop offset=".55" stopColor="#275ccc"/><stop offset="1" stopColor="#142f83"/></linearGradient>
@@ -86,7 +86,7 @@ export function Die({value,rollKey,canRoll,busy,onRoll,royal}){
     </g>)}
   </svg>;
   if(canRoll)return <button type="button" aria-label={ui('ارمِ النرد')} disabled={busy} onClick={onRoll}
-    style={{display:'grid',placeItems:'center',width:68,height:66,padding:0,border:0,borderRadius:14,background:'transparent',cursor:busy?'wait':'pointer'}}>{die}</button>;
+    style={{display:'grid',placeItems:'center',width:compact?49:68,height:compact?47:66,padding:0,border:0,borderRadius:14,background:'transparent',cursor:busy?'wait':'pointer'}}>{die}</button>;
   if(!value&&step<0)return null;
   return <span role="img" aria-label={ui('نتيجة النرد')+' '+value}>{die}</span>;
 }
