@@ -980,9 +980,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {audio&&roomGame&&!minimized&&!keyboardOn&&<View testID="room-game-panel" style={{flex:3,minHeight:110,overflow:'hidden',backgroundColor:'#142747'}}><AudioRoomGame key={roomGame} table={audioTable} uid={userId} owner={room.ownerUid} people={people} act={membership.act} requestMic={requestGameMic} waiting={self?.waiting} renderSeat={gameMic}/></View>}
     {!audio&&<View pointerEvents="none" style={{height:Math.max(0,Math.min(200,roomViewport*.40-micStageHeight)),flexShrink:1}}/>}
 
-    <VideoGuestLayout audio={audio} attach={setGuestMount} controls={!audio&&guestId&&!minimized&&<>
+    <VideoGuestLayout audio={audio} attach={setGuestMount} controls={!audio&&!minimized&&(guestId||mutedSources.includes(room.ownerUid))&&<>
       {!isHost&&sourceButton(room.ownerUid,true)}
-      {guestId!==userId&&sourceButton(guestId,false)}
+      {guestId&&guestId!==userId&&sourceButton(guestId,false)}
     </>}>
     <View style={{flex:1,minHeight:0,overflow:'hidden',justifyContent:'flex-end'}}>
     {canApprove&&stagePanelVisible&&requests.length>0&&!minimized&&<ScrollView accessibilityLiveRegion="polite" style={mediaStyles.requests}>
