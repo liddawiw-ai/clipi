@@ -3,122 +3,75 @@ import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 
 export async function checkPkPanel(browser){
-  const appDir=fileURLToPath(new URL('../../',import.meta.url));
-  const bundle=await build({
-    absWorkingDir:appDir,write:false,bundle:true,loader:{'.js':'jsx'},
-    alias:{'react-native':'react-native-web'},
-    define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'},
-    stdin:{resolveDir:appDir,loader:'jsx',contents:`
-      import React,{useEffect,useState} from 'react';
-      import {createRoot} from 'react-dom/client';
-      import {setInterfaceLanguage} from './interface-language.mjs';
-      import PkChallenges from './PkChallenges';
-      setInterfaceLanguage('ar');
-      function Host(){
-        const [open,setOpen]=useState(false),[room,setRoom]=useState({});
-        useEffect(()=>{window.roomUpdate=setRoom},[]);
-        return <><button onClick={()=>setOpen(true)}>PK menu</button>
-          <PkChallenges uid={window.host} act={window.roomAction} open={open}
-            onOpen={()=>setOpen(true)} onClose={()=>setOpen(false)} {...room}/></>;
-      }
-      createRoot(document.querySelector('main')).render(<Host/>);
-    `}
-  });
-  const controls=page=>page.locator('[aria-modal="true"]');
-  let challenge=null,failAccept=false,autoAvailable=false,round=0;
-  const actions=[];
-  let holdList=false,releaseList;
+ const dir=fileURLToPath(new URL('../../',import.meta.url));
+ const bundle=await build({absWorkingDir:dir,write:false,bundle:true,outfile:'pk.js',
+  loader:{'.js':'jsx','.mp3':'dataurl','.jpg':'dataurl','.png':'dataurl','.gif':'dataurl'},
+  alias:{'react-native':'react-native-web'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'},
+  stdin:{resolveDir:dir,loader:'jsx',contents:`
+   import React,{useState} from 'react';
+   import {createRoot} from 'react-dom/client';
+   import {setInterfaceLanguage} from './interface-language.mjs';
+   import PkChallenges from './PkChallenges';
+   setInterfaceLanguage('ar');
+   function Room(){
+    const [count,setCount]=useState(0);
+    window.roomCount=setCount;
+    return <PkChallenges uid="self" count={count} act={async(op,input)=>{
+     const result=await window.requestPk(op,input);setCount(result.incoming.length);return result;
+    }}/>;
+   }createRoot(document.querySelector('main')).render(<Room/>);`}});
 
-  async function openHost(uid){
-    const page=await browser.newPage();
-    await page.exposeFunction('roomAction',(op,extra)=>{
-      actions.push([uid,op]);
-      if(uid==='host'&&op==='pkList'&&holdList){
-        holdList=false;
-        const old={challenge,serverTime:1000,hosts:[]};
-        return new Promise(resolve=>{releaseList=()=>resolve(old);});
-      }
-      if(op==='pkInvite')challenge={id:'round-'+(++round),toUid:'guest',state:'pending',expires:1060};
-      if(op==='pkAuto'&&autoAvailable&&!challenge)challenge={id:'auto-'+(++round),fromUid:uid,toUid:'guest',state:'pending',expires:1060};
-      if(op==='pkAccept'){
-        assert.equal(extra.id,challenge.id);
-        if(failAccept)throw Error('Connection failed');
-        challenge={...challenge,state:'active',expires:1300};
-      }
-      if(op==='pkEnd')challenge=null;
-      return {challenge,serverTime:1000,hosts:[{room:'room-b',name:'Guest'}]};
-    });
-    await page.setContent('<main></main>');
-    await page.evaluate(host=>{window.host=host},uid);
-    await page.addScriptTag({content:bundle.outputFiles[0].text});
-    await page.waitForFunction(()=>typeof window.roomUpdate==='function');
-    return page;
+ const page=await browser.newPage({viewport:{width:360,height:640}});
+ const calls=[],hosts=[{uid:'sam',room:'r1',name:'Sam',friend:1,avatar:'🌹'},{uid:'ali',room:'r2',name:'Ali'}];
+ let incoming=[],challenge=null,hold=false,release;
+ await page.exposeFunction('requestPk',async(op,input)=>{
+  calls.push(op);
+  if(op==='pkList'&&hold){
+   hold=false;const snapshot={hosts,incoming:[],challenge:null,serverTime:1000};
+   return new Promise(resolve=>{release=()=>resolve(snapshot)});
   }
-  const host=await openHost('host'),guest=await openHost('guest');
-  try{
-    for(const source of ['room','list']){
-      await host.getByText('PK menu',{exact:true}).click();
-      await host.getByText('دعوة PK',{exact:true}).click();
-      await host.getByText(/بانتظار قبول الدعوة/).waitFor();
-      await guest.evaluate(id=>window.roomUpdate({invitationId:id}),challenge.id);
-      const accept=guest.getByText('قبول',{exact:true});
-      await accept.waitFor();
-      if(source==='room'){
-        failAccept=true;await accept.click();
-        await guest.getByText('Connection failed',{exact:true}).waitFor();
-        failAccept=false;
-      }
-      await accept.click();
-      await controls(guest).waitFor({state:'detached',timeout:3000});
-      const snapshot={activePk:{...challenge,serverTime:1000}};
-      if(source==='room')await host.evaluate(state=>window.roomUpdate(state),snapshot);
-      await controls(host).waitFor({state:'detached',timeout:6500});
-      assert.equal(challenge.state,'active');
-      const endCount=actions.filter(([,op])=>op==='pkEnd').length;
-      assert.equal(endCount,source==='room'?0:1);
-      // Opening management is deliberate. Later polls for this round must leave it open.
-      await guest.getByText('PK menu',{exact:true}).click();
-      await guest.evaluate(state=>window.roomUpdate(state),snapshot);
-      await guest.getByText('إنهاء',{exact:true}).waitFor();
-      await guest.getByText('إغلاق',{exact:true}).click();
-      assert.equal(challenge.state,'active');
-      await host.evaluate(state=>window.roomUpdate(state),snapshot);
-      await host.getByText('PK menu',{exact:true}).click();
-      await host.getByText('إنهاء',{exact:true}).click();
-      await host.getByText('دعوة PK',{exact:true}).waitFor();
-      await host.getByText('إغلاق',{exact:true}).click();
-      for(const p of [guest,host])await p.evaluate(()=>window.roomUpdate({}));
-    }
-    holdList=true;
-    await host.getByText('PK menu',{exact:true}).click();
-    await host.waitForFunction(()=>document.querySelector('[aria-modal="true"]'));
-    await host.getByText('دعوة PK',{exact:true}).click({timeout:2000});
-    await host.getByText(/بانتظار قبول الدعوة/).waitFor();
-    assert.equal(typeof releaseList,'function');
-    releaseList();
-    await host.getByText('إنهاء',{exact:true}).click();
-    await host.getByText('دعوة PK',{exact:true}).waitFor();
-    console.log('PASS a slow host list allows an invitation and cannot overwrite its newer result');
-    const search=host.getByRole('button',{name:'بحث تلقائي عن منافس'});
-    const stop=host.getByRole('button',{name:'إيقاف البحث'});
-    await search.click();
-    await host.getByText('جارٍ البحث عن مضيف متاح…').waitFor();
-    await stop.click();
-    await search.waitFor();
-    autoAvailable=true;
-    await search.click();
-    await host.getByText(/بانتظار قبول الدعوة/).waitFor();
-    await stop.click();
-    await search.waitFor();
-    assert.equal(challenge,null);
-    await search.click();
-    await host.getByText(/بانتظار قبول الدعوة/).waitFor();
-    await guest.evaluate(id=>window.roomUpdate({invitationId:id}),challenge.id);
-    await guest.getByText('قبول',{exact:true}).click();
-    await controls(guest).waitFor({state:'detached'});
-    await controls(host).waitFor({state:'detached',timeout:8000});
-    assert.equal(challenge.state,'active');
-    console.log('PASS auto PK search, stop, cancel invitation and accept on the other host');
-    console.log('PASS both hosts return to the live PK after acceptance and retain manual end controls');
-  }finally{await Promise.all([guest.close(),host.close()])}
+  if(op==='pkInvite'){assert.equal(input.targetRoom,'r2');challenge={id:'r',state:'pending',fromUid:'self',expires:1060};}
+  if(op==='pkReject')incoming=incoming.filter(p=>p.id!==input.id);
+  if(op==='pkAccept'){assert.equal(input.id,'3');incoming=[];challenge={id:'3',state:'active',fromUid:'p3',expires:1300};}
+  if(op==='pkEnd')challenge=null;
+  return {hosts,incoming,challenge,serverTime:1000};
+ });
+ try{
+  await page.setContent('<html dir="rtl"><main style="position:fixed;right:12px;bottom:12px"></main></html>');
+  await page.addStyleTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.css')).text});
+  await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
+  const button=page.getByRole('button',{name:'PK',exact:true}),dialog=page.getByRole('dialog');
+  await button.click();
+  await dialog.getByRole('button',{name:/Sam/}).waitFor();
+  assert.equal(await dialog.getByText('Ali').count(),0);
+  const a=await button.boundingBox(),b=await dialog.boundingBox();
+  assert.ok(b.x>=0&&b.x+b.width<=360&&Math.abs(a.y-b.y-b.height)<=10);
+  assert.equal(await dialog.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+  await dialog.getByRole('button',{name:'بحث',exact:true}).click();
+  await dialog.getByText('Ali').waitFor();
+  assert.deepEqual(calls,['pkList']);
+  hold=true;
+  for(let i=0;i<70&&!release;i++)await page.waitForTimeout(100);
+  assert.ok(release);
+  await dialog.getByRole('button',{name:'Ali'}).click();
+  await dialog.getByText(/بانتظار قبول الدعوة/).waitFor();
+  release();
+  await dialog.getByRole('button',{name:'إنهاء'}).click();
+  await dialog.getByRole('button',{name:'بحث',exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'detached'});
+  incoming=[1,2,3].map(id=>({id:String(id),fromUid:'p'+id,name:'Caller '+id,avatar:'🌿'}));
+  await page.evaluate(()=>window.roomCount(3));await page.getByRole('status').filter({hasText:'3'}).waitFor();
+  assert.equal(await dialog.count(),0);
+  await button.click();
+  const row=name=>dialog.locator('.pk-person').filter({hasText:name});
+  await row('Caller 1').getByText('رفض').click();
+  await page.getByRole('status').filter({hasText:'2'}).waitFor();
+  await row('Caller 3').getByText('قبول').click();
+  await dialog.waitFor({state:'detached'});assert.equal(await page.getByRole('status').count(),0);
+  await button.click();await dialog.getByText('إنهاء').click();
+  await dialog.getByText('بحث',{exact:true}).waitFor();
+  assert.equal(calls.filter(op=>op==='pkInvite').length,1);
+  console.log('PASS anchored Pi PK chooser, manual search, friend identity, badge, reject one, select and accept, and end the round');
+ }finally{await page.close()}
 }

@@ -10,7 +10,8 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
   current.current={onEntry,onExit,username,equipped,avatar};
   const known=useRef(null),sequence=useRef(0),lastApplied=useRef(0),alive=useRef(true);
   const [supportBalance,setSupportBalance]=useState(null);
-  const lastBalanceResponse=useRef(0);
+  const lastBalanceResponse=useRef(0),lastPkCount=useRef(0);
+  const [pkInvitationCount,setPkInvitationCount]=useState(0);
   async function act(op,extra={}){
     const index=++sequence.current;
     const account=auth().currentUser;
@@ -24,6 +25,10 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
         if(op==='poll'&&[403,404].includes(response.status)){current.current.onExit(ui(data.error));return}
       }
       throw Error(ui(data.error)||ui("تعذّر الاتصال بالغرفة"));
+    }
+    const count=extra.picker&&Array.isArray(data.incoming)?data.incoming.length:data.pkInvitationCount;
+    if(alive.current&&Number.isInteger(count)&&index>lastPkCount.current){
+      lastPkCount.current=index;setPkInvitationCount(count);
     }
     const diamonds=data.senderDiamonds??data.supportBalance;
     if(alive.current&&index>lastBalanceResponse.current&&Number.isSafeInteger(diamonds)){
@@ -69,5 +74,5 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     timer=setTimeout(poll,3500);
     return()=>{stopped=true;clearTimeout(timer)};
   },[roomId,joined]);
-  return {state,supportBalance,error,pinRequired,joining,join,act,session};
+  return {state,pkInvitationCount,supportBalance,error,pinRequired,joining,join,act,session};
 }

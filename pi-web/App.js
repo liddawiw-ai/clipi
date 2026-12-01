@@ -389,7 +389,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const {height:roomViewport}=useWindowDimensions();
   const audio=room.type==='audio';
   const [showAudioSeats,setShowAudioSeats]=useState(false);
-  const [pkOpen,setPkOpen]=useState(false);
   const [primaryConnected,setPrimaryConnected]=useState(false);
 
   const officialHelp=room.id===helpRoom.id;
@@ -929,7 +928,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     </Modal>
     {roomSettings}
     {!!room.entryNotice&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{room.entryNotice}</Text>}
-    {!audio&&isHost&&!officialHelp&&<PkChallenges invitationId={membership.state?.pkInvitationId} activePk={pk} act={membership.act} uid={userId} open={pkOpen&&!minimized} onOpen={()=>setPkOpen(true)} onClose={()=>setPkOpen(false)}/>}
     {shareSheet}
     <View collapsable={false} testID="room-mic-stage" onLayout={e=>setMicStageHeight(Math.round(e.nativeEvent.layout.height))}>
     <View style={S.roomTop} testID="room-header">
@@ -1018,7 +1016,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         </View>
         {!keyboardOn&&<>
           {audio&&isHost&&!officialHelp&&<RoomAction icon="🎮" label={appText("الألعاب")} active={!!roomGame} onPress={()=>setRoomMenu("roomGames")}/>}
-          {!audio&&isHost&&<RoomAction icon="PK" label="PK" active={pkOpen} onPress={()=>setPkOpen(true)}/>}
+          {!audio&&isHost&&<PkChallenges act={membership.act} uid={userId} count={membership.pkInvitationCount} activePk={pk}/>}
           {canApprove&&<RoomAction icon="👥" label={broadcast.invite} onPress={()=>setRoomMenu('friends')}/>}
           <RoomAction icon="▦" label={ui("إعدادات الغرفة")} onPress={()=>setRoomMenu('settings')}/>
           <RoomAction icon={speakerMuted?'🔇':'🔊'} label={speakerMuted?ui("تشغيل سماعة الغرفة"):ui("كتم سماعة الغرفة")}

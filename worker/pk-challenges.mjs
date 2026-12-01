@@ -1,5 +1,6 @@
 // PK invitation lifecycle. Does not change LiveKit sessions or gift ledgers.
 import {inviteAvailablePkHost} from './pk-auto-search.mjs';
+import {settlePkInvites,liveSender,pkDirectory,incomingPk} from './pk-inbox.mjs';
 export const pkSchema=[
  "CREATE TABLE IF NOT EXISTS pk_gift_clock(sender TEXT NOT NULL,nonce TEXT NOT NULL,stamp INTEGER NOT NULL,PRIMARY KEY(sender,nonce))",
  "CREATE TABLE IF NOT EXISTS pk_video_host(room TEXT PRIMARY KEY,uid TEXT NOT NULL,title TEXT NOT NULL)",
@@ -7,16 +8,16 @@ export const pkSchema=[
  "CREATE INDEX IF NOT EXISTS pk_from_host_state ON pk_challenge(fromUid,state,expires)",
  "CREATE INDEX IF NOT EXISTS pk_to_host_state ON pk_challenge(toUid,state,expires)",
  "CREATE INDEX IF NOT EXISTS pk_from_room ON pk_challenge(fromRoom,created DESC)",
- "CREATE INDEX IF NOT EXISTS pk_to_room ON pk_challenge(toRoom,created DESC)"
+ "CREATE INDEX IF NOT EXISTS pk_to_room ON pk_challenge(toRoom,created DESC)",settlePkInvites
 ];
 export async function pkSnapshot(q,room,now,hostUid=null){
  // Polls are read-only. Derive expiry here even when neither host opens the PK panel.
- const p=await q(`SELECT * FROM pk_challenge WHERE (fromRoom=? OR toRoom=?) AND
+ const p=await q(`SELECT *,COUNT(*) OVER(PARTITION BY state) AS count FROM pk_challenge WHERE (fromRoom=? OR toRoom=?) AND
    ((state IN ('active','finished') AND started IS NOT NULL AND expires>?) OR
-    (state='pending' AND toRoom=? AND toUid=? AND expires>?))
-   ORDER BY created DESC LIMIT 1`,room,room,now-20,room,hostUid,now).first();
+    (state='pending' AND toRoom=? AND toUid=? AND expires>? AND ${liveSender}))
+   ORDER BY CASE state WHEN 'active' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END,created DESC LIMIT 1`,room,room,now-20,room,hostUid,now,now-90).first();
  if(!p)return null;
- if(p.state==='pending')return {id:p.id,state:'pending'};
+ if(p.state==='pending')return {id:p.id,state:'pending',count:p.count};
  const score=await q(`SELECT
    COALESCE(SUM(CASE WHEN g.room=? AND g.host=? THEN g.cost ELSE 0 END),0) AS first,
    COALESCE(SUM(CASE WHEN g.room=? AND g.host=? THEN g.cost ELSE 0 END),0) AS second
@@ -30,13 +31,16 @@ export async function pkOperation({q,input,room,user,host,type,now,json}){
  const op=input.op;
  if(!host||type!=='video')return json({error:'PK is available to video hosts only'},403);
  await q("UPDATE pk_challenge SET state=CASE WHEN state='active' THEN 'finished' ELSE 'expired' END WHERE state IN ('pending','active') AND expires<=?",now).run();
- const live=await q("SELECT v.room,v.uid,v.title,m.name FROM pk_video_host v JOIN room_member m ON m.room=v.room AND m.uid=v.uid WHERE v.room<>? AND v.uid<>? AND m.seen>=? AND m.banned=0 AND m.seat>=0 ORDER BY m.seen DESC LIMIT 50",room,user,now-90).all();
  if(op==='pkAuto'){
   await inviteAvailablePkHost(q,room,user,now);
  }else if(op==='pkInvite'){
-  const target=live.results.find(v=>v.room===input.targetRoom);
-  if(!target)return json({error:'Host is not available'},409);
-  const inserted=await q("INSERT INTO pk_challenge(id,fromRoom,toRoom,fromUid,toUid,state,created,expires) SELECT ?,?,?,?,?,'pending',?,? WHERE NOT EXISTS(SELECT 1 FROM pk_challenge WHERE state IN ('pending','active') AND expires>? AND (fromUid IN (?,?) OR toUid IN (?,?)))",crypto.randomUUID(),room,target.room,user,target.uid,now,now+60,now,user,target.uid,user,target.uid).run();
+  const inserted=await q(`INSERT INTO pk_challenge(id,fromRoom,toRoom,fromUid,toUid,state,created,expires)
+   SELECT ?,?,v.room,?,v.uid,'pending',?,? FROM pk_video_host v JOIN room_member m ON m.room=v.room AND m.uid=v.uid
+   WHERE v.room=? AND v.room<>? AND v.uid<>? AND m.seen>=? AND m.banned=0 AND m.seat>=0
+   AND NOT EXISTS(SELECT 1 FROM pk_challenge c WHERE expires>? AND
+     ((state='active' AND (c.fromUid IN (?,v.uid) OR c.toUid IN (?,v.uid)))
+      OR (state='pending' AND c.fromUid=?)))`,crypto.randomUUID(),room,user,now,now+60,
+     input.targetRoom||'',room,user,now-90,now,user,user,user).run();
   if(!inserted.meta.changes)return json({error:'A PK request is already pending or active'},409);
  }else if(op==='pkAccept'||op==='pkReject'){
   const updated=await q("UPDATE pk_challenge SET state=?,started=?,expires=CASE WHEN ?='active' THEN ? ELSE expires END WHERE id=? AND toRoom=? AND toUid=? AND state='pending' AND expires>? AND EXISTS(SELECT 1 FROM room_member m WHERE m.room=fromRoom AND m.uid=fromUid AND m.seen>=? AND m.banned=0 AND m.seat>=0)",op==='pkAccept'?'active':'rejected',op==='pkAccept'?now:null,op==='pkAccept'?'active':'rejected',now+300,String(input.id||''),room,user,now,now-90).run();
@@ -45,6 +49,10 @@ export async function pkOperation({q,input,room,user,host,type,now,json}){
   const updated=await q("UPDATE pk_challenge SET state=CASE WHEN state='pending' THEN 'cancelled' ELSE 'finished' END,expires=MIN(expires,?) WHERE id=? AND ((fromRoom=? AND fromUid=?) OR (toRoom=? AND toUid=?)) AND state IN ('pending','active') AND (?=0 OR state='pending')",now,String(input.id||''),room,user,room,user,Number(input.pendingOnly===true)).run();
   if(!updated.meta.changes)return json({error:'PK session is no longer available'},409);
  }
- const challenge=await q("SELECT * FROM pk_challenge WHERE ((fromRoom=? AND fromUid=?) OR (toRoom=? AND toUid=?)) AND state IN ('pending','active') AND expires>? ORDER BY created DESC LIMIT 1",room,user,room,user,now).first();
- return json({hosts:live.results,challenge:challenge||null,serverTime:now});
+ const challenge=await q("SELECT * FROM pk_challenge WHERE ((fromRoom=? AND fromUid=?) OR (toRoom=? AND toUid=?)) AND state IN ('pending','active') AND expires>? ORDER BY CASE WHEN state='active' THEN 0 WHEN fromUid=? THEN 1 ELSE 2 END,created DESC,rowid DESC LIMIT 1",room,user,room,user,now,user).first();
+ const picker=input.picker===true;
+ const known=JSON.stringify(Array.isArray(input.knownAvatars)?input.knownAvatars.slice(0,256).filter(id=>typeof id==='string'&&id.length<=128):[]);
+ const hosts=op==='pkList'||!picker?await pkDirectory(q,room,user,now,known):undefined;
+ const incoming=picker?await incomingPk(q,room,user,now,known):undefined;
+ return json({hosts,incoming,challenge:challenge||null,serverTime:now});
 }

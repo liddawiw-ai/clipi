@@ -75,3 +75,40 @@ test('both host-call modes require acceptance, can be cancelled and release the 
     assert.equal((await cmd(host,'',{},'/token')).publisher,true);
   }
 });
+
+test('PK directory uses mutual friends; accepting one request clears competition atomically',async()=>{
+  const {db,host,act}=fixture(),q=await roomStore(db);
+  for(const uid of ['host','a','b','c','d','offline'])await host(uid,'join',{avatar:'🌹'});
+  await q("INSERT INTO short_profile VALUES('a','Alice','🌿')").run();
+  await q("INSERT INTO short_follow VALUES('host','a'),('a','host'),('host','c')").run();
+  await q("UPDATE room_member SET seen=0 WHERE uid='offline'").run();
+  const call=(uid,op,options)=>host(uid,op,{picker:true,...options});
+  const list=await call('host','pkList');
+  assert.deepEqual(list.hosts.filter(p=>p.friend).map(p=>[p.uid,p.name,p.avatar]),[['a','Alice','🌿']]);
+  assert.ok(!list.hosts.some(p=>p.uid==='offline'));
+  assert.equal((await q('SELECT COUNT(*) AS n FROM pk_challenge').first()).n,0);
+  const invite=(sender,to)=>call(sender,'pkInvite',{targetRoom:to});
+  await Promise.all(['a','b','c'].map(sender=>invite(sender,'host')));
+  assert.equal((await invite('a','host')).status,409);
+  const invites=(await call('host','pkList')).incoming;
+  assert.equal(invites.length,3);
+  assert.equal((await host('host','poll')).pkInvitationCount,3);
+  await act('host','host','viewer','join');
+  assert.equal((await act('host','host','viewer','poll')).pkInvitationCount,0);
+  const id=uid=>invites.find(i=>i.fromUid===uid).id;
+  assert.equal((await call('d','pkAccept',{id:id('a')})).status,409);
+  const rejected=await call('host','pkReject',{id:id('c')});
+  assert.equal(rejected.incoming.length,2);
+  assert.equal((await host('host','poll')).pkInvitationCount,2);
+  await invite('d','a');
+  const race=await Promise.all(['a','b'].map(uid=>call('host','pkAccept',{id:id(uid)})));
+  assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
+  assert.equal((await host('host','poll')).pkInvitationCount,0);
+  const active=race.find(r=>r.status===200).challenge;
+  assert.equal(active.expires-active.started,300);
+  const loser=active.fromUid==='a'?'b':'a';
+  assert.equal((await q('SELECT state FROM pk_challenge WHERE id=?',id(loser)).first()).state,'cancelled');
+  if(active.fromUid==='a')assert.equal((await call('d','pkList')).challenge,null);
+  assert.equal((await invite('c','host')).status,409);
+  assert.equal((await call('host','pkEnd',{id:active.id})).status,200);
+});

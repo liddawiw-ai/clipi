@@ -1,0 +1,16 @@
+.pk-anchor{position:relative;display:inline-flex}
+.pk-count{position:absolute;inset-inline-end:-4px;top:-5px;pointer-events:none;min-width:18px;height:18px;padding:0 3px;border-radius:12px;background:#be2842;color:white;font:bold 12px/18px sans-serif;text-align:center}
+.pk-shade{position:fixed;inset:0;z-index:2147483645}
+.pk-picker{position:fixed;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;border:1px solid #d9e4e0;border-radius:15px;background:#fff;color:#163832;padding:10px;box-shadow:0 6px 30px #0004;font:15px/1.4 system-ui;text-align:start}
+.pk-picker header,.pk-person{display:flex;align-items:center;gap:8px}
+.pk-picker header{justify-content:space-between}
+.pk-picker button{border:0;border-radius:8px;background:#e9f2ee;color:#15574d;cursor:pointer;font:inherit;padding:6px 10px}
+.pk-picker button:disabled{opacity:.55}
+.pk-picker .pk-search,.pk-picker .pk-host{width:100%;margin-top:4px;text-align:start}
+.pk-picker .pk-host{background:white;padding:1px 4px}
+.pk-picker .pk-host:hover,.pk-picker .pk-host:focus-visible{background:#eef6f2}
+.pk-picker h3,.pk-picker p{font-size:14px;margin:8px 4px}
+.pk-person{padding:5px 0}
+.pk-person img,.pk-avatar{width:34px;height:34px;flex:none;border-radius:50%;object-fit:cover}
+.pk-avatar{display:grid;place-items:center;background:#e5efeb}
+.pk-name{flex:1;min-width:0;overflow-wrap:anywhere}
