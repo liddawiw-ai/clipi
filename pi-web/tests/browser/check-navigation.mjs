@@ -222,6 +222,11 @@ export async function checkNavigation(browser) {
     const inbox=dock.getByRole('tab',{name:inboxLabel,exact:true});
     const dockBox=await dock.boundingBox();
     assert.ok(dockBox.y+dockBox.height>=height-1);
+    assert.equal(await dock.getByRole('tab').count(),5);
+    const uploadBox=await dock.locator('[data-create="true"]').boundingBox();
+    assert.ok(Math.abs(uploadBox.x+uploadBox.width/2-(dockBox.x+dockBox.width/2))<2);
+    const shopLabel=lang==='ar'?'المتجر':'Shop';
+    assert.equal(await dock.getByRole('tab',{name:/Shop|Store|المتجر/}).count(),0);
     assert.equal(await root.getByRole('tab',{name:inboxLabel,exact:true}).count(),1);
     assert.ok(await inbox.locator('svg path').getAttribute('d'));
     await inbox.click();
@@ -232,15 +237,18 @@ export async function checkNavigation(browser) {
     await p.locator('.clipi-direct header button').click();
     await pageFull('home');
     for (const [i, name] of [
-      [5, 'profile'],
-      [3, 'store'],
+      [4, 'profile'],
       [1, 'rooms'],
       [2, 'uploadShort']
     ]) {
       await dock.getByRole('tab').nth(i).click();
       if (name === 'uploadShort') await root.locator('video[playsinline]').waitFor();
       await pageFull(name);
-      if(name==='profile')assert.equal(await root.getByRole('button',{name:inboxLabel,exact:true}).count(),0);
+      if(name==='profile'){
+        assert.equal(await root.getByRole('button',{name:inboxLabel,exact:true}).count(),0);
+        await root.getByRole('button',{name:shopLabel}).click();
+        await pageFull('store');
+      }
       if(name==='rooms'){
         await root.getByRole('button',{name:lang==='ar'?/غرفة أدمن كليبي/:/Clipi Admin Room/}).waitFor();
         for(const type of ['audio','video']){

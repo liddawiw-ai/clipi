@@ -1816,7 +1816,6 @@ export default function App(){
       {id:'home',icon:'⌂',label:ui('الرئيسية')},
       {id:'rooms',icon:'◫',label:ui('الغرف')},
       {id:'create',icon:'+',label:ui('رفع فيديو')},
-      {id:'store',icon:'◇',label:ui('المتجر')},
       {id:'messages',label:ui('الرسائل')},
       {id:'profile',icon:'◎',label:ui('حسابي')}
     ];
