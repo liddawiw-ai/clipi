@@ -1204,7 +1204,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     </RoomHeader>
     {audio&&<RoomMedia onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(audioCanPublish)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/>}
     {audio&&roomGame&&!minimized&&!keyboardOn&&<View style={{flex:3,minHeight:115,backgroundColor:'#142747'}}><AudioRoomGame key={roomGame} table={audioTable} uid={userId} owner={room.ownerUid} people={people} act={membership.act} requestMic={requestGameMic} waiting={self?.waiting} renderSeat={gameMic}/></View>}
-    {!audio&&isHost&&!officialHelp&&<PkChallenges uid={userId} invitationId={membership.state?.pkInvitationId} act={membership.act} open={pkOpen&&!minimized} onOpen={()=>setPkOpen(true)} onClose={()=>setPkOpen(false)}/>}
+    {!audio&&isHost&&!officialHelp&&<PkChallenges activePk={pk} uid={userId} invitationId={membership.state?.pkInvitationId} act={membership.act} open={pkOpen&&!minimized} onOpen={()=>setPkOpen(true)} onClose={()=>setPkOpen(false)}/>}
     {!audio&&pk&&!minimized&&<View style={{height:'32%',backgroundColor:'#142747'}}><PkOpponent runtime={loadRoomMediaRuntime()} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted}/><PkScore pk={pk} roomId={room.id}/></View>}
 
     </View>

@@ -1,14 +1,32 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {View,Text,Modal,ScrollView,TouchableOpacity} from 'react-native';
 import {ui} from './interface-language.mjs';
 const action={backgroundColor:'#155f57',borderRadius:10,padding:10,marginVertical:3};
-export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId}){
+export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId,activePk}){
  const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[seconds,setSeconds]=useState(0);
- const current=useRef({act,onOpen});current.current={act,onOpen};
+ const current=useRef({act,onOpen,onClose});current.current={act,onOpen,onClose};
  const lock=useRef(false),mounted=useRef(false),lastInvite=useRef(null);
+ const lastStarted=useRef(null);
+ function dismissAtStart(id){
+  if(!id||id===lastStarted.current)return;
+  lastStarted.current=id;
+  current.current.onClose();
+ }
+ useLayoutEffect(()=>{
+  if(!activePk||lastStarted.current===activePk.id)return;
+  setData({challenge:activePk,serverTime:activePk.serverTime});
+  dismissAtStart(activePk.id);
+ },[activePk]);
  async function command(op,extra={}){
   if(lock.current)return;lock.current=true;setBusy(true);
-  try{const next=await current.current.act(op,extra);if(mounted.current){setData(next);setError('');}}
+  try{
+   const next=await current.current.act(op,extra);
+   if(!mounted.current)return;
+   const challenge=next?.challenge;
+   if(challenge?.state==='pending'&&challenge.id===lastStarted.current)return;
+   if(challenge?.state==='active')dismissAtStart(challenge.id);
+   setData(next);setError('');
+  }
   catch(e){if(mounted.current)setError(e.message||ui('تعذّر الاتصال'));}
   finally{lock.current=false;if(mounted.current)setBusy(false);}
  }
@@ -23,7 +41,12 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId})
   void poll();return()=>{stopped=true;clearTimeout(timer);};
  },[open]);
  const challenge=data?.challenge,incoming=challenge?.state==='pending'&&challenge.toUid===uid;
- useEffect(()=>{if(invitationId&&lastInvite.current!==invitationId){lastInvite.current=invitationId;current.current.onOpen();}},[invitationId]);
+ useEffect(()=>{
+  if(!invitationId||lastInvite.current===invitationId||lastStarted.current===invitationId)return;
+  lastInvite.current=invitationId;
+  setData(previous=>previous?.challenge?.id===invitationId?previous:null);
+  setError('');current.current.onOpen();
+ },[invitationId]);
  useEffect(()=>{
   if(!open||!challenge||!data)return;
   const deadline=Date.now()+Math.max(0,challenge.expires-data.serverTime)*1000;
@@ -31,7 +54,8 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId})
   tick();const timer=setInterval(tick,250);return()=>clearInterval(timer);
  },[open,challenge?.id,challenge?.expires,data?.serverTime]);
  function button(label,press){return <TouchableOpacity disabled={busy} style={[action,busy&&{opacity:.5}]} onPress={press}><Text style={{color:'#fff',textAlign:'center',fontWeight:'700'}}>{label}</Text></TouchableOpacity>;}
- return <Modal transparent visible={open} animationType="fade" onRequestClose={onClose}>
+ if(!open)return null;
+ return <Modal transparent visible animationType="fade" onRequestClose={onClose}>
   <View style={{flex:1,backgroundColor:'#0008',justifyContent:'center',padding:16}}>
    <View style={{backgroundColor:'#F7F9F4',padding:16,borderRadius:18,maxHeight:'75%'}}>
     <Text style={{fontSize:24,fontWeight:'800',color:'#173e38'}}>PK</Text>
