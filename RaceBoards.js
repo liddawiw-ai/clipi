@@ -3,7 +3,7 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Animated,Image, Pressable, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {choices, trackPos} from './TableRules.mjs';
 
-const ludoArt=require('./assets/tables37/ludo-inlay.jpg');
+const ludoArt=require('./assets/game-art/board.png');
 const jackarooArt = require('./assets/tables37/jackaroo-walnut.jpg');
 const seats = [
   {color:'#C94E43', shadow:'#7C2D29', light:'#FB9C83', name:'الأحمر'},
@@ -184,7 +184,7 @@ function MotionPawn({seat,piece,route,game,pixels}){
     const animation=Animated.sequence(steps);animation.start();return ()=>animation.stop();
   },[route,pixels,game.kind,point]);
   const d=pixels*(game.kind==='ludo'?.060:.044);
-  return <Animated.View pointerEvents="none" style={{position:'absolute',left:-d/2,top:-d/2,transform:point.getTranslateTransform(),zIndex:5}}><Piece tone={seats[corner(game,seat)]} diameter={d} piece={piece}/></Animated.View>;
+  return <Animated.View pointerEvents="none" style={{position:'absolute',left:-d/2,top:-d/2,transform:point.getTranslateTransform(),zIndex:5}}><Piece sculpted={game.kind==='ludo'} tone={seats[corner(game,seat)]} diameter={d} piece={piece}/></Animated.View>;
 }
 export const RaceBoard=Board;
 const s=StyleSheet.create({

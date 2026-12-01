@@ -10,7 +10,8 @@ const cardFaces={
   spades:require('./assets/external-tables/spades.png'),
 };
 const suitNames={clubs:'السباتي',diamonds:'الديناري',hearts:'الكبة',spades:'البستوني'};
-const dice=require('./assets/external-tables/dice.png');
+const dice=require('./assets/game-art/dice.png');
+const royalDice=require('./assets/game-art/royal-dice.png');
 
 function Sprite({source,frame,columns,rows,width,height}){
   const x=frame%columns, y=Math.floor(frame/columns);
@@ -45,7 +46,7 @@ export function PlayingCard({rank,suit,enabled,selected,onPress}){
 }
 
 const tumbleFrames=[[3,-15,-2],[6,9,-5],[2,18,-6],[5,-8,-4],[1,5,-1],[4,-3,0]];
-export function Die({value,rollKey}){
+export function Die({value,rollKey,royal}){
   const [motionLimited,setMotionLimited]=useState(false),[step,setStep]=useState(-1);
   const previousRoll=useRef(rollKey);
   useEffect(()=>{
@@ -70,7 +71,7 @@ export function Die({value,rollKey}){
   const [face,rotation,rise]=step<0?[value,0,0]:tumbleFrames[step];
   return <View accessible accessibilityLabel={value?ui('نتيجة النرد')+' '+value:ui('جارٍ رمي النرد')}
     style={{transform:[{translateY:rise},{rotate:rotation+'deg'}]}}>
-    <Sprite source={dice} frame={face-1} columns={3} rows={2} width={41} height={41}/>
+    <Sprite source={royal?royalDice:dice} frame={face-1} columns={3} rows={2} width={64} height={62}/>
   </View>;
 }
 const styles=StyleSheet.create({

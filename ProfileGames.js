@@ -67,7 +67,7 @@ export function Play({g,me,names,send,busy,theme,kits=[],effects=[]}){
         <View style={{width:9,height:9,borderRadius:5,backgroundColor:colorForSeat(g,i)}}/><Text style={{color:'#283d32',fontSize:12}}>{name+'  '+secured(i)+'/4'}</Text></View>)}</View>
       <View style={{flex:1,minHeight:0,justifyContent:"center",alignItems:"center"}}><Board fitHeight kits={kits} viewerSeat={Math.max(0,me)} theme={theme} game={g} selectedPiece={piece} legalOptions={locked?[]:eligible} hintOption={piece!=null&&matches.length===1?matches[0].id:null} onPiece={tapPawn}/></View>
       {!jack&&<View style={{flexDirection:'row-reverse',alignItems:'center',gap:6,height:68,flexShrink:0,overflow:'hidden'}}>
-        <View style={{width:70,height:68,flexShrink:0,alignItems:'center',justifyContent:'center'}}><Pressable accessibilityLabel={appText('ارمِ النرد')} disabled={busy||!myTurn||!!g.die} onPress={()=>send({type:'roll'})}><Die value={lastDie||1} rollKey={rollKey}/></Pressable></View>
+        <View style={{width:70,height:68,flexShrink:0,alignItems:'center',justifyContent:'center'}}><Pressable accessibilityLabel={appText('ارمِ النرد')} disabled={busy||!myTurn||!!g.die} onPress={()=>send({type:'roll'})}><Die value={lastDie||(myTurn?5:0)} rollKey={rollKey} royal={kits[g.turn]}/></Pressable></View>
         <View style={{flex:1,minWidth:0,height:68,justifyContent:'center',alignItems:'flex-start'}}>
           {!!g.die&&myTurn&&<Text numberOfLines={2} style={[styles.text,{fontSize:13,lineHeight:18}]}>{appText("المس الحجر المضيء لتحريكه")}</Text>}
         </View></View>}
@@ -283,7 +283,7 @@ export default function ProfileGames({uid,name,request,invitation,onDismissInvit
   if(kind)return <Modal visible animationType="fade" onRequestClose={close}><View style={{flex:1,backgroundColor:colors.surface,padding:4}}>
     <Table key={uid+kind} kind={kind} uid={uid} name={name} request={request} invitedCode={invitation?.kind===kind?invitation.code:''} onBack={close}/>
   </View></Modal>;
-  const covers={ludo:require('./assets/tables37/ludo-inlay.jpg'),pool:require('./assets/tables37/pool-cover.jpg'),jackaroo:require('./assets/tables37/jackaroo-walnut.jpg')};
+  const covers={ludo:require('./assets/game-art/ludo.png'),pool:require('./assets/game-art/pool.png'),jackaroo:require('./assets/tables37/jackaroo-walnut.jpg')};
   return <View testID="game-folder" style={{gap:12,backgroundColor:'#101a29',padding:12,borderRadius:22}}>
     <View style={{flexDirection:'row',justifyContent:'space-around',alignItems:'flex-start',gap:8}}>
       {Object.entries(games).map(([key,label],i)=><Pressable key={key} accessibilityRole="button" accessibilityLabel={appText(label)} onPress={()=>setKind(key)} style={{flex:1,minWidth:0,alignItems:'center',gap:6,paddingVertical:6}}>
