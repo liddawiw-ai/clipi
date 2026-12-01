@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {DatabaseSync} from 'node:sqlite';
+import {directMessageSchema,directMessages} from './direct-messages.mjs';
+
+test('direct chat exchanges messages privately, handles read markers and retries, and respects friendship and blocks',async()=>{
+  const db=new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE short_follow(viewer,owner,PRIMARY KEY(viewer,owner)); CREATE TABLE short_profile(uid PRIMARY KEY,name,avatar);');
+  for(const sql of directMessageSchema)db.exec(sql);
+  const q=(sql,...params)=>{
+    const stmt=db.prepare(sql);
+    return {all:()=>({results:stmt.all(...params)}),first:()=>stmt.get(...params),run:()=>stmt.run(...params)};
+  };
+  const run=(uid,op,fields={})=>directMessages(q,uid,{op,...fields},(body,status=200)=>({status,...body}));
+  const send=(uid,peer,body,nonce=crypto.randomUUID())=>run(uid,'dmSend',{peer,body,nonce});
+  const follow=(a,b)=>q('INSERT INTO short_follow VALUES(?,?)',a,b).run();
+  follow('a','b');
+  assert.equal((await send('a','b','first')).status,403);
+  follow('b','a');
+  const key=crypto.randomUUID();
+  const first=await send('a','b','مرحبًا',key);
+  assert.equal(first.message.id,(await send('a','b','مرحبًا',key)).message.id);
+  assert.equal((await run('b','dmInbox')).threads[0].unread,1);
+  assert.equal((await run('b','dmThread',{peer:'a'})).messages.length,1);
+  assert.equal((await run('b','dmInbox')).threads[0].unread,0);
+  const second=(await send('b','a','أهلًا')).message;
+  assert.equal((await run('a','dmThread',{peer:'b'})).messages[1].body,'أهلًا');
+  assert.equal((await run('a','dmThread',{peer:'b',before:second.id})).messages[0].body,'مرحبًا');
+  assert.deepEqual((await run('c','dmInbox')).threads,[]);
+  assert.equal((await run('c','dmThread',{peer:'b'})).status,403);
+  await run('b','dmBlock',{peer:'a',blocked:true});
+  assert.equal((await run('a','dmThread',{peer:'b'})).status,403);
+  assert.equal((await send('a','b','hidden')).status,403);
+  assert.deepEqual((await run('a','dmInbox')).threads,[]);
+  await run('b','dmBlock',{peer:'a',blocked:false});
+  await run('b','dmBlockSync',{peers:['a']});
+  assert.equal((await run('a','dmThread',{peer:'b'})).messages.length,2);
+  q('DELETE FROM short_follow WHERE viewer=? AND owner=?','a','b').run();
+  assert.equal((await send('b','a','after unfollow')).status,403);
+  db.close();
+});

@@ -121,7 +121,7 @@ function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premiu
 }
 
 function SocialAccountCard({socialProfile,labels,...identity}){
-  const {request,owner,viewer,viewerName,viewerAvatar,followRevision,onFollowChange,list,onList,onPerson,blocked}=socialProfile;
+  const {request,owner,viewer,viewerName,viewerAvatar,followRevision,onFollowChange,list,onList,onPerson,onMessages,blocked}=socialProfile;
   const [state,setState]=useState(null),[error,setError]=useState(''),[saving,setSaving]=useState(false);
   const [attempt,setAttempt]=useState(0);
   const generation=useRef(0),mounted=useRef(false),writing=useRef(false);
@@ -169,7 +169,9 @@ function SocialAccountCard({socialProfile,labels,...identity}){
       {friends==='none'&&friendButton('إضافة صديق','request')}
       {friends==='outgoing'&&<><Text style={s.socialLabel}>{appText('تم إرسال طلب الصداقة')}</Text>{friendButton('إلغاء الطلب','cancel')}</>}
       {friends==='incoming'&&<>{friendButton('قبول طلب الصداقة','accept')}{friendButton('رفض الطلب','decline')}</>}
-      {friends==='friends'&&<Text style={s.socialLabel}>{labels.friends}</Text>}
+      {friends==='friends'&&<><Text style={s.socialLabel}>{labels.friends}</Text>
+        {onMessages&&<TouchableOpacity accessibilityRole="button" onPress={()=>onMessages({uid:owner,name:identity.name})} style={s.followAction}>
+          <Text style={s.followText}>{appText('الرسائل')}</Text></TouchableOpacity>}</>}
     </>}
   </>;
   return <IdentityCard {...identity} number={identity.number??state?.number} premium={state?.premium} followAction={followAction}>
@@ -180,7 +182,7 @@ function SocialAccountCard({socialProfile,labels,...identity}){
     {owner===viewer&&<TouchableOpacity accessibilityRole="button" style={s.followAction} onPress={()=>onList('requests')}>
       <Text style={s.followText}>{requestsTitle}{state?.pendingCount?' · '+state.pendingCount:''}</Text></TouchableOpacity>}
     {!!list&&<ProfilePeople key={list+'|'+followRevision} kind={list} title={list==='requests'?requestsTitle:labels[list]} owner={owner}
-      request={request} blocked={blocked} onOpen={onPerson} onClose={()=>onList(null)}/>}
+      request={request} blocked={blocked} onOpen={onPerson} onMessages={owner===viewer&&list==='friends'?onMessages:undefined} onClose={()=>onList(null)}/>}
     <HostLevels key={owner} owner={owner} request={request} locale={socialProfile.locale} initialOpen={socialProfile.fromRoom}/>
     {!!error&&<View><Text accessibilityRole="alert" style={s.socialLabel}>{appText(error)}</Text>
       <TouchableOpacity accessibilityRole="button" onPress={()=>setAttempt(n=>n+1)} style={s.followAction}><Text style={s.followText}>{appText(labels.retry)}</Text></TouchableOpacity>

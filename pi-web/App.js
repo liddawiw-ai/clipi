@@ -1,3 +1,4 @@
+import DirectMessages from './DirectMessages';
 import {GamePlayerMic} from './RoomGameLayout';
 import LiveRoomMusic from './LiveRoomMusic';
 import {uiError,ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
@@ -155,7 +156,11 @@ async function mediaRequest(path,body,signal){
     headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json'},
     body:JSON.stringify(body),
   });
-  if(!response.ok){const data=await response.json().catch(()=>({}));if(data.code==='ACCOUNT_SUSPENDED')window.dispatchEvent(new CustomEvent('clipi-account-stopped',{detail:user.uid}));throw new Error(ui(data.error)||ui("تعذر الاتصال بخدمة البث (")+response.status+')')}
+  if(!response.ok){
+    const data=await response.json().catch(()=>({}));
+    if(data.code==='ACCOUNT_SUSPENDED')window.dispatchEvent(new CustomEvent('clipi-account-stopped',{detail:user.uid}));
+    throw Object.assign(new Error(ui(data.error)||ui("تعذر الاتصال بخدمة البث (")+response.status+')'),{status:response.status});
+  }
   return response.json();
 }
 
@@ -744,6 +749,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   }
   async function blockUser(uid){
     try{
+      await mediaRequest('/account-number',{op:'dmBlock',peer:uid,blocked:true});
       await firestore().collection('users').doc(userId).collection('blocked').doc(uid).set({createdAt:firestore.FieldValue.serverTimestamp()});
       Alert.alert(ui('تم الحظر'));
     }catch(error){Alert.alert(ui('تعذر الحظر'),uiError(error))}
@@ -1169,6 +1175,8 @@ export default function App(){
   const registrationAge=useRegistrationAge(MEDIA_ENDPOINT);
   const [premiumView,setPremiumView]=useState({origin:'profile',service:'',viaCatalog:false});
   const [shortAuthor,setShortAuthor]=useState(null);
+  const [dmPeer,setDmPeer]=useState(null);
+  const dmOrigin=useRef('profile'),dmFromInbox=useRef(false);
   const [peopleList,setPeopleList]=useState(null);
   const profileTrail=useRef([]);
   const [roomProfileUid,setRoomProfileUid]=useState(null);
@@ -1495,8 +1503,18 @@ export default function App(){
   },[user?.uid]);
   useEffect(()=>{
     if(!user?.uid){setBlockedUsers([]);return;}
+    const synced=new Set();
     const unsub=firestore().collection('users').doc(user.uid).collection('blocked').onSnapshot(
-      snapshot=>setBlockedUsers(snapshot.docs.map(doc=>doc.id)),
+      snapshot=>{
+        const peers=snapshot.docs.map(doc=>doc.id);
+        setBlockedUsers(peers);
+        const fresh=peers.filter(peer=>!synced.has(peer)&&/^[A-Za-z0-9_:-]{1,128}$/.test(peer)&&peer!==user.uid);
+        for(let i=0;i<fresh.length;i+=64){
+          const batch=fresh.slice(i,i+64);
+          for(const peer of batch)synced.add(peer);
+          void mediaRequest('/account-number',{op:'dmBlockSync',peers:batch}).catch(()=>{for(const peer of batch)synced.delete(peer)});
+        }
+      },
       error=>console.warn('Blocked users:',error.message)
     );
     return unsub;
@@ -1504,7 +1522,10 @@ export default function App(){
   async function unblockUser(uid){
     if(!user?.uid||!uid)return;
     try{
-      await firestore().collection('users').doc(user.uid).collection('blocked').doc(uid).delete();
+      const record=firestore().collection('users').doc(user.uid).collection('blocked').doc(uid);
+      await record.delete();
+      try{await mediaRequest('/account-number',{op:'dmBlock',peer:uid,blocked:false});}
+      catch(error){await record.set({createdAt:firestore.FieldValue.serverTimestamp()});throw error;}
       Alert.alert(ui("تم"),ui("أزلنا هذا الحساب من قائمة الحظر لديك"));
     }catch(error){Alert.alert(ui("تعذر إلغاء الحظر"),uiError(error))}
   }
@@ -1823,9 +1844,15 @@ export default function App(){
     }else if(roomProfileUid&&activeRoom)setMini(false);
     else go('home');
   }
+  function openMessages(peer=null){
+    dmOrigin.current=pageRef.current;
+    dmFromInbox.current=false;
+    setDmPeer(peer);
+    showPage('messages');
+  }
   const socialProfile=owner=>({request:mediaRequest,locale,fromRoom:!!activeRoom&&mini&&roomProfileUid===owner,
     owner,viewer:user?.uid,viewerName:name||user?.displayName,viewerAvatar:avatar,
-    followRevision,onFollowChange,list:peopleList,onList:setPeopleList,onPerson:openListedPerson,blocked:blockedUsers});
+    followRevision,onFollowChange,list:peopleList,onList:setPeopleList,onPerson:openListedPerson,onMessages:openMessages,blocked:blockedUsers});
   const shortPlayerProps={translate:appText,liveRooms:rooms.filter(r=>!blockedUsers.includes(r.ownerUid)),onVisitLive:async room=>{
     const uid=user?.uid;
     if(!uid)return;
@@ -2017,6 +2044,12 @@ export default function App(){
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
   </HubScreen>;
   if(page==='gifts')return layout(ui("الهدايا"),<><Text style={S.muted}>{ui("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><View style={S.giftGrid}>{GIFTS.map((g,i)=><View key={i} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{ui(g[1])}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View><Btn title={ui("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
+  if(page==='messages')return <DirectMessages key={user.uid+'|'+(dmPeer?.uid||'inbox')} uid={user.uid} peer={dmPeer}
+    blocked={blockedUsers} request={mediaRequest} onSelect={peer=>{dmFromInbox.current=true;setDmPeer(peer);}}
+    onBack={()=>{
+      if(dmPeer&&dmFromInbox.current)setDmPeer(null);
+      else showPage(dmOrigin.current);
+    }}/>;
   if(page==='shortAuthor' && shortAuthor)return <HubScreen title={shortAuthor.name} action={{label:ui('رجوع'),onPress:backFromListedProfile}} dock={nav()}>
     <AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>
     <ProfileShorts playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid} translate={ui}/>
@@ -2040,6 +2073,7 @@ export default function App(){
         {icon:'♫',label:menu.rooms,onPress:()=>openBroadcastPage('rooms')},
         {icon:'✦',label:menu.host,onPress:()=>go('hostCenter')},
         {icon:'🎮',label:menu.games,onPress:()=>go('profileGames')},
+        {icon:'✉',label:ui('الرسائل'),onPress:()=>openMessages()},
         {icon:'♛',label:ui('العضوية الملكية'),onPress:()=>openPremium('vip')},
         {icon:'✧',label:ui('خدمات كليبي'),onPress:()=>openPremium()},
       ]}>

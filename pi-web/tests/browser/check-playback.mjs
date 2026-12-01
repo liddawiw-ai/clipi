@@ -1,3 +1,4 @@
+import {checkDirectMessages} from './check-direct-messages.mjs';
 import {checkRoomGames} from './check-room-games.mjs';
 import {checkPhotoSlideshow} from './check-photo-slideshow.mjs';
 import assert from 'node:assert/strict';
@@ -172,6 +173,7 @@ try{
     await page.close();
   }
   console.log('PASS following back from a clip and adding an existing follower from the account show friendship');
+  await checkDirectMessages(browser);
   await checkPhotoSlideshow(browser);
   await checkRoomCapture(browser);
   await checkRoomGames(browser);

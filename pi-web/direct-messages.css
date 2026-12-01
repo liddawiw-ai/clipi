@@ -1,0 +1,17 @@
+.clipi-direct{box-sizing:border-box;height:100dvh;display:flex;flex-direction:column;min-height:0;background:#f4f7f3;color:#193c34;font:15px system-ui}
+.clipi-direct header,.clipi-direct form{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#fff;border-block-end:1px solid #d5e2d9}
+.clipi-direct header{padding-block-start:max(10px,env(safe-area-inset-top))}
+.clipi-direct form{border-block-start:1px solid #d5e2d9;padding-block-end:max(10px,env(safe-area-inset-bottom))}
+.clipi-direct main{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:7px;padding:10px;overscroll-behavior:contain}
+.clipi-direct button{min-height:40px;border:0;border-radius:11px;background:#e5efea;padding:6px 12px;color:#194e40;font:inherit;cursor:pointer}
+.clipi-direct form button{background:#195e4d;color:#fff}
+.clipi-direct button:disabled{opacity:.55}
+.clipi-direct textarea{font:inherit;min-height:42px;max-height:96px;box-sizing:border-box;flex:1;border:1px solid #aec9bc;border-radius:10px;padding:9px;resize:vertical}
+.clipi-direct article{display:flex;flex-direction:column;gap:3px;max-width:84%;width:fit-content;padding:8px 12px;border-radius:14px;background:white;white-space:pre-wrap;overflow-wrap:anywhere}
+.clipi-direct .direct-mine{align-self:flex-end;background:#dceee4}
+.clipi-direct time{color:#51706a;font-size:11px}
+.clipi-direct .direct-thread{width:100%;display:grid;align-items:center;grid-template-columns:36px minmax(0,1fr) auto auto;gap:9px;text-align:start;background:white}
+.clipi-direct .direct-thread small,.clipi-direct .direct-thread strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.clipi-direct img,.direct-avatar{display:grid;place-items:center;width:35px;height:35px;border-radius:50%;object-fit:cover;background:#d6eae0}
+.direct-unread{width:8px;height:8px;border-radius:50%;background:#147a62}
+.clipi-direct p{padding:6px 10px;margin:0}

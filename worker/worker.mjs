@@ -1,3 +1,4 @@
+import {directMessages} from './direct-messages.mjs';
 import {musicId,musicList,musicObject,putMusic} from './music-library.mjs';
 import {nativeCommunityIdentity} from './verified-play.mjs';
 import {admitted,admitBirthDate,ageError,readRegistrationInput} from './registration.mjs';
@@ -193,6 +194,8 @@ export default {
       if(input?.op==='shortComment'&&await hasLimit(qAccount,uid,'limitComment'))return json({error:limitedComment},403);
       if(input?.op==='moderationStatus')return json({ok:true});
       if(music)return putMusic(request,qAccount,uid,env,music[1],json);
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&['dmInbox','dmThread','dmSend','dmBlock','dmBlockSync'].includes(input?.op))
+        return directMessages(qAccount,uid,input,json);
       if(input?.op==='musicList'&&env.PI_GIFTS_NETWORK==='mainnet')return musicList(qAccount,uid,env,json);
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA);
       if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(qAccount,uid,input,env,json);

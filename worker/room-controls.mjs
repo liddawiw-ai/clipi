@@ -1,3 +1,4 @@
+import {directMessageSchema} from './direct-messages.mjs';
 import {musicSchema} from './music-library.mjs';
 import {registrationSchema} from './registration.mjs';
 import {supervisorSchema,superviseLive,hasLimit,limitedComment,limitedLive} from './supervisors.mjs';
@@ -23,6 +24,7 @@ import {audioGameSchema,audioSnapshot,audioOperation} from './audio-games.mjs';
 const audioOps=['audioMode','audioJoin','audioLeave','audioStart','audioMove','audioPerk','audioClassic'];
 const publicNumbersSchema='CREATE TABLE IF NOT EXISTS public_numbers(number TEXT PRIMARY KEY,uid TEXT NOT NULL,cost INTEGER NOT NULL)';
 const tables = [
+  ...directMessageSchema,
   ...premiumSchema,
   ...pkSchema,musicSchema,
   earningsPreferences,
