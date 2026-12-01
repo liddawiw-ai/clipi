@@ -34,7 +34,12 @@ function ProductShelf({service,uid,name,avatar}){
   const sku=vip?'vip':item;
   async function refresh(){
     const next=await premiumRequest({op:'premiumState'},uid);
-    if(mounted.current)setData(next);
+    if(!mounted.current)return;
+    if(!Array.isArray(next?.owned)||!Array.isArray(next?.pending)||!next.prices||!next.appearance){
+      setData(null);
+      throw new Error('تعذّر تحديث المشتريات');
+    }
+    setData(next);
   }
   useEffect(()=>{
     mounted.current=true;
