@@ -6,6 +6,7 @@ import {build} from 'esbuild';
 import {checkProfilePlayback} from './check-profile-playback.mjs';
 import {checkGameTables} from './check-game-tables.mjs';
 import {checkNavigation} from './check-navigation.mjs';
+import {checkPkPanel} from './check-pk-panel.mjs';
 
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright-core');
@@ -154,6 +155,7 @@ try{
   });
   await restricted.close();
   console.log('PASS white center play button starts video when autoplay is blocked without touching sound');
+  await checkPkPanel(browser);
   await checkNavigation(browser);
   await checkGameTables(browser);
 }finally{await browser.close();server.close();}

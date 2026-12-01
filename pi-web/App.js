@@ -896,7 +896,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     </Modal>
     {roomSettings}
     {!!room.entryNotice&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{room.entryNotice}</Text>}
-    {!audio&&isHost&&!officialHelp&&<PkChallenges invitationId={membership.state?.pkInvitationId} act={membership.act} uid={userId} open={pkOpen&&!minimized} onOpen={()=>setPkOpen(true)} onClose={()=>setPkOpen(false)}/>}
+    {!audio&&isHost&&!officialHelp&&<PkChallenges invitationId={membership.state?.pkInvitationId} activePk={pk} act={membership.act} uid={userId} open={pkOpen&&!minimized} onOpen={()=>setPkOpen(true)} onClose={()=>setPkOpen(false)}/>}
     {shareSheet}
     <View collapsable={false} testID="room-mic-stage" onLayout={e=>setMicStageHeight(Math.round(e.nativeEvent.layout.height))}>
     <View style={S.roomTop} testID="room-header">
