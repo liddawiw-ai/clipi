@@ -18,15 +18,25 @@ for(const network of ['Pi Testnet','Pi Network']){
     assert.equal((await invoke('premiumQuote',{sku:'vip',price:1})).status,409);
     const quote=(await invoke('premiumQuote',{sku:'vip',price:500000})).data;
     assert.equal((await invoke('premiumQuote',{sku:'vip',price:500000})).data.id,quote.id);
-    const txid='d'.repeat(64);
+    let txid='d'.repeat(64);
     let dto={identifier:'receipt',direction:'user_to_app',user_uid:'customer',amount:.5,network,metadata:{kind:'premium_service',order:quote.id,sku:'vip'},status:{}};
-    let approved=0,completed=0;
+    let approved=0,completed=0,cancelCalls=0,cancelOutcome='reject';
     const state=()=>invoke('premiumState');
     t.mock.method(globalThis,'fetch',async(url,opts)=>{
       if(url.endsWith('/me'))return Response.json({uid:'customer'});
       assert.equal(opts.headers.Authorization,'Key fixture');
       if(url.endsWith('/approve')){approved++;dto.status.developer_approved=true}
       if(url.endsWith('/complete')){completed++;dto.status.developer_completed=true;dto.status.transaction_verified=true;dto.transaction={txid}}
+      if(url.endsWith('/cancel')){
+        cancelCalls++;
+        assert.equal(opts.method,'POST');
+        if(cancelOutcome==='reject')return Response.json({}, {status:409});
+        if(cancelOutcome==='race'){
+          dto.transaction={txid};
+          return Response.json({}, {status:409});
+        }
+        dto.status.cancelled=true;
+      }
       return Response.json(dto);
     });
     const request={paymentId:'receipt',accessToken:'test'};
@@ -48,11 +58,39 @@ for(const network of ['Pi Testnet','Pi Network']){
     db.exec("UPDATE premium_order SET granted=unixepoch()-604801");
     assert.equal((await premiumAppearance(q,'pi:customer')).frame,'');
     const cancelled=(await invoke('premiumQuote',{sku:'jade',price:250000})).data;
-    dto={...dto,identifier:'jadeReceipt',amount:.25,metadata:{kind:'premium_service',order:cancelled.id,sku:'jade'},status:{},transaction:null};
+    const unpaid=()=>({developer_approved:false,developer_completed:false,transaction_verified:false});
+    dto={...dto,identifier:'jadeReceipt',amount:.25,metadata:{kind:'premium_service',order:cancelled.id,sku:'jade'},status:unpaid(),transaction:null};
     const jade={paymentId:'jadeReceipt',accessToken:'test'};
     await invoke('premiumApprove',jade);dto.status.user_cancelled=true;
     assert.equal((await invoke('premiumRestore',jade)).data.cancelled,true);
     const next=(await invoke('premiumQuote',{sku:'jade',price:250000})).data;
     assert.notEqual(next.id,cancelled.id);assert.equal((await state()).data.owned.length,0);
+
+    assert.equal((await invoke('premiumPrice',{sku:'midnight-car',price:300000},'pi:owner')).status,200);
+    const carQuote=()=>invoke('premiumQuote',{sku:'midnight-car',price:300000});
+    const carOrder=(await carQuote()).data;
+    const car={paymentId:'carReceipt',accessToken:'test'};
+    const checkCar={...car,closeUnpaid:true};
+    dto={...dto,identifier:car.paymentId,amount:.3,metadata:{kind:'premium_service',order:carOrder.id,sku:'midnight-car'},status:unpaid(),transaction:null};
+    await invoke('premiumApprove',car);
+    assert.equal((await invoke('premiumRestore',car)).status,409);
+    assert.equal(cancelCalls,0);
+    assert.equal((await invoke('premiumRestore',checkCar)).status,409);
+    assert.equal((await carQuote()).data.payment,car.paymentId);
+    cancelOutcome='cancel';
+    assert.equal((await invoke('premiumRestore',checkCar)).data.cancelled,true);
+    const retry=(await carQuote()).data;
+    assert.notEqual(retry.id,carOrder.id);
+    assert.equal(retry.payment,null);
+    assert.equal((await state()).data.owned.length,0);
+
+    const nextCar={...checkCar,paymentId:'carRetry'};
+    dto={...dto,identifier:nextCar.paymentId,metadata:{...dto.metadata,order:retry.id},status:unpaid()};
+    await invoke('premiumApprove',nextCar);
+    cancelOutcome='race';
+    // A transaction appears between lookup and the cancellation response.
+    txid='e'.repeat(64);
+    assert.equal((await invoke('premiumRestore',nextCar)).data.completed,true);
+    assert.equal((await state()).data.owned[0].sku,'midnight-car');
   });
 }

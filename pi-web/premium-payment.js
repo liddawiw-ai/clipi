@@ -27,19 +27,19 @@ export async function purchasePremium({uid,sku,price,memo,pendingId,notify}){
     throw Error(ui('حساب Pi المفتوح مختلف عن حساب التطبيق.'));
   const accessToken=session.accessToken;
   const send=(op,paymentId,txid)=>premiumRequest({op,paymentId,txid,accessToken},uid);
+  async function restoreSelected(paymentId){
+    const result=await premiumRequest({op:'premiumRestore',paymentId,accessToken,closeUnpaid:true},uid);
+    if(result.cancelled)return 'أُلغي الدفع.';
+    if(!result.completed)throw Error(ui('الدفعة بانتظار التأكيد'));
+    return 'تم تأكيد الدفع وتفعيل الميزة';
+  }
+  if(pendingId)return restoreSelected(pendingId);
   if(waiting.length){
     for(const p of waiting)await recoverPiPayment(p,accessToken,uid);
     return 'تمت مراجعة الدفعة السابقة';
   }
-  if(pendingId){
-    const result=await send('premiumRestore',pendingId);
-    return result.cancelled?'أُلغي الدفع.':'تم تأكيد الدفع وتفعيل الميزة';
-  }
   const order=await premiumRequest({op:'premiumQuote',sku,price},uid);
-  if(order.payment){
-    const result=await send('premiumRestore',order.payment);
-    return result.cancelled?'أُلغي الدفع.':'تم تأكيد الدفع وتفعيل الميزة';
-  }
+  if(order.payment)return restoreSelected(order.payment);
   if(order.price!==price)throw Error(ui('تغيّر السعر. حدّث العرض.'));
   return new Promise((resolve,reject)=>{
     const timeout=setTimeout(()=>fail(Error(ui('تعذر تأكيد الدفعة. تحقق من المحفظة قبل إعادة المحاولة.'))),120000);

@@ -17,6 +17,10 @@ export const premiumSchema=[
 const activeSql=`granted IS NOT NULL AND (sku<>'vip' OR granted+${week}>unixepoch())`;
 function validSku(sku){return sku==='vip'||Object.hasOwn(premiumItems,sku)}
 function network(env){return env.PI_GIFTS_NETWORK==='mainnet'?'Pi Network':env.PI_GIFTS_TESTNET==='1'?'Pi Testnet':null}
+function isCancelled(payment){return payment.status?.cancelled===true||payment.status?.user_cancelled===true}
+function hasNoTransaction(payment){
+  return payment.transaction===null&&payment.status?.transaction_verified===false&&payment.status?.developer_completed===false;
+}
 
 export async function premiumAppearance(q,uid){
   const state=await q(`SELECT
@@ -83,7 +87,8 @@ export async function premiumAccount(q,uid,input,env,json){
     return res.json();
   }
   try{
-    const [me,p]=await Promise.all([pi('/me',accessToken),pi(paymentPath)]);
+    const [me,initialPayment]=await Promise.all([pi('/me',accessToken),pi(paymentPath)]);
+    let p=initialPayment;
     const piUid='pi:'+me.uid;
     if(!me.uid||p.user_uid!==me.uid||(uid!==piUid&&piUid!==await linkedPi(await linkStore(env),uid)))
       return json({error:'حساب Pi المفتوح مختلف عن حساب التطبيق.'},403);
@@ -93,7 +98,8 @@ export async function premiumAccount(q,uid,input,env,json){
     const order=await q('SELECT * FROM premium_order WHERE id=? AND uid=? AND network=?',m.order,uid,net).first();
     if(!order||order.sku!==m.sku||order.price/1000000!==p.amount||!validSku(order.sku)||!p.status)
       return json({error:'الدفعة لا تطابق الطلب'},403);
-    if(p.status.cancelled||p.status.user_cancelled){
+    if(isCancelled(p)){
+      if(!hasNoTransaction(p))return json({error:'الدفعة بانتظار التأكيد'},409);
       await q('UPDATE premium_order SET closed=1 WHERE id=? AND payment=? AND granted IS NULL',order.id,paymentId).run();
       return json({cancelled:true});
     }
@@ -105,7 +111,22 @@ export async function premiumAccount(q,uid,input,env,json){
       if(!p.status.developer_approved)await pi(paymentPath+'/approve',null,{});
       return json({approved:true});
     }
-    if(order.payment!==paymentId||!p.status.developer_approved)return json({error:'الدفعة بانتظار التأكيد'},409);
+    if(order.payment!==paymentId)return json({error:'الدفعة لا تطابق الطلب'},409);
+    // Only an explicit check of the selected order can cancel an unsigned payment.
+    if(op==='premiumRestore'&&input.closeUnpaid===true&&hasNoTransaction(p)){
+      try{
+        p=await pi(paymentPath+'/cancel',null,{});
+      }catch{
+        // The original transaction may have appeared while the cancellation was in progress.
+        p=await pi(paymentPath);
+      }
+      if(p.identifier!==paymentId)return json({error:'الدفعة لا تطابق الطلب'},409);
+      if(isCancelled(p)&&hasNoTransaction(p)){
+        await q('UPDATE premium_order SET closed=1 WHERE id=? AND payment=? AND granted IS NULL',order.id,paymentId).run();
+        return json({cancelled:true});
+      }
+    }
+    if(isCancelled(p)||!p.status?.developer_approved)return json({error:'الدفعة بانتظار التأكيد'},409);
     const txid=op==='premiumRestore'?p.transaction?.txid:input.txid;
     if(typeof txid!=='string'||!/^[a-f0-9]{64}$/i.test(txid))return json({error:'الدفعة بانتظار التأكيد'},409);
     let confirmed=p;
