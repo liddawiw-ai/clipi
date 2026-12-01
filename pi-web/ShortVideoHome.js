@@ -116,12 +116,19 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     let current=true;
     alive.current=true;
     if(!isCurrent)return ()=>{alive.current=false;};
-    api('shortState').then(v=>{
-      if(!current)return;
-      initialize(v);setStats(v);
-      if(v.commentCount!=null)setCommentCount(previous=>previous??v.commentCount);
-    }).catch(()=>{});
-    return ()=>{current=false;alive.current=false;};
+    let loading=false;
+    const refresh=()=>{
+      if(document.hidden||lock.current||loading)return;
+      loading=true;
+      api('shortState').then(v=>{
+        if(!current||lock.current)return;
+        initialize(v);setStats(v);
+        if(v.commentCount!=null)setCommentCount(previous=>previous??v.commentCount);
+      }).catch(()=>{}).finally(()=>{loading=false;});
+    };
+    refresh();
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{current=false;alive.current=false;document.removeEventListener('visibilitychange',refresh);};
   },[item.id,followRevision,isCurrent]);
   const videoLink=source;
   function copyLink(){
@@ -139,7 +146,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   async function follow(){
     if(lock.current||!stats?.social)return;
     lock.current=true;
-    try{const v=await api('shortFollow',{following:!stats.following,profile:viewer});if(alive.current)setStats(prev=>({...prev,following:v.following}));onFollowChange?.();}
+    try{const v=await api('shortFollow',{following:!stats.following,profile:viewer});if(alive.current)setStats(prev=>({...prev,following:v.following,followsYou:v.followsYou,friends:v.friends}));lock.current=false;onFollowChange?.();}
     catch(e){if(alive.current)setMessage(uiError(e,'تعذّرت المتابعة'));}finally{lock.current=false;}
   }
   const showing=dialog==='comments';
@@ -191,7 +198,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
         {liveRoom&&onVisitLive&&<button type="button" aria-label={appText('دخول البث المباشر')+' · '+authorName}
           style={{color:'#fff',background:'#992449',border:'1px solid white',borderRadius:15,minHeight:44,marginBottom:6,padding:'2px 7px',fontSize:12,cursor:'pointer'}}
           onClick={()=>onVisitLive(liveRoom)}>{appText('مباشر الآن')}</button>}
-        {stats?.social&&stats.owner!==viewer?.uid&&<button type="button" className="clipi-follow" aria-pressed={!!stats.following} onClick={follow}>{stats.following?(followLabels?.followed??appText('متابَع')):(followLabels?.follow??appText('متابعة'))}</button>}</div>
+        {stats?.social&&stats.owner!==viewer?.uid&&<button type="button" className="clipi-follow" aria-pressed={!!stats.following} onClick={follow}>{stats.friends?(followLabels?.friends??appText('أصدقاء')):stats.following?(followLabels?.followed??appText('متابَع')):stats.followsYou?appText('ردّ المتابعة'):(followLabels?.follow??appText('متابعة'))}</button>}</div>
       <FeedAction icon="like" label={liked?appText('إلغاء الإعجاب'):appText('إعجاب')} selected={liked} count={likes} onClick={()=>like()}/>
       <FeedAction icon="comment" label={appText("التعليقات")} count={commentCount} onClick={openComments}/>
 

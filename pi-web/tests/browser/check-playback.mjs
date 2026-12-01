@@ -163,6 +163,15 @@ try{
   });
   await restricted.close();
   console.log('PASS white center play button starts video when autoplay is blocked without touching sound');
+  for(const [path,action] of [['','ردّ المتابعة'],['&account','إضافة صديق']]){
+    const page=await browser.newPage({viewport:{width:390,height:844}});
+    await page.goto(`http://127.0.0.1:${server.address().port}/?lang=ar&role=user&mutual${path}`);
+    await page.getByRole('button',{name:action,exact:true}).click();
+    await page.getByText('أصدقاء',{exact:true}).first().waitFor();
+    if(path)await page.getByRole('button',{name:'أصدقاء 1',exact:true}).waitFor();
+    await page.close();
+  }
+  console.log('PASS following back from a clip and adding an existing follower from the account show friendship');
   await checkPhotoSlideshow(browser);
   await checkRoomCapture(browser);
   await checkRoomGames(browser);

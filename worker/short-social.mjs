@@ -10,6 +10,14 @@ export const socialSchema = [
   END`,
   'CREATE TABLE IF NOT EXISTS short_profile(uid TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS short_follow(viewer TEXT, owner TEXT, PRIMARY KEY(viewer,owner))',
+  `CREATE TRIGGER IF NOT EXISTS short_friend_resolve_on_follow AFTER INSERT ON short_follow
+    WHEN EXISTS(SELECT 1 FROM short_follow WHERE viewer=NEW.owner AND owner=NEW.viewer)
+    BEGIN DELETE FROM short_friend_request
+      WHERE (sender=NEW.viewer AND recipient=NEW.owner) OR (sender=NEW.owner AND recipient=NEW.viewer); END`,
+  `CREATE TRIGGER IF NOT EXISTS short_friend_clear_on_unfollow BEFORE DELETE ON short_follow
+    WHEN EXISTS(SELECT 1 FROM short_follow WHERE viewer=OLD.owner AND owner=OLD.viewer)
+    BEGIN DELETE FROM short_friend_request
+      WHERE (sender=OLD.viewer AND recipient=OLD.owner) OR (sender=OLD.owner AND recipient=OLD.viewer); END`,
   'CREATE INDEX IF NOT EXISTS short_follow_by_owner ON short_follow(owner,viewer)',
   'CREATE INDEX IF NOT EXISTS short_follow_by_owner_viewer ON short_follow(owner,viewer)',
   'CREATE TABLE IF NOT EXISTS short_comment_meta(uid TEXT,nonce TEXT,clip TEXT,parent INTEGER,created INTEGER,media TEXT,PRIMARY KEY(uid,nonce))',
@@ -26,14 +34,21 @@ const counts = (q,clip) => q('SELECT COUNT(*) AS count FROM visible_short_commen
 export async function authorState(q,uid,clip,owner) {
   const state=await q(`SELECT p.name,p.avatar,
     EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=?) AS following,
+    EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=?) AS followsYou,
     (SELECT COUNT(*) FROM visible_short_comments WHERE clip=?) AS commentCount
-    FROM (SELECT 1) LEFT JOIN short_profile p ON p.uid=?`,uid,owner,clip,owner).first();
-  return {owner,authorName:state.name||(owner==='clipi:official'?'Clipi':'صاحب المقطع'),authorAvatar:state.avatar||'',following:!!state.following,commentCount:state.commentCount,social:true};
+    FROM (SELECT 1) LEFT JOIN short_profile p ON p.uid=?`,uid,owner,owner,uid,clip,owner).first();
+  return {owner,authorName:state.name||(owner==='clipi:official'?'Clipi':'صاحب المقطع'),authorAvatar:state.avatar||'',following:!!state.following,followsYou:!!state.followsYou,friends:!!(state.following&&state.followsYou),commentCount:state.commentCount,social:true};
 }
 async function setFollowing(q,viewer,owner,following) {
   if(following)await q('INSERT OR IGNORE INTO short_follow(viewer,owner) VALUES(?,?)',viewer,owner).run();
   else await q('DELETE FROM short_follow WHERE viewer=? AND owner=?',viewer,owner).run();
 }
+
+// Hide requests already resolved by mutual follows, including rows written before these triggers.
+const unresolved=`NOT (
+  EXISTS(SELECT 1 FROM short_follow WHERE viewer=r.sender AND owner=r.recipient)
+  AND EXISTS(SELECT 1 FROM short_follow WHERE viewer=r.recipient AND owner=r.sender)
+)`;
 
 // Use the same directed edges as profile totals and short-video follow actions.
 export async function profilePeople(q,viewer,input,json){
@@ -43,7 +58,7 @@ export async function profilePeople(q,viewer,input,json){
   if(input.kind==='requests'){
     if(owner!==viewer)return json({error:'غير مصرح'},403);
     const rows=await q(`SELECT r.sender AS uid,p.name,p.avatar FROM short_friend_request r
-      LEFT JOIN short_profile p ON p.uid=r.sender WHERE r.recipient=? AND r.sender>? ORDER BY r.sender LIMIT 31`,viewer,after).all();
+      LEFT JOIN short_profile p ON p.uid=r.sender WHERE r.recipient=? AND r.sender>? AND ${unresolved} ORDER BY r.sender LIMIT 31`,viewer,after).all();
     const people=rows.results.slice(0,30);
     return json({people,next:rows.results.length>30?people.at(-1).uid:null});
   }
@@ -71,6 +86,7 @@ export async function profileSocial(q,viewer,input,json) {
       const target=await q('SELECT 1 WHERE EXISTS(SELECT 1 FROM public_numbers WHERE uid=?) OR EXISTS(SELECT 1 FROM short_profile WHERE uid=?)',owner,owner).first();
       if(!target)return json({error:'الحساب غير موجود'},404);
       await saveShortProfile(q,viewer,input.profile);
+      if(input.followOnRequest===true)await setFollowing(q,viewer,owner,true);
       await q(`INSERT OR IGNORE INTO short_friend_request(sender,recipient) SELECT ?,? WHERE NOT
         (EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=?) AND EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=?))`,viewer,owner,viewer,owner,owner,viewer).run();
     }else if(input.action==='accept'){
@@ -102,8 +118,8 @@ export async function profileSocial(q,viewer,input,json) {
   const relation=await q(`SELECT EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=?) AS reverse,
     EXISTS(SELECT 1 FROM short_friend_request WHERE sender=? AND recipient=?) AS incoming,
     EXISTS(SELECT 1 FROM short_friend_request WHERE sender=? AND recipient=?) AS outgoing`,owner,viewer,owner,viewer,viewer,owner).first();
-  const pendingCount=owner===viewer?(await q('SELECT COUNT(*) AS n FROM short_friend_request WHERE recipient=?',viewer).first()).n:undefined;
-  return json({...state,following:!!state.following,pendingCount,friendship:relation.incoming?'incoming':relation.outgoing?'outgoing':state.following&&relation.reverse?'friends':'none'});
+  const pendingCount=owner===viewer?(await q(`SELECT COUNT(*) AS n FROM short_friend_request r WHERE r.recipient=? AND ${unresolved}`,viewer).first()).n:undefined;
+  return json({...state,following:!!state.following,pendingCount,followsYou:!!relation.reverse,friendship:state.following&&relation.reverse?'friends':relation.incoming?'incoming':relation.outgoing?'outgoing':'none'});
 }
 export async function socialComments(q,uid,input,json,owner) {
   const {op,clip}=input;
@@ -111,7 +127,8 @@ export async function socialComments(q,uid,input,json,owner) {
     if(uid===owner || typeof input.following!=='boolean')return json({error:'اختيار متابعة غير صالح'},400);
     await saveShortProfile(q,uid,input.profile);
     await setFollowing(q,uid,owner,input.following);
-    return json({following:input.following});
+    const followsYou=!!await q('SELECT 1 FROM short_follow WHERE viewer=? AND owner=?',owner,uid).first();
+    return json({following:input.following,followsYou,friends:input.following&&followsYou});
   }
   if(op==='shortCommentLike'){
     const id=Number(input.commentId);

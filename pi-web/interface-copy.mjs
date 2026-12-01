@@ -91,6 +91,7 @@ export const english = {
   "الميكروفون مكتوم": "Microphone muted",
   "إخفاء المايكات الفارغة": "Hide empty microphones",
   "مقعد فارغ": "Empty seat",
+  "ردّ المتابعة": "Follow back",
   "بحث عن الحساب": "Find account",
   "هذا الحساب مالك التطبيق": "This account owns the app",
   "سجل الإشراف": "Moderation log",

@@ -134,12 +134,21 @@ function SocialAccountCard({socialProfile,labels,...identity}){
     return ()=>{generation.current++;};
   },[request,owner,viewer,followRevision,attempt,labels.retry,viewerName,viewerAvatar]);
 
+  const refreshRelation=owner!==viewer&&!!state?.following&&state.friendship!=='friends';
+  useEffect(()=>{
+    if(!refreshRelation)return;
+    const refresh=()=>{if(!document.hidden&&!writing.current)setAttempt(n=>n+1);};
+    window.addEventListener('focus',refresh);
+    const timer=setInterval(refresh,20000);
+    return()=>{window.removeEventListener('focus',refresh);clearInterval(timer);};
+  },[refreshRelation,owner,viewer]);
+
   async function change(action){
     if(!state||owner===viewer||writing.current)return;
     writing.current=true;generation.current++;setSaving(true);setError('');
     try{
       const profile={name:viewerName,avatar:viewerAvatar};
-      const body=action==='follow'?{op:'shortProfileFollow',following:!state.following}:{op:'shortFriend',action};
+      const body=action==='follow'?{op:'shortProfileFollow',following:!state.following}:{op:'shortFriend',action,followOnRequest:action==='request'};
       const result=await request('/account-number',{...body,owner,profile});
       if(mounted.current){generation.current++;setState(result);}
       onFollowChange();
@@ -154,13 +163,13 @@ function SocialAccountCard({socialProfile,labels,...identity}){
   }
   const followAction=owner!==viewer&&<><TouchableOpacity accessibilityRole="button"
     accessibilityState={{selected:!!state?.following,disabled:!state||saving}} disabled={!state||saving} onPress={()=>change('follow')} style={s.followAction}>
-    <Text style={s.followText}>{state?.following?labels.followed:labels.follow}</Text>
+    <Text style={s.followText}>{state?.following?labels.followed:state?.followsYou?appText('ردّ المتابعة'):labels.follow}</Text>
   </TouchableOpacity>
     {owner!=='clipi:official'&&!socialProfile.blocked.includes(owner)&&<>
       {friends==='none'&&friendButton('إضافة صديق','request')}
       {friends==='outgoing'&&<><Text style={s.socialLabel}>{appText('تم إرسال طلب الصداقة')}</Text>{friendButton('إلغاء الطلب','cancel')}</>}
       {friends==='incoming'&&<>{friendButton('قبول طلب الصداقة','accept')}{friendButton('رفض الطلب','decline')}</>}
-      {friends==='friends'&&<Text style={s.socialLabel}>{appText('صديق')}</Text>}
+      {friends==='friends'&&<Text style={s.socialLabel}>{labels.friends}</Text>}
     </>}
   </>;
   return <IdentityCard {...identity} number={identity.number??state?.number} premium={state?.premium} followAction={followAction}>
@@ -170,7 +179,7 @@ function SocialAccountCard({socialProfile,labels,...identity}){
     </TouchableOpacity>)}</View>
     {owner===viewer&&<TouchableOpacity accessibilityRole="button" style={s.followAction} onPress={()=>onList('requests')}>
       <Text style={s.followText}>{requestsTitle}{state?.pendingCount?' · '+state.pendingCount:''}</Text></TouchableOpacity>}
-    {!!list&&<ProfilePeople key={list} kind={list} title={list==='requests'?requestsTitle:labels[list]} owner={owner}
+    {!!list&&<ProfilePeople key={list+'|'+followRevision} kind={list} title={list==='requests'?requestsTitle:labels[list]} owner={owner}
       request={request} blocked={blocked} onOpen={onPerson} onClose={()=>onList(null)}/>}
     <HostLevels key={owner} owner={owner} request={request} locale={socialProfile.locale} initialOpen={socialProfile.fromRoom}/>
     {!!error&&<View><Text accessibilityRole="alert" style={s.socialLabel}>{appText(error)}</Text>
