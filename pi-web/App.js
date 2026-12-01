@@ -1817,12 +1817,15 @@ export default function App(){
       {id:'rooms',icon:'◫',label:ui('الغرف')},
       {id:'create',icon:'+',label:ui('رفع فيديو')},
       {id:'store',icon:'◇',label:ui('المتجر')},
+      {id:'messages',label:ui('الرسائل')},
       {id:'profile',icon:'◎',label:ui('حسابي')}
     ];
     const current=page==='profileEdit'||page==='accountSettings'||page==='earningsWallet'?'profile':page;
     return <ClipiDock items={items} page={page==='premiumServices'?premiumView.origin:current} onNavigate={destination=>{
       if(destination==='home'||destination==='rooms'){setDiscoveryFilter('all');setRoomSearch('')}
-      if(destination==='rooms')openBroadcastPage('rooms');
+      if(destination==='messages'){
+        if(pageRef.current!=='messages')openMessages();
+      }else if(destination==='rooms')openBroadcastPage('rooms');
       else go(destination==='create'?'uploadShort':destination);
     }}/>;
   }
@@ -2045,7 +2048,7 @@ export default function App(){
   </HubScreen>;
   if(page==='gifts')return layout(ui("الهدايا"),<><Text style={S.muted}>{ui("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><View style={S.giftGrid}>{GIFTS.map((g,i)=><View key={i} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{ui(g[1])}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View><Btn title={ui("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
   if(page==='messages')return <DirectMessages key={user.uid+'|'+(dmPeer?.uid||'inbox')} uid={user.uid} peer={dmPeer}
-    blocked={blockedUsers} request={mediaRequest} onSelect={peer=>{dmFromInbox.current=true;setDmPeer(peer);}}
+    blocked={blockedUsers} request={mediaRequest} dock={dmPeer?null:nav()} onSelect={peer=>{dmFromInbox.current=true;setDmPeer(peer);}}
     onBack={()=>{
       if(dmPeer&&dmFromInbox.current)setDmPeer(null);
       else showPage(dmOrigin.current);
@@ -2073,7 +2076,6 @@ export default function App(){
         {icon:'♫',label:menu.rooms,onPress:()=>openBroadcastPage('rooms')},
         {icon:'✦',label:menu.host,onPress:()=>go('hostCenter')},
         {icon:'🎮',label:menu.games,onPress:()=>go('profileGames')},
-        {icon:'✉',label:ui('الرسائل'),onPress:()=>openMessages()},
         {icon:'♛',label:ui('العضوية الملكية'),onPress:()=>openPremium('vip')},
         {icon:'✧',label:ui('خدمات كليبي'),onPress:()=>openPremium()},
       ]}>

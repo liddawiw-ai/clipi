@@ -3,9 +3,9 @@
 .clipi-direct header{padding-block-start:max(10px,env(safe-area-inset-top))}
 .clipi-direct form{border-block-start:1px solid #d5e2d9;padding-block-end:max(10px,env(safe-area-inset-bottom))}
 .clipi-direct main{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:7px;padding:10px;overscroll-behavior:contain}
-.clipi-direct button{min-height:40px;border:0;border-radius:11px;background:#e5efea;padding:6px 12px;color:#194e40;font:inherit;cursor:pointer}
+.clipi-direct :is(header,main,form,p) button{min-height:40px;border:0;border-radius:11px;background:#e5efea;padding:6px 12px;color:#194e40;font:inherit;cursor:pointer}
 .clipi-direct form button{background:#195e4d;color:#fff}
-.clipi-direct button:disabled{opacity:.55}
+.clipi-direct :is(header,main,form,p) button:disabled{opacity:.55}
 .clipi-direct textarea{font:inherit;min-height:42px;max-height:96px;box-sizing:border-box;flex:1;border:1px solid #aec9bc;border-radius:10px;padding:9px;resize:vertical}
 .clipi-direct article{display:flex;flex-direction:column;gap:3px;max-width:84%;width:fit-content;padding:8px 12px;border-radius:14px;background:white;white-space:pre-wrap;overflow-wrap:anywhere}
 .clipi-direct .direct-mine{align-self:flex-end;background:#dceee4}

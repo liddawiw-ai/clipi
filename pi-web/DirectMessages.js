@@ -6,7 +6,7 @@ const when=value=>new Intl.DateTimeFormat(interfaceLocale(),{hour:'numeric',minu
 const merge=(existing,latest,key)=>Array.from(new Map([...existing,...latest].map(row=>[row[key],row])).values());
 const nameOf=person=>person?.name||ui('مستخدم كليبي');
 
-export default function DirectMessages({uid,peer,onSelect,onBack,request,blocked=[]}){
+export default function DirectMessages({uid,peer,onSelect,onBack,request,dock,blocked=[]}){
   const [rows,setRows]=useState([]),[next,setNext]=useState(null),[name,setName]=useState('');
   const [canSend,setCanSend]=useState(false);
   const [text,setText]=useState(''),[sending,setSending]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState('');
@@ -109,5 +109,6 @@ export default function DirectMessages({uid,peer,onSelect,onBack,request,blocked
         <button type="submit" disabled={sending||!text.trim()}>{ui('إرسال')}</button>
       </form>}
     </>}
+    {dock}
   </section>;
 }

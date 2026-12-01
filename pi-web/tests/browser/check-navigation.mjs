@@ -144,6 +144,7 @@ export async function checkNavigation(browser) {
         roomInviteInbox: { invites: [] },
         read: { number: '1234567' },
         wallet: { diamonds: 0, history: [] },
+        dmInbox: { threads: [], next: null },
         shortSocialStats: {},
         shortIdentity: {}
       };
@@ -217,8 +218,21 @@ export async function checkNavigation(browser) {
       { v, frames }
     );
     await sheet.locator('header button').click();
+    const inboxLabel=lang==='ar'?'الرسائل':'Messages';
+    const inbox=dock.getByRole('tab',{name:inboxLabel,exact:true});
+    const dockBox=await dock.boundingBox();
+    assert.ok(dockBox.y+dockBox.height>=height-1);
+    assert.equal(await root.getByRole('tab',{name:inboxLabel,exact:true}).count(),1);
+    assert.ok(await inbox.locator('svg path').getAttribute('d'));
+    await inbox.click();
+    await pageFull('messages');
+    await p.locator('.clipi-direct header').getByText(inboxLabel,{exact:true}).waitFor();
+    assert.equal(await inbox.getAttribute('aria-selected'),'true');
+    await inbox.click();
+    await p.locator('.clipi-direct header button').click();
+    await pageFull('home');
     for (const [i, name] of [
-      [4, 'profile'],
+      [5, 'profile'],
       [3, 'store'],
       [1, 'rooms'],
       [2, 'uploadShort']
@@ -226,6 +240,7 @@ export async function checkNavigation(browser) {
       await dock.getByRole('tab').nth(i).click();
       if (name === 'uploadShort') await root.locator('video[playsinline]').waitFor();
       await pageFull(name);
+      if(name==='profile')assert.equal(await root.getByRole('button',{name:inboxLabel,exact:true}).count(),0);
       if(name==='rooms'){
         await root.getByRole('button',{name:lang==='ar'?/غرفة أدمن كليبي/:/Clipi Admin Room/}).waitFor();
         for(const type of ['audio','video']){
