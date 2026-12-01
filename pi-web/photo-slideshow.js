@@ -1,0 +1,47 @@
+import {checkShortVideo,maxShortSeconds} from './short-upload-limits.mjs';
+
+export const photoSeconds=3;
+export const maxPhotos=Math.floor(maxShortSeconds/photoSeconds);
+export function makePhotoVideo(photos,signal,progress){
+  const width=720,height=1280;
+  const canvas=document.createElement('canvas');
+  canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  if(!ctx)throw Error('تعذّر تجهيز الصور');
+  return new Promise((resolve,reject)=>{
+    const worker=new Worker('/photo-encoder-v1.js');
+    function finish(){
+      worker.terminate();
+      signal.removeEventListener('abort',abort);
+    }
+    function abort(){finish();reject(new DOMException('Cancelled','AbortError'))}
+    function fail(error){finish();reject(error)}
+    if(signal.aborted){abort();return}
+    signal.addEventListener('abort',abort,{once:true});
+    worker.onerror=()=>fail(Error('تعذّر تجهيز الصور'));
+    worker.onmessage=async({data})=>{
+      try{
+        if(data.error)throw Error('تعذّر تجهيز الصور');
+        if(data.output){
+          const file=new File([data.output],'clipi-photos.mp4',{type:'video/mp4'});
+          const issue=await checkShortVideo(file);
+          if(issue)throw Error(issue.error);
+          if(signal.aborted)return;
+          finish();resolve(file);return;
+        }
+        const image=new Image();
+        image.src=photos[data.index].url;
+        try{await image.decode()}catch{throw Error('تعذّرت قراءة الصورة')}
+        if(signal.aborted)return;
+        const scale=Math.min(width/image.naturalWidth,height/image.naturalHeight);
+        const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
+        ctx.fillStyle='#f5f6f3';ctx.fillRect(0,0,width,height);
+        ctx.drawImage(image,(width-w)/2,(height-h)/2,w,h);
+        const pixels=ctx.getImageData(0,0,width,height).data.buffer;
+        progress(data.index);
+        worker.postMessage({pixels},[pixels]);
+      }catch(error){fail(error)}
+    };
+    worker.postMessage({type:'start',count:photos.length,seconds:photoSeconds,width,height});
+  });
+}

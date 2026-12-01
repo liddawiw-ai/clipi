@@ -1,3 +1,4 @@
+import {checkPhotoSlideshow} from './check-photo-slideshow.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
@@ -161,6 +162,7 @@ try{
   });
   await restricted.close();
   console.log('PASS white center play button starts video when autoplay is blocked without touching sound');
+  await checkPhotoSlideshow(browser);
   await checkRoomCapture(browser);
   await checkPkPanel(browser);
   await checkNavigation(browser);

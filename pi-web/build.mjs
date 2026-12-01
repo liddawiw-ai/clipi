@@ -1,10 +1,12 @@
 import {build} from 'esbuild';
+import {photoEncoderSource} from './photo-encoder-source.mjs';
 import {entranceScenes} from './entrance-scenes.mjs';
 import {copyFile,readFile,mkdir,writeFile,cp,rm} from 'node:fs/promises';
 import {publicGames,discoveryPage,sitemap,robots} from './public-pages.mjs';
 await rm(new URL('./dist/',import.meta.url),{recursive:true,force:true});
 await build({entryPoints:['main.jsx'],assetNames:'pi-assets/[name]-[hash]',publicPath:'/',bundle:true,minify:true,outfile:'dist/clipi-app.js',loader:{'.js':'jsx','.mp3':'file','.jpg':'file','.png':'file','.gif':'file'},alias:{'react-native':'react-native-web'},define:{CLIPI_WEB_APP_ID:JSON.stringify(process.env.CLIPI_WEB_APP_ID||''),CLIPI_WEB_APPCHECK_KEY:JSON.stringify(process.env.CLIPI_WEB_APPCHECK_KEY||''),global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
 await build({entryPoints:['policy-links.mjs'],bundle:true,minify:true,outfile:'dist/clipi-policy-links.js'});
+await writeFile('dist/photo-encoder-v1.js',await photoEncoderSource());
 const template=await readFile('index.html','utf8');
 for(const kind of ['',...Object.keys(publicGames)]){
   await writeFile('dist/public-play'+(kind?'-'+kind:'')+'.html',discoveryPage(template,kind));

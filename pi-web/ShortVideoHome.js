@@ -1,3 +1,4 @@
+import PhotoSlideshow,{PhotoPicker} from './PhotoSlideshow';
 import OfficialFollow from './OfficialFollow';
 import CaptureStudio from './CaptureStudio';
 import {readShortDraft,saveShortDraft,clearShortDraft} from './ShortDraft';
@@ -397,7 +398,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     try{const file=await pickShort(capture===true);if(file)acceptMedia(file);}
     catch(e){if(alive.current){setNotice(uiError(e));setStudio(false);}}
   }
-  async function choosePhotos(){setStudio(false);setNotice(appText('رفع الصور غير متاح حاليًا'));}
+  const [photos,setPhotos]=useState(null);
 
   async function publish(){
     if(lock.current||!draft||!accepted||!uid)return;
@@ -413,11 +414,14 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     }catch(e){if(alive.current){setRetryUpload(true);setNotice(uiError(e,'تعذّر نشر الفيديو'));}}
     finally{lock.current=false;if(alive.current)setBusy(false);}
   }
-  if(!restoring&&studio)return <CaptureStudio onMedia={acceptMedia} onGallery={choose} onPhotos={choosePhotos} onClose={onClose}/>;
+  if(photos)return <PhotoSlideshow files={photos} onPick={setPhotos} onBack={()=>setPhotos(null)}
+    onMedia={media=>{setPhotos(null);acceptMedia(media)}}/>;
+  if(!restoring&&studio)return <CaptureStudio onMedia={acceptMedia} onGallery={choose} onPhotos={setPhotos} onClose={onClose}/>;
   return <View style={s.screen}>{draft&&<View style={[s.screen,s.preview]}><Player source={draft.uri} fit="contain" active={!editingCues&&!policy} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>{!!overlay&&<div dir="auto" style={{position:'absolute',top:'36%',left:'10%',right:'10%',textAlign:'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:22,fontWeight:700,color:'#fff',textShadow:'0 2px 6px #000',pointerEvents:'none'}}>{overlay}</div>}<div className="clipi-upload-audio"><SoundControl {...{playerRef,muted,setMuted}}/></div></View>}
     <View style={[s.panel,!draft&&s.emptyUpload]}><Text style={s.lightTitle}>{appText("رفع فيديو قصير")}</Text>
     <Text style={s.label}>{appText("MP4 · حتى ٣ دقائق و٥٠ ميغابايت")}</Text>
     <Button label={draft?appText('اختيار فيديو آخر'):appText('اختيار فيديو من الجهاز')} disabled={busy||restoring} onPress={()=>choose(false)}/>
+    {draft?.file?.name==='clipi-photos.mp4'&&<PhotoPicker label="اختيار صور أخرى" disabled={busy} onPick={setPhotos}/>}
     <Button label={appText('رجوع للكاميرا')} disabled={busy||restoring} onPress={()=>setStudio(true)}/>
     {draft&&<><Button label={appText('حفظ المسودة')} disabled={busy} onPress={keepDraft}/>
       <Button label={appText('حذف المسودة')} disabled={busy} onPress={discard}/></>}
