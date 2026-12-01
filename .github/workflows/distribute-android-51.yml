@@ -1,0 +1,24 @@
+name: Distribute signed Android 51
+on:
+  push:
+    branches: [distribution/android-51-apk]
+    paths: [.github/workflows/distribute-android-51.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 46589647376
+          name: Clipi-Live-Android-51
+          github-token: ${{ github.token }}
+      - name: Verify and publish signed package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo '8d55902d55fed05534e1534075ae3f2c2a79b02e7d1ed7309901521a319b0d0a  Clipi-Live-Android-51.apk' | sha256sum --check
+          gh release create android-51 Clipi-Live-Android-51.apk --target 41e08334f9085cd5573eeb22f0566de7591f2d84 --title 'Clipi Live for Android 51' --notes 'Signed Android APK, version 51.' --latest=false
