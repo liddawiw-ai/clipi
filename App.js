@@ -282,9 +282,17 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
   const [roundHistory,setRoundHistory]=useState([]);
   const lastRound=useRef(globalRoundAt(roundClock.now()).round);
   useEffect(()=>{
+    if(!visible){
+      const bet=roundBets.current;
+      if(bet.round===null||bet.settled)return;
+      const resultAt=bet.round*GLOBAL_ROUND_MS+GLOBAL_BET_MS+GLOBAL_SPIN_MS;
+      const timer=setTimeout(()=>setNow(roundClock.now()),Math.max(0,resultAt-roundClock.now())+50);
+      return ()=>clearTimeout(timer);
+    }
+    setNow(roundClock.now());
     const tick=setInterval(()=>setNow(roundClock.now()),200);
     return ()=>clearInterval(tick);
-  },[]);
+  },[visible,roundClock]);
   useEffect(()=>{
     if(!visible)return;
     const controller=new AbortController();
@@ -665,6 +673,21 @@ const mediaStyles=StyleSheet.create({
 const RoomHeader=Platform.OS==='ios'?SafeAreaView:View;
 
 function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHostProfile,userId,username,avatar,equipped,diamonds,onBet,onCredit,onExit,onMinimize,onWallet,onShop,minimized}){
+  const [gamePanel,setGamePanel]=useState(null);
+  const [micBottom,setMicBottom]=useState(0);
+  const [roomHeight,setRoomHeight]=useState(0);
+  const gameVisible=gamePanel==='playing'&&!minimized;
+  const pickerVisible=gamePanel==='picker'&&!minimized;
+  const rememberMicBottom=({nativeEvent:{layout}})=>setMicBottom(Math.round(layout.y+layout.height));
+  useEffect(()=>{
+    if(minimized)setGamePanel(current=>current===null?null:'closed');
+  },[minimized]);
+  useEffect(()=>{
+    if(!gameVisible&&!pickerVisible)return;
+    const close=()=>{setGamePanel('closed');return true;};
+    const subscription=BackHandler.addEventListener('hardwareBackPress',close);
+    return ()=>subscription.remove();
+  },[gameVisible,pickerVisible]);
   const [chatVisible,setChatVisible]=useState(true);
   const audio=room.type==='audio';
   const officialHelp=room.id===helpRoom.id;
@@ -1127,7 +1150,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       <Small title={appText("رجوع")} onPress={isHost?closeHostedRoom:exitRoomOnce}/>
     </View>;
   }
-  return <KeyboardAvoidingView style={[S.room,{backgroundColor:audio?theme.canvas:theme.ink}]} behavior={Platform.OS==='ios'?'padding':undefined}>
+  return <KeyboardAvoidingView onLayout={e=>setRoomHeight(e.nativeEvent.layout.height)} style={[S.room,{backgroundColor:audio?theme.canvas:theme.ink}]} behavior={Platform.OS==='ios'?'padding':undefined}>
     <StatusBar barStyle="dark-content" translucent={Platform.OS==='android'} backgroundColor="transparent"/>
     {audio&&(!roomTheme||officialHelp)&&<GoldFrame stage tone="audioRoom"/>}
     {officialHelp&&<Image accessible={false} pointerEvents="none" source={helpCoverImage} resizeMode="contain" style={{position:'absolute',width:'72%',height:'45%',left:'14%',top:'33%'}}/>}
@@ -1150,7 +1173,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     </Modal>
     {roomSettings}
     {!!room.entryNotice&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{room.entryNotice}</Text>}
-    <View collapsable={false} testID="room-mic-stage">
+    <View collapsable={false} testID="room-mic-stage" onLayout={rememberMicBottom}>
     <RoomHeader style={S.roomTop} testID="room-header">
       <View style={S.roomHeaderMain}>
         {officialHelp&&!minimized&&<Small plain title={appText('اترك طلب مساعدة')} onPress={()=>startReport('help',room.id)}/>}
@@ -1215,7 +1238,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       {!!giftIssue&&<Text accessibilityLiveRegion="polite" style={S.white}>{giftIssue}</Text>}
     </RoomGiftSheet>
     {!!giftNotice&&<Text accessibilityLiveRegion="polite" style={S.gold}>{giftNotice}</Text>}
-    <RoomTermsNotice onRead={openRoomPolicy} obscured={keyboardOn||minimized}/>
+    <RoomTermsNotice onRead={openRoomPolicy} obscured={keyboardOn||minimized||pickerVisible||gameVisible}/>
     <View style={[S.roomBottom,!audio&&S.videoChrome]}>
       {!audio&&!keyboardOn&&<View style={S.roomSeatAction}>{stagePanel()}</View>}
       <View style={S.roomDock}>
@@ -1236,7 +1259,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           <RoomAction icon="▤" label={chatVisible?appText("إخفاء الدردشة"):appText("إظهار الدردشة")} active={chatVisible}
             onPress={()=>setChatVisible(value=>!value)}/>
         </>}
-        {audio&&isHost&&!officialHelp&&!keyboardOn&&<RoomAction icon="🎮" label={appText('الألعاب')} onPress={()=>setRoomMenu('roomGames')}/>}
+        {!keyboardOn&&!gameVisible&&!pickerVisible&&<RoomAction label={(accountLabels[locale]||accountLabels.en).games}
+          onPress={()=>{Keyboard.dismiss();setGiftOpen(false);setGamePanel('picker')}}>
+          <Image accessible={false} source={greedyStarCover} resizeMode="cover" style={S.gameThumbnail}/>
+        </RoomAction>}
         {!audio&&isHost&&!keyboardOn&&<RoomAction icon="PK" label="PK" onPress={()=>setPkOpen(true)}/>}
         <RoomAction icon="🎁" label={appText("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
@@ -1264,6 +1290,18 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         </View>
       </>}
     </View>
+    {pickerVisible&&<View style={[S.gameSheet,S.roomGamesPicker]}>
+      <View style={S.gameBar}><WindowControl icon="×" label={appText("إغلاق")} onPress={()=>setGamePanel('closed')}/>
+        <Text accessibilityRole="header" style={S.gameTitle}>{appText("ألعاب")}</Text></View>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText("Greedy Star")} style={S.gameChoice} onPress={()=>setGamePanel('playing')}>
+        <Image accessible={false} source={greedyStarCover} resizeMode="cover" style={S.gameCover}/>
+        <Text style={S.gameCaption}>{appText("Greedy Star")}</Text>
+      </TouchableOpacity>
+      {audio&&isHost&&!officialHelp&&<RoomOption title={appText('نوع الغرفة')} onPress={()=>{setGamePanel('closed');setRoomMenu('roomGames')}}/>}
+    </View>}
+    {gamePanel!==null&&<GlobalGreedyPreview visible={gameVisible} inRoom
+      topEdge={(audio?micBottom:Math.max(micBottom,Math.round(roomHeight*.42)))+8}
+      roomName={room.name} diamonds={diamonds} onBet={onBet} onCredit={onCredit} onClose={()=>setGamePanel('closed')}/>}
   </KeyboardAvoidingView>;
 }
 
