@@ -129,7 +129,7 @@ export async function socialComments(q,uid,input,json,owner) {
     if((!body&&!media)||body.length>450||!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(String(input.nonce))||!(media===''||reactionIds.has(media)||isJpeg(media,85000)))return json({error:'تعذّر قبول التعليق أو المرفق'},400);
     await saveShortProfile(q,uid,input.profile);
     // Metadata is written first. A partial attempt is invisible to readers until the comment exists.
-    await q('INSERT OR IGNORE INTO short_comment_meta(uid,nonce,clip,parent,created,media) SELECT ?,?,?,?,?,? WHERE ? OR EXISTS(SELECT 1 FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL)',uid,input.nonce,clip,parent,Date.now(),media,owner==='clipi:official'?1:0,clip).run();
+    await q('INSERT OR IGNORE INTO short_comment_meta(uid,nonce,clip,parent,created,media) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL)',uid,input.nonce,clip,parent,Date.now(),media,clip).run();
     const stored=await q('SELECT clip,parent,media FROM short_comment_meta WHERE uid=? AND nonce=?',uid,input.nonce).first();
     if(!stored)return json({error:'الفيديو غير متاح'},404);
     if(stored.clip!==clip||stored.parent!==parent||stored.media!==media)return json({error:'طلب إرسال مختلف'},409);

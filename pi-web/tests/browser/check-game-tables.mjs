@@ -39,7 +39,6 @@ export async function checkGameTables(browser) {
       if(files.has(file))return route.fulfill({contentType:file.endsWith('.css')?'text/css':'application/javascript',body:files.get(file)});
       if(file==='/room')return route.fulfill({contentType:'text/html',body:await readFile(path.join(root,'index.html'))});
       if(file.startsWith('/game-art/'))return route.fulfill({contentType:'image/jpeg',body:await readFile(path.join(root,'assets/arena',path.basename(file)))});
-      if(file.startsWith('/shorts/starter/'))return route.fulfill({contentType:file.endsWith('.jpg')?'image/jpeg':'video/mp4',body:await readFile(path.join(root,'assets/shorts',path.basename(file)))});
       const input=route.request().postDataJSON()||{};
       if(file==='/account-number'&&input.op?.startsWith('table')&&input.op!=='tableCosmetics'){
         const response=await profileTables(q,player,input,(json,status=200)=>({json,status}));

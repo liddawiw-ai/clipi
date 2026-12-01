@@ -2,7 +2,7 @@
 .clipi-feed-shell{position:relative;isolation:isolate;display:flex;flex:1;min-height:0;justify-content:center;overflow:hidden;background:#0b1011}
 .clipi-feed-stage{display:flex;flex-direction:column;position:relative;width:100%;max-width:510px;min-height:0;background:#0a0d0e}
 .clipi-ambient{display:none;pointer-events:none}
-@media(min-width:650px){.clipi-ambient{display:block;position:absolute;inset:-48px;background:var(--scene,linear-gradient(130deg,#1a3536,#192128)) center / cover;filter:blur(38px) saturate(.65);opacity:.32}.clipi-feed-stage{box-shadow:0 0 70px #0008}}
+@media(min-width:650px){.clipi-ambient{display:block;position:absolute;inset:-48px;background:linear-gradient(130deg,#1a3536,#192128) center / cover;filter:blur(38px) saturate(.65);opacity:.32}.clipi-feed-stage{box-shadow:0 0 70px #0008}}
 .clipi-clip-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(4,10,14,.51),transparent 20%,transparent 49%,rgba(3,8,13,.16) 67%,rgba(3,8,13,.87) 100%)}
 .clipi-feed-header{position:absolute;top:max(8px,env(safe-area-inset-top));left:0;right:0;display:flex;justify-content:center;pointer-events:none}
 .clipi-feed-shell button,.clipi-dock button,.clipi-feed-sheet button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}

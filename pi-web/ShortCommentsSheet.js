@@ -10,10 +10,9 @@ const stickers={heart:require('./assets/actions/reaction-heart.gif'),spark:requi
 const stickerNames={heart:'قلب نابض',spark:'لمعة',clap:'تصفيق'};
 const emojis=['❤️','😍','😂','😘','😃','😎','👋','😢'];
 const iconExpand=require('./assets/actions/expand-corners.png'), iconImage=require('./assets/actions/image-picker.png'), iconSend=require('./assets/actions/send-left.png');
-const brand=require('./assets/actions/clipi-author.png');
-export function ShortAvatar({name='',avatar,size=34,official=false}) {
+export function ShortAvatar({name='',avatar,size=34}) {
   const container={width:size,height:size,borderRadius:size/2};
-  if(official||avatar?.startsWith('data:image/jpeg;base64,'))return <Image accessible={false} style={container} source={official?brand:{uri:avatar}}/>;
+  if(avatar?.startsWith('data:image/jpeg;base64,'))return <Image accessible={false} style={container} source={{uri:avatar}}/>;
   const initial=avatar&&avatar!=='👤'&&avatar.length<=16?avatar:Array.from(name.trim())[0]||'•';
   const palette=['#866c61','#586b84','#96704f','#48746e','#785c7b'];
   return <View style={[container,s.avatar,{backgroundColor:palette[(name.codePointAt(0)||0)%palette.length]}]}><Text style={{color:'white',fontSize:size*.49}}>{initial}</Text></View>;

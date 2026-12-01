@@ -1,8 +1,9 @@
 import {build} from 'esbuild';
 import {entranceScenes} from './entrance-scenes.mjs';
-import {copyFile,readFile,mkdir,writeFile,cp} from 'node:fs/promises';
+import {copyFile,readFile,mkdir,writeFile,cp,rm} from 'node:fs/promises';
 import {publicGames,discoveryPage,sitemap,robots} from './public-pages.mjs';
-await build({entryPoints:['main.jsx'],bundle:true,minify:true,outfile:'dist/clipi-app.js',loader:{'.js':'jsx','.mp3':'dataurl','.jpg':'dataurl','.png':'dataurl','.gif':'dataurl'},alias:{'react-native':'react-native-web'},define:{CLIPI_WEB_APP_ID:JSON.stringify(process.env.CLIPI_WEB_APP_ID||''),CLIPI_WEB_APPCHECK_KEY:JSON.stringify(process.env.CLIPI_WEB_APPCHECK_KEY||''),global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
+await rm(new URL('./dist/',import.meta.url),{recursive:true,force:true});
+await build({entryPoints:['main.jsx'],assetNames:'pi-assets/[name]-[hash]',publicPath:'/',bundle:true,minify:true,outfile:'dist/clipi-app.js',loader:{'.js':'jsx','.mp3':'file','.jpg':'file','.png':'file','.gif':'file'},alias:{'react-native':'react-native-web'},define:{CLIPI_WEB_APP_ID:JSON.stringify(process.env.CLIPI_WEB_APP_ID||''),CLIPI_WEB_APPCHECK_KEY:JSON.stringify(process.env.CLIPI_WEB_APPCHECK_KEY||''),global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
 await build({entryPoints:['policy-links.mjs'],bundle:true,minify:true,outfile:'dist/clipi-policy-links.js'});
 const template=await readFile('index.html','utf8');
 for(const kind of ['',...Object.keys(publicGames)]){
@@ -18,11 +19,6 @@ for (const page of ['privacy','terms','external-checkout']) await copyFile(page+
 const themes=JSON.parse(await readFile('theme-images.json','utf8'));
 await mkdir('dist/themes',{recursive:true});
 for(const [key,data] of Object.entries(themes))await writeFile('dist/themes/'+key+'.jpg',Buffer.from(data,'base64'));
-
-await mkdir('dist/shorts/starter',{recursive:true});
-for(const id of ['palace','aurora','dunes']){
-  for(const ext of ['mp4','jpg'])await copyFile('assets/shorts/'+id+'.'+ext,'dist/shorts/starter/'+id+'.'+ext);
-}
 
 await mkdir('dist/game-art',{recursive:true});
 for(const id of ['welcome','ludo','jackaroo','pool'])

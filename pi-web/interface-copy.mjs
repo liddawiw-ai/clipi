@@ -1048,7 +1048,6 @@ export const english = {
   "الشهر التالي": "Next month",
   "الشهر السابق": "Previous month",
   "الصوت والفيديو": "Audio and video",
-  "العب Greedy Star بالرصيد التجريبي": "Play Greedy Star with trial credit",
   "العب الآن": "Play now",
   "العب مع أصحابك على نفس الجهاز": "Play with friends on the same device",
   "العجلة تدور · المراهنة مغلقة": "Wheel spinning · Bets closed",

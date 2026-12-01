@@ -27,10 +27,17 @@ export async function checkPkPanel(browser){
   const controls=page=>page.locator('[aria-modal="true"]');
   let challenge=null,failAccept=false,autoAvailable=false,round=0;
   const actions=[];
+  let holdList=false,releaseList;
+
   async function openHost(uid){
     const page=await browser.newPage();
     await page.exposeFunction('roomAction',(op,extra)=>{
       actions.push([uid,op]);
+      if(uid==='host'&&op==='pkList'&&holdList){
+        holdList=false;
+        const old={challenge,serverTime:1000,hosts:[]};
+        return new Promise(resolve=>{releaseList=()=>resolve(old);});
+      }
       if(op==='pkInvite')challenge={id:'round-'+(++round),toUid:'guest',state:'pending',expires:1060};
       if(op==='pkAuto'&&autoAvailable&&!challenge)challenge={id:'auto-'+(++round),fromUid:uid,toUid:'guest',state:'pending',expires:1060};
       if(op==='pkAccept'){
@@ -82,7 +89,16 @@ export async function checkPkPanel(browser){
       await host.getByText('إغلاق',{exact:true}).click();
       for(const p of [guest,host])await p.evaluate(()=>window.roomUpdate({}));
     }
+    holdList=true;
     await host.getByText('PK menu',{exact:true}).click();
+    await host.waitForFunction(()=>document.querySelector('[aria-modal="true"]'));
+    await host.getByText('دعوة PK',{exact:true}).click({timeout:2000});
+    await host.getByText(/بانتظار قبول الدعوة/).waitFor();
+    assert.equal(typeof releaseList,'function');
+    releaseList();
+    await host.getByText('إنهاء',{exact:true}).click();
+    await host.getByText('دعوة PK',{exact:true}).waitFor();
+    console.log('PASS a slow host list allows an invitation and cannot overwrite its newer result');
     const search=host.getByRole('button',{name:'بحث تلقائي عن منافس'});
     const stop=host.getByRole('button',{name:'إيقاف البحث'});
     await search.click();

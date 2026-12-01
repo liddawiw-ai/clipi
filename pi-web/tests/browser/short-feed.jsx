@@ -15,6 +15,8 @@ async function request(path,input){
       if(input.owner!=='host'||uid!=='user') throw Error('Expected a visitor viewing the host');
       return {clips:['one','two','three'].map(id=>({...clip,id,title:id})),canDelete:false,nextCursor:null};
     case 'shortList':
+      window.catalogReads=(window.catalogReads||0)+1;
+      if(params.has('reconnect')&&window.catalogReads===1)throw Error('Network unavailable');
       if(params.has('empty'))return {clips:[]};
       if(params.has('slow'))await new Promise(resolve=>{window.releaseCatalog=resolve});
       return {clips:[clip]};

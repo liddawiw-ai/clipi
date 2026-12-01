@@ -133,19 +133,9 @@ export async function checkNavigation(browser) {
           name.endsWith('.js') ? 'application/javascript' : 'text/css',
           Buffer.from(bundle.get(name))
         );
-      if(name==='/shorts/media/navigation-fixture')return send('video/mp4',readFileSync(new URL('../../assets/shorts/palace.mp4',import.meta.url)));
+      if(name==='/shorts/media/navigation-fixture')return send('video/mp4',readFileSync(new URL('fixtures/playback.mp4',import.meta.url)));
       if(name.startsWith('/game-art/'))return send('image/jpeg',readFileSync(new URL('../../assets/arena/'+path.basename(name),import.meta.url)));
-      if (name.startsWith('/shorts/starter/'))
-        return send(
-          name.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg',
-          readFileSync(
-            new URL(
-              '../../assets/shorts/' + path.basename(name),
-              import.meta.url
-            )
-          )
-        );
-      if(name.startsWith('/room-covers/'))return send('image/jpeg',readFileSync(new URL('../../assets/shorts/palace.jpg',import.meta.url)));
+      if(name.startsWith('/room-covers/'))return send('image/jpeg',readFileSync(new URL('../../assets/arena/ludo.jpg',import.meta.url)));
       const op = route.request().postDataJSON()?.op;
       const fixtures = {
         shortList: { clips: [{id:'navigation-fixture',owner:'creator',name:'Test creator'}] },

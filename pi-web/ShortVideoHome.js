@@ -10,12 +10,10 @@ import {FlatList,Platform,Pressable,StyleSheet,Text,TextInput,useWindowDimension
 import ShortCommentsSheet,{ShortAvatar} from './ShortCommentsSheet';
 import VideoTapSurface from './VideoTapSurface';
 import DeleteVideoDialog from './DeleteVideoDialog';
-import {Player,starters,shareShort,shortVideoUrl,copyShortLink,saveShort,nonce,pickShort,uploadFile,releaseDraft} from './ShortMedia';
+import {Player,shortsLookahead,shareShort,shortVideoUrl,copyShortLink,saveShort,nonce,pickShort,uploadFile,releaseDraft} from './ShortMedia';
 import {RoomGiftSheet} from './RoomControls';
 
 import {FeedAction,FeedIcon,FeedSheet} from './FeedControls';
-import {shortsLookahead, starterPoster} from './ShortMedia';
-const asVideo=(item,endpoint)=>starters[item.id]||endpoint+'/shorts/media/'+item.id;
 const copy={title:'صندوق الهدايا',close:'إغلاق',balance:'الماس المشترى',wallet:'المحفظة',shop:'شراء الماس',send:'إرسال'};
 
 function Button({label,onPress,children,disabled=false,selected}){
@@ -75,7 +73,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     update();const timer=setInterval(update,150);return()=>clearInterval(timer);
   },[playable,stats?.cues]);
   const liveRoom=ownerUid&&liveRooms?.find(room=>room.ownerUid===ownerUid);
-  const canDelete=!starters[item.id] && (stats?.canDelete ?? item.canDelete ?? (!!viewer?.uid && ownerUid===viewer.uid));
+  const canDelete=(stats?.canDelete ?? item.canDelete ?? (!!viewer?.uid && ownerUid===viewer.uid));
   function openDelete(){
     if(!canDelete)return;
     setMessage('');setDialog('delete');setViewMode('delete');
@@ -96,7 +94,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
       if(alive.current)setBusyDelete(false);
     }
   }
-  const source=asVideo(item,endpoint);
+  const source=shortVideoUrl(endpoint,item.id);
   const progress=useRef(null);
   const api=(op,body={})=>request('/account-number',{op,clip:item.id,...body});
   const {liked,likes,like,initialize}=useClipLike(
@@ -119,11 +117,10 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
       if(!current)return;
       initialize(v);setStats(v);
       if(v.commentCount!=null)setCommentCount(previous=>previous??v.commentCount);
-      if(v.commentCount>0)firstComments();
     }).catch(()=>{});
     return ()=>{current=false;alive.current=false;};
   },[item.id,followRevision,isCurrent]);
-  const videoLink=shortVideoUrl(endpoint,item.id);
+  const videoLink=source;
   function copyLink(){
     setDialog('');
     run(async()=>{
@@ -143,7 +140,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     catch(e){if(alive.current)setMessage(uiError(e,'تعذّرت المتابعة'));}finally{lock.current=false;}
   }
   const showing=dialog==='comments';
-  const official=!!starters[item.id],authorName=stats?.authorName||(official?'Clipi':appText('صاحب المقطع'));
+  const authorName=stats?.authorName||appText('صاحب المقطع');
   async function submit(kind,value,callback){
     if(lock.current || (kind==='shortGift' && confirmedClip!==item.id))return;
     lock.current=true;setMessage('');
@@ -173,7 +170,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     return ()=>{current=false;};
   },[dialog,item.id]);
   return <View style={s.fill}>
-    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}><Player source={source} initialVideo={initialVideo} preload={preload} onPlayingChange={value=>{setPlaying(value);if(value&&isCurrent)onFirstPlaying?.(item.id)}} fit={showing?'contain':'cover'} poster={starterPoster(item.id)} onPlayBlocked={()=>setPlaying(false)} active={isCurrent&&playable&&!paused&&(!dialog||dialog==='comments'||dialog==='more')} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}
+    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}><Player source={source} initialVideo={initialVideo} preload={preload} onPlayingChange={value=>{setPlaying(value);if(value&&isCurrent)onFirstPlaying?.(item.id)}} fit={showing?'contain':'cover'} onPlayBlocked={()=>setPlaying(false)} active={isCurrent&&playable&&!paused&&(!dialog||dialog==='comments'||dialog==='more')} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}
       onTimeUpdate={e=>{const v=e.currentTarget;if(progress.current&&v.duration>0)progress.current.style.transform='scaleX('+v.currentTime/v.duration+')';}}/>
       {dialog==='delete' && <DeleteVideoDialog translate={translate} busy={busyDelete} error={message}
         onCancel={cancelDelete} onConfirm={confirmDelete}/>}
@@ -185,9 +182,9 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
       onDoubleTap={confirm=>like(true,confirm)}/>
     <div aria-hidden="true" className="clipi-clip-shade"/>
     <div className="clipi-action-stack">
-      <div className="clipi-author-badge"><button type="button" disabled={official || !ownerUid} aria-label={translate('عرض الملف الشخصي')+' · '+authorName}
+      <div className="clipi-author-badge"><button type="button" disabled={!ownerUid} aria-label={translate('عرض الملف الشخصي')+' · '+authorName}
         style={{border:0,padding:0,background:'transparent',borderRadius:'50%',color:'inherit',display:'inline-flex'}}
-        onClick={()=>onAuthor(ownerUid,authorName,item.id,canDelete,stats?.authorAvatar)}><ShortAvatar name={authorName} avatar={stats?.authorAvatar} official={official} size={40}/></button>
+        onClick={()=>onAuthor(ownerUid,authorName,item.id,canDelete,stats?.authorAvatar)}><ShortAvatar name={authorName} avatar={stats?.authorAvatar} size={40}/></button>
         {liveRoom&&onVisitLive&&<button type="button" aria-label={appText('دخول البث المباشر')+' · '+authorName}
           style={{color:'#fff',background:'#992449',border:'1px solid white',borderRadius:15,minHeight:44,marginBottom:6,padding:'2px 7px',fontSize:12,cursor:'pointer'}}
           onClick={()=>onVisitLive(liveRoom)}>{appText('مباشر الآن')}</button>}
@@ -200,7 +197,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
       <FeedAction icon="more" label={translate('المزيد')} onClick={()=>{setViewMode('more');setDialog('more')}}/>
     </div>
     <div className="clipi-caption">{!!caption&&<span dir="auto" style={{alignSelf:"flex-start",background:"#111b",color:"white",padding:"2px 6px",whiteSpace:"pre-wrap"}}>{caption}</span>}
-      <h2 dir="auto">{authorName}</h2>{!!item.title&&<p dir="auto">{official?appText(item.title):item.title}</p>}
+      <h2 dir="auto">{authorName}</h2>{!!item.title&&<p dir="auto">{item.title}</p>}
       <div className="clipi-caption-meta">
 
         <SoundControl {...{playerRef,muted,setMuted}}/>
@@ -220,7 +217,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     {showing&&<ShortCommentsSheet onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={stats?.owner} viewer={viewer} request={request} count={commentCount}
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
     {dialog==='gift'&&<RoomGiftSheet visible recipientReady={confirmedClip===item.id} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
-      recipient={official?appText(item.title):item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>{setConfirmedClip(null);setDialog('');setViewMode('');}}
+      recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>{setConfirmedClip(null);setDialog('');setViewMode('');}}
       onSend={gift=>submit('shortGift',gift[1],()=>{setDialog('');setViewMode('');setMessage(appText('تم إرسال الهدية'));})}>
       <Text style={s.label}>{message||appText('دعم للمقطع بالماس المشترى. الهدية ما إلها عائد نقدي لصاحب الفيديو.')}</Text>
     </RoomGiftSheet>}
@@ -255,15 +252,28 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   }
   const topHeight=Math.round(openedHeight.current*(viewMode==='expanded'?.30:.5));
   const page=useRef(null),loading=useRef(false),mounted=useRef(true);
+  const generation=useRef(0),failedRead=useRef(null);
+  function retryRead(){
+    const failed=failedRead.current;
+    if(!failed)return;
+    failedRead.current=null;
+    if(failed==='page')more();
+    else setRetry(n=>n+1);
+  }
+  useEffect(()=>{
+    if(fromProfile)return;
+    window.addEventListener('online',retryRead);
+    return ()=>window.removeEventListener('online',retryRead);
+  },[fromProfile,request]);
   useEffect(()=>{
     if(fromProfile)return;
     let current=true;mounted.current=true;
+    page.current=null;loading.current=false;failedRead.current=null;
     (async()=>{
       try{
         const {clips}=await request('/account-number',{op:'shortList'});
         if(!current)return;
-        page.current=clips.length===30?clips.at(-1).cursor:null;
-        const all=clips.filter(c=>!Object.hasOwn(starters,c.id)&&!removed.current.has(c.id));
+        const all=clips.filter(c=>!removed.current.has(c.id));
         const selected=all.find(c=>c.id===initialId);
         if(initialId&&!selected&&!removed.current.has(initialId)&&/^[0-9a-f-]{36}$/i.test(initialId)){
           const {clip}=await request('/account-number',{op:'shortLookup',clip:initialId});
@@ -272,22 +282,28 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
           else if(new URLSearchParams(location.hash.slice(1)).get('short')===initialId)setNotice(translate('هذا الفيديو لم يعد متاحًا'));
         }
         else if(selected)all.unshift(...all.splice(all.indexOf(selected),1));
+        page.current=clips.length===30?clips.at(-1).cursor:null;
         setItems(all);setCatalogReady(true);setError('');
-      }catch{if(current)setError(appText('تعذّر تحميل المقاطع الجديدة'));}
+      }catch{
+        if(current){failedRead.current='catalog';setError(appText('تعذّر تحميل المقاطع الجديدة'));}
+      }
     })();
-    return ()=>{current=false;mounted.current=false;};
+    return ()=>{current=false;mounted.current=false;generation.current++;};
   },[retry,initialId,fromProfile]);
   async function more(){
     if(fromProfile){profileFeed.onMore();return;}
     if(!page.current||loading.current)return;
+    const sequence=generation.current;
     loading.current=true;
     try{
       const {clips}=await request('/account-number',{op:'shortList',before:page.current});
-      if(!mounted.current)return;
+      if(sequence!==generation.current)return;
+      failedRead.current=null;setError('');
       page.current=clips.length===30?clips.at(-1).cursor:null;
-      setItems(old=>old.concat(clips.filter(c=>!Object.hasOwn(starters,c.id)&&!removed.current.has(c.id)&&!old.some(x=>x.id===c.id))));
-    }catch{if(mounted.current)setError(appText('تعذّر تحميل المقاطع الجديدة'));}
-    finally{loading.current=false;}
+      setItems(old=>old.concat(clips.filter(c=>!removed.current.has(c.id)&&!old.some(x=>x.id===c.id))));
+    }catch{
+      if(sequence===generation.current){failedRead.current='page';setError(appText('تعذّر تحميل المقاطع الجديدة'));}
+    }finally{if(sequence===generation.current)loading.current=false;}
   }
   function onDeleted(id){
     if(fromProfile){profileFeed.onDeleted(id);return;}
@@ -307,9 +323,8 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   }
   const visible=useRef(({viewableItems})=>{const i=viewableItems.find(v=>v.isViewable)?.index;if(!locked.current&&i!=null)setActive(i);}).current;
   const visibility=useRef({itemVisiblePercentThreshold:55}).current;
-  const poster=starterPoster(items[active]?.id);
   return <div className="clipi-feed-shell">
-    <div className="clipi-ambient" aria-hidden="true" style={poster?{'--scene':'url('+poster+')'}:undefined}/>
+    <div className="clipi-ambient" aria-hidden="true"/>
     <div className="clipi-feed-stage"><View style={s.screen} onLayout={e=>{if(!locked.current&&e.nativeEvent.layout.height>0)setHeight(Math.round(e.nativeEvent.layout.height));}}>
     {height>0&&<FlatList ref={list} initialScrollIndex={firstIndex || undefined} data={items} scrollEnabled={!viewMode} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5} removeClippedSubviews={false} extraData={[active,muted,playable,viewMode,warm]} keyExtractor={x=>x.id} pagingEnabled snapToInterval={height} decelerationRate="fast"
       showsVerticalScrollIndicator={false} style={Platform.OS==='web'?{scrollSnapType:'y mandatory'}:null}
@@ -328,7 +343,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     )}
     {!fromProfile&&!items.length&&!error&&<div role="status" style={{position:'absolute',top:'45%',left:20,right:20,textAlign:'center',color:'#fff',pointerEvents:'none'}}>{catalogReady?translate('لا توجد فيديوهات بعد'):translate('جارٍ تحميل الفيديوهات...')}</div>}
     {!!notice&&<div className="clipi-feed-notice" role="status">{appText(notice)}</div>}
-    {!viewMode&&!!error&&<Pressable accessibilityRole="button" onPress={()=>setRetry(n=>n+1)} style={s.retry}><Text style={s.count}>{appText(error)}{appText(" · إعادة المحاولة")}</Text></Pressable>}
+    {!viewMode&&!!error&&<Pressable accessibilityRole="button" onPress={retryRead} style={s.retry}><Text style={s.count}>{appText(error)}{appText(" · إعادة المحاولة")}</Text></Pressable>}
   </View><div style={viewMode?{visibility:'hidden'}:undefined}>{dock}</div></div></div>;
 }
 

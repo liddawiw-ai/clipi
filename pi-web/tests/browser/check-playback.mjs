@@ -15,11 +15,11 @@ const entry=new URL('short-feed.jsx',import.meta.url).pathname;
 const output=await build({entryPoints:[entry],bundle:true,write:false,minify:true,outfile:'feed.js',
   alias:{'react-native':'react-native-web'},loader:{'.js':'jsx','.png':'dataurl','.jpg':'dataurl','.gif':'dataurl','.mp3':'dataurl'},
   define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
-const video=await readFile(new URL('../../assets/shorts/palace.mp4',import.meta.url));
+const video=await readFile(new URL('fixtures/playback.mp4',import.meta.url));
 const files=new Map(output.outputFiles.map(file=>['/'+file.path.split('/').pop(),file.contents]));
 const server=createServer((req,res)=>{
   const url=new URL(req.url,'http://localhost');
-  if(/^\/shorts\/media\/(fixture|one|two|three)$/.test(url.pathname)||/^\/shorts\/starter\/(palace|aurora|dunes)\.mp4$/.test(url.pathname)){
+  if(/^\/shorts\/media\/(fixture|one|two|three)$/.test(url.pathname)){
     const offset=Number(/^bytes=(\d+)-/.exec(req.headers.range||'')?.[1]||0);
     res.writeHead(req.headers.range?206:200,{'Content-Type':'video/mp4','Accept-Ranges':'bytes',
       ...(req.headers.range?{'Content-Range':`bytes ${offset}-${video.length-1}/${video.length}`}:{})});
@@ -109,10 +109,15 @@ try{
     assert.ok(await page.getByText('حفظ',{exact:true}).count()>=1);
     assert.deepEqual(errors,[]);await page.close();console.log('PASS',locale,role,'partial white sheet, decoded video frames and unchanged user text');
   }
-  for(const mode of ['empty','slow']){
+  for(const mode of ['empty','slow','reconnect']){
     const cold=await browser.newPage({viewport:{width:390,height:844},isMobile:true});
     await cold.goto(`http://127.0.0.1:${server.address().port}/?lang=ar&role=user&${mode}`);
-    if(mode==='slow'){
+    if(mode==='reconnect'){
+      await cold.getByRole('button',{name:'تعذّر تحميل المقاطع الجديدة · إعادة المحاولة',exact:true}).waitFor();
+      await cold.evaluate(()=>{window.dispatchEvent(new Event('online'));window.dispatchEvent(new Event('online'));});
+      await cold.waitForFunction(()=>document.querySelector('video')?.currentTime>0.1);
+      assert.equal(await cold.evaluate(()=>window.catalogReads),2);
+    }else if(mode==='slow'){
       await cold.waitForFunction(()=>typeof window.releaseCatalog==='function');
       assert.equal(await cold.locator('video').count(),0);
       await cold.evaluate(()=>window.releaseCatalog());

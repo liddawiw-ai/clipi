@@ -7,7 +7,7 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId,a
  const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[seconds,setSeconds]=useState(0);
  const current=useRef({act,onOpen,onClose});current.current={act,onOpen,onClose};
  const lock=useRef(false),mounted=useRef(false),lastInvite=useRef(null);
- const lastStarted=useRef(null);
+ const lastStarted=useRef(null),listRevision=useRef(0);
  const [searching,setSearching]=useState(false);
  function dismissAtStart(id){
   if(!id||id===lastStarted.current)return;
@@ -20,18 +20,22 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId,a
   dismissAtStart(activePk.id);
  },[activePk]);
  async function command(op,extra={}){
-  if(lock.current)return;lock.current=true;setBusy(true);
+  if(lock.current)return;
+  const reading=op==='pkList';
+  const revision=++listRevision.current;
+  if(!reading){lock.current=true;setBusy(true);}
+  const relevant=()=>mounted.current&&(!reading||revision===listRevision.current);
   try{
    const next=await current.current.act(op,extra);
-   if(!mounted.current)return;
+   if(!relevant())return;
    const challenge=next?.challenge;
    if(challenge?.state==='pending'&&challenge.id===lastStarted.current)return;
    if(challenge?.state==='active')dismissAtStart(challenge.id);
    if(challenge?.state==='pending'&&challenge.toUid===uid)setSearching(false);
    setData(next);setError('');
   }
-  catch(e){if(mounted.current)setError(e.message||ui('تعذّر الاتصال'));}
-  finally{lock.current=false;if(mounted.current)setBusy(false);}
+  catch(e){if(relevant())setError(e.message||ui('تعذّر الاتصال'));}
+  finally{if(!reading){lock.current=false;if(mounted.current)setBusy(false);}}
  }
  useEffect(()=>{
   mounted.current=true;
@@ -41,7 +45,7 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId,a
   if(!open){setSearching(false);return}
   let stopped=false,timer;
   async function poll(){await command(searching?'pkAuto':'pkList');if(!stopped)timer=setTimeout(poll,3500);}
-  void poll();return()=>{stopped=true;clearTimeout(timer);};
+  void poll();return()=>{stopped=true;listRevision.current++;clearTimeout(timer);};
  },[open,searching]);
  const challenge=data?.challenge,incoming=challenge?.state==='pending'&&challenge.toUid===uid;
  useEffect(()=>{
