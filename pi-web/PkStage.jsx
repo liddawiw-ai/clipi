@@ -4,18 +4,21 @@ import {LiveKitRoom,useTracks,Track,isTrackReference,VideoTrack} from './media';
 import {ui} from './interface-language.mjs';
 const selective={autoSubscribe:false};
 function OpponentTracks({uid,muted}){
- const tracks=useTracks([Track.Source.Camera,Track.Source.Microphone],{onlySubscribed:false});
+ const tracks=useTracks([Track.Source.Camera,Track.Source.Microphone,Track.Source.ScreenShareAudio],{onlySubscribed:false});
  const publication=source=>tracks.find(t=>t.source===source&&t.participant.identity===uid&&isTrackReference(t));
  const camera=publication(Track.Source.Camera),microphone=publication(Track.Source.Microphone);
  const cameraPub=camera?.publication,micPub=microphone?.publication;
+ const musicPub=publication(Track.Source.ScreenShareAudio)?.publication;
  useEffect(()=>{
   if(!cameraPub)return;
   cameraPub.setSubscribed(true);return()=>cameraPub.setSubscribed(false);
  },[cameraPub]);
  useEffect(()=>{
-  if(!micPub||muted)return;
-  micPub.setSubscribed(true);return()=>micPub.setSubscribed(false);
- },[micPub,muted]);
+  if(muted)return;
+  const audio=[micPub,musicPub].filter(Boolean);
+  for(const publication of audio)publication.setSubscribed(true);
+  return()=>{for(const publication of audio)publication.setSubscribed(false);};
+ },[micPub,musicPub,muted]);
  return camera&&cameraPub.track?<VideoTrack trackRef={camera}/>:<Text style={{color:'#fff',textAlign:'center',padding:20}}>{ui('كاميرا المضيف مغلقة')}</Text>;
 }
 export function PkOpponent({pk,request,roomId,session,blocked,speakerMuted}){

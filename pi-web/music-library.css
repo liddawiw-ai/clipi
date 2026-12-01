@@ -1,0 +1,13 @@
+.clipi-music-backdrop{position:fixed;inset:0;z-index:2147483645;background:#10272080;display:flex;align-items:flex-end;justify-content:center}
+.clipi-music-panel{box-sizing:border-box;width:min(100%,470px);max-height:86dvh;overflow:auto;display:grid;gap:12px;padding:16px 16px max(16px,env(safe-area-inset-bottom));background:#fff;color:#173e38;border-radius:20px 20px 0 0;box-shadow:0 -12px 65px #14201e30;font:15px system-ui}
+.clipi-music-panel header,.clipi-music-panel nav{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.clipi-music-panel button{background:#eef3ef;border:0;border-radius:10px;color:#194c40;min-height:40px;padding:8px 12px;font:inherit;cursor:pointer}
+.clipi-music-panel button[aria-pressed=true],.clipi-music-panel .music-primary{background:#155f57;color:white}
+.clipi-music-panel button:disabled{opacity:.45}
+.clipi-music-panel ul{list-style:none;margin:0;padding:0;display:grid;gap:5px;max-height:156px;overflow:auto}
+.clipi-music-panel li button{width:100%;text-align:start}
+.clipi-music-preview,.clipi-music-owner,.clipi-music-panel label{display:grid;gap:7px}
+.clipi-music-panel audio,.clipi-music-panel input{width:100%;max-width:100%}
+.clipi-music-panel p{margin:0;color:#8d2630}
+.clipi-live-music{min-width:38px;min-height:38px;border:1px solid #ffffff70;border-radius:12px;background:#132723df;color:white;font-size:21px;cursor:pointer}
+.clipi-live-music[aria-pressed=true]{background:#155f57}

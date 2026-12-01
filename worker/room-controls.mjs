@@ -1,3 +1,4 @@
+import {musicSchema} from './music-library.mjs';
 import {registrationSchema} from './registration.mjs';
 import {supervisorSchema,superviseLive,hasLimit,limitedComment,limitedLive} from './supervisors.mjs';
 import {moderationSchema,isSuspended,suspensionResponse} from './moderation.mjs';
@@ -23,7 +24,7 @@ const audioOps=['audioMode','audioJoin','audioLeave','audioStart','audioMove','a
 const publicNumbersSchema='CREATE TABLE IF NOT EXISTS public_numbers(number TEXT PRIMARY KEY,uid TEXT NOT NULL,cost INTEGER NOT NULL)';
 const tables = [
   ...premiumSchema,
-  ...pkSchema,
+  ...pkSchema,musicSchema,
   earningsPreferences,
   'CREATE TABLE IF NOT EXISTS host_receiving_contact(uid TEXT PRIMARY KEY,contact TEXT NOT NULL)',
   coverSchema,

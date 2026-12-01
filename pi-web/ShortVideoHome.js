@@ -1,3 +1,5 @@
+import {MusicLibrary} from './MusicLibrary';
+import {checkShortVideo} from './short-upload-limits.mjs';
 import PhotoSlideshow,{PhotoPicker} from './PhotoSlideshow';
 import OfficialFollow from './OfficialFollow';
 import CaptureStudio from './CaptureStudio';
@@ -389,16 +391,39 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     lock.current=true;setBusy(true);
     try{
       await clearShortDraft(uid);
-      if(alive.current){cached.current=null;job.current=null;setDraft(null);setTitle('');setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setRetryUpload(false);setNotice('');}
+      if(alive.current){cached.current=null;sourceFile.current=null;setMusic(null);job.current=null;setDraft(null);setTitle('');setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setRetryUpload(false);setNotice('');}
     }catch(e){if(alive.current)setNotice(uiError(e))}
     finally{lock.current=false;if(alive.current)setBusy(false)}
   }
   function acceptMedia(file){if(!alive.current){releaseDraft(file);return;}cached.current=null;setRetryUpload(false);job.current=null;setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setDraft(file);setNotice('');setStudio(false);}
   async function choose(capture=false){
-    try{const file=await pickShort(capture===true);if(file)acceptMedia(file);}
+    try{const file=await pickShort(capture===true);if(file)photoOrVideo(file);}
     catch(e){if(alive.current){setNotice(uiError(e));setStudio(false);}}
   }
-  const [photos,setPhotos]=useState(null);
+  const [photos,setPhotos]=useState(null),[musicOpen,setMusicOpen]=useState(false),[music,setMusic]=useState(null);
+  const sourceFile=useRef(null);
+  function photoOrVideo(media){
+    sourceFile.current=null;setMusic(null);acceptMedia(media);
+  }
+  function setMixedDraft(file){
+    cached.current=null;
+    setDraft({file,uri:URL.createObjectURL(file)});
+  }
+  async function applyMusic(choice){
+    const original=sourceFile.current||draft.file;
+    const endpoint='/clipi-music-mix.js';
+    const {mixShortMusic}=await import(endpoint);
+    const file=await mixShortMusic(original,choice);
+    const problem=await checkShortVideo(file);
+    if(problem)throw Error(problem.error);
+    if(!alive.current)return;
+    sourceFile.current=original;
+    setMixedDraft(file);setMusic(choice);setMuted(false);
+  }
+  function removeMusic(){
+    if(!sourceFile.current)return;
+    setMixedDraft(sourceFile.current);sourceFile.current=null;setMusic(null);
+  }
 
   async function publish(){
     if(lock.current||!draft||!accepted||!uid)return;
@@ -415,14 +440,15 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     finally{lock.current=false;if(alive.current)setBusy(false);}
   }
   if(photos)return <PhotoSlideshow files={photos} onPick={setPhotos} onBack={()=>setPhotos(null)}
-    onMedia={media=>{setPhotos(null);acceptMedia(media)}}/>;
-  if(!restoring&&studio)return <CaptureStudio onMedia={acceptMedia} onGallery={choose} onPhotos={setPhotos} onClose={onClose}/>;
-  return <View style={s.screen}>{draft&&<View style={[s.screen,s.preview]}><Player source={draft.uri} fit="contain" active={!editingCues&&!policy} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>{!!overlay&&<div dir="auto" style={{position:'absolute',top:'36%',left:'10%',right:'10%',textAlign:'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:22,fontWeight:700,color:'#fff',textShadow:'0 2px 6px #000',pointerEvents:'none'}}>{overlay}</div>}<div className="clipi-upload-audio"><SoundControl {...{playerRef,muted,setMuted}}/></div></View>}
+    onMedia={media=>{setPhotos(null);photoOrVideo(media)}}/>;
+  if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onPhotos={setPhotos} onClose={onClose}/>;
+  return <View style={s.screen}>{draft&&<View style={[s.screen,s.preview]}><Player source={draft.uri} fit="contain" active={!editingCues&&!policy&&!musicOpen} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>{!!overlay&&<div dir="auto" style={{position:'absolute',top:'36%',left:'10%',right:'10%',textAlign:'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:22,fontWeight:700,color:'#fff',textShadow:'0 2px 6px #000',pointerEvents:'none'}}>{overlay}</div>}<div className="clipi-upload-audio"><SoundControl {...{playerRef,muted,setMuted}}/></div></View>}
     <View style={[s.panel,!draft&&s.emptyUpload]}><Text style={s.lightTitle}>{appText("رفع فيديو قصير")}</Text>
     <Text style={s.label}>{appText("MP4 · حتى ٣ دقائق و٥٠ ميغابايت")}</Text>
     <Button label={draft?appText('اختيار فيديو آخر'):appText('اختيار فيديو من الجهاز')} disabled={busy||restoring} onPress={()=>choose(false)}/>
     {draft?.file?.name==='clipi-photos.mp4'&&<PhotoPicker label="اختيار صور أخرى" disabled={busy} onPick={setPhotos}/>}
     <Button label={appText('رجوع للكاميرا')} disabled={busy||restoring} onPress={()=>setStudio(true)}/>
+    {draft&&<Button label={appText(music?'تعديل الأغنية':'إضافة أغنية')} disabled={busy||!!job.current} onPress={()=>setMusicOpen(true)}/>}
     {draft&&<><Button label={appText('حفظ المسودة')} disabled={busy} onPress={keepDraft}/>
       <Button label={appText('حذف المسودة')} disabled={busy} onPress={discard}/></>}
     {draft&&<><TextInput style={s.input} value={title} maxLength={100} editable={!busy&&!job.current} onChangeText={setTitle} placeholderTextColor="#aaa" placeholder={appText("عنوان الفيديو")}/>
@@ -441,7 +467,10 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted}} disabled={busy} onPress={()=>setAccepted(v=>!v)} style={s.button}><Text style={s.label}>{accepted?'☑':'☐'}{appText(" أوافق على شروط نشر المقطع وإتاحة مشاركته وتنزيله")}</Text></Pressable>
       <Button label={busy?appText('جارٍ النشر…'):appText(retryUpload?'إعادة رفع الفيديو':'نشر الفيديو')} disabled={busy||!accepted} onPress={publish}/></>}
     {!!notice&&<Text accessibilityLiveRegion="polite" style={s.label}>{appText(notice)}</Text>}
-    <Button label={appText("رجوع")} disabled={busy} onPress={onClose}/></View><PolicyModal page={policy} endpoint={endpoint} onClose={()=>setPolicy(null)}/></View>;
+    <Button label={appText("رجوع")} disabled={busy} onPress={onClose}/></View>
+    {musicOpen&&<MusicLibrary request={request} getToken={getToken} initial={music} onClose={()=>setMusicOpen(false)}
+      onChoose={applyMusic} onStop={removeMusic}/>}
+    <PolicyModal page={policy} endpoint={endpoint} onClose={()=>setPolicy(null)}/></View>;
 }
 
 const s=StyleSheet.create({

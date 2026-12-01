@@ -1,3 +1,4 @@
+import {readMusic} from '../pi-web/music-input.mjs';
 import {fastStartLayout, mediaSpans} from './mp4-fast-start.mjs';
 import {checkShortVideo, maxShortBytes, sizeError} from '../pi-web/short-upload-limits.mjs';
 
@@ -97,7 +98,33 @@ export class ClipiVideo {
     return this.layout;
   }
 
+  async music(request){
+    this.sql.exec('CREATE TABLE IF NOT EXISTS music_type (type TEXT NOT NULL)');
+    const type=()=>this.sql.exec('SELECT type FROM music_type LIMIT 1').toArray()[0]?.type;
+    if(request.method==='PUT'){
+      if(type())return new Response(null,{status:204});
+      const media=await readMusic(request);
+      if(!media)return failure('اختر ملف MP3 أو M4A أو WAV حتى ١٢ ميغابايت و١٠ دقائق',415);
+      this.storage.transactionSync(()=>{
+        if(type())return;
+        for(let offset=0;offset<media.bytes.length;offset+=chunkBytes)
+          this.sql.exec('INSERT INTO parts(part, bytes) VALUES(?, ?)',offset/chunkBytes,media.bytes.slice(offset,offset+chunkBytes).buffer);
+        this.sql.exec('INSERT INTO music_type VALUES(?)',media.type);
+      });
+      return new Response(null,{status:204});
+    }
+    const mime=type(),size=this.size();
+    if(!mime||!size)return failure('Not found',404);
+    const spec=playback(request,size);
+    if(spec instanceof Response)return spec;
+    const {headers,status,offset,length}=spec;
+    headers.set('Content-Type',mime);
+    headers.set('X-Content-Type-Options','nosniff');
+    return new Response(request.method==='HEAD'?null:this.readBytes(offset,length),{headers,status});
+  }
+
   async fetch(request) {
+    if(new URL(request.url).pathname==='/music')return this.music(request);
     if (request.method === 'DELETE') {
       this.layout = null;
       this.storage.transactionSync(() => {

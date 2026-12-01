@@ -1,3 +1,4 @@
+import {musicId,musicList,musicObject,putMusic} from './music-library.mjs';
 import {nativeCommunityIdentity} from './verified-play.mjs';
 import {admitted,admitBirthDate,ageError,readRegistrationInput} from './registration.mjs';
 import {checkBirthDate} from '../pi-web/registration-age.mjs';
@@ -86,6 +87,8 @@ export default {
         if(path==='/public-play.js')return new Response("const u=new URL(location.href);u.searchParams.set('entry','pi');location.replace(u.href);",{headers:{'Content-Type':'text/javascript','Cache-Control':'no-store'}});
       }
     }
+    if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/clipi-music\/(?:olive|morning|amber)\.wav$/.test(path))
+      return env.CLIPI_APP.fetch(request);
     if (env.CLIPI_APP && ['GET','HEAD'].includes(request.method) && /^\/pi-assets\/[\w.-]+-[A-Z2-7]{8}\.(?:jpg|png|gif|mp3)$/.test(path)) {
       const asset = await env.CLIPI_APP.fetch(request);
       if (asset.status !== 200 && asset.status !== 206) return asset;
@@ -129,6 +132,14 @@ export default {
       if(!row?.image)return json({error:'Not found'},404);
       return new Response(Uint8Array.from(atob(row.image.split(',')[1]),v=>v.charCodeAt(0)),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private,max-age=3600'}});
     }
+    const music=env.PI_GIFTS_NETWORK==='mainnet'?musicId.exec(path):null;
+    if(music&&['GET','HEAD'].includes(request.method)&&env.CLIP_MEDIA){
+      const db=await roomStore(env.PI_GIFTS_DB);
+      if(!await db('SELECT 1 FROM clipi_music WHERE id=?',music[1]).first())return json({error:'Not found'},404);
+      const headers=new Headers();
+      if(request.headers.has('Range'))headers.set('Range',request.headers.get('Range'));
+      return musicObject(env,music[1]).fetch('https://video.internal/music',{method:request.method,headers});
+    }
     const shortFile=/^\/shorts\/media\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path);
     if (shortFile && ['GET','HEAD'].includes(request.method)) {
       // A published clip already has a catalog row. Cold playback does not need room migrations.
@@ -149,7 +160,7 @@ export default {
       return code?ageError(code,json):json({eligible:true});
     }
     const registration=path==='/registration/admit'&&request.method==='POST';
-    if(registration||(path==='/account-number'&&request.method==='POST')||(shortFile&&request.method==='PUT')){
+    if(registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music)&&request.method==='PUT')){
       const token=(request.headers.get('Authorization')||'').match(/^Bearer ([^ ]{1,8192})$/)?.[1];
       if(!token)return json({error:'سجل الدخول'},401);
       const check=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+firebaseWebApiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:token})});
@@ -157,7 +168,7 @@ export default {
       const identity=(await check.json()).users?.[0];
       const uid=identity?.localId;
       if(!uid)return json({error:'سجل الدخول'},401);
-      const input=registration?await readRegistrationInput(request):shortFile?null:await request.json().catch(()=>null);
+      const input=registration?await readRegistrationInput(request):(shortFile||music)?null:await request.json().catch(()=>null);
       if(mobile&&communityPath(path,input)!==requestedPath)return json({error:'غير مصرح'},403);
       // Android 48 sends these video and social operations to the original account endpoint.
       // Preserve Firebase verification, age admission and suspension checks; never extend payment access.
@@ -181,6 +192,8 @@ export default {
       if(typeof input?.op==='string'&&input.op.startsWith('supervisor'))return supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       if(input?.op==='shortComment'&&await hasLimit(qAccount,uid,'limitComment'))return json({error:limitedComment},403);
       if(input?.op==='moderationStatus')return json({ok:true});
+      if(music)return putMusic(request,qAccount,uid,env,music[1],json);
+      if(input?.op==='musicList'&&env.PI_GIFTS_NETWORK==='mainnet')return musicList(qAccount,uid,env,json);
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA);
       if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(qAccount,uid,input,env,json);
       if(input?.op==='shortOfficialState'||input?.op==='shortOfficialFollow'){
@@ -312,7 +325,7 @@ export default {
         return env.CLIPI_APP.fetch(new URL('/index.html', request.url));
       if (/^\/game-art\/(welcome|ludo|jackaroo|pool)\.jpg$/.test(path)) return env.CLIPI_APP.fetch(request);
       if (['/privacy','/terms'].includes(path)) return env.CLIPI_APP.fetch(new URL(path+'.html',request.url));
-      if (['/clipi-app.js','/clipi-app.css','/clipi-policy-links.js','/photo-encoder-v1.js'].includes(path))return env.CLIPI_APP.fetch(request);
+      if (['/clipi-app.js','/clipi-app.css','/clipi-policy-links.js','/photo-encoder-v1.js','/clipi-music-mix.js'].includes(path))return env.CLIPI_APP.fetch(request);
     }
     if (['/auth/pi','/auth/pi/original','/auth/pi/link-preview','/auth/pi/link-confirm'].includes(path)) return piLogin(request,env,json,firebaseWebApiKey);
     if (path.startsWith('/pi-gifts/')) return piGifts(request, env, json);
@@ -429,7 +442,10 @@ export default {
       const now = Math.floor(Date.now()/1000);
       async function mediaToken(publisher,micAllowed=true){
         const video={roomJoin:true,room:liveRoom,canSubscribe:true,canPublish:publisher,canPublishData:false};
-        if(publisher)video.canPublishSources=type==='audio'?['microphone']:(micAllowed?['microphone','camera']:['camera']);
+        if(publisher){
+          video.canPublishSources=type==='audio'?['microphone']:(micAllowed?['microphone','camera']:['camera']);
+          if(enhanced&&host&&micAllowed)video.canPublishSources.push('screen_share_audio');
+        }
         const token=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:claims.sub,nbf:now-5,exp:now+120,video});
         return {serverUrl:env.LIVEKIT_URL,token,canPublish:publisher};
       }

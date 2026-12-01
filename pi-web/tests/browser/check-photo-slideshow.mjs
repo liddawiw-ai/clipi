@@ -1,4 +1,6 @@
+import {Input, MP4, BufferSource} from 'mediabunny';
 import {readMp4} from '../../../worker/video-storage.mjs';
+import {starterMusic} from '../../music-starters.mjs';
 import assert from 'node:assert/strict';
 import {photoEncoderSource} from '../../photo-encoder-source.mjs';
 import {fileURLToPath} from 'node:url';
@@ -14,9 +16,11 @@ export async function checkPhotoSlideshow(browser){
       import {ShortUpload} from './ShortVideoHome';import {setInterfaceLanguage} from './interface-language.mjs';
       setInterfaceLanguage('ar');
       createRoot(document.querySelector('main')).render(<ShortUpload endpoint="" viewer={{uid:'fixture',name:'Guest'}}
-        getToken={async()=>'fixture'} request={async(path,input)=>{if(input.op!=='shortPrepare')throw Error(input.op);return {id:'fixture'}}}
+        getToken={async()=>'fixture'} request={async(path,input)=>{if(input.op==='musicList')return {tracks:[]};if(input.op!=='shortPrepare')throw Error(input.op);return {id:'fixture'}}}
         onClose={()=>{}} onDone={id=>{window.published=id}}/>);`},
   });
+  const mixBundle=await build({absWorkingDir:dir,entryPoints:['short-music-mix.mjs'],bundle:true,minify:true,format:'esm',write:false});
+  const presentation=starterMusic(0);
   const page=await browser.newPage({viewport:{width:390,height:844}});
   const uploaded=[];
   const worker=await photoEncoderSource();
@@ -24,6 +28,8 @@ export async function checkPhotoSlideshow(browser){
     await page.route('https://photos.local/**',async route=>{
       const path=new URL(route.request().url()).pathname;
       if(path==='/photo-encoder-v1.js')return route.fulfill({contentType:'text/javascript',body:worker});
+      if(path==='/clipi-music/olive.wav')return route.fulfill({body:presentation,contentType:'audio/wav'});
+      if(path==='/clipi-music-mix.js')return route.fulfill({body:mixBundle.outputFiles[0].text,contentType:'text/javascript'});
       if(path==='/shorts/media/fixture'){
         assert.equal(route.request().method(),'PUT');
         uploaded.push(route.request().postDataBuffer());
@@ -72,6 +78,10 @@ export async function checkPhotoSlideshow(browser){
     });
     assert.ok(Math.abs(result.duration-6)<0.05);
     assert.ok(result.pixels[0][2]>210&&result.pixels[1][0]>210);
+    await page.getByRole('button',{name:'إضافة أغنية',exact:true}).click();
+    await page.getByRole('button',{name:'وتر الزيتون',exact:true}).click();
+    await page.getByRole('button',{name:'دمج مع المقطع',exact:true}).click();
+    await page.getByRole('dialog',{name:'مكتبة الأغاني'}).waitFor({state:'detached'});
     await page.getByRole('checkbox').click();
     await page.getByRole('button',{name:'نشر الفيديو',exact:true}).click();
     await page.waitForFunction(()=>window.published==='fixture');
@@ -80,6 +90,8 @@ export async function checkPhotoSlideshow(browser){
       headers:{'Content-Length':String(uploaded[0].length)},body:uploaded[0]}));
     assert.ok(accepted instanceof Uint8Array);
     assert.equal(accepted.length,uploaded[0].length);
-    console.log('PASS native multi-photo picker, automatic slideshow, reordered H.264 MP4 playback and upload');
+    const merged=new Input({formats:[MP4],source:new BufferSource(accepted)});
+    assert.equal(await (await merged.getPrimaryAudioTrack()).getCodec(),'aac');merged.dispose();
+    console.log('PASS native multi-photo picker, automatic slideshow, reordered H.264 MP4 and AAC music mix pass playback and upload validation');
   }finally{await page.close()}
 }

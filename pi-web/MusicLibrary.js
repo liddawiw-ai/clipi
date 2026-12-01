@@ -1,0 +1,91 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {ui,interfaceLocale} from './interface-language.mjs';
+import {musicStarters} from './music-starters.mjs';
+import './music-library.css';
+
+const bundled=musicStarters.map(track=>({...track,url:'/clipi-music/'+track.id+'.wav'}));
+const maxBytes=12*1024*1024;
+
+export function MusicLibrary({request,getToken,onClose,onChoose,onStop,onVolume,initial,live=false}){
+  const [tracks,setTracks]=useState([]),[owner,setOwner]=useState(false),[storage,setStorage]=useState(false);
+  const [choice,setChoice]=useState(initial),[source,setSource]=useState(initial?.file?'device':'catalog');
+  const [volume,setVolume]=useState(initial?.volume??.4),[original,setOriginal]=useState(initial?.original??.7),[start,setStart]=useState(initial?.start||0);
+  const [duration,setDuration]=useState(0),[error,setError]=useState(''),[uploading,setUploading]=useState(false),[saving,setSaving]=useState(false),[title,setTitle]=useState('');
+  const [file,setFile]=useState(null),[previewUrl,setPreviewUrl]=useState('');
+  const audio=useRef(null);
+  useEffect(()=>{
+    let current=true;
+    request('/account-number',{op:'musicList'}).then(result=>{
+      if(!current)return;
+      setTracks(result.tracks||[]);setOwner(result.owner);setStorage(result.storage);
+    }).catch(()=>{});
+    return()=>{current=false;};
+  },[]);
+  useEffect(()=>{
+    setDuration(0);
+    const url=choice?.file?URL.createObjectURL(choice.file):choice?.url;
+    setPreviewUrl(url||'');
+    return()=>{if(choice?.file)URL.revokeObjectURL(url)};
+  },[choice]);
+  useEffect(()=>{if(audio.current)audio.current.volume=volume},[volume,previewUrl]);
+  const label=track=>track.english&&interfaceLocale()!=='ar'?track.english:track.title;
+  function pick(track){setChoice(track);setStart(0);setError('');}
+  function pickFile(event,publicFile){
+    const selected=event.target.files[0];
+    if(!selected)return;
+    if(!selected.size||selected.size>maxBytes){setError('اختر ملفًا صوتيًا حتى ١٢ ميغابايت');return;}
+    if(publicFile){setFile(selected);return;}
+    pick({file:selected,title:selected.name});
+  }
+  async function add(){
+    if(!file||!title.trim()||saving)return;
+    setSaving(true);setError('');
+    try{
+      const id=crypto.randomUUID();
+      const response=await fetch('/music-library/audio/'+id,{method:'PUT',headers:{
+        Authorization:'Bearer '+await getToken(),'X-Music-Title':encodeURIComponent(title.trim()),'Content-Type':'application/octet-stream'
+      },body:file});
+      if(!response.ok)throw Error((await response.json()).error);
+      setTracks(old=>[{id,title:title.trim()},...old]);setUploading(false);setFile(null);setTitle('');setSource('catalog');
+    }catch(e){setError(e.message||'تعذّرت إضافة الأغنية')}
+    finally{setSaving(false)}
+  }
+  async function apply(){
+    if(!choice||saving||!duration)return;
+    setSaving(true);setError('');
+    audio.current?.pause();
+    try{await onChoose({...choice,volume,original,start});onClose()}
+    catch(e){setError(e.message||'تعذّر تجهيز الصوت')}
+    finally{setSaving(false)}
+  }
+  return <div className="clipi-music-backdrop"><section role="dialog" aria-modal="true" aria-label={ui('مكتبة الأغاني')} className="clipi-music-panel">
+    <header><strong>{ui('مكتبة الأغاني')}</strong><button disabled={saving} aria-label={ui('إغلاق')} onClick={onClose}>×</button></header>
+    <nav>
+      <button aria-pressed={source==='catalog'} onClick={()=>setSource('catalog')}>{ui('مكتبة كليبي')}</button>
+      <button aria-pressed={source==='device'} onClick={()=>setSource('device')}>{ui('من جهازي')}</button>
+    </nav>
+    {source==='catalog'?<ul>{[...tracks.map(t=>({...t,url:'/music-library/audio/'+t.id})),...bundled].map(track=>
+      <li key={track.id}><button aria-pressed={choice?.id===track.id} onClick={()=>pick(track)}>{label(track)}</button></li>)}</ul>:
+      <label>{ui('اختر ملفًا صوتيًا')} <input type="file" accept="audio/*,.m4a,.mp3,.wav" onChange={e=>pickFile(e,false)}/></label>}
+    {choice&&<div className="clipi-music-preview">
+      <strong dir="auto">{label(choice)}</strong>
+      <audio ref={audio} controls preload="metadata" src={previewUrl||undefined} onLoadedMetadata={e=>{setDuration(e.currentTarget.duration);e.currentTarget.currentTime=start;}}
+        onError={()=>{setDuration(0);setError('تعذّرت قراءة الملف الصوتي')}}/>
+      <label>{ui('صوت الأغنية')}<input type="range" min="0" max="1" step=".05" value={volume} onChange={e=>{
+        const value=Number(e.target.value);setVolume(value);if(initial&&choice&&(choice.id?choice.id===initial.id:choice.file===initial.file))onVolume?.(value);
+      }}/></label>
+      {!live&&<label>{ui('الصوت الأصلي')}<input type="range" min="0" max="1" step=".05" value={original} onChange={e=>setOriginal(Number(e.target.value))}/></label>}
+      {!live&&<label>{ui('بداية الأغنية')} <bdi>{start}s</bdi><input type="range" min="0" max={Math.max(0,Math.floor(duration-.01))} step="1" value={start}
+        onChange={e=>{const value=Number(e.target.value);setStart(value);if(audio.current)audio.current.currentTime=value}}/></label>}
+      <button className="music-primary" disabled={saving||!duration} onClick={apply}>{ui(saving?'جارٍ تجهيز الصوت':live?'تشغيل في البث':'دمج مع المقطع')}</button>
+    </div>}
+    {initial&&onStop&&<button disabled={saving} onClick={()=>{onStop();onClose()}}>{ui('إيقاف الأغنية')}</button>}
+    {owner&&storage&&getToken&&<div className="clipi-music-owner">
+      <button onClick={()=>setUploading(!uploading)}>{ui('إضافة أغنية للمكتبة')}</button>
+      {uploading&&<><label>{ui('اسم الأغنية')} <input value={title} onChange={e=>setTitle(e.target.value)} maxLength={80}/></label>
+        <input aria-label={ui('اختر ملفًا صوتيًا')} type="file" accept=".mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/mp4" onChange={e=>pickFile(e,true)}/>
+        <button disabled={!file||!title.trim()||saving} onClick={add}>{ui('حفظ في مكتبة كليبي')}</button></>}
+    </div>}
+    {error&&<p role="alert">{ui(error)}</p>}
+  </section></div>;
+}
