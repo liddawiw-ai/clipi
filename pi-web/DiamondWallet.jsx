@@ -1,6 +1,7 @@
 import {recoverPiPayment} from './premium-payment';
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {BalanceCard} from './ClipiSurfaces';
+import './wallet.css';
 import {premiumItems} from './premium-catalog.mjs';
 import React,{useState,useEffect,useRef} from 'react';
 import {auth,piSdk} from './services';
@@ -25,23 +26,68 @@ function PiPurchaseHistory({uid,wallet}){
   },[page,uid,wallet]);
   const locale=interfaceLocale();
   function turn(next){setResult(null);setError('');setPage(next)}
-  return <section>
-    <h3>{appText('سجل مشتريات Pi')}</h3>
+  return <section className="clipi-wallet-section" aria-labelledby="clipi-purchases">
+    <h3 id="clipi-purchases">{appText('سجل مشتريات Pi')}</h3>
     {error?<p role="status">{error}</p>:!result?<p role="status">{appText('جارٍ تحميل سجل الشراء')}</p>:
-      result.rows.length===0?<p>{appText('لا توجد عمليات شراء بعملة Pi')}</p>:<ul>
-      {result.rows.map(row=><li key={row.kind+':'+row.payment}>
-        <strong>{row.kind==='diamonds'?appText('شراء الماس'):appText(row.sku==='vip'?'العضوية الملكية':premiumItems[row.sku]?.label??'الامتيازات')}</strong>
-        {row.diamonds!=null&&<> · <bdi>{row.diamonds.toLocaleString(locale)} 💎</bdi></>}
-        {row.amount!=null&&<> · <bdi>{row.amount.toLocaleString(locale,{maximumFractionDigits:7})} Pi</bdi></>}
-        {' · '}{appText(purchaseStatus[row.status])}
-        {row.created!=null&&<> · <time dateTime={new Date(row.created*1000).toISOString()}>{new Date(row.created*1000).toLocaleDateString(locale)}</time></>}
-        <div>{appText('معرّف دفعة PI')} <bdi dir="ltr" style={{overflowWrap:'anywhere'}}>{row.payment}</bdi></div>
+      result.rows.length===0?<p>{appText('لا توجد عمليات شراء بعملة Pi')}</p>:<ul className="clipi-wallet-list">
+      {result.rows.map(row=><li className="clipi-wallet-entry" key={row.kind+':'+row.payment}>
+        <div className="clipi-wallet-entry-top">
+          <div className="clipi-wallet-entry-name">
+            <span className={`clipi-wallet-entry-icon is-${row.kind}`} aria-hidden="true">{row.kind==='diamonds'?'💎':'✦'}</span>
+            <strong>{appText(row.kind==='diamonds'?'شحن الماس':row.sku==='vip'?'العضوية الملكية':premiumItems[row.sku]?.label??'الامتيازات')}</strong>
+          </div>
+          {row.amount!=null&&<bdi className="clipi-wallet-amount">{row.amount.toLocaleString(locale,{maximumFractionDigits:7})} Pi</bdi>}
+        </div>
+        <div className="clipi-wallet-entry-meta">
+          <span className={`clipi-wallet-status is-${row.status}`}>{appText(purchaseStatus[row.status])}</span>
+          {row.diamonds!=null&&<bdi>{row.diamonds.toLocaleString(locale)} 💎</bdi>}
+          {row.created!=null&&<time dateTime={new Date(row.created*1000).toISOString()}>{new Date(row.created*1000).toLocaleDateString(locale)}</time>}
+        </div>
+        <details className="clipi-wallet-details">
+          <summary>{appText('معرّف دفعة PI')}</summary>
+          <bdi dir="ltr">{row.payment}</bdi>
+        </details>
       </li>)}
     </ul>}
-    {page>0&&<button type="button" onClick={()=>turn(page-1)}>{appText('السابق')}</button>}
-    {result?.hasMore&&<button type="button" onClick={()=>turn(page+1)}>{appText('التالي')}</button>}
+    {(page>0||result?.hasMore)&&<div className="clipi-wallet-pagination">
+      {page>0&&<button type="button" onClick={()=>turn(page-1)}>{appText('السابق')}</button>}
+      {result?.hasMore&&<button type="button" onClick={()=>turn(page+1)}>{appText('التالي')}</button>}
+    </div>}
   </section>;
 }
+
+function PaidGiftHistory({gifts,uid}){
+  const locale=interfaceLocale();
+  return <section className="clipi-wallet-section" aria-labelledby="clipi-paid-gifts">
+    <h3 id="clipi-paid-gifts">{appText('آخر الهدايا المدفوعة')}</h3>
+    {gifts.length===0?<p>{appText('لا توجد هدايا مدفوعة بعد')}</p>:<ul className="clipi-wallet-list">
+      {gifts.map((gift,index)=>{
+        const received=gift.host===uid;
+        return <li className="clipi-wallet-entry" key={gift.receipt?gift.sender+gift.receipt:index}>
+          <div className="clipi-wallet-entry-top">
+            <div className="clipi-wallet-entry-name">
+              <span className="clipi-wallet-entry-icon" aria-hidden="true">🎁</span>
+              <strong>{appText(gift.gift)}</strong>
+            </div>
+            <bdi className="clipi-wallet-amount">{gift.cost.toLocaleString(locale)} 💎</bdi>
+          </div>
+          <div className="clipi-wallet-entry-meta">
+            <span className={`clipi-wallet-status ${received?'is-completed':''}`}>{appText(received?'واردة':'مرسلة')}</span>
+            {received&&(gift.units?
+              <span>{appText('رصيد سابق')} <bdi>{(gift.units/20).toLocaleString(locale)} Pi</bdi></span>:
+              <span>{appText('ماسات للمكافأة')} <bdi>{rewardDiamonds(gift.cost).toLocaleString(locale)}</bdi></span>)}
+          </div>
+          {(gift.room||gift.receipt)&&<details className="clipi-wallet-details">
+            <summary>{appText('تفاصيل الهدية')}</summary>
+            {gift.room&&<div>{appText('غرفة')} <bdi dir="ltr">{gift.room}</bdi></div>}
+            {gift.receipt&&<div>{appText('معرّف الهدية')} <bdi dir="ltr">{gift.receipt}</bdi></div>}
+          </details>}
+        </li>;
+      })}
+    </ul>}
+  </section>;
+}
+
 async function payment(action,data){
   const response=await fetch('/pi-gifts/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   if(!response.ok)throw Error(appText('تعذر تأكيد الدفعة. تحقق من المحفظة قبل إعادة المحاولة.'));
@@ -200,9 +246,17 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
         <p key={p.payment}>{p.diamonds} 💎 · {p.payment}{p.reversed?' · '+appText('ماس مسترد')+' '+p.reversed:''}</p>)}
     </section>}
     <button onClick={onHelp}>{appText('مشكلة في عملية شراء')}</button>
-    <h3 id="clipi-packs">{appText('شراء الماس')}</h3>
-    {paymentPiUid?packs.map(n=><button key={n} disabled={busy} style={{margin:4,padding:10}} onClick={()=>buy(n)}>{n.toLocaleString(interfaceLocale())} 💎 · {packPrice(n)} PI</button>):<p>{appText('ادخل بحساب PI لشراء الماس')}</p>}
-    <p role="status">{appText(message)}</p><h3>{appText('آخر الهدايا المدفوعة')}</h3>
-    {data?.history.map((g,i)=><p key={g.receipt?g.sender+g.receipt:i}>{uid===g.host?appText('واردة'):appText('مرسلة')} · {appText(g.gift)} · {g.cost} 💎 · {g.units?appText('رصيد سابق')+' '+g.units/20+' PI':appText('ماسات للمكافأة')+' '+rewardDiamonds(g.cost)} · {appText('غرفة')} {g.room} · {g.receipt}</p>)}
+    <section className="clipi-wallet-section" aria-labelledby="clipi-packs">
+      <h3 id="clipi-packs">{appText('شراء الماس')}</h3>
+      {paymentPiUid?<div className="clipi-wallet-packs">
+        {packs.map(n=><button type="button" key={n} disabled={busy} onClick={()=>buy(n)}>
+          <bdi className="clipi-wallet-pack-count">{n.toLocaleString(interfaceLocale())} 💎</bdi>
+          <bdi className="clipi-wallet-pack-price">{packPrice(n).toLocaleString(interfaceLocale())} Pi</bdi>
+        </button>)}
+      </div>:<p>{appText('ادخل بحساب PI لشراء الماس')}</p>}
+      {message&&<p role="status">{appText(message)}</p>}
+    </section>
+    {data&&<PaidGiftHistory gifts={data.history} uid={uid}/>}
+
   </section>
 }

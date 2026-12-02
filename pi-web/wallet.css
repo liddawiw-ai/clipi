@@ -1,0 +1,147 @@
+.clipi-wallet-section {
+  margin-block: 24px;
+}
+
+.clipi-wallet-cards .clipi-wallet-section h3 {
+  margin: 0 0 12px;
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+.clipi-wallet-list,
+.clipi-wallet-packs {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+.clipi-wallet-list {
+  list-style: none;
+}
+
+.clipi-wallet-entry {
+  min-inline-size: 0;
+  padding: 11px 12px;
+  border: 1px solid #d8e6dc;
+  border-radius: 14px;
+  background: #fffefa;
+}
+
+.clipi-wallet-entry-top,
+.clipi-wallet-entry-name,
+.clipi-wallet-entry-meta,
+.clipi-wallet-pagination {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.clipi-wallet-entry-top {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+
+.clipi-wallet-entry-name {
+  line-height: 1.25;
+}
+
+.clipi-wallet-entry-icon {
+  display: grid;
+  flex: 0 0 30px;
+  block-size: 30px;
+  place-items: center;
+  border-radius: 9px;
+  background: #e9f5f0;
+}
+
+.clipi-wallet-entry-icon.is-premium {
+  color: #785911;
+  background: #faf1d8;
+}
+
+.clipi-wallet-amount,
+.clipi-wallet-pack-count {
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.clipi-wallet-entry-meta {
+  flex-wrap: wrap;
+  margin-block-start: 6px;
+  font-size: .81rem;
+  line-height: 1.4;
+  color: #47635b;
+}
+
+.clipi-wallet-status {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: #eaf0ec;
+  color: #426158;
+  font-weight: 650;
+}
+
+.clipi-wallet-status.is-completed {
+  color: #1c5e47;
+  background: #e0f3e8;
+}
+
+.clipi-wallet-status.is-pending {
+  color: #78510a;
+  background: #fff0ca;
+}
+
+.clipi-wallet-status.is-cancelled {
+  color: #84383d;
+  background: #fae8e8;
+}
+
+.clipi-wallet-details {
+  margin-block-start: 4px;
+  color: #47635b;
+  font-size: .8rem;
+}
+
+.clipi-wallet-details summary {
+  width: fit-content;
+  padding-block: 4px;
+  color: #235b50;
+  cursor: pointer;
+}
+
+.clipi-wallet-details bdi {
+  user-select: all;
+}
+
+.clipi-wallet-pagination {
+  justify-content: flex-end;
+  margin-block-start: 8px;
+}
+
+.clipi-wallet-packs {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
+
+.clipi-wallet-cards .clipi-wallet-packs button {
+  display: grid;
+  gap: 1px;
+  place-content: center;
+  min-inline-size: 0;
+  padding: 8px 6px;
+  margin: 0;
+  background: #edf7f1;
+  line-height: 1.25;
+}
+
+.clipi-wallet-pack-price {
+  color: #235b50;
+  font-size: .85rem;
+  font-weight: 650;
+}
+
+.clipi-wallet-cards .clipi-wallet-packs button:not(:disabled):hover {
+  background: #d9f1e5;
+}
