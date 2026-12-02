@@ -3,7 +3,7 @@ import {musicSchema} from './music-library.mjs';
 import {registrationSchema} from './registration.mjs';
 import {supervisorSchema,superviseLive,hasLimit,limitedComment,limitedLive} from './supervisors.mjs';
 import {moderationSchema,isSuspended,suspensionResponse} from './moderation.mjs';
-import {premiumSchema,premiumAppearance} from './premium.mjs';
+import {premiumSchema,premiumAppearance,premiumMicFrames} from './premium.mjs';
 import {premiumItems} from '../pi-web/premium-catalog.mjs';
 import {earningsPreferences} from './host-earnings.mjs';
 import {coverSchema} from './room-cover.mjs';
@@ -466,7 +466,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     q('DELETE FROM room_chat WHERE room=? AND id=? AND (uid=? OR (?=1 AND (uid<>? OR ?=1)))',room,input.id,user,Number(moderator),ownerUid,Number(appStaff))
   ]);
   if(member&&now-member.seen>=20)await q('UPDATE room_member SET seen=? WHERE room=? AND uid=? AND visit=?',now,room,user,visit).run();
-  const [people,settings,history,pinned,events,wallet,theme,locks,challenge]=await Promise.all([
+  const [people,settings,history,pinned,events,wallet,theme,locks,challenge,micFrames]=await Promise.all([
     q('SELECT m.uid,m.name,m.frame,CASE WHEN m.ride IN (5,7) THEN 0 ELSE m.ride END AS ride,m.seat,m.waiting,m.muted,m.joined,e.token AS entranceId FROM room_member m LEFT JOIN room_entrance_id e ON e.room=m.room AND e.uid=m.uid WHERE m.room=? AND m.banned=0 AND m.seen>=? ORDER BY m.joined,m.uid',room,cutoff).all(),
     q(`SELECT COALESCE((SELECT free FROM room_mic_mode WHERE room=r.room),1) AS micFree,p.locked,length(p.pin)>0 AS protected,COALESCE(a.revision,0) AS chatRevision,MAX(COALESCE(c.slow,0),10*EXISTS(SELECT 1 FROM room_shield WHERE room=r.room)) AS slow,EXISTS(SELECT 1 FROM room_shield WHERE room=r.room) AS shield,f.words
       FROM (SELECT ? AS room) r LEFT JOIN room_policy p ON p.room=r.room
@@ -477,13 +477,18 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     q('SELECT '+paidBalance+' AS diamonds',user,user).first(),
     q('SELECT theme FROM room_theme WHERE room=?',room).first(),
     q('SELECT slot FROM room_lock WHERE room=?',room).all(),
-    type==='video'&&op!=='join'?pkSnapshot(q,room,now,host?user:null):null
+    type==='video'&&op!=='join'?pkSnapshot(q,room,now,host?user:null):null,
+    type==='audio'&&!mobile?premiumMicFrames(q,room,ownerUid,cutoff,env.CLIPI_OWNER_UID):null
   ]);
   if(type==='video'){
     for(const person of people.results){
       const mode=pendingCallMode(person.waiting);
       if(mode){person.callMode=mode;person.waiting=1}
     }
+  }
+  if(micFrames)for(const person of people.results){
+    const frame=micFrames.get(person.uid);
+    if(frame)person.premiumFrame=frame;
   }
   const me=people.results.find(person=>person.uid===user);
   if(!me)return json({error:'انتهت جلسة الغرفة'},403);

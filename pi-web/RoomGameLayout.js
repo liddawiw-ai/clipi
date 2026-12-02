@@ -12,13 +12,13 @@ export function GamePlayerMic({person,viewer,host,act,onPress,micOn,secured}){
   action.current=act;
   const [portrait,setPortrait]=useState(null);
   useEffect(()=>{
-    if(!person.uid||person.uid===viewer||person.avatar)return;
+    if(!person.uid||person.uid===viewer||person.avatar||person.premiumFrame)return;
     let current=true;
     action.current('giftRecipient',{recipient:person.uid}).then(result=>{
       if(current)setPortrait(result.recipient?.avatar||null);
     }).catch(()=>{});
     return()=>{current=false;};
-  },[person.uid,person.avatar,viewer]);
+  },[person.uid,person.avatar,person.premiumFrame,viewer]);
   const localMuted=person.uid===viewer&&micOn===false;
   return <TouchableOpacity ref={anchor} accessibilityRole="button" accessibilityLabel={person.name}
     onPress={()=>onPress(anchor.current)} style={{minWidth:40,alignItems:'center',gap:1}}>

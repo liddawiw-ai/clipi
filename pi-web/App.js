@@ -512,7 +512,33 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const hostSummary=useRoomHost(membership.act,!officialHelp&&!!membership.state&&!minimized,lastGiftId);
   const hostPhoto=isHost?avatar:hostSummary.avatar;
   const displayHostName=room.ownerName||room.host||hostSummary.profileName||'';
-  const people=useMemo(()=>(membership.state?.people||[]).map(person=>person.uid===room.ownerUid?{...person,avatar:hostPhoto}:person),[membership.state?.people,room.ownerUid,hostPhoto]);
+  const roster=membership.state?.people;
+  const portraitRequests=useRef(new Map()),portraitAction=useRef(membership.act);
+  portraitAction.current=membership.act;
+  const [micPortraits,setMicPortraits]=useState(()=>new Map());
+  useEffect(()=>()=>portraitRequests.current.clear(),[]);
+  useEffect(()=>{
+    if(!audio||minimized)return;
+    const framed=new Set((roster||[]).filter(person=>person.premiumFrame&&person.uid!==userId&&person.uid!==room.ownerUid).map(person=>person.uid));
+    for(const uid of portraitRequests.current.keys())if(!framed.has(uid))portraitRequests.current.delete(uid);
+    setMicPortraits(old=>{
+      const current=new Map([...old].filter(([uid])=>framed.has(uid)));
+      return current.size===old.size?old:current;
+    });
+    for(const uid of framed){
+      if(portraitRequests.current.has(uid))continue;
+      const request=Symbol();
+      portraitRequests.current.set(uid,request);
+      portraitAction.current('giftRecipient',{recipient:uid}).then(result=>{
+        const photo=result.recipient?.avatar;
+        if(photo&&portraitRequests.current.get(uid)===request)setMicPortraits(old=>new Map(old).set(uid,photo));
+      }).catch(()=>{});
+    }
+  },[audio,minimized,roster,userId,room.ownerUid]);
+  const people=useMemo(()=>(roster||[]).map(person=>{
+    const portrait=person.uid===userId?avatar:person.uid===room.ownerUid?hostPhoto:micPortraits.get(person.uid);
+    return portrait?{...person,avatar:portrait}:person;
+  }),[roster,userId,avatar,room.ownerUid,hostPhoto,micPortraits]);
   const guests=useMemo(()=>Object.fromEntries(people.filter(p=>p.uid!==room.ownerUid&&p.seat>0).map(p=>[p.uid,p.name])),[people,room.ownerUid]);
   const self=people.find(p=>p.uid===userId);
   const onStage=audio?audioSlot(self,room.ownerUid)!==null:self?.seat>0;

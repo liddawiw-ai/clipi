@@ -52,6 +52,29 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.equal((await act('seat-guest','stepDown')).media.canPublish,false);
     assert.equal((await act('seat-guest','request',{slot:2})).media.canPublish,true);
   });
+  await t.test('audio mic frames follow each account entitlement across both viewers',async()=>{
+    const act=(uid,op,extra)=>call(uid,op,extra,'/room-control','mic-frames','framed-host');
+    const q=await roomStore(db);
+    await q("INSERT INTO clipi_app_owner VALUES('framed-host')").run();
+    await q("INSERT INTO premium_owner_access VALUES('framed-host')").run();
+    await q("INSERT INTO premium_gift VALUES('frame-fixture','framed-host','framed-guest','royal-limited',unixepoch(),unixepoch()+60)").run();
+    await q("INSERT INTO premium_look VALUES('framed-host','frame','golden-phoenix'),('framed-guest','frame','naval-crown'),('unframed-guest','frame','silver-sapphire')").run();
+    await act('framed-host','join');
+    const listener=await act('framed-guest','join');
+    assert.equal(listener.people.find(person=>person.uid==='framed-guest').premiumFrame,undefined);
+    await act('framed-guest','move',{slot:1});
+    await act('unframed-guest','join');
+    await act('unframed-guest','move',{slot:2});
+    for(const uid of ['framed-host','framed-guest']){
+      const snapshot=await act(uid,'poll');
+      const frames=Object.fromEntries(snapshot.people.map(person=>[person.uid,person.premiumFrame]));
+      assert.equal(frames['framed-host'],'golden-phoenix');
+      assert.equal(frames['framed-guest'],'naval-crown');
+      assert.equal(frames['unframed-guest'],undefined);
+    }
+    await q("UPDATE premium_gift SET expires=unixepoch() WHERE id='frame-fixture'").run();
+    assert.equal((await act('framed-host','poll')).people.find(person=>person.uid==='framed-guest').premiumFrame,undefined);
+  });
   await t.test('video admission returns primary media before PK, with invitations delivered on the host poll',async t=>{
     const enter=async(room,user,ownerUid)=>{
       const session=crypto.randomUUID();visits.set(user,session);

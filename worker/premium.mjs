@@ -67,6 +67,28 @@ export async function premiumAppearance(q,uid,configuredOwnerUid){
   return appearanceFor(looks.results,access,!!ownerAccess);
 }
 
+export async function premiumMicFrames(q,room,ownerUid,cutoff,configuredOwnerUid){
+  const {results}=await q(`WITH seated AS (
+    SELECT uid FROM room_member WHERE room=? AND banned=0 AND seen>=? AND (seat BETWEEN 1 AND 9 OR (uid=? AND seat=0))
+  )
+  SELECT premium_order.uid,premium_order.sku,'order' AS source FROM seated s JOIN premium_order ON premium_order.uid=s.uid
+    WHERE ${activeSql}
+  UNION ALL SELECT g.recipient,g.sku,'gift' FROM seated s JOIN premium_gift g ON g.recipient=s.uid
+    WHERE g.expires IS NULL OR g.expires>unixepoch()
+  UNION ALL SELECT l.uid,l.sku,'look' FROM seated s JOIN premium_look l ON l.uid=s.uid AND l.slot='frame'
+  UNION ALL SELECT a.uid,'','owner' FROM seated s JOIN premium_owner_access a ON a.uid=s.uid
+    WHERE a.uid=? OR EXISTS(SELECT 1 FROM clipi_app_owner o WHERE o.uid=a.uid)`,room,cutoff,ownerUid,configuredOwnerUid??null).all();
+  const states=new Map();
+  for(const row of results){
+    if(!states.has(row.uid))states.set(row.uid,{looks:[],access:new Set(),owner:false});
+    const state=states.get(row.uid);
+    if(row.source==='look')state.looks.push({slot:'frame',sku:row.sku});
+    else if(row.source==='owner')state.owner=true;
+    else state.access.add(row.sku);
+  }
+  return new Map([...states].map(([uid,state])=>[uid,appearanceFor(state.looks,state.access,state.owner).frame]));
+}
+
 export async function premiumAccount(q,uid,input,env,json){
   const {op,sku}=input, net=network(env);
   if(!net)return json({error:'الدفع غير متاح حالياً.'},503);

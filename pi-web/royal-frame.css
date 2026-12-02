@@ -43,3 +43,5 @@
 .royal-avatar-frame.royal-frame-preview {
   inline-size: clamp(124px, 44vw, 194px);
 }
+
+.royal-avatar-frame.royal-mic-frame {inline-size:100%;block-size:100%}
