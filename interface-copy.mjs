@@ -1071,6 +1071,7 @@ export const english = {
   "تعذر تحديث المحفظة": "Could not refresh wallet",
   "تعذر تحميل المحفظة": "Could not load wallet",
   "تعذر تسجيل الدخول باستخدام Google.": "Could not sign in with Google.",
+  "تعذر تسجيل الدخول باستخدام Facebook.": "Could not sign in with Facebook.",
   "تعذر تسجيل الدخول. تحقق من البريد وكلمة المرور.": "Could not sign in. Check your email and password.",
   "تعذر تسجيل الطلب الآن. حاول لاحقًا.": "Could not submit the request. Try again later.",
   "تعذر حفظ الملف الشخصي": "Could not save profile",

@@ -1,6 +1,7 @@
 // Native Facebook plugin configuration must match the values visible to App.js.
-const fbId = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID;
-const fbToken = process.env.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN;
+const fbId = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID?.trim();
+const fbToken = process.env.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN?.trim();
+const facebookConfigured = Boolean(fbId && fbToken);
 const androidPackage = 'com.walid.clipi';
 const easProjectId = '8b7b92e2-ebd2-48a4-a617-16b83bc83449';
 const androidUpdateChannel = process.env.CLIPI_DISTRIBUTION === 'internal' ||
@@ -25,7 +26,7 @@ const plugins = [
   }],
   ['expo-build-properties', {ios: {useFrameworks: 'static'}}]
 ];
-if (fbId && fbToken) {
+if (facebookConfigured) {
   plugins.push(['react-native-fbsdk-next', {
     appID: fbId,
     clientToken: fbToken,
@@ -59,7 +60,7 @@ module.exports = {
       googleServicesFile: './google-services.json',
       permissions: ['CAMERA', 'RECORD_AUDIO']
     },
-    extra: {internalIosCheckout: ['development','preview'].includes(process.env.EAS_BUILD_PROFILE) || process.env.CLIPI_DISTRIBUTION === 'internal', directCheckout: process.env.EAS_BUILD_PROFILE !== 'production' && process.env.CLIPI_DISTRIBUTION !== 'store', googleWebClientId, eas: {projectId:easProjectId}},
+    extra: {internalIosCheckout: ['development','preview'].includes(process.env.EAS_BUILD_PROFILE) || process.env.CLIPI_DISTRIBUTION === 'internal', directCheckout: process.env.EAS_BUILD_PROFILE !== 'production' && process.env.CLIPI_DISTRIBUTION !== 'store', googleWebClientId, facebookConfigured, eas: {projectId:easProjectId}},
     plugins
   }
 };
