@@ -529,7 +529,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     if(!missing.length)return;
     portraitsInFlight.current=true;
     portraitAction.current('micPortraits',{uids:missing}).then(({portraits})=>{
-      if(!Array.isArray(portraits))return;
+      if(!Array.isArray(portraits)||!portraits.length)return;
       setMicPortraits(old=>new Map([...old,...portraits.map(({uid,avatar})=>[uid,avatar])]));
     }).catch(()=>{}).finally(()=>{portraitsInFlight.current=false});
   },[audio,minimized,micGuests,micPortraits]);
