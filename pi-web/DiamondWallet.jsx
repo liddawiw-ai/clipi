@@ -1,14 +1,46 @@
 import {recoverPiPayment} from './premium-payment';
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {BalanceCard} from './ClipiSurfaces';
+import {premiumItems} from './premium-catalog.mjs';
 import React,{useState,useEffect,useRef} from 'react';
 import {auth,piSdk} from './services';
 import {rewardDiamonds,packs,packPrice,diamondsPerPi} from '../worker/diamond-wallet.mjs';
-export async function walletRead(){
+async function walletRequest(op,page){
   const token=await auth().currentUser.getIdToken();
-  const response=await fetch('/account-number',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op:'wallet'})});
-  if(!response.ok)throw Error(appText('تعذر تحديث المحفظة'));
+  const response=await fetch('/account-number',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,page})});
+  if(!response.ok)throw Error(appText(op==='wallet'?'تعذر تحديث المحفظة':'تعذّر تحميل سجل الشراء'));
   return response.json();
+}
+export function walletRead(){return walletRequest('wallet')}
+const purchaseStatus={completed:'مكتملة',pending:'بانتظار التأكيد',cancelled:'ملغاة'};
+function PiPurchaseHistory({uid,wallet}){
+  const [page,setPage]=useState(0),[result,setResult]=useState(null),[error,setError]=useState('');
+  useEffect(()=>{
+    if(!wallet)return;
+    let active=true;
+    walletRequest('piPurchaseHistory',page).then(history=>{
+      if(active&&auth().currentUser?.uid===uid){setResult(history);setError('')}
+    }).catch(error=>{if(active&&auth().currentUser?.uid===uid)setError(uiError(error))});
+    return ()=>{active=false};
+  },[page,uid,wallet]);
+  const locale=interfaceLocale();
+  function turn(next){setResult(null);setError('');setPage(next)}
+  return <section>
+    <h3>{appText('سجل مشتريات Pi')}</h3>
+    {error?<p role="status">{error}</p>:!result?<p role="status">{appText('جارٍ تحميل سجل الشراء')}</p>:
+      result.rows.length===0?<p>{appText('لا توجد عمليات شراء بعملة Pi')}</p>:<ul>
+      {result.rows.map(row=><li key={row.kind+':'+row.payment}>
+        <strong>{row.kind==='diamonds'?appText('شراء الماس'):appText(row.sku==='vip'?'العضوية الملكية':premiumItems[row.sku]?.label??'الامتيازات')}</strong>
+        {row.diamonds!=null&&<> · <bdi>{row.diamonds.toLocaleString(locale)} 💎</bdi></>}
+        {row.amount!=null&&<> · <bdi>{row.amount.toLocaleString(locale,{maximumFractionDigits:7})} Pi</bdi></>}
+        {' · '}{appText(purchaseStatus[row.status])}
+        {row.created!=null&&<> · <time dateTime={new Date(row.created*1000).toISOString()}>{new Date(row.created*1000).toLocaleDateString(locale)}</time></>}
+        <div>{appText('معرّف دفعة PI')} <bdi dir="ltr" style={{overflowWrap:'anywhere'}}>{row.payment}</bdi></div>
+      </li>)}
+    </ul>}
+    {page>0&&<button type="button" onClick={()=>turn(page-1)}>{appText('السابق')}</button>}
+    {result?.hasMore&&<button type="button" onClick={()=>turn(page+1)}>{appText('التالي')}</button>}
+  </section>;
 }
 async function payment(action,data){
   const response=await fetch('/pi-gifts/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -113,7 +145,10 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
       await sdk.createPayment({amount:packPrice(diamonds),memo:'Clipi · '+diamonds+' diamonds',metadata:{kind:'diamond_pack',uid,diamonds,rate:diamondsPerPi}},{
         onReadyForServerApproval:id=>payment('approve',{paymentId:id,kind:'diamond_pack',accessToken}).catch(e=>setMessage(uiError(e))),
         onReadyForServerCompletion:async(id,txid)=>{try{await payment('complete',{paymentId:id,txid,kind:'diamond_pack',accessToken});await refresh();finish(appText('تم شحن الماس'))}catch(e){finish(e.message)}},
-        onCancel:()=>finish(appText('أُلغي الدفع')),onError:()=>finish(appText('تعذر إتمام الشراء'))
+        onCancel:async paymentId=>{
+          finish(appText('أُلغي الدفع'));
+          try{await payment('recordCancellation',{paymentId,kind:'diamond_pack',accessToken});await refresh()}catch{}
+        },onError:()=>finish(appText('تعذر إتمام الشراء'))
       });
     }catch(e){finish(e.message)}
   }
@@ -158,8 +193,12 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
     {!!data?.earningsUnits&&<p>{appText('رصيد سابق محفوظ')} · {data.earningsUnits/20} PI</p>}
     <button onClick={()=>refresh().catch(e=>setMessage(uiError(e)))}>{appText('تحديث الرصيد')}</button>
     {paymentPiUid&&<div><input aria-label={appText('معرّف دفعة PI')} placeholder={appText('معرّف دفعة PI (اختياري)')} value={receipt} onChange={e=>setReceipt(e.target.value)}/><button disabled={busy} onClick={restore}>{appText('استعادة شراء سابق')}</button></div>}
-    <h3>{appText('سجل شحن الماس')}</h3>
-    {data?.purchases?.map(p=><p key={p.payment}>{p.diamonds} 💎 · {p.payment}{p.reversed?' · '+appText('ماس مسترد')+' '+p.reversed:''}</p>)}
+    <PiPurchaseHistory key={uid} uid={uid} wallet={data}/>
+    {data?.purchases?.some(p=>p.payment.includes(':')&&!p.payment.startsWith('native:pi:'))&&<section>
+      <h3>{appText('سجل شحن الماس')}</h3>
+      {data.purchases.filter(p=>p.payment.includes(':')&&!p.payment.startsWith('native:pi:')).map(p=>
+        <p key={p.payment}>{p.diamonds} 💎 · {p.payment}{p.reversed?' · '+appText('ماس مسترد')+' '+p.reversed:''}</p>)}
+    </section>}
     <button onClick={onHelp}>{appText('مشكلة في عملية شراء')}</button>
     <h3 id="clipi-packs">{appText('شراء الماس')}</h3>
     {paymentPiUid?packs.map(n=><button key={n} disabled={busy} style={{margin:4,padding:10}} onClick={()=>buy(n)}>{n.toLocaleString(interfaceLocale())} 💎 · {packPrice(n)} PI</button>):<p>{appText('ادخل بحساب PI لشراء الماس')}</p>}

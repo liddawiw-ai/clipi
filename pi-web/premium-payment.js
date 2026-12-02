@@ -61,7 +61,10 @@ export async function purchasePremium({uid,sku,price,memo,pendingId,notify}){
           finish('تم تأكيد الدفع وتفعيل الميزة');
         }catch(error){fail(error)}
       },
-      onCancel:()=>finish('أُلغي الدفع.'),
+      onCancel:paymentId=>{
+        finish('أُلغي الدفع.');
+        if(paymentId)void send('premiumRecordCancellation',paymentId).catch(()=>{});
+      },
       onError:()=>fail(Error(ui('تعذر تأكيد الدفعة. تحقق من المحفظة قبل إعادة المحاولة.')))
     };
     Promise.resolve(sdk.createPayment({amount:price/1000000,memo,metadata:{kind:'premium_service',order:order.id,sku}},callbacks)).catch(fail);

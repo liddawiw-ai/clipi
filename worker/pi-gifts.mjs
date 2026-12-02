@@ -65,7 +65,7 @@ export async function piGifts(request, env, json) {
       ).bind(roomId).all();
       return json({ gifts: results.reverse() });
     }
-    if (!['approve', 'complete','restore'].includes(action) || request.method !== 'POST') {
+    if (!['approve', 'complete','restore','recordCancellation'].includes(action) || request.method !== 'POST') {
       return json({ error: 'Not found' }, 404);
     }
     const body = await request.text();
@@ -76,7 +76,7 @@ export async function piGifts(request, env, json) {
     let txid=input?.txid;
     const packRequest=mainnet&&input.kind==='diamond_pack';
     if(!packRequest&&action==='approve')return json({error:'Gifts require purchased diamonds'},409);
-    if(action==='restore'&&!packRequest)return json({error:'Diamond purchases only'},400);
+    if((action==='restore'||action==='recordCancellation')&&!packRequest)return json({error:'Diamond purchases only'},400);
     if (typeof paymentId !== 'string' || !identifierPattern.test(paymentId) ||
         (!packRequest && (typeof roomId !== 'string' || !roomPattern.test(roomId))) ||
         typeof accessToken !== 'string' || !accessToken ||
@@ -87,12 +87,13 @@ export async function piGifts(request, env, json) {
     const paymentPath = '/payments/' + paymentId;
     const [identity, payment] = await Promise.all([pi('/me', { token: accessToken }), pi(paymentPath)]);
     const metadata = payment.metadata;
+    const cancelled=payment.status?.cancelled===true||payment.status?.user_cancelled===true;
     const product = mainnet && Object.hasOwn(gifts, metadata?.gift) ? gifts[metadata.gift] : null;
     if (!identity.uid || payment.user_uid !== identity.uid || payment.identifier !== paymentId ||
         payment.direction !== 'user_to_app' || payment.network !== (mainnet ? 'Pi Network' : 'Pi Testnet') ||
         (packRequest ? metadata?.kind!=='diamond_pack'||!validPack(metadata,payment.amount,action!=='approve'||payment.status?.developer_approved) :
         metadata?.roomId!==roomId||(mainnet ? !product||payment.amount!==product.amount : payment.amount!==roseAmount||metadata?.gift!=='rose')) ||
-        payment.status?.cancelled || payment.status?.user_cancelled) {
+        (action==='recordCancellation'?!cancelled:cancelled)) {
       return json({ error: 'Payment does not match the gift' }, 403);
     }
     if (packRequest) {
@@ -102,6 +103,18 @@ export async function piGifts(request, env, json) {
         return json({error:'Account does not match the payment'},403);
       }
     }
+    async function recordPack(q,isCancelled=false){
+      const created=Date.parse(payment.created_at);
+      await q(`INSERT INTO pi_diamond_receipt(payment,diamonds,amount,created,cancelled) VALUES(?,?,?,?,?)
+        ON CONFLICT(payment) DO UPDATE SET cancelled=MAX(cancelled,excluded.cancelled)`,
+        paymentId,metadata.diamonds,payment.amount,Number.isFinite(created)?Math.floor(created/1000):null,Number(isCancelled)).run();
+    }
+    if(action==='recordCancellation'){
+      const q=await roomStore(env.PI_GIFTS_DB);
+      await q('INSERT OR IGNORE INTO diamond_checkout(payment,uid) VALUES(?,?)',paymentId,metadata.uid).run();
+      await recordPack(q,true);
+      return json({cancelled:true});
+    }
     if (action === 'approve') {
       if(mainnet&&!payment.status?.developer_approved){
         const q=await roomStore(env.PI_GIFTS_DB);
@@ -110,6 +123,7 @@ export async function piGifts(request, env, json) {
       if(packRequest){
         const q=await roomStore(env.PI_GIFTS_DB);
         await q('INSERT OR IGNORE INTO diamond_checkout(payment,uid) VALUES(?,?)',paymentId,metadata.uid).run();
+        await recordPack(q);
       }
       if (!payment.status?.developer_approved) await pi(paymentPath + '/approve', { post: true });
       return json({ approved: true });
@@ -131,6 +145,7 @@ export async function piGifts(request, env, json) {
         completed.transaction?.txid !== txid) return json({ error: 'Transaction not confirmed' }, 409);
     if(packRequest){
       const q=await roomStore(env.PI_GIFTS_DB);
+      await recordPack(q);
       await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?) ON CONFLICT(payment) DO NOTHING',paymentId,metadata.uid,metadata.diamonds,txid).run();
       return json({completed:true,diamonds:metadata.diamonds});
     }

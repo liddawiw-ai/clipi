@@ -24,7 +24,7 @@ import {agencyAccount} from './agencies.mjs';
 import {shortAccount,receiveShort,serveShort,deleteShort} from './short-videos.mjs';
 import {supportCase} from './support-case.mjs';
 import {accountCheckout,externalPayment} from './external-checkout.mjs';
-import {linkHostWallet,readWallet} from './diamond-wallet.mjs';
+import {linkHostWallet,readWallet,readPiPurchaseHistory} from './diamond-wallet.mjs';
 import {account} from './identity.mjs';
 import {roomStore,roomControls,helpRoomId,helpRoomName} from './room-controls.mjs';
 import { piLogin,revokeAccountSessions } from './pi-login.mjs';
@@ -294,6 +294,11 @@ export default {
       }
       if(['hostEarnings','saveReceivingMethod','linkReceivingContact','requestWithdrawalReview'].includes(input?.op))
         return hostEarnings(qAccount,uid,input,json,env,identity);
+      if(input?.op==='piPurchaseHistory'&&env.PI_GIFTS_NETWORK==='mainnet'){
+        const page=input.page??0;
+        if(!Number.isSafeInteger(page)||page<0||page>1000000)return json({error:'طلب غير صالح'},400);
+        return json(await readPiPurchaseHistory(qAccount,uid,page));
+      }
       if(input?.op==='wallet'||input?.op==='linkHostWallet'||input?.op==='saveHostWalletDraft'){
         const q=qAccount;
         const linkedPiUid=uid.startsWith('pi:')?null:await linkedPi(await linkStore(env),uid);

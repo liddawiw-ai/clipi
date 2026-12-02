@@ -74,7 +74,7 @@ export async function premiumAccount(q,uid,input,env,json){
     const order=await q('SELECT id,price,payment FROM premium_order WHERE uid=? AND sku=? AND network=? AND granted IS NULL AND closed=0',uid,sku,net).first();
     return order?json(order):json({error:'مملوكة'},409);
   }
-  if(!['premiumApprove','premiumComplete','premiumRestore'].includes(op))return json({error:'طلب غير صالح'},400);
+  if(!['premiumApprove','premiumComplete','premiumRestore','premiumRecordCancellation'].includes(op))return json({error:'طلب غير صالح'},400);
   const {paymentId,accessToken}=input;
   if(typeof paymentId!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(paymentId)||typeof accessToken!=='string'||!accessToken||accessToken.length>8192)
     return json({error:'طلب غير صالح'},400);
@@ -103,6 +103,7 @@ export async function premiumAccount(q,uid,input,env,json){
       await q('UPDATE premium_order SET closed=1 WHERE id=? AND payment=? AND granted IS NULL',order.id,paymentId).run();
       return json({cancelled:true});
     }
+    if(op==='premiumRecordCancellation')return json({error:'الدفعة بانتظار التأكيد'},409);
     if(order.closed||(order.payment&&order.payment!==paymentId))return json({error:'الدفعة لا تطابق الطلب'},409);
     if(op==='premiumApprove'){
       const held=await q(`UPDATE premium_order SET payment=? WHERE id=? AND closed=0 AND price=?

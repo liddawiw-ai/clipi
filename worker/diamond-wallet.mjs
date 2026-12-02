@@ -7,7 +7,10 @@ export function validPack(metadata,amount,allowLegacy){
   if(metadata.rate===diamondsPerPi)return packs.includes(metadata.diamonds)&&amount===packPrice(metadata.diamonds);
   return allowLegacy&&metadata.rate===undefined&&[10,100,500,1000].includes(metadata.diamonds)&&amount===metadata.diamonds/10;
 }
+export const orderSchema="CREATE TABLE IF NOT EXISTS native_checkout(id TEXT PRIMARY KEY, uid TEXT NOT NULL, method TEXT NOT NULL, dollars INTEGER NOT NULL, diamonds INTEGER NOT NULL, amount TEXT NOT NULL, expires INTEGER NOT NULL, payment TEXT UNIQUE, payer TEXT, UNIQUE(uid,id))";
 export const walletSchema=[
+  orderSchema,
+  'CREATE TABLE IF NOT EXISTS pi_diamond_receipt(payment TEXT PRIMARY KEY, diamonds INTEGER NOT NULL, amount REAL NOT NULL, created INTEGER, cancelled INTEGER NOT NULL DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS game_cosmetic_purchase(uid TEXT NOT NULL,item TEXT NOT NULL,cost INTEGER NOT NULL CHECK(cost>0),PRIMARY KEY(uid,item))',
   'CREATE TABLE IF NOT EXISTS game_cosmetic_equipped(uid TEXT NOT NULL,kind TEXT NOT NULL,item TEXT NOT NULL,PRIMARY KEY(uid,kind))',
   'CREATE TABLE IF NOT EXISTS host_pi_wallet(uid TEXT PRIMARY KEY NOT NULL, address TEXT NOT NULL)',
@@ -79,11 +82,36 @@ export const paidBalance='(SELECT COALESCE(SUM(p.diamonds-COALESCE(r.diamonds,0)
 export const nativeGameBalance=paidBalance.replace('WHERE uid=?',
   "WHERE uid=? AND (p.payment GLOB 'store:*' OR p.payment GLOB 'native:*')");
 
+export async function readPiPurchaseHistory(q,uid,page){
+  const pageSize=30;
+  const {results}=await q(`SELECT * FROM (
+    SELECT 'diamonds' AS kind,p.payment,p.diamonds,NULL AS sku,r.amount,r.created,
+      'completed' AS status,p.rowid AS sortId
+    FROM diamond_purchase p LEFT JOIN pi_diamond_receipt r ON r.payment=p.payment
+    WHERE p.uid=? AND instr(p.payment,':')=0
+    UNION ALL
+    SELECT 'diamonds',c.payment,r.diamonds,NULL,r.amount,r.created,
+      CASE WHEN r.cancelled=1 THEN 'cancelled' ELSE 'pending' END,c.rowid
+    FROM diamond_checkout c LEFT JOIN pi_diamond_receipt r ON r.payment=c.payment
+    WHERE c.uid=? AND NOT EXISTS (SELECT 1 FROM diamond_purchase p WHERE p.payment=c.payment)
+    UNION ALL
+    SELECT 'diamonds',o.payment,o.diamonds,NULL,CAST(o.amount AS REAL),NULL,
+      CASE WHEN p.payment IS NOT NULL THEN 'completed' ELSE 'pending' END,o.rowid
+    FROM native_checkout o LEFT JOIN diamond_purchase p ON p.payment='native:pi:'||o.payment AND p.uid=o.uid
+    WHERE o.uid=? AND o.method='pi' AND o.payment IS NOT NULL
+    UNION ALL
+    SELECT 'premium',payment,NULL,sku,price/1000000.0,created,
+      CASE WHEN granted IS NOT NULL THEN 'completed' WHEN closed=1 THEN 'cancelled' ELSE 'pending' END,rowid
+    FROM premium_order WHERE uid=? AND network='Pi Network' AND payment IS NOT NULL
+  ) ORDER BY created DESC,sortId DESC,kind,payment LIMIT ? OFFSET ?`,uid,uid,uid,uid,pageSize+1,page*pageSize).all();
+  return {rows:results.slice(0,pageSize).map(({sortId,...row})=>row),hasMore:results.length>pageSize};
+}
+
 export async function readWallet(q,uid,ownerUid){
   const totals=await q(`SELECT ${paidBalance} AS diamonds,(SELECT COALESCE(SUM(CAST(ROUND(hostUnits*100) AS INTEGER)),0)/100.0 FROM paid_room_gift WHERE host=?) AS earningsUnits,(SELECT COALESCE(SUM(cost),0) FROM paid_room_gift WHERE host=? AND hostUnits=0) AS collected,(SELECT COALESCE(SUM(cost),0) FROM paid_room_gift WHERE host=?) AS receivedDiamonds`,uid,uid,uid,uid,uid).first();
   const history=await q(`SELECT nonce AS receipt,gift,cost,hostUnits AS units,host,sender,room FROM paid_room_gift WHERE sender=? OR host=? ORDER BY rowid DESC LIMIT 25`,uid,uid).all();
   const purchases=await q('SELECT p.payment,p.diamonds,COALESCE(r.diamonds,0) AS reversed FROM diamond_purchase p LEFT JOIN native_purchase_reversal r ON r.payment=p.payment WHERE p.uid=? ORDER BY p.rowid DESC LIMIT 30',uid).all();
-  const pending=await q('SELECT c.payment FROM diamond_checkout c LEFT JOIN diamond_purchase p ON p.payment=c.payment WHERE c.uid=? AND p.payment IS NULL ORDER BY c.rowid DESC LIMIT 30',uid).all();
+  const pending=await q('SELECT c.payment FROM diamond_checkout c LEFT JOIN diamond_purchase p ON p.payment=c.payment LEFT JOIN pi_diamond_receipt r ON r.payment=c.payment WHERE c.uid=? AND p.payment IS NULL AND COALESCE(r.cancelled,0)=0 ORDER BY c.rowid DESC LIMIT 30',uid).all();
   const owner=await isAppOwner(q,uid,ownerUid);
   const ownerBox=owner?await q(`SELECT
     (SELECT COALESCE(SUM(diamonds),0) FROM diamond_purchase) AS sold,
