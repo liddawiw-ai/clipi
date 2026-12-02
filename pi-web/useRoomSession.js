@@ -10,6 +10,8 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
   current.current={onEntry,onExit,username,equipped,avatar};
   const known=useRef(null),sequence=useRef(0),lastApplied=useRef(0),alive=useRef(true);
   const [supportBalance,setSupportBalance]=useState(null);
+  const [moralBalance,setMoralBalance]=useState(null);
+  const lastMoralResponse=useRef(0);
   const lastBalanceResponse=useRef(0),lastPkCount=useRef(0);
   const [pkInvitationCount,setPkInvitationCount]=useState(0);
   const ludoRevision=useRef(0);
@@ -42,7 +44,11 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
       setState(previous=>previous?.pk?.id===extra.id?{...previous,pk:null}:previous);
     }
     if(['giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return data;
-    if(op==='paidGift')return data.receipt;
+    if(alive.current&&index>lastMoralResponse.current&&Number.isSafeInteger(data.moralBalance)){
+      lastMoralResponse.current=index;
+      setMoralBalance(data.moralBalance);
+    }
+    if(op==='paidGift'||op==='moralGift')return data.receipt;
     if(op==='ludoSync'||(op==='audioMove'&&extra.tableOnly&&data.audioTable&&!data.people)){
       if(alive.current&&data.audioTable)setState(previous=>
         previous&&data.audioTable.rev>(previous.audioTable?.rev??0)?{...previous,audioTable:data.audioTable}:previous);
@@ -99,5 +105,5 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     timer=setTimeout(sync,750);
     return()=>{stopped=true;clearTimeout(timer)};
   },[roomId,playingLudo]);
-  return {state,pkInvitationCount,supportBalance,error,pinRequired,joining,join,act,session};
+  return {state,pkInvitationCount,supportBalance,moralBalance,error,pinRequired,joining,join,act,session};
 }

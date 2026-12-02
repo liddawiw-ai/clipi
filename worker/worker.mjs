@@ -1,3 +1,4 @@
+import {moralSupportBalance} from './moral-support.mjs';
 import {directMessages} from './direct-messages.mjs';
 import {musicId,musicList,musicObject,putMusic} from './music-library.mjs';
 import {nativeCommunityIdentity} from './verified-play.mjs';
@@ -322,9 +323,11 @@ export default {
         if(input.op==='linkHostWallet')
           return linkHostWallet(q,uid,uid.startsWith('pi:')?uid:linkedPiUid,input.accessToken,json,env,input.walletAddress,input.replaceWallet===true);
         const wallet=await readWallet(q,uid,env.CLIPI_OWNER_UID);
+        const moralBalance=!mobile&&env.PI_GIFTS_NETWORK==='mainnet'&&wallet.ownerBox?
+          await moralSupportBalance(q,uid,env.CLIPI_OWNER_UID):null;
         await q('CREATE TABLE IF NOT EXISTS host_pi_wallet_draft(uid TEXT PRIMARY KEY NOT NULL,address TEXT NOT NULL)').run();
          const draft=await q('SELECT address FROM host_pi_wallet_draft WHERE uid=?',uid).first();
-         return json({...wallet,linkedPiUid,walletDraftAddress:draft?.address??null});
+         return json({...wallet,...(moralBalance===null?{}:{moralBalance}),linkedPiUid,walletDraftAddress:draft?.address??null});
       }
       if(!input||!['read','buy','equip'].includes(input.op))return json({error:'طلب غير صالح'},400);
       const q=qAccount;

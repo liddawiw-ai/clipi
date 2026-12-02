@@ -230,8 +230,12 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
   }
   return <section className="clipi-wallet-cards" dir="auto">
     <BalanceCard icon="💎" tone="sky" label={appText('الماس المشترى')} value={data?.diamonds??'…'} action={appText('شحن')} onPress={()=>document.getElementById('clipi-packs')?.scrollIntoView({block:'start'})}/>
+    {Number.isSafeInteger(data?.moralBalance)&&<>
+      <BalanceCard icon="♡" tone="rose" label={appText('رصيد الدعم المعنوي')} value={data.moralBalance.toLocaleString()+' 💎'}/>
+      <p>{appText('لهدايا الغرف فقط. لا يولّد مكافآت ولا يُسحب أو يُحوّل إلى Pi.')}</p>
+    </>}
     <BalanceCard icon="♡" tone="rose" label={appText('الماس المستهدف')} value={(data?.receivedDiamonds??'…')+' 💎'}/>
-    <p>{appText('كل ماسة يرسلها لك مستخدم في هدية تُضاف إلى هذا الإجمالي.')}</p>
+    <p>{appText('كل ماسة مشتراة يرسلها لك مستخدم في هدية تُضاف إلى هذا الإجمالي.')}</p>
     <BalanceCard icon="✦" tone="sand" label={appText('مكافآت المضيف')} value={(data?data.rewardPi:'…')+' PI'}/>
     <button type="button" onClick={onEarnings}>{appText('محفظة المضيف')}</button>
     {paymentPiUid&&<>

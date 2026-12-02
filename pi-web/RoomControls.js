@@ -51,29 +51,31 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
         request={request} onSelect={onSelect}/>}/>;
 }
 
-export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, onWallet, onShop, onClose, onSend, children}) {
+export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, children}) {
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
     <View style={s.overlay}>
       <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={onClose}/>
       {visible&&<GiftPanel recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
-        recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} onClose={onClose} onSend={onSend}>{children}</GiftPanel>}
+        recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} moralBalance={moralBalance} onClose={onClose} onSend={onSend}>{children}</GiftPanel>}
     </View>
   </Modal>;
 }
 
-function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, onWallet, onShop, onClose, onSend, children}) {
+function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, children}) {
   const [category,setCategory]=useState(allLabel);
   const [selected,setSelected]=useState(null);
   const [pending,setPending]=useState(false);
+  const [moral,setMoral]=useState(false);
   const sending=useRef(false);
   const categories=[allLabel,...new Set(gifts.map(gift=>gift[4]))];
-  const insufficient=selected&&Number.isSafeInteger(balance)&&balance<selected[2];
-  const canSend=Boolean(selected && recipientReady && !pending);
+  const available=moral?moralBalance:balance;
+  const insufficient=selected&&Number.isSafeInteger(available)&&available<selected[2];
+  const canSend=Boolean(selected && recipientReady && !pending && (!moral||!insufficient));
   async function send(){
     if(!canSend||sending.current)return;
     sending.current=true;
     setPending(true);
-    try{await onSend(selected)}finally{sending.current=false;setPending(false)}
+    try{await onSend(selected,moral)}finally{sending.current=false;setPending(false)}
   }
   return <View style={s.sheet}>
     <View style={s.sheetHeading}>
@@ -87,6 +89,11 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
       <RoomAction icon="×" label={appText(copy.close)} onPress={onClose}/>
     </View>
     {recipientPicker}
+    {Number.isSafeInteger(moralBalance)&&<TouchableOpacity accessibilityRole="button"
+      accessibilityState={{selected:moral,disabled:pending}} disabled={pending}
+      onPress={()=>setMoral(value=>!value)} style={[s.tab,moral&&s.active]}>
+      <Text style={[s.sub,moral&&s.activeGlyph]}>{translate('دعم معنوي')} · {moralBalance.toLocaleString()} 💎 {moral?' ✓':''}</Text>
+    </TouchableOpacity>}
     <ScrollView horizontal style={s.tabs} showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabContent}>
       {categories.map(item=><TouchableOpacity key={item} accessibilityRole="tab"
         disabled={pending} accessibilityState={{selected:category===item}} onPress={()=>{
@@ -108,13 +115,13 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
       )}
     </ScrollView>
     {children}
-    {insufficient&&<Text accessibilityLiveRegion="polite" style={s.sub}>{translate("رصيد الماس المشترى غير كافٍ")}</Text>}
+    {insufficient&&<Text accessibilityLiveRegion="polite" style={s.sub}>{translate(moral?"رصيد الدعم المعنوي غير كافٍ":"رصيد الماس المشترى غير كافٍ")}</Text>}
     <View style={s.footer}>
       <TouchableOpacity accessibilityRole="button" disabled={pending} onPress={onWallet} style={s.edgeAction}>
         <Text style={s.walletText}>{appText(copy.wallet)}</Text>
       </TouchableOpacity>
       <View style={s.funds}>
-        <Text style={s.balance}>{appText(copy.balance)} · {balance??'…'} 💎</Text>
+        <Text style={s.balance}>{appText(moral?'دعم معنوي':copy.balance)} · {Number.isSafeInteger(available)?available.toLocaleString():available??'…'} 💎</Text>
         {onShop&&<TouchableOpacity accessibilityRole="button" disabled={pending} onPress={onShop} style={s.shop}>
           <Text style={s.shopText}>{appText(copy.shop)}</Text>
         </TouchableOpacity>}

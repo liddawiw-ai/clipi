@@ -476,13 +476,13 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const chatRef=useRef(null),sendingRef=useRef(false),roomClosedRef=useRef(false),exitHandledRef=useRef(false),closingByHostRef=useRef(false);
   function exitRoomOnce(){if(!exitHandledRef.current){exitHandledRef.current=true;onExit()}}
   const [effects,setEffects]=useState([]);
-  const eventCursor=useRef(null);
+  const eventCursor=useRef({});
   const played=useRef(new Set());
-  function showGift(eventKey,gift){
+  function showGift(eventKey,gift,moral=false){
     if(!gift||played.current.has(eventKey))return;
     played.current.add(eventKey);
     if(played.current.size>256)played.current.delete(played.current.values().next().value);
-    if(!minimized)setEffects(queue=>[...queue,{key:eventKey,gift}]);
+    if(!minimized)setEffects(queue=>[...queue,{key:eventKey,gift,moral}]);
   }
   const fx=effects[0];
   function finishGift(){setEffects(queue=>queue.slice(1))}
@@ -496,15 +496,16 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const roomGameFinished=!!roomGame&&audioTable.game?.winner!=null;
   const roomGameStage=!!roomGame&&!roomGameFinished&&!keyboardOn;
   useEffect(()=>{
-    const events=membership.state?.giftEvents;
-    if(!Array.isArray(events))return;
-    const previous=eventCursor.current;
-    for(const event of events){
-      if(previous!==null&&event.id>previous){
-        showGift(event.sender+'|'+event.nonce,GIFTS.find(gift=>gift[1]===event.gift));
+    for(const [kind,moral] of [['giftEvents',false],['moralGiftEvents',true]]){
+      const events=membership.state?.[kind];
+      if(!Array.isArray(events))continue;
+      const previous=eventCursor.current[kind];
+      for(const event of events){
+        if(previous!==undefined&&event.id>previous)
+          showGift(kind+'|'+event.sender+'|'+event.nonce,GIFTS.find(gift=>gift[1]===event.gift),moral);
       }
+      eventCursor.current[kind]=Math.max(previous??0,...events.map(event=>event.id));
     }
-    eventCursor.current=Math.max(previous??0,...events.map(event=>event.id));
   },[membership.state]);
   useEffect(()=>{if(minimized)setEffects([])},[minimized]);
   const paidBalance=membership.supportBalance;
@@ -605,7 +606,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     const timer=setTimeout(()=>setGiftNotice(''),6500);
     return ()=>clearTimeout(timer);
   },[giftNotice]);
-  async function sendRoomGift(gift){
+  async function sendRoomGift(gift,moral){
     if(giftSending.current)return;
     if(roomClosedRef.current){setGiftIssue(ui("الغرفة مغلقة"));return}
     if(!recipientReady){
@@ -613,19 +614,19 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       return;
     }
     setGiftIssue('');
-    const key=JSON.stringify([room.id,recipientUid,gift[1]]);
+    const key=JSON.stringify([room.id,recipientUid,gift[1],moral]);
     if(paidNonce.current?.key!==key)paidNonce.current={key,nonce:crypto.randomUUID()};
     const nonce=paidNonce.current.nonce;
     giftSending.current=true;
     try{
-      const receipt=await membership.act('paidGift',{recipient:recipientUid,nonce,gift:gift[1],cost:gift[2]});
-      if(receipt?.nonce!==nonce||receipt.recipient!==recipientUid||receipt.diamonds!==gift[2]||receipt.gift!==gift[1]){
+      const receipt=await membership.act(moral?'moralGift':'paidGift',{recipient:recipientUid,nonce,gift:gift[1],cost:gift[2]});
+      if(receipt?.nonce!==nonce||receipt.recipient!==recipientUid||receipt.diamonds!==gift[2]||receipt.gift!==gift[1]||(receipt.moral===true)!==moral){
         throw Error(ui("تعذّر تأكيد الهدية. أعد المحاولة."));
       }
       paidNonce.current=null;
       setGiftOpen(false);
-      setGiftNotice(ui("أُضيفت الهدية إلى هدف")+' '+selectedPerson.name+' · '+fmt(receipt.diamonds)+' 💎');
-      showGift(userId+'|'+nonce,gift);
+      setGiftNotice(ui(moral?"أُرسلت هدية دعم معنوي إلى":"أُضيفت الهدية إلى هدف")+' '+selectedPerson.name+' · '+fmt(receipt.diamonds)+' 💎');
+      showGift((moral?'moralGiftEvents':'giftEvents')+'|'+userId+'|'+nonce,gift,moral);
     }catch(error){
       setGiftIssue(error.message==='Purchased diamonds insufficient or host offline'
         ?ui("الرصيد غير كافٍ أو المستلم غادر الغرفة"):error.message);
@@ -1062,7 +1063,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       gifts={GIFTS} allLabel="الكل" translate={ui}
       copy={{title:ui("صندوق الهدايا"),close:ui("إغلاق"),balance:ui("الماس المشترى"),wallet:ui("المحفظة"),send:ui("إرسال")}}
       recipient={selectedPerson?.name||ui("اختر مستلمًا للهدية")}
-      balance={paidBalance}
+      balance={paidBalance} moralBalance={membership.moralBalance}
       onWallet={()=>{setGiftOpen(false);onWallet()}}
       onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}>
       {!!giftTarget&&!selectedPerson&&<Text accessibilityLiveRegion="polite" style={S.white}>{ui("المستلم غير متاح")}</Text>}
@@ -1104,7 +1105,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         <RoomAction icon="🎁" label={ui("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
-    {fx&&<div className="room-gift-effect" aria-hidden="true"><GiftFX key={fx.key} gift={fx.gift} muted={speakerMuted||minimized} onDone={finishGift}/></div>}
+    {fx&&<div className="room-gift-effect" aria-hidden="true"><GiftFX key={fx.key} gift={fx.gift} moral={fx.moral} muted={speakerMuted||minimized} onDone={finishGift}/></div>}
     {entrance.current&&!minimized&&<RoomEntrance key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
       person={entrance.current} host={entrance.current.uid===room.ownerUid} muted={speakerMuted}
       onDone={entrance.finish}/>}

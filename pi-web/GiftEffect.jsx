@@ -44,7 +44,7 @@ function clampMark(){
   return Math.round(Math.min(230,Math.max(115,Math.min(window.innerWidth,window.innerHeight)*.52)));
 }
 
-export default function GiftEffect({gift,muted,onDone}){
+export default function GiftEffect({gift,muted,onDone,moral}){
   const scene=giftScenes[gift[1]], score=giftScores[gift[1]];
   const [movement,color,accent,trail,asset]=scene||['pulse','#ffda86','✦','confetti'];
   const duration=movement==='waltz'?7450:3600;
@@ -63,6 +63,6 @@ export default function GiftEffect({gift,muted,onDone}){
       '--gift-x':p.x*57+'vw','--gift-y':p.y*55+'dvh','--gift-delay':p.delay+'s','--gift-turn':p.turn+'deg','--gift-particle-size':p.scale,
     }}>{accent}</i>)}</div>
     <div className="gift-scene-subject"><Subject gift={gift} scene={movement} asset={asset}/></div>
-    <div className="gift-scene-title" dir="auto">{ui(gift[1])}</div>
+    <div className="gift-scene-title" dir="auto">{ui(gift[1])}{moral&&' · '+ui('دعم معنوي')}</div>
   </div>;
 }

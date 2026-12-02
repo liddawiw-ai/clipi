@@ -1,3 +1,4 @@
+import {moralSupportSchema,moralSupportBalance,sendMoralGift} from './moral-support.mjs';
 import {directMessageSchema} from './direct-messages.mjs';
 import {musicSchema} from './music-library.mjs';
 import {registrationSchema} from './registration.mjs';
@@ -79,6 +80,7 @@ const tables = [
   ...broadcastAccessSchema,
   ...agencySchema,
   ...trialSchema,
+  ...moralSupportSchema,
   ...shortSchema,
   ...tableSchema,
   'CREATE INDEX IF NOT EXISTS recent_paid_room_gifts ON paid_room_gift(room)',
@@ -159,7 +161,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(typeof visit!=='string'||!/^[a-f0-9-]{36}$/.test(visit))return json({error:'جلسة غير صالحة'},400);
   const op=input.op;
-  if(![...audioOps,'ludoSync','supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
+  if(![...audioOps,'ludoSync','supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','moralGift','giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
   if(room!==helpRoomId&&!host&&['join','poll','hostCard','giftRecipient','micPortraits'].includes(op)&&!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND seen>=?',room,ownerUid,cutoff).first())return json({error:'انتهى البث'},404);
   if(op==='join'){
     const name=String(input.name||'ضيف').trim().slice(0,35)||'ضيف';
@@ -415,10 +417,18 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     await q('DELETE FROM room_member WHERE room=? AND uid=? AND visit=? AND banned=0',room,user,visit).run();
     return json({ok:true});
   }
-  if(op==='paidGift'){
+  const moralEnabled=!mobile&&env.PI_GIFTS_NETWORK==='mainnet';
+  if(op==='paidGift'||op==='moralGift'){
     const {gift,cost,nonce}=input;
     const recipient=input.recipient??ownerUid;
     if(typeof recipient!=='string'||!recipient||(recipient===user&&!host)||diamondGifts.get(gift)?.cost!==cost||!Number.isSafeInteger(cost)||typeof nonce!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(nonce))return json({error:'Invalid support gift'},400);
+    if(op==='moralGift'){
+      if(!moralEnabled||!appStaff||await moralSupportBalance(q,user,env.CLIPI_OWNER_UID)===null)
+        return json({error:'رصيد الدعم المعنوي مخصّص للمالك'},403);
+      const sent=await sendMoralGift(q,{uid:user,nonce,room,recipient,gift,cost,host:ownerUid,cutoff});
+      if(!sent)return json({error:'الرصيد غير كافٍ أو المستلم غادر الغرفة'},409);
+      return json({moralBalance:sent.balance,receipt:{nonce,recipient,gift,diamonds:cost,moral:true}});
+    }
     // New gifts contribute to cumulative rewards. Existing per-gift credits stay in hostUnits.
     await q(`INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits) SELECT ?,?,?,?,?,?,?
       WHERE (${paidBalance})>=?
@@ -476,7 +486,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     q('DELETE FROM room_chat WHERE room=? AND id=? AND (uid=? OR (?=1 AND (uid<>? OR ?=1)))',room,input.id,user,Number(moderator),ownerUid,Number(appStaff))
   ]);
   if(member&&now-member.seen>=20)await q('UPDATE room_member SET seen=? WHERE room=? AND uid=? AND visit=?',now,room,user,visit).run();
-  const [people,settings,history,pinned,events,wallet,theme,locks,challenge,micFrames]=await Promise.all([
+  const [people,settings,history,pinned,events,wallet,theme,locks,challenge,micFrames,moralBalance,moralEvents]=await Promise.all([
     q('SELECT m.uid,m.name,m.frame,CASE WHEN m.ride IN (5,7) THEN 0 ELSE m.ride END AS ride,m.seat,m.waiting,m.muted,m.joined,e.token AS entranceId FROM room_member m LEFT JOIN room_entrance_id e ON e.room=m.room AND e.uid=m.uid WHERE m.room=? AND m.banned=0 AND m.seen>=? ORDER BY m.joined,m.uid',room,cutoff).all(),
     q(`SELECT COALESCE((SELECT free FROM room_mic_mode WHERE room=r.room),1) AS micFree,p.locked,length(p.pin)>0 AS protected,COALESCE(a.revision,0) AS chatRevision,MAX(COALESCE(c.slow,0),10*EXISTS(SELECT 1 FROM room_shield WHERE room=r.room)) AS slow,EXISTS(SELECT 1 FROM room_shield WHERE room=r.room) AS shield,f.words
       FROM (SELECT ? AS room) r LEFT JOIN room_policy p ON p.room=r.room
@@ -488,7 +498,9 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     q('SELECT theme FROM room_theme WHERE room=?',room).first(),
     q('SELECT slot FROM room_lock WHERE room=?',room).all(),
     type==='video'&&op!=='join'?pkSnapshot(q,room,now,host?user:null):null,
-    type==='audio'&&!mobile?premiumMicFrames(q,room,ownerUid,cutoff,env.CLIPI_OWNER_UID):null
+    type==='audio'&&!mobile?premiumMicFrames(q,room,ownerUid,cutoff,env.CLIPI_OWNER_UID):null,
+    moralEnabled&&appStaff?moralSupportBalance(q,user,env.CLIPI_OWNER_UID):null,
+    moralEnabled?q('SELECT rowid AS id,uid AS sender,nonce,gift FROM moral_support_activity WHERE room=? ORDER BY rowid DESC LIMIT 80',room).all():null
   ]);
   if(type==='video'){
     for(const person of people.results){
@@ -507,5 +519,5 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const media=(op==='join'||changedSeat)&&mediaToken?await mediaToken(publisher,!me.muted):undefined;
   const pending=challenge?.state==='pending';
   const audioTable=type==='audio'&&room!==helpRoomId?await audioSnapshot(q,room,user,ownerUid,now):null;
-  return json({platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse(),chat:history.results.reverse()});
+  return json({platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,...(moralBalance===null?{}:{moralBalance}),...(moralEvents?{moralGiftEvents:moralEvents.results.reverse()}:{}),media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse(),chat:history.results.reverse()});
 }

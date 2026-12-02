@@ -19,9 +19,9 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     first:()=>sql.prepare(query).get(...args)
   }},query}},batch(statements){return Promise.resolve(statements.map(statement=>statement.all?statement.all():sql.exec(statement.query)))}};
   const visits=new Map(), kicks=[];
-  const call=async(user,op,extra={},path='/room-control',room='test',ownerUid='host',type='audio')=>{
+  const call=async(user,op,extra={},path='/room-control',room='test',ownerUid='host',type='audio',options={})=>{
     if(!visits.has(user))visits.set(user,crypto.randomUUID());
-    const result=await roomControls({env:{PI_GIFTS_DB:db,LIVEKIT_API_SECRET:'fixture',CLIPI_OWNER_UID:'host'},room,user,ownerUid,host:user===ownerUid,type,path,
+    const result=await roomControls({env:{PI_GIFTS_DB:db,LIVEKIT_API_SECRET:'fixture',CLIPI_OWNER_UID:'host',PI_GIFTS_NETWORK:options.network},mobile:options.mobile,room,user,ownerUid,host:user===ownerUid,type,path,
       input:{name:user,op,session:visits.get(user),...extra},json:(body,status=200)=>({status,...body}),disconnect:async uid=>kicks.push(uid),mediaToken:async canPublish=>({canPublish})});
     return result;
   };
@@ -87,6 +87,40 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.deepEqual((await act('framed-guest','micPortraits',{uids:['unframed-guest']})).portraits,[]);
     await q("UPDATE premium_gift SET expires=unixepoch() WHERE id='frame-fixture'").run();
     assert.equal((await act('framed-host','poll')).people.find(person=>person.uid==='framed-guest').premiumFrame,undefined);
+  });
+  await t.test('the designated Pi owner can send a billion-grant gift without generating any rewards',async()=>{
+    const q=await roomStore(db);
+    const room='moral-test',recipient='moral-recipient',options={network:'mainnet'};
+    const act=(uid,op,extra,client=options)=>call(uid,op,extra,'/room-control',room,recipient,'audio',client);
+    await act(recipient,'join');
+    const first=await act('host','join');
+    assert.equal(first.moralBalance,undefined);
+    await q('INSERT INTO public_numbers VALUES(?,?,0)','9056366','host').run();
+    await q("INSERT INTO clipi_app_owner VALUES('secondary-owner')").run();
+    assert.equal((await act('host','poll',{},{})).moralBalance,undefined);
+    assert.equal((await act('host','poll',{}, {...options,mobile:true})).moralBalance,undefined);
+    const grants=await Promise.all([act('host','poll'),act('host','poll')]);
+    assert.ok(grants.every(result=>result.moralBalance===1_000_000_000));
+    await act('secondary-owner','join');
+    const gift={recipient,nonce:crypto.randomUUID(),gift:'وردة حمراء',cost:10};
+    assert.equal((await act('secondary-owner','moralGift',gift)).status,403);
+    assert.equal((await act('host','moralGift',gift,{...options,mobile:true})).status,403);
+    assert.equal((await act('host','moralGift',{...gift,cost:1})).status,400);
+    assert.equal((await act('host','paidGift',gift)).status,409);
+    const receipts=await Promise.all([act('host','moralGift',gift),act('host','moralGift',gift)]);
+    assert.ok(receipts.every(result=>result.moralBalance===999_999_990&&result.receipt.moral));
+    assert.equal((await act('host','moralGift',{...gift,gift:'قلب',cost:50})).status,409);
+    const audience=await act(recipient,'poll');
+    assert.equal(audience.moralBalance,undefined);
+    assert.equal(audience.moralGiftEvents.length,1);
+    assert.equal(audience.giftEvents.length,0);
+    const ownerWallet=await readWallet(q,'host','host');
+    assert.equal(ownerWallet.diamonds,0);
+    assert.equal(ownerWallet.history.length,0);
+    const recipientWallet=await readWallet(q,recipient);
+    for(const metric of ['receivedDiamonds','collected','progress','earningsUnits','rewardPi']){
+      assert.equal(recipientWallet[metric],0,metric);
+    }
   });
   await t.test('video admission returns primary media before PK, with invitations delivered on the host poll',async t=>{
     const enter=async(room,user,ownerUid)=>{
