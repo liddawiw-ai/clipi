@@ -2,6 +2,17 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "كبير": "Large",
+  "متوسط": "Medium",
+  "صغير": "Small",
+  "نعناعي": "Mint",
+  "سماوي": "Sky blue",
+  "بنفسجي": "Purple",
+  "وردي": "Pink",
+  "ذهبي": "Gold",
+  "عاجي": "Ivory",
+  "حجم الخط": "Font size",
+  "لون الاسم": "Name color",
   "تاريخ الميلاد": "Date of birth",
   "اليوم": "Day",
   "الشهر": "Month",

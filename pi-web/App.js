@@ -1,3 +1,4 @@
+import {nameColors,nameSizes,validNameStyle,defaultNameStyle} from './profile-name-style.mjs';
 import DirectMessages from './DirectMessages';
 import {GamePlayerMic} from './RoomGameLayout';
 import LiveRoomMusic from './LiveRoomMusic';
@@ -111,6 +112,47 @@ function normalizeRoomPin(value){
 }
 
 const ORANGE=theme.mint;
+function ProfileNameEditor({initialName,uid,preview,children,onSave,ui}){
+  const [draft,setDraft]=useState(null),[style,setStyle]=useState(defaultNameStyle);
+  const [status,setStatus]=useState('loading'),[attempt,retry]=useState(0);
+  const writing=useRef(false);
+  useEffect(()=>{
+    let active=true;
+    setStatus('loading');
+    mediaRequest('/account-number',{op:'shortProfileSocial',owner:uid}).then(result=>{
+      if(active){
+        setStyle(validNameStyle(result)?{color:result.color,fontSize:result.fontSize}:defaultNameStyle);
+        setStatus('ready');
+      }
+    }).catch(()=>{if(active)setStatus('error')});
+    return ()=>{active=false};
+  },[uid,attempt]);
+  const name=draft??initialName;
+  async function save(){
+    if(writing.current||status!=='ready')return;
+    writing.current=true;setStatus('saving');
+    try{await onSave(name.trim(),style);Alert.alert(ui("تم الحفظ"))}
+    catch(e){Alert.alert(ui("خطأ"),uiError(e))}
+    finally{writing.current=false;setStatus('ready')}
+  }
+  function choices(label,key,options){
+    return <View><Text style={S.label}>{ui(label)}</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
+      {options.map(([value,title])=>{
+        const selected=style[key]===value;
+        return <TouchableOpacity key={value} accessibilityRole="button" accessibilityState={{selected}}
+          disabled={status!=='ready'} onPress={()=>setStyle(old=>({...old,[key]:value}))}
+          style={{backgroundColor:'#28163F',paddingHorizontal:12,minHeight:44,justifyContent:'center',borderRadius:14,borderWidth:2,borderColor:selected?'#D6AA54':'transparent'}}>
+          <Text style={{color:key==='color'?value:'#FFF6E0',fontWeight:'700'}}>{selected?'✓ ':''}{ui(title)}</Text>
+        </TouchableOpacity>;
+      })}
+    </View></View>;
+  }
+  return <>{preview(name,style)}<Text style={S.label}>{ui("الاسم")}</Text>
+    <TextInput style={S.input} value={name} maxLength={35} onChangeText={setDraft}/>
+    {choices('لون الاسم','color',nameColors)}{choices('حجم الخط','fontSize',nameSizes)}{children}
+    {status==='error'&&<Btn title={ui("أعد المحاولة")} onPress={()=>retry(n=>n+1)}/>}
+    <Btn title={ui("حفظ الاسم والصورة")} disabled={status!=='ready'||!name.trim()} onPress={save}/></>;
+}
 function Btn({title,onPress,color=ORANGE,disabled=false}){
   return <TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={onPress}
     style={[S.btn,{backgroundColor:disabled?theme.line:color},color===ORANGE&&S.compact]}>
@@ -1900,7 +1942,7 @@ export default function App(){
     playable:!activeRoom,gifts:GIFTS,onWallet:()=>go('wallet'),onShop:()=>go('wallet'),
     onReport:(id,comment=null)=>{setReportComment(comment);setInitialShort(id);go('reportShort');}
   };
-  const myProfile=<View style={S.card}><AccountPhoto avatar={avatar} onPress={pickAccountPhoto} label={ui("اختيار صورة من الاستوديو")}/><Text style={S.title}>{name||user?.displayName||ui("مستخدم")} {ownerDemo?'👑':''}</Text><Text style={S.gold}>{appText('معرّف الحساب')}: {visibleNumber?.number||'…'}</Text>{SHOW_UNRELEASED_DEMOS&&<Text style={S.big}>💎 {fmt(total)}</Text>}<Text style={S.white}>{ui(equipped.frame)}</Text><Text style={S.white}>{ui(equipped.ride)}</Text>{SHOW_UNRELEASED_DEMOS&&<Text style={S.muted}>{appText("دعم تجريبي تم إرساله: ")}{fmt(spent)}{ui(" ماسة")}</Text>}</View>;
+  const myProfile=(draft,style)=><View style={S.card}><AccountPhoto avatar={avatar} onPress={pickAccountPhoto} label={ui("اختيار صورة من الاستوديو")}/><Text style={[S.title,{backgroundColor:"#28163F",padding:8,borderRadius:8},style]}>{draft||ui("مستخدم")} {ownerDemo?'👑':''}</Text><Text style={S.gold}>{appText('معرّف الحساب')}: {visibleNumber?.number||'…'}</Text>{SHOW_UNRELEASED_DEMOS&&<Text style={S.big}>💎 {fmt(total)}</Text>}<Text style={S.white}>{ui(equipped.frame)}</Text><Text style={S.white}>{ui(equipped.ride)}</Text>{SHOW_UNRELEASED_DEMOS&&<Text style={S.muted}>{appText("دعم تجريبي تم إرساله: ")}{fmt(spent)}{ui(" ماسة")}</Text>}</View>;
 
   function policyLinks(privacy,terms){return <View style={S.row}>
     <Small title={privacy} onPress={()=>setPolicy('privacy')}/>
@@ -2149,7 +2191,10 @@ export default function App(){
       ]}/>
     </HubScreen>;
   }
-  if(page==='profileEdit')return layout(menu.edit,<>{myProfile}<Text style={S.label}>{ui("الاسم")}</Text><TextInput style={S.input} value={name} onChangeText={setName}/><Text style={S.label}>{ui("الصورة الرمزية")}</Text><View style={S.giftGrid}>{AVATARS.map(a=><TouchableOpacity key={a} style={S.avatarChoice} onPress={()=>{if(!pickingPhoto.current){selectedEmoji.current=a;setAvatar(a)}}}><Text style={{fontSize:29}}>{a}</Text></TouchableOpacity>)}</View><Btn title={ui("حفظ الاسم والصورة")} onPress={async()=>{try{if(!name.trim())throw Error(ui("أدخل الاسم"));await saveProfile(user,name.trim(),true);Alert.alert(ui("تم الحفظ"))}catch(e){Alert.alert(ui("خطأ"),uiError(e))}}}/><View style={S.panel}><Text style={S.title}>{ui("🚫 الحسابات المحظورة (")}{blockedUsers.length})</Text>{blockedUsers.length===0?<Text style={S.muted}>{ui("لا توجد حسابات محظورة")}</Text>:blockedUsers.map(uid=><View key={uid} style={{marginBottom:9}}><Text style={S.muted}>{ui("المستخدم: ")}{uid.slice(0,14)}...</Text><Btn title={ui("إلغاء الحظر")} color={theme.sea} onPress={()=>unblockUser(uid)}/></View>)}</View><Text style={S.muted}>{ui("حذف الحساب في هذه النسخة غير شامل للمحادثات والبلاغات القديمة، ويجب تشغيل خدمة حذف بيانات كاملة قبل إطلاق التطبيق للعامة.")}</Text><Btn title={ui("حذف حسابي")} color={theme.peach} onPress={deleteAccount}/><Btn title={ui("تسجيل الخروج")} color={theme.secondary} onPress={logout}/></>,()=>go('accountSettings'));
+  if(page==='profileEdit')return layout(menu.edit,<><ProfileNameEditor key={user?.uid} uid={user?.uid} initialName={name||user?.displayName||''} ui={ui} preview={myProfile} onSave={async(label,style)=>{
+    await saveProfile(user,label,true);
+    await mediaRequest('/account-number',{op:'shortProfileSocial',owner:user.uid,profile:{name:label},nameStyle:style});
+  }}><Text style={S.label}>{ui("الصورة الرمزية")}</Text><View style={S.giftGrid}>{AVATARS.map(a=><TouchableOpacity key={a} style={S.avatarChoice} onPress={()=>{if(!pickingPhoto.current){selectedEmoji.current=a;setAvatar(a)}}}><Text style={{fontSize:29}}>{a}</Text></TouchableOpacity>)}</View></ProfileNameEditor><View style={S.panel}><Text style={S.title}>{ui("🚫 الحسابات المحظورة (")}{blockedUsers.length})</Text>{blockedUsers.length===0?<Text style={S.muted}>{ui("لا توجد حسابات محظورة")}</Text>:blockedUsers.map(uid=><View key={uid} style={{marginBottom:9}}><Text style={S.muted}>{ui("المستخدم: ")}{uid.slice(0,14)}...</Text><Btn title={ui("إلغاء الحظر")} color={theme.sea} onPress={()=>unblockUser(uid)}/></View>)}</View><Text style={S.muted}>{ui("حذف الحساب في هذه النسخة غير شامل للمحادثات والبلاغات القديمة، ويجب تشغيل خدمة حذف بيانات كاملة قبل إطلاق التطبيق للعامة.")}</Text><Btn title={ui("حذف حسابي")} color={theme.peach} onPress={deleteAccount}/><Btn title={ui("تسجيل الخروج")} color={theme.secondary} onPress={logout}/></>,()=>go('accountSettings'));
   if(page==='games'||page==='game')return <HubScreen title={menu.games} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><ProfileGames key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
   return <View style={S.page}><Btn title={ui("الرئيسية")} onPress={()=>go('home')}/></View>;
   }

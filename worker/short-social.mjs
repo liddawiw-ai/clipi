@@ -1,3 +1,4 @@
+import {validNameStyle} from '../pi-web/profile-name-style.mjs';
 const reactionIds = new Set(['heart','spark','clap']);
 const isJpeg = (s,limit) => typeof s==='string' && s.length<=limit && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(s);
 export const socialSchema = [
@@ -8,6 +9,7 @@ export const socialSchema = [
     INSERT OR IGNORE INTO short_follow(viewer,owner) VALUES(NEW.sender,NEW.recipient),(NEW.recipient,NEW.sender);
     DELETE FROM short_friend_request WHERE sender=NEW.sender AND recipient=NEW.recipient;
   END`,
+  'CREATE TABLE IF NOT EXISTS short_name_style(uid TEXT PRIMARY KEY,color TEXT NOT NULL,fontSize INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS short_profile(uid TEXT PRIMARY KEY, name TEXT NOT NULL, avatar TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS short_follow(viewer TEXT, owner TEXT, PRIMARY KEY(viewer,owner))',
   `CREATE TRIGGER IF NOT EXISTS short_friend_resolve_on_follow AFTER INSERT ON short_follow
@@ -79,6 +81,12 @@ export async function profilePeople(q,viewer,input,json){
 export async function profileSocial(q,viewer,input,json) {
   const owner=input.owner??viewer;
   if(typeof owner!=='string'||!owner||owner.length>128)return json({error:'طلب غير صالح'},400);
+  if(input.nameStyle!==undefined){
+    if(owner!==viewer||input.op!=='shortProfileSocial')return json({error:'غير مسموح'},403);
+    if(!validNameStyle(input.nameStyle))return json({error:'طلب غير صالح'},400);
+    await q(`INSERT INTO short_name_style(uid,color,fontSize) VALUES(?,?,?) ON CONFLICT(uid)
+      DO UPDATE SET color=excluded.color,fontSize=excluded.fontSize`,viewer,input.nameStyle.color,input.nameStyle.fontSize).run();
+  }
   if(input.op==='shortProfileSocial'&&owner===viewer)await saveShortProfile(q,viewer,input.profile);
   if(input.op==='shortFriend'){
     if(owner===viewer||owner==='clipi:official')return json({error:'طلب غير صالح'},400);
@@ -114,7 +122,8 @@ export async function profileSocial(q,viewer,input,json) {
       WHERE a.viewer=?) AS friends,
     EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=?) AS following,
     COALESCE((SELECT number FROM selected_number WHERE uid=?),
-      (SELECT number FROM public_numbers WHERE uid=? AND cost=0)) AS number`,owner,owner,owner,viewer,owner,owner,owner).first();
+      (SELECT number FROM public_numbers WHERE uid=? AND cost=0)) AS number, p.name AS displayName, ns.color, ns.fontSize
+    FROM (SELECT 1) LEFT JOIN short_profile p ON p.uid=? LEFT JOIN short_name_style ns ON ns.uid=?`,owner,owner,owner,viewer,owner,owner,owner,owner,owner).first();
   const relation=await q(`SELECT EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=?) AS reverse,
     EXISTS(SELECT 1 FROM short_friend_request WHERE sender=? AND recipient=?) AS incoming,
     EXISTS(SELECT 1 FROM short_friend_request WHERE sender=? AND recipient=?) AS outgoing`,owner,viewer,owner,viewer,viewer,owner).first();

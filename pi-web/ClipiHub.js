@@ -109,7 +109,7 @@ export function AccountPhoto({avatar,label,onPress}){
   </TouchableOpacity>;
 }
 
-function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premium,children}){
+function IdentityCard({name,nameStyle,avatar,number,onPhoto,photoLabel,followAction,premium,children}){
   const photo=<AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel}/>;
   return <View style={s.account}><View pointerEvents="none" style={s.royalHalo}/><View pointerEvents="none" style={s.royalRing}/><View style={s.royalBrand}><Text style={s.royalCrown}>♛</Text><View style={{alignItems:"center"}}><Text style={s.royalWordmark}>clipi</Text><Text style={s.royalSubtitle}>Live &amp; Clips</Text></View></View>
     <View style={s.identity}>
@@ -119,7 +119,7 @@ function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premiu
         {followAction}
       </View>
       <View style={{flex:1}}>
-        <Text style={s.profileName} numberOfLines={2}>{name}</Text>
+        <Text style={[s.profileName,nameStyle]} numberOfLines={2}>{name}</Text>
         {premium?.vip&&<span className="clipi-vip-badge">{appText('الشارة الملكية')} · VIP</span>}
         {(number!=null||onPhoto)&&<Text style={s.profileId}>{appText('معرّف الحساب')} · {number??'…'}</Text>}
       </View>
@@ -187,7 +187,7 @@ function SocialAccountCard({socialProfile,labels,...identity}){
           <Text style={s.followText}>{appText('الرسائل')}</Text></TouchableOpacity>}</>}
     </>}
   </>;
-  return <IdentityCard {...identity} avatar={owner===viewer?(identity.avatar||state?.avatar):(state?.avatar||identity.avatar)} number={identity.number??state?.number} premium={state?.premium} followAction={followAction}>
+  return <IdentityCard {...identity} name={owner===viewer?identity.name:(state?.displayName||identity.name)} nameStyle={state?.color?{color:state.color,fontSize:state.fontSize}:undefined} avatar={owner===viewer?(identity.avatar||state?.avatar):(state?.avatar||identity.avatar)} number={identity.number??state?.number} premium={state?.premium} followAction={followAction}>
     <View style={s.socialCounts}>{['friends','followers','followingCount'].map(key=><TouchableOpacity key={key} accessibilityRole="button" onPress={()=>onList(key)}
       accessibilityLabel={labels[key]+' '+(state?.[key]??'…')} style={s.socialCount}>
       <Text style={s.socialValue}>{state?.[key]??'…'}</Text><Text style={s.socialLabel}>{labels[key]}</Text>

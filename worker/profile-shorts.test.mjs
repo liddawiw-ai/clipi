@@ -60,6 +60,12 @@ test('profile totals and the video follow button share account relationships', a
       return [body.friends,body.followers,body.followingCount,body.following,body.number];
     };
     assert.deepEqual(await snapshot('rania','walid'),[0,0,0,false,'99999']);
+    const nameStyle={color:'#FFD36B',fontSize:30};
+    assert.equal((await api('walid','shortProfileSocial',{nameStyle,profile:{name:'وليد'}})).status,200);
+    assert.equal((await api('rania','shortProfileSocial',{owner:'walid',nameStyle})).status,403);
+    assert.equal((await api('walid','shortProfileSocial',{nameStyle:{...nameStyle,fontSize:600}})).status,400);
+    const publicProfile=(await api('rania','shortProfileSocial',{owner:'walid'})).body;
+    assert.deepEqual([publicProfile.displayName,publicProfile.color,publicProfile.fontSize],['وليد','#FFD36B',30]);
     await api('rania','shortFollow',{clip:id,following:true});
     assert.deepEqual(await snapshot('rania','walid'),[0,1,0,true,'99999']);
     for(let i=0;i<2;i++)await api('walid','shortProfileFollow',{owner:'rania',following:true});
