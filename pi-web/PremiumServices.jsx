@@ -3,7 +3,7 @@ import {entranceScenes,entranceAsset} from './entrance-scenes.mjs';
 import {unlockEffectsAudio} from './effect-audio.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import RoyalFrame from './RoyalFrame';
-import {serviceCatalog,premiumItems,royalFrames,royalCars} from './premium-catalog.mjs';
+import {serviceCatalog,premiumItems,royalFrames,vipTiers,limitedOffer,premiumItemDays} from './premium-catalog.mjs';
 import {interfaceLocale,ui,uiError} from './interface-language.mjs';
 import {premiumRequest,purchasePremium} from './premium-payment';
 import './premium.css';
@@ -27,14 +27,12 @@ function EntrancePlayer({asset,label}){
   </div>;
 }
 
-const groups=[
-  ['الإطارات',['crown','jade',...royalFrames]],
-  ['السيارات والجيبات',royalCars],
-  ['مؤثرات الدخول',['ember-dragon','royal-ocean-liner']]
-];
+const headings=['الإطارات','السيارات والجيبات','مؤثرات الدخول'];
+const expiresOn=stamp=>new Intl.DateTimeFormat(interfaceLocale(),{dateStyle:'medium',timeStyle:'short'}).format(stamp*1000);
 
 function ProductShelf({uid,name,avatar}){
   const [item,setItem]=useState(''),[data,setData]=useState(null);
+  const [level,setLevel]=useState(0),[positions,setPositions]=useState([0,0,0]);
   const [status,setStatus]=useState(''),[busy,setBusy]=useState(false),[draft,setDraft]=useState('');
   const mounted=useRef(false),lock=useRef(false),details=useRef(null);
   const vip=serviceCatalog.find(product=>product.id==='vip');
@@ -71,18 +69,27 @@ function ProductShelf({uid,name,avatar}){
     else dialog.setAttribute('open','');
     return ()=>{if(dialog.open&&typeof dialog.close==='function')dialog.close()};
   },[item]);
-  const member=data?.owned.find(p=>p.sku==='vip');
+  const tier=vipTiers[level],limited=tier.id==='limited';
+  const ownedFor=sku=>data?.owned.find(p=>p.sku===sku);
+  const giftedFor=sku=>data?.gifted?.find(p=>p.sku===sku);
+  const member=ownedFor('vip')||giftedFor('vip');
+  const bundle=ownedFor(limitedOffer.id)||giftedFor(limitedOffer.id);
+  const inBundle=sku=>limitedOffer.items.includes(sku);
+  function moveCard(column,by){
+    const last=tier.groups[column].length-1;
+    setPositions(current=>current.map((position,index)=>index===column?Math.max(0,Math.min(last,position+by)):position));
+  }
   const photo=avatar?.startsWith('data:image/')?<img src={avatar} alt=""/>:<span>{avatar&&avatar!=='👤'?avatar:(Array.from(name||'C')[0])}</span>;
   function pendingFor(sku){return data?.pending.find(p=>p.sku===sku)?.payment}
-  function priceFor(sku){return data?.prices[sku]??(sku==='vip'?vip.price:premiumItems[sku].price)}
+  function priceFor(sku){return data?.prices[sku]??(sku==='vip'?vip.price:sku===limitedOffer.id?limitedOffer.price:premiumItems[sku].price)}
   function buy(sku){
-    const label=sku==='vip'?vip.ar:premiumItems[sku].label;
+    const label=sku==='vip'?vip.ar:sku===limitedOffer.id?limitedOffer.label:premiumItems[sku].label;
     return run(()=>purchasePremium({uid,sku,price:priceFor(sku),memo:'Clipi · '+ui(label),pendingId:pendingFor(sku),
       notify:message=>{if(mounted.current)setStatus(message)}}));
   }
   function buyButton(sku){
     return <button type="button" className="premium-primary" disabled={busy||!data?.enabled} onClick={()=>buy(sku)}>
-      {ui(pendingFor(sku)?'التحقق من الدفعة السابقة':'الدفع بمحفظة Pi')}
+      {ui(pendingFor(sku)?'التحقق من الدفعة السابقة':sku===limitedOffer.id?'شراء المجموعة المحدودة':'الدفع بمحفظة Pi')}
     </button>;
   }
   async function setPrice(){
@@ -94,9 +101,9 @@ function ProductShelf({uid,name,avatar}){
     return 'تم حفظ السعر';
   }
   function itemDetails(sku,meta){
-    const purchase=data?.owned.find(p=>p.sku===sku);
+    const purchase=ownedFor(sku),gift=giftedFor(sku),included=bundle&&inBundle(sku);
     const equipped=data?.appearance[meta.slot]===sku;
-    const eligible=purchase||data?.ownerAccess||(member&&meta.includedInVip);
+    const eligible=purchase||gift||included||data?.ownerAccess||(member&&meta.includedInVip);
     return <div id={'premium-details-'+sku} className="premium-item-details">
       {meta.slot==='entrance'?<EntrancePlayer key={sku} asset={sku} label={meta.label}/>:
         <div className={'premium-portrait frame-'+sku}>
@@ -104,14 +111,17 @@ function ProductShelf({uid,name,avatar}){
           <strong dir="auto">{name}</strong>
         </div>}
       {data&&<div className="premium-item-actions">
-        {purchase?<small>{ui('مملوكة')}{purchase.receipt&&<> · <bdi>{purchase.receipt}</bdi></>}</small>:
-          priceFor(sku)!=null||pendingFor(sku)?buyButton(sku):<small>{ui('يحدد المالك سعر هذا المقتنى')}</small>}
+        {purchase&&<small>{ui('مملوكة')}{purchase.receipt&&<> · <bdi>{purchase.receipt}</bdi></>}</small>}
+        {gift&&<small>{ui('هدية من المالك')}</small>}
+        {(purchase?.expires??gift?.expires??included?.expires)&&<small>{ui('متاحة حتى')} {expiresOn(purchase?.expires??gift?.expires??included?.expires)}</small>}
+        {!purchase&&(limited||meta.limitedOnly)?<small>{ui('ضمن المجموعة المحدودة')}</small>:
+          !purchase&&(priceFor(sku)!=null||pendingFor(sku)?buyButton(sku):<small>{ui('ضمن العضوية')}</small>)}
         {eligible&&<button type="button" disabled={busy} onClick={()=>run(async()=>{
           await premiumRequest({op:'premiumEquip',sku,remove:equipped},uid);return 'تم تحديث المظهر';
         })}>{ui(equipped?'إزالة من مظهري':'استخدم في حسابي')}</button>}
       </div>}
       {status&&<p role="status">{ui(status)}</p>}
-      {data?.owner&&<form className="premium-price-edit" onSubmit={e=>{e.preventDefault();void run(setPrice)}}>
+      {data?.owner&&!meta.limitedOnly&&<form className="premium-price-edit" onSubmit={e=>{e.preventDefault();void run(setPrice)}}>
         <label>{ui('سعر البيع بالباي')}<input inputMode="decimal" value={draft} onChange={e=>setDraft(e.target.value)} placeholder={priceFor(sku)==null?'Pi':String(priceFor(sku)/1e6)}/></label>
         <button disabled={busy||!draft.trim()}>{ui('حفظ السعر')}</button>
       </form>}
@@ -120,7 +130,7 @@ function ProductShelf({uid,name,avatar}){
   return <>
     <div className="premium-member-actions">
       <strong><bdi>{amounts(priceFor('vip'))}</bdi> · {ui('أسبوع واحد')}</strong>
-      {member?<small>{ui('العضوية سارية حتى')} {new Intl.DateTimeFormat(interfaceLocale(),{dateStyle:'medium',timeStyle:'short'}).format(member.expires*1000)}</small>:data&&buyButton('vip')}
+      {member?<small>{ui('العضوية سارية حتى')} {expiresOn(member.expires)}</small>:data&&buyButton('vip')}
       {data?.owner&&(data.ownerAccess?<small>{ui('امتيازات المالك مفعّلة')}</small>:
         <button type="button" disabled={busy} onClick={()=>run(async()=>{
           await premiumRequest({op:'premiumEnableOwnerAccess'},uid);return 'امتيازات المالك مفعّلة';
@@ -129,33 +139,49 @@ function ProductShelf({uid,name,avatar}){
       {!item&&status&&<p role="status">{ui(status)}</p>}
       {!data&&<button type="button" disabled={busy} onClick={()=>run()}>{ui('تحديث المشتريات')}</button>}
     </div>
-    <div className="premium-item-grid">
-      {groups.map(([heading,items])=><section className="premium-item-group" key={heading}>
-        <h3>{ui(heading)}</h3>
-        <ul>{items.map(sku=>{
-          const meta=premiumItems[sku],price=priceFor(sku);
-          return <li key={sku}>
-            <button type="button" className="premium-item-card" disabled={busy} aria-haspopup="dialog"
-              onClick={()=>{setItem(sku);setDraft('');setStatus('')}}>
-              <span className={'premium-card-art frame-'+sku}>
-                {meta.ride?<img src={entranceAsset(entranceScenes[meta.ride].image)} alt="" loading="lazy"/>:
-                  royalFrames.includes(sku)?<img src={'/royal-frames/'+sku+'-still.webp'} alt="" loading="lazy"/>:
-                  <span className="premium-medallion" aria-hidden="true">{sku==='crown'?'♛':'✦'}</span>}
-              </span>
-              <strong>{ui(meta.label)}</strong>
-              {price!=null?<bdi>{amounts(price)}</bdi>:<small>{ui(meta.includedInVip?'ضمن العضوية':'السعر عند التوفر')}</small>}
-            </button>
-          </li>;
-        })}</ul>
-      </section>)}
+    <div className="premium-levels" role="group" aria-label={ui('مستويات العضوية الملكية')}>
+      {vipTiers.map((option,index)=><button type="button" key={option.id} disabled={busy} aria-pressed={index===level}
+        onClick={()=>{setLevel(index);setPositions([0,0,0]);setStatus('')}}>{ui(option.label)}</button>)}
     </div>
+    <div className="premium-item-grid premium-compact-grid">
+      {tier.groups.map((items,column)=>{
+        const sku=items[positions[column]], meta=premiumItems[sku], price=priceFor(sku);
+        const heading=ui(headings[column]);
+        return <section className="premium-item-group" key={headings[column]}>
+          <h3>{heading}</h3>
+          <button type="button" className="premium-item-card" disabled={busy} aria-haspopup="dialog"
+            onClick={()=>{setItem(sku);setDraft('');setStatus('')}}>
+            <span className={'premium-card-art frame-'+sku}>
+              {meta.ride?<img src={entranceAsset(entranceScenes[meta.ride].image)} alt="" loading="lazy"/>:
+                royalFrames.includes(sku)?<img src={'/royal-frames/'+sku+'-still.webp'} alt="" loading="lazy"/>:
+                <span className="premium-medallion" aria-hidden="true">{sku==='crown'?'♛':'✦'}</span>}
+            </span>
+            <strong>{ui(meta.label)}</strong>
+            <span className="premium-card-price">
+              {limited?<small>{ui('ضمن المجموعة')}</small>:price!=null?<bdi>{amounts(price)}</bdi>:<small>{ui('ضمن العضوية')}</small>}
+            </span>
+          </button>
+          {items.length>1&&<div className="premium-card-picker" role="group" aria-label={heading}>
+            <button type="button" aria-label={ui('السابق')} disabled={busy||positions[column]===0} onClick={()=>moveCard(column,-1)}>‹</button>
+            <bdi aria-live="polite">{positions[column]+1}/{items.length}</bdi>
+            <button type="button" aria-label={ui('التالي')} disabled={busy||positions[column]===items.length-1} onClick={()=>moveCard(column,1)}>›</button>
+          </div>}
+        </section>;
+      })}
+    </div>
+    {limited&&<div className="premium-limited-offer">
+      <strong>{ui(limitedOffer.label)}</strong>
+      <span><bdi>{amounts(limitedOffer.price)}</bdi> · {ui('أسبوع واحد')}</span>
+      {bundle&&<small>{ui('متاحة حتى')} {expiresOn(bundle.expires)}</small>}
+      {data&&!ownedFor(limitedOffer.id)&&buyButton(limitedOffer.id)}
+    </div>}
     {item&&<dialog className="premium-item-dialog" ref={details} aria-labelledby="premium-item-title"
       onCancel={event=>{event.preventDefault();if(!busy)setItem('')}}>
       <div className="premium-dialog-heading">
         <h3 id="premium-item-title">{ui(premiumItems[item].label)}</h3>
         <button type="button" disabled={busy} onClick={()=>setItem('')}>{ui('إغلاق')}</button>
       </div>
-      {priceFor(item)!=null&&<p><bdi>{amounts(priceFor(item))}</bdi></p>}
+      {!limited&&priceFor(item)!=null&&<p><bdi>{amounts(priceFor(item))}</bdi>{premiumItemDays(item)&&' · '+ui('أسبوع واحد')}</p>}
       {itemDetails(item,premiumItems[item])}
     </dialog>}
   </>;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {premiumSchema,premiumAccount,premiumAppearance} from './premium.mjs';
 import {appOwnerSchema} from './app-owners.mjs';
-import {premiumItems,royalFrames} from '../pi-web/premium-catalog.mjs';
+import {premiumItems,royalFrames,limitedOffer} from '../pi-web/premium-catalog.mjs';
 
 for(const network of ['Pi Testnet','Pi Network']){
   test('Pi premium receipts, ownership, retries and expiry — '+network,async t=>{
@@ -143,4 +143,71 @@ test('owner benefits use verified owner access and leave paid checkout open',asy
   assert.equal((await invoke('pi:configured','premiumQuote',{sku:'vip',price:500000})).status,200);
   assert.equal((await invoke('pi:visitor','premiumEquip',ship)).status,403);
   assert.equal((await premiumAppearance(q,'pi:configured','pi:new-owner')).entrance,'');
+});
+
+
+test('Limited charges the approved price, expires after seven days, and has owner-only grants by account ID',async t=>{
+  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  for(const sql of [...premiumSchema,appOwnerSchema])db.exec(sql);
+  db.exec(`CREATE TABLE public_numbers(number TEXT PRIMARY KEY,uid TEXT,cost INTEGER);
+    CREATE TABLE selected_number(uid TEXT PRIMARY KEY,number TEXT);
+    CREATE TABLE short_profile(uid TEXT PRIMARY KEY,name TEXT,avatar TEXT);
+    INSERT INTO public_numbers VALUES('1234567','pi:recipient',0),('10001','pi:recipient',20);
+    INSERT INTO selected_number VALUES('pi:recipient','10001');
+    INSERT INTO short_profile VALUES('pi:recipient','Recipient','');`);
+  const q=(sql,...args)=>{
+    const statement=db.prepare(sql);
+    return {first:()=>statement.get(...args),all:()=>({results:statement.all(...args)}),run:()=>({meta:statement.run(...args)})};
+  };
+  const env={PI_NETWORK_API_KEY:'fixture',PI_GIFTS_NETWORK:'mainnet',CLIPI_OWNER_UID:'pi:owner'};
+  const invoke=(uid,op,input={})=>premiumAccount(q,uid,{op,...input},env,(data,status=200)=>({data,status}));
+  const recipient='pi:recipient',owner='pi:owner',number='10001',sku=limitedOffer.id;
+  assert.equal((await invoke(recipient,'premiumGiftPreview',{number})).status,403);
+  assert.equal((await invoke(owner,'premiumGiftPreview',{number:'1234567'})).status,404);
+  const preview=(await invoke(owner,'premiumGiftPreview',{number})).data;
+  assert.equal(preview.name,'Recipient');
+  assert.equal(preview.recipient,recipient);
+  const gift={number,recipient,sku,requestId:crypto.randomUUID()};
+  assert.equal((await invoke(owner,'premiumGift',{...gift,recipient:'pi:other'})).status,409);
+  assert.equal((await invoke('pi:supervisor','premiumGift',gift)).status,403);
+  assert.equal((await invoke('pi:supervisor','premiumEnableOwnerAccess')).status,403);
+  const granted=await invoke(owner,'premiumGift',gift);
+  const retry=await invoke(owner,'premiumGift',gift);
+  assert.deepEqual(granted,retry);
+  assert.equal(db.prepare('SELECT count(*) AS count FROM premium_gift').get().count,1);
+  assert.equal(db.prepare('SELECT expires-created AS duration FROM premium_gift').get().duration,604800);
+  assert.deepEqual((await invoke(recipient,'premiumState')).data.owned,[]);
+  assert.equal((await invoke(recipient,'premiumEquip',{sku:'naval-crown'})).status,200);
+  assert.equal((await invoke(recipient,'premiumEquip',{sku:'royal-ocean-liner'})).status,200);
+  assert.equal((await premiumAppearance(q,recipient)).frame,'naval-crown');
+  db.exec('UPDATE premium_gift SET expires=unixepoch()');
+  assert.deepEqual(await premiumAppearance(q,recipient),{vip:false,frame:'',entrance:''});
+  assert.equal((await invoke(recipient,'premiumEquip',{sku:'naval-crown'})).status,403);
+
+  assert.equal((await invoke(recipient,'premiumQuote',{sku:'naval-crown',price:1})).status,400);
+  assert.equal((await invoke(recipient,'premiumQuote',{sku,price:99000000})).status,409);
+  const quote=(await invoke(recipient,'premiumQuote',{sku,price:100000000})).data;
+  const paymentId='limitedReceipt',accessToken='fixture',txid='8'.repeat(64);
+  const payment={identifier:paymentId,amount:100,user_uid:'recipient',network:'Pi Network',direction:'user_to_app',
+    metadata:{kind:'premium_service',order:quote.id,sku},status:{developer_approved:false}};
+  t.mock.method(globalThis,'fetch',async endpoint=>{
+    if(endpoint.endsWith('/me'))return Response.json({uid:'recipient'});
+    if(endpoint.endsWith('/approve'))payment.status.developer_approved=true;
+    if(endpoint.endsWith('/complete')){
+      payment.status.developer_completed=true;
+      payment.status.transaction_verified=true;
+      payment.transaction={txid};
+    }
+    return Response.json(payment);
+  });
+  assert.equal((await invoke(recipient,'premiumApprove',{paymentId,accessToken})).data.approved,true);
+  assert.equal((await invoke(recipient,'premiumComplete',{paymentId,accessToken,txid})).data.completed,true);
+  assert.equal((await invoke(recipient,'premiumComplete',{paymentId,accessToken,txid})).data.completed,true);
+  assert.equal(db.prepare('SELECT e.expires-o.granted AS duration FROM premium_order_expiry e JOIN premium_order o ON o.id=e.order_id').get().duration,604800);
+  assert.equal((await premiumAppearance(q,recipient)).frame,'naval-crown');
+  db.exec('UPDATE premium_order_expiry SET expires=unixepoch()');
+  assert.deepEqual(await premiumAppearance(q,recipient),{vip:false,frame:'',entrance:''});
+  assert.equal((await invoke(owner,'premiumEnableOwnerAccess')).status,200);
+  assert.equal((await invoke(owner,'premiumEquip',{sku:'naval-crown'})).status,200);
+  assert.equal((await premiumAppearance(q,owner,env.CLIPI_OWNER_UID)).frame,'naval-crown');
 });

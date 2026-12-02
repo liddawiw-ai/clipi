@@ -32,6 +32,7 @@ import {brandIcon} from './clipi-brand.mjs';
 import {LoginCover,RoomStudio,BalanceCard} from './ClipiSurfaces';
 import ClipiCollection from './ClipiCollection';
 import PremiumServices from './PremiumServices';
+import PremiumGift from './PremiumGift';
 import GiftFX from './GiftEffect';
 import {DiamondWallet} from './DiamondWallet';
 import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption} from './RoomControls';
@@ -2058,6 +2059,9 @@ export default function App(){
     <AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>
     <ProfileShorts playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid} translate={ui}/>
   </HubScreen>;
+  if(page==='premiumGift'&&supervision?.manage)return <HubScreen title={ui('إهداء امتياز')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
+    <PremiumGift key={user.uid} uid={user.uid}/>
+  </HubScreen>;
   if(page==='premiumServices')return <HubScreen key={premiumView.service} title={ui('خدمات كليبي')} action={{label:menu.back,onPress:backFromPremium}} dock={nav()}>
     <PremiumServices service={premiumView.service} onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}
       uid={user.uid} name={name||user.displayName} avatar={avatar} onExisting={id=>go(id==='equipment'?'profileGames':id==='tickets'?'hostCenter':'store')}/>
@@ -2078,6 +2082,7 @@ export default function App(){
         {icon:'✦',label:menu.host,onPress:()=>go('hostCenter')},
         {icon:'🎮',label:menu.games,onPress:()=>go('profileGames')},
         {icon:'♛',label:ui('العضوية الملكية'),onPress:()=>openPremium('vip')},
+        ...(supervision?.manage?[{icon:'🎁',label:ui('إهداء امتياز'),onPress:()=>go('premiumGift')}]:[]),
         {icon:'✧',label:ui('خدمات كليبي'),onPress:()=>openPremium()},
       ]}>
       <ProfileShorts playerProps={shortPlayerProps} key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} translate={ui}/>

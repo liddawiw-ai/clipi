@@ -2,7 +2,7 @@ import {premiumRequest,recoverPiPayment} from './premium-payment';
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {BalanceCard} from './ClipiSurfaces';
 import './wallet.css';
-import {premiumItems} from './premium-catalog.mjs';
+import {premiumItems,limitedOffer} from './premium-catalog.mjs';
 import React,{useState,useEffect,useRef} from 'react';
 import {auth,piSdk} from './services';
 import {rewardDiamonds,packs,packPrice,diamondsPerPi} from '../worker/diamond-wallet.mjs';
@@ -34,7 +34,7 @@ function PiPurchaseHistory({uid,wallet}){
         <div className="clipi-wallet-entry-top">
           <div className="clipi-wallet-entry-name">
             <span className={`clipi-wallet-entry-icon is-${row.kind}`} aria-hidden="true">{row.kind==='diamonds'?'💎':'✦'}</span>
-            <strong>{appText(row.kind==='diamonds'?'شحن الماس':row.sku==='vip'?'العضوية الملكية':premiumItems[row.sku]?.label??'الامتيازات')}</strong>
+            <strong>{appText(row.kind==='diamonds'?'شحن الماس':row.sku==='vip'?'العضوية الملكية':row.sku===limitedOffer.id?limitedOffer.label:premiumItems[row.sku]?.label??'الامتيازات')}</strong>
           </div>
           {row.amount!=null&&<bdi className="clipi-wallet-amount">{row.amount.toLocaleString(locale,{maximumFractionDigits:7})} Pi</bdi>}
         </div>

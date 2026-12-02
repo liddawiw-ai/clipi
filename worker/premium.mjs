@@ -1,9 +1,11 @@
-import {serviceCatalog,premiumItems} from '../pi-web/premium-catalog.mjs';
+import {serviceCatalog,premiumItems,premiumItemDays,limitedOffer} from '../pi-web/premium-catalog.mjs';
 import {isAppOwner} from './app-owners.mjs';
 import {linkedPi,linkStore} from './pi-account-link.mjs';
 
 const vip=serviceCatalog.find(p=>p.id==='vip');
 const week=vip.days*86400;
+const rentalSkus=[limitedOffer.id,...Object.keys(premiumItems)]
+  .filter(sku=>premiumItemDays(sku)).map(sku=>"'"+sku+"'").join(',');
 const defaultPrices=Object.fromEntries(Object.entries(premiumItems)
   .filter(([,item])=>item.price!=null).map(([sku,item])=>[sku,item.price]));
 const ownerAccessSql=`SELECT 1 FROM premium_owner_access a WHERE a.uid=?
@@ -15,44 +17,99 @@ export const premiumSchema=[
     txid TEXT UNIQUE, granted INTEGER, closed INTEGER NOT NULL DEFAULT 0)`,
   'CREATE UNIQUE INDEX IF NOT EXISTS premium_open ON premium_order(uid,sku,network) WHERE granted IS NULL AND closed=0',
   'CREATE INDEX IF NOT EXISTS premium_inventory ON premium_order(uid,sku,granted)',
+  'CREATE TABLE IF NOT EXISTS premium_order_expiry(order_id TEXT PRIMARY KEY, expires INTEGER NOT NULL)',
+  `CREATE TRIGGER IF NOT EXISTS premium_set_expiry AFTER UPDATE OF granted ON premium_order
+    WHEN OLD.granted IS NULL AND NEW.granted IS NOT NULL AND NEW.sku IN (${rentalSkus})
+    BEGIN INSERT OR IGNORE INTO premium_order_expiry(order_id,expires) VALUES(NEW.id,NEW.granted+${week}); END`,
+  'CREATE TABLE IF NOT EXISTS premium_gift(id TEXT PRIMARY KEY, sender TEXT NOT NULL, recipient TEXT NOT NULL, sku TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER)',
+  'CREATE INDEX IF NOT EXISTS premium_gift_recipient ON premium_gift(recipient)',
   'CREATE TABLE IF NOT EXISTS premium_owner_access(uid TEXT PRIMARY KEY NOT NULL)',
   'CREATE TABLE IF NOT EXISTS premium_price(sku TEXT PRIMARY KEY,price INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS premium_look(uid TEXT NOT NULL,slot TEXT NOT NULL,sku TEXT NOT NULL,PRIMARY KEY(uid,slot))'
 ];
-const activeSql=`granted IS NOT NULL AND (sku<>'vip' OR granted+${week}>unixepoch())`;
-function validSku(sku){return sku==='vip'||Object.hasOwn(premiumItems,sku)}
+const activeSql=`granted IS NOT NULL AND (sku<>'vip' OR granted+${week}>unixepoch())
+  AND NOT EXISTS(SELECT 1 FROM premium_order_expiry e WHERE e.order_id=premium_order.id AND e.expires<=unixepoch())`;
+function validSku(sku){return sku==='vip'||sku===limitedOffer.id||Object.hasOwn(premiumItems,sku)}
+function canUse(sku,access,ownerAccess){
+  return ownerAccess||access.has(sku)||(access.has(limitedOffer.id)&&limitedOffer.items.includes(sku))||
+    (access.has('vip')&&premiumItems[sku]?.includedInVip);
+}
+async function activeBenefits(q,uid){
+  const [orders,gifts]=await Promise.all([
+    q(`SELECT sku,payment,MAX(granted) AS granted,
+      CASE WHEN sku='vip' THEN granted+${week} ELSE (SELECT expires FROM premium_order_expiry WHERE order_id=premium_order.id) END AS expires
+      FROM premium_order WHERE uid=? AND ${activeSql} GROUP BY sku`,uid).all(),
+    q('SELECT sku,CASE WHEN COUNT(*)>COUNT(expires) THEN NULL ELSE MAX(expires) END AS expires FROM premium_gift WHERE recipient=? AND (expires IS NULL OR expires>unixepoch()) GROUP BY sku',uid).all()
+  ]);
+  const owned=orders.results.map(row=>({sku:row.sku,receipt:row.payment,expires:row.expires??null}));
+  const gifted=gifts.results;
+  return {owned,gifted,access:new Set([...owned,...gifted].map(row=>row.sku))};
+}
 function network(env){return env.PI_GIFTS_NETWORK==='mainnet'?'Pi Network':env.PI_GIFTS_TESTNET==='1'?'Pi Testnet':null}
 function isCancelled(payment){return payment.status?.cancelled===true||payment.status?.user_cancelled===true}
 function hasNoTransaction(payment){
   return payment.transaction===null&&payment.status?.transaction_verified===false&&payment.status?.developer_completed===false;
 }
 
+function appearanceFor(looks,access,ownerAccess){
+  const vip=ownerAccess||access.has('vip')||access.has(limitedOffer.id);
+  function selected(slot,fallback){
+    const item=looks.find(look=>look.slot===slot)?.sku;
+    return item===''?'':item&&canUse(item,access,ownerAccess)?item:vip?fallback:'';
+  }
+  return {vip,frame:selected('frame','crown'),entrance:selected('entrance','ember-dragon')};
+}
 export async function premiumAppearance(q,uid,configuredOwnerUid){
-  const state=await q(`SELECT
-    (EXISTS(SELECT 1 FROM premium_order WHERE uid=? AND sku='vip' AND ${activeSql})
-      OR EXISTS(${ownerAccessSql})) AS vip,
-    (SELECT sku FROM premium_look WHERE uid=? AND slot='frame') AS frame,
-    (SELECT sku FROM premium_look WHERE uid=? AND slot='entrance') AS entrance,
-    EXISTS(SELECT 1 FROM premium_order o JOIN premium_look l ON l.uid=o.uid AND l.sku=o.sku WHERE o.uid=? AND l.slot='frame' AND o.granted IS NOT NULL) AS ownsFrame,
-    EXISTS(SELECT 1 FROM premium_order o JOIN premium_look l ON l.uid=o.uid AND l.sku=o.sku WHERE o.uid=? AND l.slot='entrance' AND o.granted IS NOT NULL) AS ownsEntrance`,uid,uid,configuredOwnerUid??null,uid,uid,uid,uid).first();
-  return {vip:!!state.vip,frame:state.vip?(state.frame??'crown'):state.ownsFrame?state.frame:'',
-    entrance:state.vip?(state.entrance??'ember-dragon'):state.ownsEntrance?state.entrance:''};
+  const [{access},looks,ownerAccess]=await Promise.all([
+    activeBenefits(q,uid),q('SELECT slot,sku FROM premium_look WHERE uid=?',uid).all(),
+    q(ownerAccessSql,uid,configuredOwnerUid??null).first()
+  ]);
+  return appearanceFor(looks.results,access,!!ownerAccess);
 }
 
 export async function premiumAccount(q,uid,input,env,json){
   const {op,sku}=input, net=network(env);
   if(!net)return json({error:'الدفع غير متاح حالياً.'},503);
-  const priceFor=async key=>key==='vip'?vip.price:(await q('SELECT price FROM premium_price WHERE sku=?',key).first())?.price??premiumItems[key]?.price??null;
+  const priceFor=async key=>{
+    if(key==='vip'||key===limitedOffer.id)return key==='vip'?vip.price:limitedOffer.price;
+    return (await q('SELECT price FROM premium_price WHERE sku=?',key).first())?.price??premiumItems[key]?.price??null;
+  };
   if(op==='premiumState'){
-    const [owned,prices,owner,appearance,pending,ownerAccess]=await Promise.all([
-      q(`SELECT sku,payment,MAX(granted) AS granted FROM premium_order WHERE uid=? AND ${activeSql} GROUP BY sku`,uid).all(),
-      q('SELECT sku,price FROM premium_price').all(),isAppOwner(q,uid,env.CLIPI_OWNER_UID),premiumAppearance(q,uid,env.CLIPI_OWNER_UID),
+    const [benefits,looks,prices,owner,pending,ownerAccess]=await Promise.all([
+      activeBenefits(q,uid),q('SELECT slot,sku FROM premium_look WHERE uid=?',uid).all(),
+      q('SELECT sku,price FROM premium_price').all(),isAppOwner(q,uid,env.CLIPI_OWNER_UID),
       q('SELECT sku,payment FROM premium_order WHERE uid=? AND network=? AND payment IS NOT NULL AND granted IS NULL AND closed=0',uid,net).all(),
       q(ownerAccessSql,uid,env.CLIPI_OWNER_UID??null).first()
     ]);
-    return json({network:net,enabled:!!env.PI_NETWORK_API_KEY,owner,ownerAccess:!!ownerAccess,appearance,pending:pending.results,
-      prices:{vip:vip.price,...defaultPrices,...Object.fromEntries(prices.results.map(p=>[p.sku,p.price]))},
-      owned:owned.results.map(p=>({sku:p.sku,receipt:p.payment,expires:p.sku==='vip'?p.granted+week:null}))});
+    return json({network:net,enabled:!!env.PI_NETWORK_API_KEY,owner,ownerAccess:!!ownerAccess,
+      appearance:appearanceFor(looks.results,benefits.access,!!ownerAccess),pending:pending.results,
+      prices:{...defaultPrices,...Object.fromEntries(prices.results.map(p=>[p.sku,p.price])),vip:vip.price,[limitedOffer.id]:limitedOffer.price},
+      owned:benefits.owned,gifted:benefits.gifted});
+  }
+  if(op==='premiumGiftPreview'||op==='premiumGift'){
+    if(!await isAppOwner(q,uid,env.CLIPI_OWNER_UID))return json({error:'غير مصرح'},403);
+    const {number,requestId,recipient}=input;
+    if(typeof number!=='string'||!/^\d{1,15}$/.test(number))return json({error:'معرّف غير صالح'},400);
+    if(op==='premiumGift'){
+      if(!validSku(sku)||typeof requestId!=='string'||!/^[a-f0-9-]{36}$/.test(requestId)||typeof recipient!=='string')
+        return json({error:'طلب غير صالح'},400);
+      const prior=await q('SELECT sender,recipient,sku,expires FROM premium_gift WHERE id=?',requestId).first();
+      if(prior)return prior.sender===uid&&prior.recipient===recipient&&prior.sku===sku?
+        json({gifted:true,expires:prior.expires}):json({error:'طلب غير صالح'},409);
+    }
+    const target=await q(`SELECT n.uid,COALESCE(p.name,'') AS name,COALESCE(p.avatar,'') AS avatar FROM (
+      SELECT uid FROM selected_number WHERE number=?
+      UNION ALL SELECT uid FROM public_numbers b WHERE b.number=? AND b.cost=0 AND NOT EXISTS
+        (SELECT 1 FROM selected_number s WHERE s.uid=b.uid)
+    ) n LEFT JOIN short_profile p ON p.uid=n.uid LIMIT 1`,number,number).first();
+    if(!target)return json({error:'لم يتم العثور على الحساب'},404);
+    if(op==='premiumGiftPreview')return json({recipient:target.uid,name:target.name,avatar:target.avatar,number});
+    if(target.uid!==recipient)return json({error:'تغيّر الحساب المستلم. تحقّق منه مجددًا.'},409);
+    const days=premiumItemDays(sku);
+    await q(`INSERT OR IGNORE INTO premium_gift(id,sender,recipient,sku,created,expires)
+      VALUES(?,?,?,?,unixepoch(),CASE WHEN ? IS NULL THEN NULL ELSE unixepoch()+?*86400 END)`,requestId,uid,recipient,sku,days,days).run();
+    const gift=await q('SELECT sender,recipient,sku,expires FROM premium_gift WHERE id=?',requestId).first();
+    return gift?.sender===uid&&gift.recipient===recipient&&gift.sku===sku?json({gifted:true,expires:gift.expires}):json({error:'طلب غير صالح'},409);
   }
   if(op==='premiumEnableOwnerAccess'){
     if(!await isAppOwner(q,uid,env.CLIPI_OWNER_UID))return json({error:'غير مصرح'},403);
@@ -61,7 +118,7 @@ export async function premiumAccount(q,uid,input,env,json){
   }
   if(op==='premiumPrice'){
     if(!await isAppOwner(q,uid,env.CLIPI_OWNER_UID))return json({error:'غير مصرح'},403);
-    if(!Object.hasOwn(premiumItems,sku)||!Number.isSafeInteger(input.price)||input.price<1||input.price>1000000000000)
+    if(!Object.hasOwn(premiumItems,sku)||premiumItems[sku].limitedOnly||!Number.isSafeInteger(input.price)||input.price<1||input.price>1000000000000)
       return json({error:'سعر غير صالح'},400);
     await q('INSERT INTO premium_price(sku,price) VALUES(?,?) ON CONFLICT(sku) DO UPDATE SET price=excluded.price',sku,input.price).run();
     return json({saved:true});
@@ -69,15 +126,15 @@ export async function premiumAccount(q,uid,input,env,json){
   if(op==='premiumEquip'){
     const slot=premiumItems[sku]?.slot;
     if(!Object.hasOwn(premiumItems,sku)||!slot)return json({error:'طلب غير صالح'},400);
-    const result=await q(`INSERT INTO premium_look(uid,slot,sku) SELECT ?,?,? WHERE EXISTS
-      (SELECT 1 FROM premium_order WHERE uid=? AND (sku=? OR (sku='vip' AND ?)) AND ${activeSql})
-      OR EXISTS(${ownerAccessSql})
-      ON CONFLICT(uid,slot) DO UPDATE SET sku=excluded.sku`,uid,slot,input.remove===true?'':sku,uid,sku,Number(!!premiumItems[sku].includedInVip),uid,env.CLIPI_OWNER_UID??null).run();
-    return result.meta.changes?json({saved:true}):json({error:'يتطلب امتلاك المقتنى'},403);
+    const [{access},ownerAccess]=await Promise.all([activeBenefits(q,uid),q(ownerAccessSql,uid,env.CLIPI_OWNER_UID??null).first()]);
+    if(input.remove!==true&&!canUse(sku,access,!!ownerAccess))return json({error:'يتطلب امتلاك المقتنى'},403);
+    if(input.remove===true)await q("UPDATE premium_look SET sku='' WHERE uid=? AND slot=? AND sku=?",uid,slot,sku).run();
+    else await q('INSERT INTO premium_look(uid,slot,sku) VALUES(?,?,?) ON CONFLICT(uid,slot) DO UPDATE SET sku=excluded.sku',uid,slot,sku).run();
+    return json({saved:true});
   }
   if(!env.PI_NETWORK_API_KEY)return json({error:'الدفع غير متاح حالياً.'},503);
   if(op==='premiumQuote'){
-    if(!validSku(sku))return json({error:'طلب غير صالح'},400);
+    if(!validSku(sku)||premiumItems[sku]?.limitedOnly)return json({error:'طلب غير صالح'},400);
     const price=await priceFor(sku);
     if(!price||price!==input.price)return json({error:'تغيّر السعر. حدّث العرض.'},409);
     const id=crypto.randomUUID();

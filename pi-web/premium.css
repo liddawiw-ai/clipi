@@ -44,3 +44,30 @@
 .premium-dialog-heading {display:flex;align-items:center;justify-content:space-between;gap:8px}
 .premium-dialog-heading h3 {margin:0;font-size:1.12rem}
 .premium-item-details {padding-block-start:8px}
+
+.premium-levels {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-block-start:14px}
+.premium-panel .premium-levels button {padding:6px 2px;text-align:center;font-size:clamp(.67rem,2.7vw,.9rem);border-radius:8px}
+.premium-levels button[aria-pressed=true] {background:#16594d;color:#fff;font-weight:700}
+.premium-compact-grid {margin-block-start:12px;align-items:start}
+.premium-compact-grid .premium-item-group h3 {height:2.5em;margin-bottom:4px;display:flex;align-items:center;justify-content:center;text-align:center}
+.premium-panel .premium-compact-grid .premium-item-card {grid-template-rows:clamp(48px,15vw,84px) 2.5em 1.25em;gap:3px;padding:4px 3px 6px}
+.premium-compact-grid .premium-item-card strong {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.premium-compact-grid .premium-card-art {display:flex;align-items:center;justify-content:center;aspect-ratio:auto;height:100%;min-height:0;overflow:hidden}
+.premium-compact-grid .premium-card-art img {width:100%;height:100%;min-width:0;min-height:0;max-width:94%;object-fit:contain}
+.premium-compact-grid .premium-card-art .premium-medallion {width:clamp(24px,8vw,48px)}
+.premium-card-price {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.premium-card-picker {display:flex;justify-content:space-between;align-items:center;gap:2px;margin-top:3px}
+.premium-card-picker bdi {font-size:.72rem}
+.premium-panel .premium-card-picker button {width:min(33%,36px);padding:0;min-height:44px;text-align:center;border:0;background:transparent;font-size:1.22rem}
+[dir=rtl] .premium-card-picker button {scale:-1 1}
+.premium-limited-offer {margin-top:12px;padding:10px;border:1px solid #cfb775;border-radius:10px;background:#fcf6e7;display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap}
+.premium-limited-offer bdi {font-weight:700}
+
+.premium-gift-form {display:grid;gap:12px}
+.premium-gift-form label {display:grid;gap:4px}
+.premium-gift-form input,.premium-gift-form select {
+  box-sizing:border-box;min-width:0;min-height:44px;padding:8px;border:1px solid #b7ccc1;border-radius:9px;
+  background:white;color:#163d37;font:inherit
+}
+.premium-gift-recipient {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px;background:#edf5ee;border-radius:9px}
+.premium-gift-recipient img {width:36px;height:36px;border-radius:50%;object-fit:cover}
