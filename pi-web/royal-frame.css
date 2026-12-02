@@ -45,3 +45,13 @@
 }
 
 .royal-avatar-frame.royal-mic-frame {inline-size:100%;block-size:100%}
+
+.clipi-mic-portrait,.clipi-account-portrait {
+  display:block;
+  box-sizing:border-box;
+  object-fit:cover;
+  border-radius:50%;
+}
+.clipi-mic-portrait {inline-size:90%;block-size:90%}
+.royal-avatar-photo > .clipi-mic-portrait {inline-size:100%;block-size:100%}
+.clipi-account-portrait {inline-size:64px;block-size:64px;border:2px solid #d3a64b}

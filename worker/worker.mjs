@@ -97,6 +97,7 @@ export default {
       response.headers.set('Cache-Control','public, max-age=31536000, immutable');
       return response;
     }
+    if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&path==='/gift-scenes/wedding-couple.webp')return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&entranceAssets.has(path))return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/royal-frames\/(emerald-crown|silver-sapphire|ember-dragon-frame|golden-phoenix|naval-crown)(-still)?\.webp$/.test(path))
       return env.CLIPI_APP.fetch(request);
@@ -214,7 +215,13 @@ export default {
         const q=qAccount;
         const result=await shortAccount(q,uid,input,json,env.PI_GIFTS_NETWORK==='mainnet');
         if(!result.ok)return result;
-        return json({...await result.json(),premium:await premiumAppearance(q,input.owner??uid,env.CLIPI_OWNER_UID)});
+        const owner=input.owner??uid;
+        const [premium,portrait]=await Promise.all([
+          premiumAppearance(q,owner,env.CLIPI_OWNER_UID),
+          q(`SELECT COALESCE(NULLIF((SELECT avatar FROM short_profile WHERE uid=? AND avatar<>'👤'),''),
+            NULLIF((SELECT avatar FROM gift_avatar WHERE uid=?),'')) AS avatar`,owner,owner).first()
+        ]);
+        return json({...await result.json(),premium,avatar:portrait?.avatar??''});
       }
       if(['eventCreate','eventCancel','eventList','eventRemind','eventSeen'].includes(input?.op))return liveProgram(qAccount,uid,input,json);
       if(input?.op==='roomNumber'||input?.op==='findRoomNumber'){

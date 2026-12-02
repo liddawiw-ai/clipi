@@ -1,22 +1,31 @@
 import {useEffect} from 'react';
-
 import {effectsContext} from './effect-audio.mjs';
-export default function GiftAudio({source}){
+
+export default function GiftAudio({source,startedAt}){
   useEffect(()=>{
-    let active=true,node,gain;
+    let active=true,loading=false,node,gain;
     const abort=new AbortController();
     async function play(){
       const context=effectsContext();
-      if(!context||context.state!=='running')return;
+      if(loading||!context||context.state!=='running')return;
+      loading=true;
       const res=await fetch(source,{signal:abort.signal});
       if(!res.ok)return;
       const clip=await context.decodeAudioData(await res.arrayBuffer());
-      if(!active)return;
+      const offset=Math.max(0,(performance.now()-startedAt)/1000);
+      if(!active||offset>=clip.duration)return;
       node=context.createBufferSource();gain=context.createGain();
-      gain.gain.value=.42;node.buffer=clip;node.connect(gain);gain.connect(context.destination);node.start();
+      gain.gain.value=.42;node.buffer=clip;node.connect(gain);gain.connect(context.destination);
+      node.start(0,offset);
     }
-    play().catch(()=>{});
-    return ()=>{active=false;abort.abort();if(node){node.stop();node.disconnect();gain.disconnect()}};
-  },[source]);
+    const start=()=>{void play().catch(()=>{});};
+    window.addEventListener('clipi-effects-ready',start);
+    start();
+    return ()=>{
+      active=false;abort.abort();
+      window.removeEventListener('clipi-effects-ready',start);
+      if(node){node.stop();node.disconnect();gain.disconnect()}
+    };
+  },[source,startedAt]);
   return null;
 }

@@ -65,7 +65,7 @@ const REAL_PURCHASES_ENABLED=false,REAL_PAYOUTS_ENABLED=false;
 const SHOW_UNRELEASED_DEMOS=__DEV__;
 // Initialize Firestore only when an authenticated feature needs it.
 // ضع Web OAuth Client ID من Firebase/Google Cloud بعد تفعيل Google.
-const GIFTS=[["🌹","وردة حمراء",10,"rose","رومانسي"],["💙","وردة زرقاء",30,"rose","رومانسي"],["💖","قلب",50,"heart","رومانسي"],["🫶","قلب الأصابع",100,"heart","رومانسي"],["💋","قبلة",150,"kiss","رومانسي"],["💞","أحبك",200,"heart","رومانسي"],["💘","قفل الحب",80,"heart","رومانسي"],["👏","تصفيق",5,"clap","تفاعل"],["🍭","مصاص",100,"candy","تفاعل"],["🧊","برودة الصيف",105,"ice","تفاعل"],["🔥","نسر ناري",120,"phoenix","تفاعل"],["🎂","كيكة",100,"cake","تفاعل"],["🍰","كعكة ماكرون",150,"cake","تفاعل"],["🧸","دبدوب",300,"bear","تفاعل"],["🎁","صندوق الكنز",100,"treasure","تفاعل"],["💰","حقيبة ذهبية",500,"gold","تفاعل"],["🪄","صولجان",2000,"magic","فاخر"],["👑","تاج الجواهر",60,"crown","فاخر"],["👑","تاج ملكي",5000,"crown","فاخر"],["👑","التاج الأعلى",5000,"crown","فاخر"],["💍","خاتم",500,"ring","فاخر"],["🧚","مرافقة مدى الحياة",190000,"fairy","فاخر"],["🏰","قصر",10000,"castle","فاخر"],["🗼","صاروخ أعلى",10000,"rocket","فاخر"],["🛸","مركبة فضائية",3000,"spaceship","مركبات"],["🚁","مروحية الماس",9990,"helicopter","مركبات"],["✈️","الطائرات الماسية",19990,"plane","مركبات"],["🚀","هدية الصاروخ",100,"rocket","مركبات"],["🚀","صاروخ",2500,"rocket","مركبات"],["🏎️","سيارة سباق ذهبية",1000,"car","مركبات"],["🚙","سيارة لينكولن بيضاء",7000,"car","مركبات"],["🚘","رولز رويس الماسية",19990,"car","مركبات"],["🏎️","سيارة فاخرة",1000,"car","مركبات"],["🐉","تنين ذهبي",25000,"dragon","أسطوري"],["🦅","نسر",120,"phoenix","أسطوري"],["🤖","روبوت خارق",1000,"robot","أسطوري"],["🐈‍⬛","قطة تحت النجوم",500,"cat","أسطوري"],["🦆","بطة ساحرة",300,"duck","أسطوري"],["🐹","Capybara",1000,"animal","أسطوري"],["🎊","Happy",3000,"party","تفاعل"],["🎉","حفلة البخت",50000,"party","فاخر"],["🌸","أزهار الكرز",200,"flower","رومانسي"],["🌺","زهرة بيضاء",200,"flower","رومانسي"],["🍓","عصير فواكه",100,"fruit","تفاعل"],["🌵","نرقص سويا",300,"dance","تفاعل"],["🔫","مسدس الماء",1700,"water","تفاعل"],["💸","طابع الأموال",1350,"money","فاخر"],["🪙","نيزك",10,"meteor","تفاعل"],["🧑‍🚀","مسافر الفضاء",2000,"space","مركبات"],["🐑","غنم",2000,"animal","أسطوري"],["🏳️","علم",50,"flag","تفاعل"],["🍽️","طاولة الوجبات",50,"dinner","تفاعل"],["🎀","حزمة حمراء",100,"bundle","تفاعل"],["🧁","Pistachio",20,"candy","تفاعل"],["💐","باقة ورد",500,"flower","رومانسي"],["🧴","عطر",50,"perfume","رومانسي"],["🎸","سيجارة",50,"smoke","تفاعل"],["🪅","علم الوطن",50,"flag","تفاعل"],["🦋","فراشة لامعة",500,"butterfly","أسطوري"],["💎","نيرز",10,"gem","تفاعل"]];
+const GIFTS=[["🌹","وردة حمراء",10,"rose","رومانسي"],["💙","وردة زرقاء",30,"rose","رومانسي"],["💖","قلب",50,"heart","رومانسي"],["🫶","قلب الأصابع",100,"heart","رومانسي"],["💋","قبلة",150,"kiss","رومانسي"],["💞","أحبك",200,"heart","رومانسي"],["💘","قفل الحب",80,"heart","رومانسي"],["👏","تصفيق",5,"clap","تفاعل"],["🍭","مصاص",100,"candy","تفاعل"],["🧊","برودة الصيف",105,"ice","تفاعل"],["🔥","نسر ناري",120,"phoenix","تفاعل"],["🎂","كيكة",100,"cake","تفاعل"],["🍰","كعكة ماكرون",150,"cake","تفاعل"],["🧸","دبدوب",300,"bear","تفاعل"],["🎁","صندوق الكنز",100,"treasure","تفاعل"],["💰","حقيبة ذهبية",500,"gold","تفاعل"],["🪄","صولجان",2000,"magic","فاخر"],["👑","تاج الجواهر",60,"crown","فاخر"],["👑","تاج ملكي",5000,"crown","فاخر"],["👑","التاج الأعلى",5000,"crown","فاخر"],["💍","خاتم",500,"ring","فاخر"],["💒","مرافقة مدى الحياة",190000,"fairy","فاخر"],["🏰","قصر",10000,"castle","فاخر"],["🗼","صاروخ أعلى",10000,"rocket","فاخر"],["🛸","مركبة فضائية",3000,"spaceship","مركبات"],["🚁","مروحية الماس",9990,"helicopter","مركبات"],["✈️","الطائرات الماسية",19990,"plane","مركبات"],["🚀","هدية الصاروخ",100,"rocket","مركبات"],["🚀","صاروخ",2500,"rocket","مركبات"],["🏎️","سيارة سباق ذهبية",1000,"car","مركبات"],["🚙","سيارة لينكولن بيضاء",7000,"car","مركبات"],["🚘","رولز رويس الماسية",19990,"car","مركبات"],["🏎️","سيارة فاخرة",1000,"car","مركبات"],["🐉","تنين ذهبي",25000,"dragon","أسطوري"],["🦅","نسر",120,"phoenix","أسطوري"],["🤖","روبوت خارق",1000,"robot","أسطوري"],["🐈‍⬛","قطة تحت النجوم",500,"cat","أسطوري"],["🦆","بطة ساحرة",300,"duck","أسطوري"],["🐹","Capybara",1000,"animal","أسطوري"],["🎊","Happy",3000,"party","تفاعل"],["🎉","حفلة البخت",50000,"party","فاخر"],["🌸","أزهار الكرز",200,"flower","رومانسي"],["🌺","زهرة بيضاء",200,"flower","رومانسي"],["🍓","عصير فواكه",100,"fruit","تفاعل"],["🌵","نرقص سويا",300,"dance","تفاعل"],["🔫","مسدس الماء",1700,"water","تفاعل"],["💸","طابع الأموال",1350,"money","فاخر"],["🪙","نيزك",10,"meteor","تفاعل"],["🧑‍🚀","مسافر الفضاء",2000,"space","مركبات"],["🐑","غنم",2000,"animal","أسطوري"],["🏳️","علم",50,"flag","تفاعل"],["🍽️","طاولة الوجبات",50,"dinner","تفاعل"],["🎀","حزمة حمراء",100,"bundle","تفاعل"],["🧁","Pistachio",20,"candy","تفاعل"],["💐","باقة ورد",500,"flower","رومانسي"],["🧴","عطر",50,"perfume","رومانسي"],["🎸","سيجارة",50,"smoke","تفاعل"],["🪅","علم الوطن",50,"flag","تفاعل"],["🦋","فراشة لامعة",500,"butterfly","أسطوري"],["💎","نيرز",10,"gem","تفاعل"]];
 // Decorative luck previews only: no paid stakes, prizes, points, wallet changes or cash value.
 const GOODS=[['👑','👑 إطار فاخر',0,'frame'],['🏎️','🏎️ دخول سيارة فاخرة',0,'ride'],['🖼️','إطار فضي',250,'frame'],['💜','إطار بنفسجي',1200,'frame'],['👑','إطار أسطوري',5000,'frame'],['🚙','دخول بسيارة',1500,'ride'],['🏎️','دخول رياضي',4000,'ride'],['🚀','دخول بصاروخ',9000,'ride']];
 const COUNTRIES=[['🇯🇴 الأردن','+962'],['🇸🇦 السعودية','+966'],['🇦🇪 الإمارات','+971'],['🇵🇸 فلسطين','+970'],['🇪🇬 مصر','+20'],['🇱🇧 لبنان','+961'],['🇸🇾 سوريا','+963'],['🇮🇶 العراق','+964']];
@@ -513,30 +513,28 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const hostPhoto=isHost?avatar:hostSummary.avatar;
   const displayHostName=room.ownerName||room.host||hostSummary.profileName||'';
   const roster=membership.state?.people;
-  const portraitRequests=useRef(new Map()),portraitAction=useRef(membership.act);
+  const portraitAction=useRef(membership.act),portraitsInFlight=useRef(false);
   portraitAction.current=membership.act;
   const [micPortraits,setMicPortraits]=useState(()=>new Map());
-  useEffect(()=>()=>portraitRequests.current.clear(),[]);
+  const micGuests=useMemo(()=>(roster||[]).filter(person=>audioSlot(person,room.ownerUid)!==null&&
+    (person.uid!==userId||!avatar)&&(person.uid!==room.ownerUid||!hostPhoto)).map(person=>person.uid),[roster,room.ownerUid,userId,avatar,hostPhoto]);
   useEffect(()=>{
-    if(!audio||minimized)return;
-    const framed=new Set((roster||[]).filter(person=>person.premiumFrame&&person.uid!==userId&&person.uid!==room.ownerUid).map(person=>person.uid));
-    for(const uid of portraitRequests.current.keys())if(!framed.has(uid))portraitRequests.current.delete(uid);
+    const seats=new Set(micGuests);
     setMicPortraits(old=>{
-      const current=new Map([...old].filter(([uid])=>framed.has(uid)));
-      return current.size===old.size?old:current;
+      const visible=new Map([...old].filter(([uid])=>seats.has(uid)));
+      return visible.size===old.size?old:visible;
     });
-    for(const uid of framed){
-      if(portraitRequests.current.has(uid))continue;
-      const request=Symbol();
-      portraitRequests.current.set(uid,request);
-      portraitAction.current('giftRecipient',{recipient:uid}).then(result=>{
-        const photo=result.recipient?.avatar;
-        if(photo&&portraitRequests.current.get(uid)===request)setMicPortraits(old=>new Map(old).set(uid,photo));
-      }).catch(()=>{});
-    }
-  },[audio,minimized,roster,userId,room.ownerUid]);
+    if(!audio||minimized||portraitsInFlight.current)return;
+    const missing=micGuests.filter(uid=>!micPortraits.has(uid));
+    if(!missing.length)return;
+    portraitsInFlight.current=true;
+    portraitAction.current('micPortraits',{uids:missing}).then(({portraits})=>{
+      if(!Array.isArray(portraits))return;
+      setMicPortraits(old=>new Map([...old,...portraits.map(({uid,avatar})=>[uid,avatar])]));
+    }).catch(()=>{}).finally(()=>{portraitsInFlight.current=false});
+  },[audio,minimized,micGuests,micPortraits]);
   const people=useMemo(()=>(roster||[]).map(person=>{
-    const portrait=person.uid===userId?avatar:person.uid===room.ownerUid?hostPhoto:micPortraits.get(person.uid);
+    const portrait=(person.uid===userId&&avatar)||(person.uid===room.ownerUid&&hostPhoto)||micPortraits.get(person.uid);
     return portrait?{...person,avatar:portrait}:person;
   }),[roster,userId,avatar,room.ownerUid,hostPhoto,micPortraits]);
   const guests=useMemo(()=>Object.fromEntries(people.filter(p=>p.uid!==room.ownerUid&&p.seat>0).map(p=>[p.uid,p.name])),[people,room.ownerUid]);
@@ -667,7 +665,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   }
   function gameMic(person,{secured}){
     const slot=audioSlot(person,room.ownerUid);
-    return <GamePlayerMic person={person.uid===userId?{...person,avatar}:person} viewer={userId}
+    return <GamePlayerMic person={person} viewer={userId}
       host={person.uid===room.ownerUid} act={membership.act} micOn={mediaControls?.micOn} secured={secured}
       onPress={anchor=>onSeat({slot,person,anchor,micName:person.name,toggleMic:mediaControls?.mic,micOn:mediaControls?.micOn})}/>;
   }
@@ -1272,7 +1270,7 @@ export default function App(){
     try{await piLogin(false,null,registrationAge.ask)}catch(error){setAuthError(uiError(error))}
     finally{loginInProgress.current=false;setBusy(false)}
   }
-  const [avatar,setAvatar]=useState('👤');
+  const [avatar,setAvatar]=useState('');
   const [policy,setPolicy]=useState(null);
   const pickingPhoto=useRef(false);
   const selectedEmoji=useRef(null);
@@ -1465,7 +1463,7 @@ export default function App(){
       if(currentSessionUidRef.current!==u?.uid){
         currentSessionUidRef.current=u?.uid;
         leaveOpeningRoom();
-        selectedEmoji.current=null;setAvatar('👤');
+        selectedEmoji.current=null;setAvatar('');
         setBalance({welcome:WELCOME,purchased:0,owner:0});
 
         setInventory(["👑 إطار فاخر","🏎️ دخول سيارة فاخرة"]);
@@ -1485,7 +1483,7 @@ export default function App(){
           if(doc.exists){
             const d=doc.data()||{};
             setName(d.displayName||u.displayName||ui("مستخدم"));
-            setAvatar(d.avatar||'👤');
+            setAvatar(d.avatar||'');
           }else if(u.displayName)setName(u.displayName);
         }catch(e){console.warn('Profile load failed',e.message)}
         await openRoomInvitation(u,()=>active);

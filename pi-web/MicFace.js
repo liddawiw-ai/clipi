@@ -1,5 +1,5 @@
 import React from 'react';
-import {Image, StyleSheet, Text, View} from 'react-native';
+import {StyleSheet, Text, View} from 'react-native';
 import RoyalFrame from './RoyalFrame';
 import {royalFrames} from './premium-catalog.mjs';
 import {theme} from './ClipiTheme';
@@ -7,7 +7,7 @@ import {theme} from './ClipiTheme';
 export default function MicFace({main, compact, person, host, locked, speaking}) {
   const frame=person?.premiumFrame,ornate=royalFrames.includes(frame);
   const portrait=person?.avatar?.startsWith('data:image/');
-  const face=portrait?<Image source={{uri:person.avatar}} style={s.photo}/>:
+  const face=portrait?<img alt="" src={person.avatar} className="clipi-mic-portrait"/>:
     person?.avatar?<Text style={[s.avatar,ornate&&s.frameText]}>{person.avatar}</Text>:
     person?.name?<Text style={[s.initial,ornate&&s.frameText]}>{Array.from(person.name.trim())[0]}</Text>:
     locked&&!person?<Text style={s.avatar}>🔒</Text>:
@@ -30,7 +30,7 @@ const s = StyleSheet.create({
   host:{backgroundColor:theme.sand,borderColor:theme.brass},
   live:{borderColor:theme.accent},frame:{borderColor:theme.brass,borderWidth:3},
   jade:{borderColor:'#83dab1',borderWidth:3},ornate:{backgroundColor:'transparent',borderWidth:0},frameText:{fontSize:13,color:'#fff1c8'},
-  photo:{width:'90%',height:'90%',borderRadius:40},crown:{fontSize:32,color:theme.gold},
+  crown:{fontSize:32,color:theme.gold},
   avatar:{fontSize:22},initial:{fontSize:22,fontWeight:'700',color:theme.accent},mic:{width:24,height:27,alignItems:'center',justifyContent:'flex-start'},
   capsule:{position:'absolute',top:1,width:10,height:16,borderRadius:5,backgroundColor:'#64998A'},
   cradle:{position:'absolute',top:8,width:17,height:13,borderWidth:2,borderTopWidth:0,borderColor:theme.accent,borderBottomLeftRadius:9,borderBottomRightRadius:9},

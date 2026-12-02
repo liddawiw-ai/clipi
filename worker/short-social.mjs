@@ -28,7 +28,7 @@ export async function saveShortProfile(q,uid,profile) {
   if(!profile || typeof profile.name!=='string' || !profile.name.trim())return;
   const avatar=String(profile.avatar||'');
   const displayAvatar=isJpeg(avatar,36000) || (avatar.length<=16&&!avatar.startsWith('data:')) ? avatar : '';
-  await q('INSERT INTO short_profile(uid,name,avatar) VALUES(?,?,?) ON CONFLICT(uid) DO UPDATE SET name=excluded.name,avatar=excluded.avatar',uid,profile.name.trim().slice(0,35),displayAvatar).run();
+  await q(`INSERT INTO short_profile(uid,name,avatar) VALUES(?,?,?) ON CONFLICT(uid) DO UPDATE SET name=excluded.name,avatar=COALESCE(NULLIF(excluded.avatar,''),short_profile.avatar)`,uid,profile.name.trim().slice(0,35),displayAvatar).run();
 }
 const counts = (q,clip) => q('SELECT COUNT(*) AS count FROM visible_short_comments WHERE clip=?',clip).first();
 export async function authorState(q,uid,clip,owner) {

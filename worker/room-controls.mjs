@@ -159,8 +159,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(typeof visit!=='string'||!/^[a-f0-9-]{36}$/.test(visit))return json({error:'جلسة غير صالحة'},400);
   const op=input.op;
-  if(![...audioOps,'ludoSync','supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','giftRecipient','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
-  if(room!==helpRoomId&&!host&&['join','poll','hostCard','giftRecipient'].includes(op)&&!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND seen>=?',room,ownerUid,cutoff).first())return json({error:'انتهى البث'},404);
+  if(![...audioOps,'ludoSync','supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
+  if(room!==helpRoomId&&!host&&['join','poll','hostCard','giftRecipient','micPortraits'].includes(op)&&!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND seen>=?',room,ownerUid,cutoff).first())return json({error:'انتهى البث'},404);
   if(op==='join'){
     const name=String(input.name||'ضيف').trim().slice(0,35)||'ضيف';
     if(!host&&policy?.pin && !(member?.visit===visit && member.seen>=cutoff)){
@@ -235,9 +235,19 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     }
     return roomInvites(q,room,user,roomTitle,input,json);
   }
-  if(op==='join'&&typeof input.avatar==='string'&&input.avatar.length<=620000&&
+  if(op==='join'&&typeof input.avatar==='string'&&input.avatar.length>0&&input.avatar.length<=620000&&
       (/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(input.avatar)||Array.from(input.avatar).length<=4)){
     await q('INSERT OR REPLACE INTO gift_avatar VALUES(?,?)',user,input.avatar).run();
+  }
+  if(op==='micPortraits'){
+    const uids=input.uids;
+    if(type!=='audio'||!Array.isArray(uids)||!uids.length||uids.length>9||
+      uids.some(uid=>typeof uid!=='string'||!uid||uid.length>128))return json({error:'طلب غير صالح'},400);
+    const {results}=await q(`SELECT m.uid,COALESCE(NULLIF(a.avatar,''),p.avatar,'') AS avatar
+      FROM room_member m LEFT JOIN gift_avatar a ON a.uid=m.uid LEFT JOIN short_profile p ON p.uid=m.uid
+      WHERE m.room=? AND m.banned=0 AND m.seen>=? AND m.uid IN (${uids.map(()=>'?').join(',')})
+        AND (m.seat BETWEEN 1 AND 9 OR (m.uid=? AND m.seat=0))`,room,cutoff,...uids,ownerUid).all();
+    return json({portraits:results});
   }
   if(op==='hostCard'){
     if(!ownerUid)return json({error:'بطاقة المضيف متاحة في الغرفة الصوتية'},400);

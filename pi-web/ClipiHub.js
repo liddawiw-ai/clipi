@@ -1,3 +1,4 @@
+import {shortProfile} from './photo';
 import RoyalFrame from './RoyalFrame';
 import {royalFrames} from './premium-catalog.mjs';
 import {ui as appText} from './interface-language.mjs';
@@ -100,7 +101,7 @@ export function RoomDiscovery({extraDiscovery,helpRoom,helpImage,hostField,copy,
 }
 
 export function AccountPhoto({avatar,label,onPress}){
-  const image=avatar?.startsWith('data:image/')?<Image source={{uri:avatar}} style={s.avatar}/>
+  const image=avatar?.startsWith('data:image/')?<img alt="" src={avatar} className="clipi-account-portrait"/>
     :<View style={s.avatar}><Text style={s.avatarIcon}>{avatar||'👤'}</Text></View>;
   if(!onPress)return <View accessible accessibilityLabel={label} style={s.photoButton}>{image}</View>;
   return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.photoButton}>
@@ -135,8 +136,13 @@ function SocialAccountCard({socialProfile,labels,...identity}){
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   useEffect(()=>{
     const version=++generation.current;
-    request('/account-number',{op:'shortProfileSocial',owner,...(owner===viewer?{profile:{name:viewerName,avatar:viewerAvatar}}:{})}).then(result=>{
-      if(mounted.current&&generation.current===version){setState(result);setError('');}
+    async function load(){
+      const profile=owner===viewer?await shortProfile({name:viewerName,avatar:viewerAvatar}):undefined;
+      if(mounted.current&&generation.current===version)
+        return request('/account-number',{op:'shortProfileSocial',owner,profile});
+    }
+    load().then(result=>{
+      if(result&&mounted.current&&generation.current===version){setState(result);setError('');}
     }).catch(e=>{if(mounted.current&&generation.current===version)setError(e.message||labels.retry);});
     return ()=>{generation.current++;};
   },[request,owner,viewer,followRevision,attempt,labels.retry,viewerName,viewerAvatar]);
@@ -154,7 +160,7 @@ function SocialAccountCard({socialProfile,labels,...identity}){
     if(!state||owner===viewer||writing.current)return;
     writing.current=true;generation.current++;setSaving(true);setError('');
     try{
-      const profile={name:viewerName,avatar:viewerAvatar};
+      const profile=await shortProfile({name:viewerName,avatar:viewerAvatar});
       const body=action==='follow'?{op:'shortProfileFollow',following:!state.following}:{op:'shortFriend',action,followOnRequest:action==='request'};
       const result=await request('/account-number',{...body,owner,profile});
       if(mounted.current){generation.current++;setState(result);}
@@ -181,7 +187,7 @@ function SocialAccountCard({socialProfile,labels,...identity}){
           <Text style={s.followText}>{appText('الرسائل')}</Text></TouchableOpacity>}</>}
     </>}
   </>;
-  return <IdentityCard {...identity} number={identity.number??state?.number} premium={state?.premium} followAction={followAction}>
+  return <IdentityCard {...identity} avatar={owner===viewer?(identity.avatar||state?.avatar):(state?.avatar||identity.avatar)} number={identity.number??state?.number} premium={state?.premium} followAction={followAction}>
     <View style={s.socialCounts}>{['friends','followers','followingCount'].map(key=><TouchableOpacity key={key} accessibilityRole="button" onPress={()=>onList(key)}
       accessibilityLabel={labels[key]+' '+(state?.[key]??'…')} style={s.socialCount}>
       <Text style={s.socialValue}>{state?.[key]??'…'}</Text><Text style={s.socialLabel}>{labels[key]}</Text>

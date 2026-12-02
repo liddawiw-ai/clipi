@@ -37,3 +37,4 @@ for(const file of entranceFiles)
   await copyFile('assets/entrances/'+file,'dist/entrance-fx/v3/'+file);
 
 await cp('assets/royal-frames','dist/royal-frames',{recursive:true});
+await cp('assets/gift-scenes','dist/gift-scenes',{recursive:true});

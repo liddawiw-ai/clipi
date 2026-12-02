@@ -72,6 +72,19 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       assert.equal(frames['framed-guest'],'naval-crown');
       assert.equal(frames['unframed-guest'],undefined);
     }
+    const hostPhoto='data:image/jpeg;base64,/9j/abcd';
+    const guestPhoto='data:image/jpeg;base64,/9j/efgh';
+    await q('INSERT INTO gift_avatar VALUES(?,?)','framed-host',hostPhoto).run();
+    await q('INSERT INTO short_profile VALUES(?,?,?)','unframed-guest','Guest',guestPhoto).run();
+    await q('INSERT INTO short_profile VALUES(?,?,?)','outside','Outside',guestPhoto).run();
+    const portraits=await act('framed-guest','micPortraits',{uids:['framed-host','unframed-guest','outside']});
+    assert.deepEqual(Object.fromEntries(portraits.portraits.map(({uid,avatar})=>[uid,avatar])),{
+      'framed-host':hostPhoto,'unframed-guest':guestPhoto,
+    });
+    await act('framed-host','join',{avatar:''});
+    assert.equal((await act('framed-guest','micPortraits',{uids:['framed-host']})).portraits[0].avatar,hostPhoto);
+    await act('unframed-guest','stepDown');
+    assert.deepEqual((await act('framed-guest','micPortraits',{uids:['unframed-guest']})).portraits,[]);
     await q("UPDATE premium_gift SET expires=unixepoch() WHERE id='frame-fixture'").run();
     assert.equal((await act('framed-host','poll')).people.find(person=>person.uid==='framed-guest').premiumFrame,undefined);
   });

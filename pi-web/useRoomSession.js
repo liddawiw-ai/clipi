@@ -41,7 +41,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
       lastApplied.current=Math.max(lastApplied.current,index);
       setState(previous=>previous?.pk?.id===extra.id?{...previous,pk:null}:previous);
     }
-    if(['giftRecipient','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return data;
+    if(['giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return data;
     if(op==='paidGift')return data.receipt;
     if(op==='ludoSync'||(op==='audioMove'&&extra.tableOnly&&data.audioTable&&!data.people)){
       if(alive.current&&data.audioTable)setState(previous=>
