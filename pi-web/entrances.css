@@ -29,35 +29,83 @@
 .clipi-entry-scenery {position:absolute;inset:0;opacity:0;overflow:hidden}
 .clipi-entry-stage[data-playing] .clipi-entry-scenery {animation:clipi-entry-scenery var(--entry-duration) both}
 .scenery-road {
-  clip-path:polygon(0 62%,100% 54.7%,100% 70.7%,0 78%);
-  background:linear-gradient(95deg,#0d1721,#28343b 48%,#101820)
+  clip-path:polygon(0 calc(var(--entry-surface-left) - 9%),100% calc(var(--entry-surface-right) - 9%),
+    100% calc(var(--entry-surface-right) + 13%),0 calc(var(--entry-surface-left) + 13%));
+  background:linear-gradient(95deg,#111c24,#2b3942 48%,#111c24);
 }
 .scenery-road::before,.scenery-road::after {
-  content:"";position:absolute;inset-inline:-8%;height:11%;top:60%;
-  transform:skewY(var(--road-angle,-6deg));
-  border-block:1px solid #c5a469;background:linear-gradient(180deg,#fbdd9022,transparent 22%,transparent 80%,#e2be7252)
+  content:"";position:absolute;left:0;width:110%;top:calc(var(--entry-surface-left) - 7.6%);
+  height:18%;transform:rotate(var(--entry-surface-angle));transform-origin:left top;
+  border-block:2px solid #cda86a;background:linear-gradient(180deg,#fbdd9033,transparent 22%,transparent 78%,#e2be7252)
 }
 .scenery-road::after {
-  inset-inline:0;top:66%;height:3px;border:0;
+  top:calc(var(--entry-surface-left) + 4.2%);height:2px;border:0;
   background:repeating-linear-gradient(90deg,transparent 0 8%,#ffe8adbd 8% 12%,transparent 12% 20%);
   box-shadow:0 1px 5px #ffbd5c88
 }
 .scenery-sea {
-  background:linear-gradient(180deg,#081e3885,#0b355292 29%,#135b73d9 55%,#08354ff0 100%);
+  background:linear-gradient(180deg,#061a3277,#19385689);
 }
-.scenery-sea::before,.scenery-sea::after {content:"";position:absolute;inset:0}
+.scenery-sea::before,.scenery-sea::after {
+  content:"";position:absolute;left:0;right:0;bottom:0;top:calc(var(--entry-surface-left) - 3%);pointer-events:none
+}
 .scenery-sea::before {
-  background:var(--entry-sea-texture) center 62%/cover no-repeat;
-  opacity:.84;
+  background:linear-gradient(180deg,transparent,#082c4180),var(--entry-sea-texture) center 72%/cover no-repeat;
   animation:clipi-entry-ocean-drift 5s ease-in-out both;
 }
 .scenery-sea::after {
-  inset:55% -22% -14%;
-  background:repeating-radial-gradient(ellipse 57% 14% at 45% 75%,transparent 0 62%,#6ee9f826 69%,#c0ffff72 72%,#25789176 77%,transparent 84% 100%);
-  opacity:.32;
-  animation:clipi-entry-waves 2.6s ease-in-out infinite alternate;
+  background:repeating-radial-gradient(ellipse 75% 12% at 45% 72%,transparent 0 62%,#6ee9f826 69%,#c0ffff82 72%,#25789176 77%,transparent 84% 100%);
+  opacity:.33;animation:clipi-entry-waves 2.6s ease-in-out infinite alternate;
 }
-@keyframes clipi-entry-ocean-drift {from{transform:scale(1.08) translateX(-2%)}to{transform:scale(1.08) translateX(2%)}}
+@keyframes clipi-entry-ocean-drift {from{background-position:center,-3% 72%}to{background-position:center,103% 72%}}
 @keyframes clipi-entry-scenery {0%,100%{opacity:0}14%,84%{opacity:1}}
-@keyframes clipi-entry-waves {to{translate:8% -4%}}
-@media (prefers-reduced-motion: reduce){.scenery-sea::before,.scenery-sea::after{animation:none}}
+@keyframes clipi-entry-waves {to{background-position:10vw 1.3vh}}
+.clipi-entry-trail {position:absolute;left:0;top:0;width:0;height:0;opacity:0}
+.clipi-entry-stage[data-playing] .clipi-entry-trail {animation:clipi-entry-scenery var(--entry-duration) both}
+.clipi-entry-trail i {display:block;position:absolute;pointer-events:none}
+.trail-wake i:first-child {
+  width:min(95vw,650px);height:clamp(9px,3.4vh,38px);left:0;top:2px;
+  transform:translateX(-67%);border-radius:50%;
+  background:radial-gradient(ellipse,#edffffa8,#90e2ee92 28%,#59abcb62 42%,transparent 70%);
+  filter:blur(1.2px);
+}
+.trail-wake i+ i {
+  width:47vw;height:23px;left:-70vw;top:7px;border-radius:50%;
+  background:radial-gradient(ellipse,#d8ffff6b,transparent 72%);transform:rotate(-4deg);
+}
+.trail-gold-reflection i:first-child,.trail-blue-reflection i:first-child,.trail-midnight-glow i:first-child {
+  width:clamp(100px,62vw,520px);height:18px;top:0;transform:translateX(-50%) rotate(var(--entry-surface-angle));
+  background:radial-gradient(ellipse,var(--entry-reflection),transparent 71%);
+}
+.trail-gold-reflection {--entry-reflection:#ffc65ba8}
+.trail-blue-reflection {--entry-reflection:#63b7ffb5}
+.trail-midnight-glow {--entry-reflection:#8a6ff3a8}
+.trail-terrain-dust i:first-child,.trail-speed-trail i:first-child {
+  width:clamp(95px,49vw,450px);height:20px;left:0;top:0;
+  transform:translateX(-130%) rotate(var(--entry-surface-angle));border-radius:50%;
+  background:radial-gradient(ellipse,#ac967d9e,transparent 69%);
+}
+.trail-speed-trail i:first-child {background:linear-gradient(90deg,transparent,#f34365);height:3px;top:5px;box-shadow:0 0 12px #f42d4e}
+.trail-brake-skid i {opacity:0}
+.trail-brake-skid.is-skidding i:first-child {
+  width:clamp(100px,61vw,530px);height:12px;top:1px;left:0;opacity:1;
+  transform:translateX(-95%) rotate(var(--entry-surface-angle));
+  background:linear-gradient(180deg,#151517a6 0 17%,transparent 17% 62%,#151517c4 62% 82%,transparent 82%);
+}
+.trail-brake-skid.is-skidding i+ i {
+  width:clamp(100px,65vw,550px);height:50px;top:-39px;left:0;opacity:1;
+  transform:translateX(-92%);filter:blur(3px);
+  background:radial-gradient(ellipse at 29% 71%,#eaedf0ba,transparent 65%),
+    radial-gradient(ellipse at 66% 82%,#d1e2e8bc,transparent 61%);
+}
+.fx-pearl-lights .clipi-entry-highlight,.fx-blackout-flash .clipi-entry-highlight {
+  display:block;left:87%;top:54%;width:23%;height:20%;
+  background:radial-gradient(ellipse,#f8ffffec 0%,#cce3ff91 19%,transparent 71%);
+}
+.clipi-entry-stage[data-playing] .fx-blackout-flash .clipi-entry-highlight {animation:clipi-entry-headlamps var(--entry-duration) both}
+@keyframes clipi-entry-headlamps {0%,21%,31%,45%,100%{opacity:0}26%,38%{opacity:1}}
+@media (prefers-reduced-motion: reduce){
+  .scenery-sea::before,.scenery-sea::after{animation:none}
+  .clipi-entry-stage[data-playing] .fx-blackout-flash .clipi-entry-highlight{animation:none;opacity:0}
+  .clipi-entry-stage[data-playing] .clipi-entry-trail {animation:none;opacity:0}
+}

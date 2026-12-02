@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import worker from '../worker/worker.mjs';
-import {entranceAsset,entrancePose,entranceScenes} from './entrance-scenes.mjs';
+import {entranceAsset,entrancePose,entranceScenes,entranceSurface} from './entrance-scenes.mjs';
 
 test('every room entrance ships transparent art and a distinct playable soundtrack on the Pi asset route',async()=>{
   const ids=Object.keys(entranceScenes).map(Number);
@@ -48,8 +48,15 @@ test('royal cars follow a straight rising path and the liner crosses the full st
     const mid=entrancePose(scene.poses,.5);
     assert.ok(start[0]+start[2]/2<0&&end[0]-end[2]/2>1&&start[1]>end[1]);
     assert.ok(mid[2]>=1.18);
-    assert.ok(Math.abs(mid[1]-(start[1]+end[1])/2)<1e-7);
+    for(let i=0;i<=20;i++){
+      const [x,y]=entrancePose(scene.poses,i/20);
+      assert.ok(Math.abs(y-entranceSurface(scene.style,x))<1e-7);
+    }
+    assert.equal(scene.contact.length,6);
   }
+  assert.equal(new Set(Object.values(entranceScenes).filter(scene=>scene.style==='royal-road').map(scene=>scene.effect)).size,8);
   assert.equal(entranceScenes[17].style,'royal-sea');
+  assert.ok(entranceScenes[17].contact[1]>.90);
+  assert.equal(entranceSurface('royal-sea',0),entranceSurface('royal-sea',1));
   assert.ok(entrancePose(entranceScenes[17].poses,.5)[2]>=1.65);
 });

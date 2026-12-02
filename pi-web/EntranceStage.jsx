@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {entranceScenes,entranceAsset,entrancePose} from './entrance-scenes.mjs';
+import {entranceScenes,entranceAsset,entrancePose,entranceSurface} from './entrance-scenes.mjs';
 import {dragonRenderer,softwareDragon} from './dragon-flight.mjs';
 import EntranceSound,{loadEntranceSound} from './EntranceSound';
 import EntranceRibbon from './EntranceRibbon';
@@ -8,7 +8,7 @@ import {ui} from './interface-language.mjs';
 import './entrances.css';
 
 export default function EntranceStage({ride,muted=false,name,host=false,onDone}){
-  const scene=entranceScenes[ride],root=useRef(null),body=useRef(null),bitmap=useRef(null),surface=useRef(null);
+  const scene=entranceScenes[ride],root=useRef(null),body=useRef(null),bitmap=useRef(null),surface=useRef(null),trail=useRef(null);
   const done=useRef(onDone),silent=useRef(muted);done.current=onDone;silent.current=muted;
   const [started,setStarted]=useState(0);
   const [locked,setLocked]=useState(()=>effectsContext()?.state!=='running');
@@ -24,8 +24,12 @@ export default function EntranceStage({ride,muted=false,name,host=false,onDone})
     let width=stage.clientWidth,height=stage.clientHeight;
     function measure(){
       width=stage.clientWidth;height=stage.clientHeight;
-      if(scene?.style==='royal-road'&&width)
-        stage.style.setProperty('--road-angle',-Math.atan(.073*height/width)*180/Math.PI+'deg');
+      if(scene?.contact&&width){
+        const left=entranceSurface(scene.style,0),right=entranceSurface(scene.style,1);
+        stage.style.setProperty('--entry-surface-left',left*100+'%');
+        stage.style.setProperty('--entry-surface-right',right*100+'%');
+        stage.style.setProperty('--entry-surface-angle',Math.atan2((right-left)*height,width)*180/Math.PI+'deg');
+      }
     }
     if(window.ResizeObserver){resize=new ResizeObserver(measure);resize.observe(stage)}
     else window.addEventListener('resize',measure);
@@ -48,7 +52,7 @@ export default function EntranceStage({ride,muted=false,name,host=false,onDone})
       const clock=performance.now();
       stage.style.setProperty('--entry-duration',duration+'ms');
       stage.dataset.playing='true';
-      const widescreen=scene?.style==='royal-road'||scene?.style==='royal-sea';
+      const widescreen=!!scene?.contact;
       const stationary=visible&&reduced&&widescreen?
         entrancePose(scene.poses,.5):[.5,.48,.86,0];
       let lastDraw=-100;
@@ -60,7 +64,21 @@ export default function EntranceStage({ride,muted=false,name,host=false,onDone})
           const aspect=img.naturalWidth/img.naturalHeight;
           const base=widescreen?width:Math.min(width,height*aspect*.94),h=base/aspect;
           figure.style.width=base+'px';figure.style.height=h+'px';
-          figure.style.transform='translate3d('+(x*width-base/2)+'px,'+(y*height-h/2)+'px,0) rotate('+angle+'deg) scale('+scale+')';
+          let anchorX=base/2,anchorY=h/2,rotation=angle,trackY=y*height;
+          if(widescreen){
+            const [px,py,rearX,rearY,frontX,frontY]=scene.contact;
+            anchorX=base*px;anchorY=h*py;
+            if(rearX!==undefined){
+              const roadAngle=Math.atan2((entranceSurface(scene.style,1)-entranceSurface(scene.style,0))*height,width);
+              const axleAngle=Math.atan2((frontY-rearY)*h,(frontX-rearX)*base);
+              rotation+=(roadAngle-axleAngle)*180/Math.PI;
+            }
+            trackY=entranceSurface(scene.style,x)*height;
+            figure.style.transformOrigin=anchorX+'px '+anchorY+'px';
+            trail.current.style.transform='translate3d('+(x*width)+'px,'+trackY+'px,0)';
+            trail.current.classList.toggle('is-skidding',!reduced&&t>.32&&t<.68);
+          }
+          figure.style.transform='translate3d('+(x*width-anchorX)+'px,'+(trackY-anchorY)+'px,0) rotate('+rotation+'deg) scale('+scale+')';
           figure.style.opacity=String(Math.max(0,Math.min(1,t/.07,(1-t)/.09)));
           if(renderer&&elapsed-lastDraw>=1000/30-1){
             lastDraw=elapsed;
@@ -94,7 +112,8 @@ export default function EntranceStage({ride,muted=false,name,host=false,onDone})
   return <div ref={root} className="clipi-entry-stage" data-ride={ride}>
     {scenery&&<div className={'clipi-entry-scenery scenery-'+scenery}
       style={scene.texture?{'--entry-sea-texture':'url('+entranceAsset(scene.texture)+')'}:undefined} aria-hidden="true"/>}
-    {scene&&<div ref={body} className={'clipi-entry-body fx-'+scene.style} aria-hidden="true">
+    {scene?.effect&&<div ref={trail} className={'clipi-entry-trail trail-'+scene.effect} aria-hidden="true"><i/><i/></div>}
+    {scene&&<div ref={body} className={'clipi-entry-body fx-'+scene.style+(scene.effect?' fx-'+scene.effect:'')} aria-hidden="true">
       <img ref={bitmap} alt="" draggable="false"/><span ref={surface} className="clipi-entry-rig"/>
       <i className="clipi-entry-highlight"/>
     </div>}

@@ -1,9 +1,13 @@
-function royalRoad(asset,scale=1.18,ms=3600){
-  const margin=scale/2+.12;
-  const y=x=>.60-.073*(x-.5);
-  return {image:asset+'.webp',sound:asset+'.mp3',style:'royal-road',ms,poses:[
-    [0,-margin,y(-margin),scale,-5],[1,1+margin,y(1+margin),scale,-5]
-  ]};
+const roadSlope=.073;
+export function entranceSurface(style,x){
+  return style==='royal-sea'?.64:.69-roadSlope*(x-.5);
+}
+
+function royalRoad(asset,effect,contact,{scale=1.18,ms=3600,beats=[]}={}){
+  const margin=scale/2+.25;
+  const route=[[0,-margin,0],...beats,[1,1+margin,0]];
+  return {image:asset+'.webp',sound:asset+'.mp3',style:'royal-road',effect,contact,ms,
+    poses:route.map(([t,x,bank])=>[t,x,entranceSurface('royal-road',x),scale,bank])};
 }
 
 // Each pose describes time, screen-space centre, relative width and bank in degrees.
@@ -21,17 +25,19 @@ export const entranceScenes={
   8:{image:'ember-dragon.webp',sound:'ember-dragon.mp3',style:'dragon',ms:4350,poses:[
     [0,.21,-.25,.31,-22],[.15,.32,.11,.58,-17],[.30,.42,.35,.96,-9],[.41,.49,.48,1.43,-3],
     [.54,.51,.48,1.86,1],[.69,.50,.46,2.12,0],[.78,.52,.42,2.35,-3],[.89,.64,.05,2.83,-12],[1,.88,-1.23,3.1,-22]]},
-  9:royalRoad('midnight-car',1.24,3750),
-  10:royalRoad('olive-sport-suv'),
-  11:royalRoad('pearl-sport-suv'),
-  12:royalRoad('obsidian-sport-suv'),
-  13:royalRoad('midnight-executive-suv',1.22,3850),
-  14:royalRoad('royal-sedan',1.23,3900),
-  15:royalRoad('cherry-supercar',1.18,3250),
-  16:royalRoad('imperial-limousine',1.33,4050),
-  17:{image:'royal-ocean-liner.webp',sound:'royal-ocean-liner.mp3',texture:'royal-ocean-water.jpg',style:'royal-sea',ms:5400,poses:[
-    [0,-.99,.56,1.66,0],[1,1.99,.56,1.66,0]
-  ]}
+  9:royalRoad('midnight-car','midnight-glow',[.52,.97,.40,.96,.65,.97],{scale:1.24,ms:3750,beats:[[.40,.40,0],[.60,.61,0]]}),
+  10:royalRoad('olive-sport-suv','terrain-dust',[.37,.916,.12,.87,.61,.96],{beats:[[.39,.27,1],[.62,.58,-1]]}),
+  11:royalRoad('pearl-sport-suv','pearl-lights',[.37,.916,.12,.87,.61,.96],{ms:3900,beats:[[.38,.30,0],[.61,.63,0]]}),
+  12:royalRoad('obsidian-sport-suv','blackout-flash',[.37,.916,.12,.87,.61,.96],{ms:3550,beats:[[.32,.32,0],[.53,.59,0]]}),
+  13:royalRoad('midnight-executive-suv','blue-reflection',[.39,.925,.15,.885,.63,.962],{scale:1.22,ms:3850,beats:[[.42,.34,0],[.66,.62,0]]}),
+  14:royalRoad('royal-sedan','gold-reflection',[.41,.91,.15,.865,.67,.953],{scale:1.23,ms:4200,beats:[[.38,.24,0],[.72,.71,0]]}),
+  15:royalRoad('cherry-supercar','speed-trail',[.36,.875,.16,.80,.56,.947],{ms:2850,beats:[[.49,.36,0],[.68,.76,0]]}),
+  16:royalRoad('imperial-limousine','brake-skid',[.47,.869,.19,.793,.75,.945],{scale:1.33,ms:4550,
+    beats:[[.28,.38,0],[.41,.55,-5],[.55,.59,5],[.69,.68,1]]}),
+  17:{image:'royal-ocean-liner.webp',sound:'royal-ocean-liner.mp3',texture:'royal-ocean-water.jpg',style:'royal-sea',effect:'wake',
+    contact:[.50,.955],ms:5400,poses:[
+      [0,-.99,entranceSurface('royal-sea',0),1.66,0],[1,1.99,entranceSurface('royal-sea',1),1.66,0]
+    ]}
 };
 export const entranceAsset=name=>'/entrance-fx/v3/'+name;
 export const entranceFiles=new Set(Object.values(entranceScenes)
