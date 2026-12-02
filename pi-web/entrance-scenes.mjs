@@ -1,3 +1,9 @@
+function royalRoad(asset,scale=.81,ms=3600){
+  return {image:asset+'.webp',sound:asset+'.mp3',style:'royal-road',ms,poses:[
+    [0,-.56,.677,scale,-5],[1,1.56,.523,scale,-5]
+  ]};
+}
+
 // Each pose describes time, screen-space centre, relative width and bank in degrees.
 export const entranceScenes={
   1:{image:'ferrari.png',sound:'ferrari.mp3',style:'sport',ms:3240,poses:[
@@ -13,10 +19,21 @@ export const entranceScenes={
   8:{image:'ember-dragon.webp',sound:'ember-dragon.mp3',style:'dragon',ms:4350,poses:[
     [0,.21,-.25,.31,-22],[.15,.32,.11,.58,-17],[.30,.42,.35,.96,-9],[.41,.49,.48,1.43,-3],
     [.54,.51,.48,1.86,1],[.69,.50,.46,2.12,0],[.78,.52,.42,2.35,-3],[.89,.64,.05,2.83,-12],[1,.88,-1.23,3.1,-22]]},
-  9:{image:'midnight-car.webp',sound:'midnight-car.mp3',style:'midnight',ms:3750,poses:[
-    [0,-.72,.69,.46,-5],[.22,.04,.62,.78,-3],[.42,.45,.53,1.24,0],[.59,.51,.51,1.37,1],[.74,.63,.53,1.58,2],[.88,1.12,.61,1.95,3],[1,2.43,.71,2.14,4]]}
+  9:royalRoad('midnight-car',.92,3750),
+  10:royalRoad('olive-sport-suv'),
+  11:royalRoad('pearl-sport-suv'),
+  12:royalRoad('obsidian-sport-suv'),
+  13:royalRoad('midnight-executive-suv',.84,3850),
+  14:royalRoad('royal-sedan',.86,3900),
+  15:royalRoad('cherry-supercar',.80,3250),
+  16:royalRoad('imperial-limousine',.98,4050),
+  17:{image:'royal-ocean-liner.webp',sound:'royal-ocean-liner.mp3',texture:'royal-ocean-water.jpg',style:'royal-sea',ms:5400,poses:[
+    [0,-.90,.57,1.30,0],[1,1.90,.57,1.30,0]
+  ]}
 };
 export const entranceAsset=name=>'/entrance-fx/v3/'+name;
+export const entranceFiles=new Set(Object.values(entranceScenes)
+  .flatMap(({image,sound,texture})=>texture?[image,sound,texture]:[image,sound]));
 
 // Hermite interpolation with a monotonic tangent at each knot keeps movement smooth at a pause.
 export function entrancePose(poses,t){

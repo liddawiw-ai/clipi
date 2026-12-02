@@ -13,14 +13,24 @@ export const serviceCatalog=Object.freeze([
 export function displayPi(micro){if(!Number.isSafeInteger(micro)||micro<0)throw Error('Invalid price');return (micro/1000000).toFixed(6).replace(/\.?0+$/,'')||'0';}
 
 export const premiumItems = Object.freeze({
-  crown: {slot:'frame', label:'إطار التاج'},
-  jade: {slot:'frame', label:'إطار اليشم'},
-  'ember-dragon': {slot:'entrance', label:'دخول تنين الجمر', ride:8},
-  'midnight-car': {slot:'entrance', label:'دخول سيارة منتصف الليل', ride:9},
+  crown: {includedInVip:true, slot:'frame', label:'إطار التاج'},
+  jade: {includedInVip:true, slot:'frame', label:'إطار اليشم'},
+  'ember-dragon': {includedInVip:true, slot:'entrance', label:'دخول تنين الجمر', price:10000000, ride:8},
+  'midnight-car': {includedInVip:true, slot:'entrance', label:'دخول سيارة منتصف الليل', price:12000000, ride:9},
   'emerald-crown': {slot:'frame', label:'التاج الزمردي', price:5000000},
   'silver-sapphire': {slot:'frame', label:'الياقوت الفضي', price:5000000},
   'ember-dragon-frame': {slot:'frame', label:'إطار تنين الجمر', price:10000000},
-  'golden-phoenix': {slot:'frame', label:'العنقاء الذهبية', price:10000000}
+  'golden-phoenix': {slot:'frame', label:'العنقاء الذهبية', price:10000000},
+  'olive-sport-suv': {slot:'entrance', label:'جيب رياضي زيتوني', price:5000000, ride:10},
+  'pearl-sport-suv': {slot:'entrance', label:'جيب رياضي لؤلؤي', price:5000000, ride:11},
+  'obsidian-sport-suv': {slot:'entrance', label:'جيب رياضي أسود', price:5000000, ride:12},
+  'midnight-executive-suv': {slot:'entrance', label:'جيب تنفيذي أزرق ليلي', price:8000000, ride:13},
+  'royal-sedan': {slot:'entrance', label:'السيدان الملكية', price:12000000, ride:14},
+  'cherry-supercar': {slot:'entrance', label:'الكوبيه الخارقة', price:18000000, ride:15},
+  'imperial-limousine': {slot:'entrance', label:'الليموزين الإمبراطورية', price:25000000, ride:16},
+  'royal-ocean-liner': {slot:'entrance', label:'الباخرة الملكية العملاقة', price:50000000, ride:17}
 });
 
-export const royalFrames=Object.freeze(Object.keys(premiumItems).filter(id=>premiumItems[id].price!=null));
+export const royalFrames=Object.freeze(Object.keys(premiumItems).filter(id=>premiumItems[id].slot==='frame'&&!premiumItems[id].includedInVip));
+export const royalCars=Object.freeze(['olive-sport-suv','pearl-sport-suv','obsidian-sport-suv',
+  'midnight-executive-suv','midnight-car','royal-sedan','cherry-supercar','imperial-limousine']);

@@ -25,3 +25,39 @@
 @keyframes clipi-entry-ribbon {0%{opacity:0;transform:translateY(7px)}14%,84%{opacity:1;transform:none}100%{opacity:0}}
 @media (prefers-reduced-motion: reduce){.clipi-entry-stage[data-playing] .clipi-entry-highlight{animation:none;opacity:0}.clipi-entry-ribbon{transform:none!important}.clipi-entry-stage[data-playing] .clipi-entry-ribbon::before{display:none}}
 .premium-film .clipi-entry-stage {z-index:0}
+
+.clipi-entry-scenery {position:absolute;inset:0;opacity:0;overflow:hidden}
+.clipi-entry-stage[data-playing] .clipi-entry-scenery {animation:clipi-entry-scenery var(--entry-duration) both}
+.scenery-road {
+  clip-path:polygon(0 62%,100% 54.7%,100% 70.7%,0 78%);
+  background:linear-gradient(95deg,#0d1721,#28343b 48%,#101820)
+}
+.scenery-road::before,.scenery-road::after {
+  content:"";position:absolute;inset-inline:-8%;height:11%;top:60%;
+  transform:skewY(var(--road-angle,-6deg));
+  border-block:1px solid #c5a469;background:linear-gradient(180deg,#fbdd9022,transparent 22%,transparent 80%,#e2be7252)
+}
+.scenery-road::after {
+  inset-inline:0;top:66%;height:3px;border:0;
+  background:repeating-linear-gradient(90deg,transparent 0 8%,#ffe8adbd 8% 12%,transparent 12% 20%);
+  box-shadow:0 1px 5px #ffbd5c88
+}
+.scenery-sea {
+  background:linear-gradient(180deg,#081e3885,#0b355292 29%,#135b73d9 55%,#08354ff0 100%);
+}
+.scenery-sea::before,.scenery-sea::after {content:"";position:absolute;inset:0}
+.scenery-sea::before {
+  background:var(--entry-sea-texture) center 62%/cover no-repeat;
+  opacity:.84;
+  animation:clipi-entry-ocean-drift 5s ease-in-out both;
+}
+.scenery-sea::after {
+  inset:55% -22% -14%;
+  background:repeating-radial-gradient(ellipse 57% 14% at 45% 75%,transparent 0 62%,#6ee9f826 69%,#c0ffff72 72%,#25789176 77%,transparent 84% 100%);
+  opacity:.32;
+  animation:clipi-entry-waves 2.6s ease-in-out infinite alternate;
+}
+@keyframes clipi-entry-ocean-drift {from{transform:scale(1.08) translateX(-2%)}to{transform:scale(1.08) translateX(2%)}}
+@keyframes clipi-entry-scenery {0%,100%{opacity:0}14%,84%{opacity:1}}
+@keyframes clipi-entry-waves {to{translate:8% -4%}}
+@media (prefers-reduced-motion: reduce){.scenery-sea::before,.scenery-sea::after{animation:none}}

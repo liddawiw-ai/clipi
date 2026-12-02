@@ -7,7 +7,7 @@ import {communityPath} from './community-path.mjs';
 import {standardNumber} from './identity.mjs';
 import {supervisorAccount,hasLimit,limitedComment,limitedLive} from './supervisors.mjs';
 import {isSuspended,suspensionResponse} from './moderation.mjs';
-import {entranceScenes,entranceAsset} from '../pi-web/entrance-scenes.mjs';
+import {entranceFiles,entranceAsset} from '../pi-web/entrance-scenes.mjs';
 import {premiumAccount,premiumAppearance} from './premium.mjs';
 import {verifiedPlayer} from './verified-play.mjs';
 import {hostEarnings} from './host-earnings.mjs';
@@ -31,7 +31,7 @@ import { piLogin,revokeAccountSessions } from './pi-login.mjs';
 import {linkStore,linkedPi,linkedEmail} from './pi-account-link.mjs';
 import { piGifts } from './pi-gifts.mjs';
 
-const entranceAssets=new Set(Object.values(entranceScenes).flatMap(s=>[entranceAsset(s.image),entranceAsset(s.sound)]));
+const entranceAssets=new Set(Array.from(entranceFiles,entranceAsset));
 
 async function approvalKey(secret) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
@@ -214,7 +214,7 @@ export default {
         const q=qAccount;
         const result=await shortAccount(q,uid,input,json,env.PI_GIFTS_NETWORK==='mainnet');
         if(!result.ok)return result;
-        return json({...await result.json(),premium:await premiumAppearance(q,input.owner??uid)});
+        return json({...await result.json(),premium:await premiumAppearance(q,input.owner??uid,env.CLIPI_OWNER_UID)});
       }
       if(['eventCreate','eventCancel','eventList','eventRemind','eventSeen'].includes(input?.op))return liveProgram(qAccount,uid,input,json);
       if(input?.op==='roomNumber'||input?.op==='findRoomNumber'){

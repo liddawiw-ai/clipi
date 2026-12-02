@@ -5,7 +5,7 @@ import worker from '../worker/worker.mjs';
 import {entranceAsset,entrancePose,entranceScenes} from './entrance-scenes.mjs';
 
 test('every room entrance ships transparent art and a distinct playable soundtrack on the Pi asset route',async()=>{
-  const ids=[1,2,3,4,6,8,9];
+  const ids=Object.keys(entranceScenes).map(Number);
   const sounds=new Set();
   for(const id of ids){
     const scene=entranceScenes[id];
@@ -21,7 +21,9 @@ test('every room entrance ships transparent art and a distinct playable soundtra
     assert.ok(sound.length>1000);
     assert.ok(sound.toString('ascii',0,3)==='ID3'||sound[0]===255);
     sounds.add(sound.toString('base64'));
-    for(const [name,method] of [[scene.image,'GET'],[scene.sound,'HEAD']]){
+    const assets=[[scene.image,'GET'],[scene.sound,'HEAD']];
+    if(scene.texture)assets.push([scene.texture,'GET']);
+    for(const [name,method] of assets){
       const url='https://clipi.test'+entranceAsset(name);
       const response=await worker.fetch(new Request(url,{method}),{
         PI_GIFTS_NETWORK:'mainnet',CLIPI_APP:{fetch(request){
@@ -37,4 +39,16 @@ test('every room entrance ships transparent art and a distinct playable soundtra
     }
   }
   assert.equal(sounds.size,ids.length);
+});
+
+
+test('royal cars follow a straight rising path and the liner crosses the full stage',()=>{
+  for(const scene of Object.values(entranceScenes).filter(scene=>scene.style==='royal-road')){
+    const start=entrancePose(scene.poses,0),end=entrancePose(scene.poses,1);
+    const mid=entrancePose(scene.poses,.5);
+    assert.ok(start[0]<0&&end[0]>1&&start[1]>end[1]);
+    assert.ok(Math.abs(mid[1]-(start[1]+end[1])/2)<1e-7);
+  }
+  assert.equal(entranceScenes[17].style,'royal-sea');
+  assert.ok(entrancePose(entranceScenes[17].poses,.5)[2]>1);
 });

@@ -1,9 +1,13 @@
-import {serviceCatalog,premiumItems,royalFrames} from '../pi-web/premium-catalog.mjs';
+import {serviceCatalog,premiumItems} from '../pi-web/premium-catalog.mjs';
 import {isAppOwner} from './app-owners.mjs';
 import {linkedPi,linkStore} from './pi-account-link.mjs';
 
 const vip=serviceCatalog.find(p=>p.id==='vip');
 const week=vip.days*86400;
+const defaultPrices=Object.fromEntries(Object.entries(premiumItems)
+  .filter(([,item])=>item.price!=null).map(([sku,item])=>[sku,item.price]));
+const ownerAccessSql=`SELECT 1 FROM premium_owner_access a WHERE a.uid=?
+  AND (a.uid=? OR EXISTS(SELECT 1 FROM clipi_app_owner o WHERE o.uid=a.uid))`;
 export const premiumSchema=[
   `CREATE TABLE IF NOT EXISTS premium_order(
     id TEXT PRIMARY KEY, uid TEXT NOT NULL, sku TEXT NOT NULL, network TEXT NOT NULL,
@@ -11,6 +15,7 @@ export const premiumSchema=[
     txid TEXT UNIQUE, granted INTEGER, closed INTEGER NOT NULL DEFAULT 0)`,
   'CREATE UNIQUE INDEX IF NOT EXISTS premium_open ON premium_order(uid,sku,network) WHERE granted IS NULL AND closed=0',
   'CREATE INDEX IF NOT EXISTS premium_inventory ON premium_order(uid,sku,granted)',
+  'CREATE TABLE IF NOT EXISTS premium_owner_access(uid TEXT PRIMARY KEY NOT NULL)',
   'CREATE TABLE IF NOT EXISTS premium_price(sku TEXT PRIMARY KEY,price INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS premium_look(uid TEXT NOT NULL,slot TEXT NOT NULL,sku TEXT NOT NULL,PRIMARY KEY(uid,slot))'
 ];
@@ -22,13 +27,14 @@ function hasNoTransaction(payment){
   return payment.transaction===null&&payment.status?.transaction_verified===false&&payment.status?.developer_completed===false;
 }
 
-export async function premiumAppearance(q,uid){
+export async function premiumAppearance(q,uid,configuredOwnerUid){
   const state=await q(`SELECT
-    EXISTS(SELECT 1 FROM premium_order WHERE uid=? AND sku='vip' AND ${activeSql}) AS vip,
+    (EXISTS(SELECT 1 FROM premium_order WHERE uid=? AND sku='vip' AND ${activeSql})
+      OR EXISTS(${ownerAccessSql})) AS vip,
     (SELECT sku FROM premium_look WHERE uid=? AND slot='frame') AS frame,
     (SELECT sku FROM premium_look WHERE uid=? AND slot='entrance') AS entrance,
     EXISTS(SELECT 1 FROM premium_order o JOIN premium_look l ON l.uid=o.uid AND l.sku=o.sku WHERE o.uid=? AND l.slot='frame' AND o.granted IS NOT NULL) AS ownsFrame,
-    EXISTS(SELECT 1 FROM premium_order o JOIN premium_look l ON l.uid=o.uid AND l.sku=o.sku WHERE o.uid=? AND l.slot='entrance' AND o.granted IS NOT NULL) AS ownsEntrance`,uid,uid,uid,uid,uid).first();
+    EXISTS(SELECT 1 FROM premium_order o JOIN premium_look l ON l.uid=o.uid AND l.sku=o.sku WHERE o.uid=? AND l.slot='entrance' AND o.granted IS NOT NULL) AS ownsEntrance`,uid,uid,configuredOwnerUid??null,uid,uid,uid,uid).first();
   return {vip:!!state.vip,frame:state.vip?(state.frame??'crown'):state.ownsFrame?state.frame:'',
     entrance:state.vip?(state.entrance??'ember-dragon'):state.ownsEntrance?state.entrance:''};
 }
@@ -38,14 +44,20 @@ export async function premiumAccount(q,uid,input,env,json){
   if(!net)return json({error:'الدفع غير متاح حالياً.'},503);
   const priceFor=async key=>key==='vip'?vip.price:(await q('SELECT price FROM premium_price WHERE sku=?',key).first())?.price??premiumItems[key]?.price??null;
   if(op==='premiumState'){
-    const [owned,prices,owner,appearance,pending]=await Promise.all([
+    const [owned,prices,owner,appearance,pending,ownerAccess]=await Promise.all([
       q(`SELECT sku,payment,MAX(granted) AS granted FROM premium_order WHERE uid=? AND ${activeSql} GROUP BY sku`,uid).all(),
-      q('SELECT sku,price FROM premium_price').all(),isAppOwner(q,uid,env.CLIPI_OWNER_UID),premiumAppearance(q,uid),
-      q('SELECT sku,payment FROM premium_order WHERE uid=? AND network=? AND payment IS NOT NULL AND granted IS NULL AND closed=0',uid,net).all()
+      q('SELECT sku,price FROM premium_price').all(),isAppOwner(q,uid,env.CLIPI_OWNER_UID),premiumAppearance(q,uid,env.CLIPI_OWNER_UID),
+      q('SELECT sku,payment FROM premium_order WHERE uid=? AND network=? AND payment IS NOT NULL AND granted IS NULL AND closed=0',uid,net).all(),
+      q(ownerAccessSql,uid,env.CLIPI_OWNER_UID??null).first()
     ]);
-    return json({network:net,enabled:!!env.PI_NETWORK_API_KEY,owner,appearance,pending:pending.results,
-      prices:{vip:vip.price,...Object.fromEntries(royalFrames.map(id=>[id,premiumItems[id].price])),...Object.fromEntries(prices.results.map(p=>[p.sku,p.price]))},
+    return json({network:net,enabled:!!env.PI_NETWORK_API_KEY,owner,ownerAccess:!!ownerAccess,appearance,pending:pending.results,
+      prices:{vip:vip.price,...defaultPrices,...Object.fromEntries(prices.results.map(p=>[p.sku,p.price]))},
       owned:owned.results.map(p=>({sku:p.sku,receipt:p.payment,expires:p.sku==='vip'?p.granted+week:null}))});
+  }
+  if(op==='premiumEnableOwnerAccess'){
+    if(!await isAppOwner(q,uid,env.CLIPI_OWNER_UID))return json({error:'غير مصرح'},403);
+    await q('INSERT OR IGNORE INTO premium_owner_access(uid) VALUES(?)',uid).run();
+    return json({enabled:true});
   }
   if(op==='premiumPrice'){
     if(!await isAppOwner(q,uid,env.CLIPI_OWNER_UID))return json({error:'غير مصرح'},403);
@@ -59,7 +71,8 @@ export async function premiumAccount(q,uid,input,env,json){
     if(!Object.hasOwn(premiumItems,sku)||!slot)return json({error:'طلب غير صالح'},400);
     const result=await q(`INSERT INTO premium_look(uid,slot,sku) SELECT ?,?,? WHERE EXISTS
       (SELECT 1 FROM premium_order WHERE uid=? AND (sku=? OR (sku='vip' AND ?)) AND ${activeSql})
-      ON CONFLICT(uid,slot) DO UPDATE SET sku=excluded.sku`,uid,slot,input.remove===true?'':sku,uid,sku,Number(!royalFrames.includes(sku))).run();
+      OR EXISTS(${ownerAccessSql})
+      ON CONFLICT(uid,slot) DO UPDATE SET sku=excluded.sku`,uid,slot,input.remove===true?'':sku,uid,sku,Number(!!premiumItems[sku].includedInVip),uid,env.CLIPI_OWNER_UID??null).run();
     return result.meta.changes?json({saved:true}):json({error:'يتطلب امتلاك المقتنى'},403);
   }
   if(!env.PI_NETWORK_API_KEY)return json({error:'الدفع غير متاح حالياً.'},503);

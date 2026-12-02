@@ -116,3 +116,31 @@ for(const network of ['Pi Testnet','Pi Network']){
     assert.equal(look.frame,frameSku);
   });
 }
+
+
+test('owner benefits use verified owner access and leave paid checkout open',async t=>{
+  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  for(const sql of [...premiumSchema,appOwnerSchema])db.exec(sql);
+  const q=(sql,...args)=>{
+    const stmt=db.prepare(sql);
+    return {first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})};
+  };
+  const env={PI_NETWORK_API_KEY:'fixture',PI_GIFTS_NETWORK:'mainnet',CLIPI_OWNER_UID:'pi:configured'};
+  const invoke=(uid,op,input={})=>premiumAccount(q,uid,{op,...input},env,(data,status=200)=>({data,status}));
+  const ship={sku:'royal-ocean-liner'};
+  assert.equal((await invoke('pi:visitor','premiumEnableOwnerAccess',{uid:'pi:configured'})).status,403);
+  assert.equal((await invoke('pi:configured','premiumEquip',ship)).status,403);
+  assert.equal((await invoke('pi:configured','premiumEnableOwnerAccess')).status,200);
+  assert.equal((await invoke('pi:configured','premiumEnableOwnerAccess')).status,200);
+  assert.equal((await invoke('pi:configured','premiumEquip',ship)).status,200);
+  assert.equal((await premiumAppearance(q,'pi:configured',env.CLIPI_OWNER_UID)).entrance,ship.sku);
+  const state=(await invoke('pi:configured','premiumState')).data;
+  assert.equal(state.ownerAccess,true);
+  assert.equal(state.appearance.vip,true);
+  assert.deepEqual(state.owned,[]);
+  assert.equal(state.prices[ship.sku],50000000);
+  assert.equal((await invoke('pi:configured','premiumQuote',{...ship,price:50000000})).status,200);
+  assert.equal((await invoke('pi:configured','premiumQuote',{sku:'vip',price:500000})).status,200);
+  assert.equal((await invoke('pi:visitor','premiumEquip',ship)).status,403);
+  assert.equal((await premiumAppearance(q,'pi:configured','pi:new-owner')).entrance,'');
+});

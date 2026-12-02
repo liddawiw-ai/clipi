@@ -22,7 +22,11 @@ export default function EntranceStage({ride,muted=false,name,host=false,onDone})
     let shown=false,disposed=false,finished=false,raf=0,timer=0,audioWait=0,renderer=null,canvas=null,resize;
     const duration=scene?.ms||2050, reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let width=stage.clientWidth,height=stage.clientHeight;
-    function measure(){width=stage.clientWidth;height=stage.clientHeight}
+    function measure(){
+      width=stage.clientWidth;height=stage.clientHeight;
+      if(scene?.style==='royal-road'&&width)
+        stage.style.setProperty('--road-angle',-Math.atan(.073*height/width)*180/Math.PI+'deg');
+    }
     if(window.ResizeObserver){resize=new ResizeObserver(measure);resize.observe(stage)}
     else window.addEventListener('resize',measure);
     function finish(){
@@ -44,12 +48,14 @@ export default function EntranceStage({ride,muted=false,name,host=false,onDone})
       const clock=performance.now();
       stage.style.setProperty('--entry-duration',duration+'ms');
       stage.dataset.playing='true';
+      const stationary=visible&&reduced&&(scene.style==='royal-road'||scene.style==='royal-sea')?
+        entrancePose(scene.poses,.5):[.5,.48,.86,0];
       let lastDraw=-100;
       function draw(now){
         if(disposed||finished)return;
         const elapsed=now-clock,t=Math.min(1,Math.max(0,elapsed/duration));
         if(visible){
-          const [x,y,scale,angle]=reduced?[.5,.48,.86,0]:entrancePose(scene.poses,t);
+          const [x,y,scale,angle]=reduced?stationary:entrancePose(scene.poses,t);
           const aspect=img.naturalWidth/img.naturalHeight;
           const base=Math.min(width,height*aspect*.94),h=base/aspect;
           figure.style.width=base+'px';figure.style.height=h+'px';
@@ -83,7 +89,10 @@ export default function EntranceStage({ride,muted=false,name,host=false,onDone})
       document.removeEventListener('visibilitychange',visibility);
     };
   },[scene]);
+  const scenery=scene?.style==='royal-road'?'road':scene?.style==='royal-sea'?'sea':null;
   return <div ref={root} className="clipi-entry-stage" data-ride={ride}>
+    {scenery&&<div className={'clipi-entry-scenery scenery-'+scenery}
+      style={scene.texture?{'--entry-sea-texture':'url('+entranceAsset(scene.texture)+')'}:undefined} aria-hidden="true"/>}
     {scene&&<div ref={body} className={'clipi-entry-body fx-'+scene.style} aria-hidden="true">
       <img ref={bitmap} alt="" draggable="false"/><span ref={surface} className="clipi-entry-rig"/>
       <i className="clipi-entry-highlight"/>

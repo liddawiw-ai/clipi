@@ -43,8 +43,3 @@
 .royal-avatar-frame.royal-frame-preview {
   inline-size: clamp(124px, 44vw, 194px);
 }
-
-.royal-frame-shelf {
-  margin-block-start: 24px;
-  border-block-start: 1px solid #c7d8cd;
-}

@@ -171,7 +171,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       if(await pinHash(env.LIVEKIT_API_SECRET,await rootFor(q,room),input.pin)!==policy.pin)return json({error:'رمز الغرفة غير صحيح',pinRequired:true},403);
       await q('UPDATE room_attempt SET hits=hits-1 WHERE room=? AND uid=? AND bucket=? AND hits>0',room,user,bucket).run();
     }
-    const look=await premiumAppearance(q,user);
+    const look=await premiumAppearance(q,user,env.CLIPI_OWNER_UID);
     const legacyRide=input.ride===true?1:Number.isInteger(input.ride)&&[0,1,2,3,4,6].includes(input.ride)?input.ride:0;
     const ride=premiumItems[look.entrance]?.ride??legacyRide;
     const entered=await q(`INSERT INTO room_member(room,uid,visit,name,frame,ride,joined,seen,seat)

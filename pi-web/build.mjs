@@ -1,7 +1,7 @@
 import {musicStarters,starterMusic} from './music-starters.mjs';
 import {build} from 'esbuild';
 import {photoEncoderSource} from './photo-encoder-source.mjs';
-import {entranceScenes} from './entrance-scenes.mjs';
+import {entranceFiles} from './entrance-scenes.mjs';
 import {copyFile,readFile,mkdir,writeFile,cp,rm} from 'node:fs/promises';
 import {publicGames,discoveryPage,sitemap,robots} from './public-pages.mjs';
 await rm(new URL('./dist/',import.meta.url),{recursive:true,force:true});
@@ -33,7 +33,7 @@ for(const id of ['welcome','ludo','jackaroo','pool'])
 await cp('assets/premium','dist/premium-art',{recursive:true});
 
 await mkdir('dist/entrance-fx/v3',{recursive:true});
-for(const file of new Set(Object.values(entranceScenes).flatMap(s=>[s.image,s.sound])))
+for(const file of entranceFiles)
   await copyFile('assets/entrances/'+file,'dist/entrance-fx/v3/'+file);
 
 await cp('assets/royal-frames','dist/royal-frames',{recursive:true});
