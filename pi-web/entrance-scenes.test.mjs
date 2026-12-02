@@ -46,9 +46,10 @@ test('royal cars follow a straight rising path and the liner crosses the full st
   for(const scene of Object.values(entranceScenes).filter(scene=>scene.style==='royal-road')){
     const start=entrancePose(scene.poses,0),end=entrancePose(scene.poses,1);
     const mid=entrancePose(scene.poses,.5);
-    assert.ok(start[0]<0&&end[0]>1&&start[1]>end[1]);
+    assert.ok(start[0]+start[2]/2<0&&end[0]-end[2]/2>1&&start[1]>end[1]);
+    assert.ok(mid[2]>=1.18);
     assert.ok(Math.abs(mid[1]-(start[1]+end[1])/2)<1e-7);
   }
   assert.equal(entranceScenes[17].style,'royal-sea');
-  assert.ok(entrancePose(entranceScenes[17].poses,.5)[2]>1);
+  assert.ok(entrancePose(entranceScenes[17].poses,.5)[2]>=1.65);
 });

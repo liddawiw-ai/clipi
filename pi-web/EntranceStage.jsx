@@ -48,7 +48,8 @@ export default function EntranceStage({ride,muted=false,name,host=false,onDone})
       const clock=performance.now();
       stage.style.setProperty('--entry-duration',duration+'ms');
       stage.dataset.playing='true';
-      const stationary=visible&&reduced&&(scene.style==='royal-road'||scene.style==='royal-sea')?
+      const widescreen=scene?.style==='royal-road'||scene?.style==='royal-sea';
+      const stationary=visible&&reduced&&widescreen?
         entrancePose(scene.poses,.5):[.5,.48,.86,0];
       let lastDraw=-100;
       function draw(now){
@@ -57,7 +58,7 @@ export default function EntranceStage({ride,muted=false,name,host=false,onDone})
         if(visible){
           const [x,y,scale,angle]=reduced?stationary:entrancePose(scene.poses,t);
           const aspect=img.naturalWidth/img.naturalHeight;
-          const base=Math.min(width,height*aspect*.94),h=base/aspect;
+          const base=widescreen?width:Math.min(width,height*aspect*.94),h=base/aspect;
           figure.style.width=base+'px';figure.style.height=h+'px';
           figure.style.transform='translate3d('+(x*width-base/2)+'px,'+(y*height-h/2)+'px,0) rotate('+angle+'deg) scale('+scale+')';
           figure.style.opacity=String(Math.max(0,Math.min(1,t/.07,(1-t)/.09)));
