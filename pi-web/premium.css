@@ -10,10 +10,8 @@
 .premium-catalog svg {color:#826330}
 .premium-catalog small,.premium-panel small {color:#4a6059}
 .premium-portrait {position:relative;display:grid;place-content:center;justify-items:center;gap:5px;overflow:hidden;isolation:isolate;aspect-ratio:3/2;max-height:360px;border-radius:15px;background:radial-gradient(ellipse at 50% 0%,#376259,#172e32 65%,#112026);color:#fff4d5}
-.premium-medallion,.clipi-profile-frame {--metal:#ebc578;--edge:#8c662b;border:3px solid var(--metal);border-radius:50%;padding:3px;box-shadow:0 0 0 2px var(--edge),0 0 0 5px #142826,0 0 0 6px var(--metal)}
-.frame-jade .premium-medallion,.clipi-profile-frame.frame-jade {--metal:#97e2bd;--edge:#34725f}
-.premium-medallion {display:grid;place-items:center;width:clamp(48px,18vw,86px);aspect-ratio:1;margin-bottom:10px;font:600 34px Georgia,serif;background:linear-gradient(135deg,#27393b,#0b1b1e)}
-.premium-medallion img {border-radius:50%;width:100%;height:100%;object-fit:cover}
+.clipi-profile-frame {--metal:#ebc578;--edge:#8c662b;border:3px solid var(--metal);border-radius:50%;padding:3px;box-shadow:0 0 0 2px var(--edge),0 0 0 5px #142826,0 0 0 6px var(--metal)}
+.clipi-profile-frame.frame-jade {--metal:#97e2bd;--edge:#34725f}
 .clipi-vip-badge {display:inline-block;align-self:flex-start;border:1px solid #b99554;border-radius:10px;padding:1px 8px;color:#ffe9a7;background:#382f20;font:700 12px/19px system-ui}
 .premium-portrait strong {max-width:90%;overflow:hidden;text-overflow:ellipsis}
 .premium-film {position:relative;overflow:hidden;aspect-ratio:3/2;max-height:360px;border-radius:15px;border:1px solid #c7d8cd}
@@ -35,7 +33,6 @@
 .premium-item-card bdi {color:#185849;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .premium-card-art {display:grid;place-items:center;aspect-ratio:1;min-width:0;border-radius:7px;background:#102925}
 .premium-card-art img {display:block;width:100%;height:100%;object-fit:contain}
-.premium-card-art .premium-medallion {width:47%;margin:0;color:#fce3ab;font-size:clamp(.8rem,4vw,1.5rem)}
 .premium-item-dialog {
   box-sizing:border-box;width:min(92vw,540px);max-height:90dvh;overflow:auto;color:#163d37;
   background:#fffefa;border:1px solid #c7d8cd;border-radius:16px;padding:12px
@@ -54,7 +51,6 @@
 .premium-compact-grid .premium-item-card strong {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .premium-compact-grid .premium-card-art {display:flex;align-items:center;justify-content:center;aspect-ratio:auto;height:100%;min-height:0;overflow:hidden}
 .premium-compact-grid .premium-card-art img {width:100%;height:100%;min-width:0;min-height:0;max-width:94%;object-fit:contain}
-.premium-compact-grid .premium-card-art .premium-medallion {width:clamp(24px,8vw,48px)}
 .premium-card-price {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .premium-card-picker {display:flex;justify-content:space-between;align-items:center;gap:2px;margin-top:3px}
 .premium-card-picker bdi {font-size:.72rem}

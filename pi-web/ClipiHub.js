@@ -1,6 +1,6 @@
 import {shortProfile} from './photo';
 import RoyalFrame from './RoyalFrame';
-import {royalFrames} from './premium-catalog.mjs';
+import {hasRoyalFrame} from './premium-catalog.mjs';
 import {ui as appText} from './interface-language.mjs';
 import {ProfilePeople} from './ProfilePeople';
 import {HostLevels} from './RoomHostCard';
@@ -114,7 +114,7 @@ function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premiu
   return <View style={s.account}><View pointerEvents="none" style={s.royalHalo}/><View pointerEvents="none" style={s.royalRing}/><View style={s.royalBrand}><Text style={s.royalCrown}>♛</Text><View style={{alignItems:"center"}}><Text style={s.royalWordmark}>clipi</Text><Text style={s.royalSubtitle}>Live &amp; Clips</Text></View></View>
     <View style={s.identity}>
       <View style={s.photoColumn}>
-        {royalFrames.includes(premium?.frame)?<RoyalFrame id={premium.frame}>{photo}</RoyalFrame>:
+        {hasRoyalFrame(premium?.frame)?<RoyalFrame id={premium.frame}>{photo}</RoyalFrame>:
           <div className={premium?.frame?'clipi-profile-frame frame-'+premium.frame:undefined}>{photo}</div>}
         {followAction}
       </View>

@@ -55,3 +55,87 @@
 .clipi-mic-portrait {inline-size:90%;block-size:90%}
 .royal-avatar-photo > .clipi-mic-portrait {inline-size:100%;block-size:100%}
 .clipi-account-portrait {inline-size:64px;block-size:64px;border:2px solid #d3a64b}
+
+.royal-avatar-frame {
+  --frame-light: #ffd16b;
+  --frame-shadow: #f08d35;
+}
+
+.royal-avatar-frame[data-frame="jade"],
+.royal-avatar-frame[data-frame="emerald-crown"] {
+  --frame-light: #9dffd0;
+  --frame-shadow: #36d69e;
+}
+
+.royal-avatar-frame[data-frame="silver-sapphire"],
+.royal-avatar-frame[data-frame="naval-crown"] {
+  --frame-light: #b9edff;
+  --frame-shadow: #67b6ff;
+}
+
+.royal-avatar-frame[data-frame="ember-dragon-frame"] {
+  --frame-light: #ffba81;
+  --frame-shadow: #ff6b44;
+}
+
+.royal-avatar-frame[data-frame="crown"] .royal-avatar-photo,
+.royal-avatar-frame[data-frame="jade"] .royal-avatar-photo {
+  border: 2px solid var(--frame-light);
+  box-shadow: 0 0 6px var(--frame-shadow);
+}
+
+.royal-avatar-frame.royal-frame-card {
+  inline-size: auto;
+  block-size: 100%;
+  max-inline-size: 100%;
+  flex: 0 1 auto;
+}
+
+.royal-frame-card .royal-avatar-photo {
+  font-size: clamp(14px,4vw,22px);
+}
+
+.royal-frame-light {
+  position: absolute;
+  inset: 17%;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 0 7px var(--frame-shadow), inset 0 0 4px var(--frame-shadow);
+}
+
+.royal-frame-light::before,
+.royal-frame-light::after {
+  position: absolute;
+  content: "";
+  border-radius: 50%;
+}
+
+.royal-frame-light::before {
+  inset: 0;
+  background: conic-gradient(from 25deg,
+    transparent 0 245deg, var(--frame-shadow) 284deg,
+    var(--frame-light) 310deg, #fffbed 333deg, transparent 360deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 84%, #000 93% 97%, transparent);
+  mask-image: radial-gradient(circle closest-side, transparent 84%, #000 93% 97%, transparent);
+  animation: royal-frame-orbit 3.4s linear infinite;
+}
+
+.royal-frame-light::after {
+  inset: 0;
+  background:
+    radial-gradient(ellipse 12% 2% at 79% 10%, #fffbed 10%, transparent),
+    radial-gradient(ellipse 2% 12% at 79% 10%, #fffbed 10%, transparent),
+    radial-gradient(circle at 79% 10%, var(--frame-light) 0%, transparent 9%),
+    radial-gradient(ellipse 9% 2% at 21% 90%, #fffbed 10%, transparent),
+    radial-gradient(ellipse 2% 9% at 21% 90%, #fffbed 10%, transparent);
+  animation: royal-frame-orbit 3.4s linear infinite;
+}
+
+@keyframes royal-frame-orbit {
+  to { transform: rotate(1turn); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .royal-frame-light::before,
+  .royal-frame-light::after { animation: none; }
+}

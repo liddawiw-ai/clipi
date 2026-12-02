@@ -1,11 +1,11 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import RoyalFrame from './RoyalFrame';
-import {royalFrames} from './premium-catalog.mjs';
+import {hasRoyalFrame} from './premium-catalog.mjs';
 import {theme} from './ClipiTheme';
 
 export default function MicFace({main, compact, person, host, locked, speaking}) {
-  const frame=person?.premiumFrame,ornate=royalFrames.includes(frame);
+  const frame=person?.premiumFrame,ornate=hasRoyalFrame(frame);
   const portrait=person?.avatar?.startsWith('data:image/');
   const face=portrait?<img alt="" src={person.avatar} className="clipi-mic-portrait"/>:
     person?.avatar?<Text style={[s.avatar,ornate&&s.frameText]}>{person.avatar}</Text>:

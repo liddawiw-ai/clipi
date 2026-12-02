@@ -3,7 +3,7 @@ import {entranceScenes,entranceAsset} from './entrance-scenes.mjs';
 import {unlockEffectsAudio} from './effect-audio.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import RoyalFrame from './RoyalFrame';
-import {serviceCatalog,premiumItems,royalFrames,vipTiers,limitedOffer,premiumItemDays} from './premium-catalog.mjs';
+import {serviceCatalog,premiumItems,vipTiers,limitedOffer,premiumItemDays} from './premium-catalog.mjs';
 import {interfaceLocale,ui,uiError} from './interface-language.mjs';
 import {premiumRequest,purchasePremium} from './premium-payment';
 import './premium.css';
@@ -107,7 +107,7 @@ function ProductShelf({uid,name,avatar}){
     return <div id={'premium-details-'+sku} className="premium-item-details">
       {meta.slot==='entrance'?<EntrancePlayer key={sku} asset={sku} label={meta.label}/>:
         <div className={'premium-portrait frame-'+sku}>
-          {royalFrames.includes(sku)?<RoyalFrame id={sku} className="royal-frame-preview">{photo}</RoyalFrame>:<div className="premium-medallion">{photo}</div>}
+          <RoyalFrame id={sku} className="royal-frame-preview">{photo}</RoyalFrame>
           <strong dir="auto">{name}</strong>
         </div>}
       {data&&<div className="premium-item-actions">
@@ -153,8 +153,7 @@ function ProductShelf({uid,name,avatar}){
             onClick={()=>{setItem(sku);setDraft('');setStatus('')}}>
             <span className={'premium-card-art frame-'+sku}>
               {meta.ride?<img src={entranceAsset(entranceScenes[meta.ride].image)} alt="" loading="lazy"/>:
-                royalFrames.includes(sku)?<img src={'/royal-frames/'+sku+'-still.webp'} alt="" loading="lazy"/>:
-                <span className="premium-medallion" aria-hidden="true">{sku==='crown'?'♛':'✦'}</span>}
+                <RoyalFrame id={sku} className="royal-frame-card">{sku==='crown'?'♛':sku==='jade'?'✦':null}</RoyalFrame>}
             </span>
             <strong>{ui(meta.label)}</strong>
             <span className="premium-card-price">

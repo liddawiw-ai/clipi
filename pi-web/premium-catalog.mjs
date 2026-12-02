@@ -33,6 +33,7 @@ export const premiumItems = Object.freeze({
 });
 
 export const royalFrames=Object.freeze(Object.keys(premiumItems).filter(id=>premiumItems[id].slot==='frame'&&!premiumItems[id].includedInVip));
+export const hasRoyalFrame=id=>premiumItems[id]?.slot==='frame';
 export const royalCars=Object.freeze(['olive-sport-suv','pearl-sport-suv','obsidian-sport-suv',
   'midnight-executive-suv','midnight-car','royal-sedan','cherry-supercar','imperial-limousine']);
 
