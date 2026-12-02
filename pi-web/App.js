@@ -1897,7 +1897,7 @@ export default function App(){
           <Text style={S.white}>{accepted?'☑':'☐'} {ui('أوافق على شروط الخدمة وقواعد المجتمع')}</Text></TouchableOpacity>}
         {children}
         {!!authError&&<Text accessibilityLiveRegion="polite" style={S.white}>{uiError(authError,words.error)}</Text>}
-        <LanguageDropdown selected={locale} onPick={pickLocale} label={appText(words.change)}/>
+        <LanguageDropdown listMode selected={locale} onPick={pickLocale} label={appText(words.change)}/>
         {policyLinks(words.privacy,words.terms)}</div></View>
       </View>
     </div>;

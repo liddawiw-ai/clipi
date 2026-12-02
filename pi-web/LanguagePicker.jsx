@@ -43,24 +43,41 @@ dialog.clipi-language-sheet{padding:8px 10px;border-radius:30px;border:1px solid
 .clipi-language-sheet .apply{border:1px solid #e2d4a4;border-radius:24px;background:linear-gradient(165deg,#2a9c89,#075e53 27%,#03443c 70%,#08776a);color:#fff;font-weight:800;box-shadow:0 4px 12px #08796d44,inset 0 2px 4px #9cf4e6}
 .clipi-language-heading{text-align:center;color:#104b45;font-weight:800;padding:0 0 8px}
 .clipi-language-globe{display:grid;place-items:center;margin:0 auto 5px;width:38px;height:38px;border-radius:50%;background:linear-gradient(140deg,#fff,#dbefec,#fff);box-shadow:0 3px 9px #8ccdc76b,inset 0 0 0 2px #fff}
+dialog.clipi-language-sheet.is-login-list {
+  border:1px solid #ffffffed;border-radius:24px;background:linear-gradient(155deg,#fffffff2,#f3f8f6ed);
+  box-shadow:0 12px 36px #173f3535,inset 0 1px 0 #fff;padding:7px;
+}
+.clipi-language-options {max-height:var(--list-height,240px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.clipi-language-options button {
+  position:relative;display:block;width:100%;min-height:44px;padding:8px 38px 8px 12px;
+  padding-inline:38px 12px;border:0;border-radius:11px;background:transparent;text-align:start;
+}
+.clipi-language-options button[aria-pressed=true] {background:#dcece6b3;font-weight:700}
+.clipi-language-options button[aria-pressed=true]::before {
+  content:'✓';position:absolute;inset-inline-start:13px;top:50%;transform:translateY(-50%);color:#086d60
+}
+.clipi-language-options button:focus-visible {outline:2px solid #528b80;outline-offset:-2px}
+.clipi-language-sheet.is-login-list footer {border-top:1px solid #cbdcd580;margin-top:4px}
+.clipi-language-sheet.is-login-list footer .apply {border-radius:12px;background:#086d60;box-shadow:none;border:0}
 @keyframes clipi-wheel-open {from{clip-path:inset(100% 0 0 round 12px)}to{clip-path:inset(0 round 12px)}}
 @media (prefers-reduced-motion:reduce){dialog.clipi-language-sheet[open]{animation:none}}
 `;
 
-function LanguageSheet({selected,onPick,label,onClose,id,trigger,spacer}) {
+function LanguageSheet({selected,onPick,label,onClose,id,trigger,spacer,listMode}) {
   const dialog=useRef(null), wheel=useRef(null);
   const [index,setIndex]=useState(()=>choices.indexOf(selected));
   useLayoutEffect(()=>{
     const el=dialog.current, list=wheel.current, field=trigger.current, room=spacer.current;
     const viewport=window.visualViewport;
     el.showModal();
-    const row=list.firstElementChild;
+    const row=list.firstElementChild, header=el.querySelector('header'), footer=el.querySelector('footer');
+    const controls=()=>footer.offsetHeight+(header?.offsetHeight||0)+22;
     function available(){
       return field.getBoundingClientRect().top-(viewport?.offsetTop||0)-8;
     }
     function makeRoom(){
       const rect=field.getBoundingClientRect();
-      const minimum=Math.min(3*row.offsetHeight+el.querySelector('footer').offsetHeight+el.querySelector('.clipi-language-heading').offsetHeight+18,
+      const minimum=Math.min((listMode?2:3)*row.offsetHeight+controls(),
         (viewport?.height||window.innerHeight)-rect.height-16);
       if(available()>=minimum)return;
       // Bring the field towards the lower edge before borrowing space on very short pages.
@@ -72,10 +89,11 @@ function LanguageSheet({selected,onPick,label,onClose,id,trigger,spacer}) {
     }
     function place(){
       const rect=field.getBoundingClientRect();
-      const free=available()-el.querySelector('footer').offsetHeight-el.querySelector('.clipi-language-heading').offsetHeight-18;
+      const free=available()-controls();
       const maxRows=Math.max(1,Math.floor(free/row.offsetHeight));
       const rows=Math.min(7,maxRows%2?maxRows:maxRows-1);
       el.style.setProperty('--rows',String(rows));
+      if(listMode)el.style.setProperty('--list-height',Math.max(row.offsetHeight,Math.min(320,free))+'px');
       el.style.top=rect.top+'px';
       el.style.left=(rect.left+rect.width/2)+'px';
       el.style.width=Math.min(390,rect.width*.96)+'px';
@@ -85,7 +103,7 @@ function LanguageSheet({selected,onPick,label,onClose,id,trigger,spacer}) {
     resize();
     const initial=choices.indexOf(selected);
     list.children[initial].focus({preventScroll:true});
-    list.scrollTop=initial*row.offsetHeight;
+    list.scrollTop=listMode?Math.max(0,list.children[initial].offsetTop-list.offsetTop):initial*row.offsetHeight;
     const observer=typeof ResizeObserver==='function'?new ResizeObserver(place):null;
     observer?.observe(field);
     window.addEventListener('resize',resize);
@@ -100,36 +118,36 @@ function LanguageSheet({selected,onPick,label,onClose,id,trigger,spacer}) {
       viewport?.removeEventListener('scroll',place);
       room.style.height='';el.close();
     };
-  },[selected,trigger,spacer]);
+  },[selected,trigger,spacer,listMode]);
   function centered(){
     const list=wheel.current;
     return Math.max(0,Math.min(choices.length-1,Math.round(list.scrollTop/list.firstElementChild.offsetHeight)));
   }
   function apply(code){onPick(code);onClose();}
-  return createPortal(<dialog className="clipi-language-sheet" ref={dialog} id={id}
+  return createPortal(<dialog className={'clipi-language-sheet'+(listMode?' is-login-list':'')} ref={dialog} id={id}
     dir={languages[selected].direction} aria-label={label}
     onCancel={e=>{e.preventDefault();onClose()}} onClick={e=>{
       if(e.target!==dialog.current)return;
       const b=dialog.current.getBoundingClientRect();
       if(e.clientY<b.top||e.clientX<b.left||e.clientX>b.right||e.clientY>b.bottom)onClose();
     }}>
-    <header className="clipi-language-heading"><span className="clipi-language-globe" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="#086d60" strokeWidth="1.5"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 7h14M5 17h14"/></svg></span>{label}</header>
-    <div className="clipi-language-window">
-      <div className="clipi-language-wheel" ref={wheel} onScroll={()=>setIndex(centered())}>
+    {!listMode&&<header className="clipi-language-heading"><span className="clipi-language-globe" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="#086d60" strokeWidth="1.5"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 7h14M5 17h14"/></svg></span>{label}</header>}
+    <div className={listMode?undefined:'clipi-language-window'}>
+      <div className={listMode?'clipi-language-options':'clipi-language-wheel'} ref={wheel} onScroll={listMode?undefined:()=>setIndex(centered())}>
         {choices.map((code,i)=><button key={code} type="button" lang={code} dir={languages[code].direction}
-          data-near={Math.abs(i-index)===1} aria-pressed={i===index} onClick={()=>{wheel.current.scrollTo({top:i*wheel.current.firstElementChild.offsetHeight,behavior:'auto'});setIndex(i)}}>
+          aria-label={languages[code].name} data-near={Math.abs(i-index)===1} aria-pressed={i===index} onClick={()=>{if(!listMode)wheel.current.scrollTo({top:i*wheel.current.firstElementChild.offsetHeight,behavior:'auto'});setIndex(i)}}>
           <span>{languages[code].name}</span>
         </button>)}
       </div>
     </div>
     <footer>
-      <button type="button" className="apply" onClick={()=>apply(choices[centered()])}>{ui('تأكيد')}</button>
+      <button type="button" className="apply" onClick={()=>apply(choices[listMode?index:centered()])}>{ui('تأكيد')}</button>
       <button type="button" className="dismiss" aria-label={ui('إغلاق')} onClick={onClose}>×</button>
     </footer>
   </dialog>,document.body);
 }
 
-export function LanguageDropdown({selected,onPick,label}){
+export function LanguageDropdown({selected,onPick,label,listMode=false}){
   const [expanded,setExpanded]=useState(false);
   const trigger=useRef(null),spacer=useRef(null),id=useId();
   function close(){
@@ -144,6 +162,6 @@ export function LanguageDropdown({selected,onPick,label}){
       <span>{label} · <bdi lang={selected}>{languages[selected].name}</bdi></span>
       <span aria-hidden="true">⌃</span>
     </button>
-    {expanded&&<LanguageSheet {...{selected,onPick,label,id,trigger,spacer}} onClose={close}/>}
+    {expanded&&<LanguageSheet {...{selected,onPick,label,id,trigger,spacer,listMode}} onClose={close}/>}
   </div>;
 }
