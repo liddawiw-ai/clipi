@@ -3,9 +3,10 @@ const multipliers=[1,2,5,10,20,50,100];
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 const cannot=(message,status=409)=>Object.assign(new Error(message),{status});
-export {orderSchema} from './diamond-wallet.mjs';
+export const orderSchema="CREATE TABLE IF NOT EXISTS native_checkout(id TEXT PRIMARY KEY, uid TEXT NOT NULL, method TEXT NOT NULL, dollars INTEGER NOT NULL, diamonds INTEGER NOT NULL, amount TEXT NOT NULL, expires INTEGER NOT NULL, payment TEXT UNIQUE, payer TEXT, UNIQUE(uid,id))";
 async function store(env){
   const q=await roomStore(env.PI_GIFTS_DB);
+  await q(orderSchema).run();
   await q('CREATE TABLE IF NOT EXISTS native_store_account(id TEXT PRIMARY KEY,uid TEXT UNIQUE NOT NULL)').run();
   return q;
 }

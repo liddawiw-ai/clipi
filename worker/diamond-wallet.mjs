@@ -7,9 +7,7 @@ export function validPack(metadata,amount,allowLegacy){
   if(metadata.rate===diamondsPerPi)return packs.includes(metadata.diamonds)&&amount===packPrice(metadata.diamonds);
   return allowLegacy&&metadata.rate===undefined&&[10,100,500,1000].includes(metadata.diamonds)&&amount===metadata.diamonds/10;
 }
-export const orderSchema="CREATE TABLE IF NOT EXISTS native_checkout(id TEXT PRIMARY KEY, uid TEXT NOT NULL, method TEXT NOT NULL, dollars INTEGER NOT NULL, diamonds INTEGER NOT NULL, amount TEXT NOT NULL, expires INTEGER NOT NULL, payment TEXT UNIQUE, payer TEXT, UNIQUE(uid,id))";
 export const walletSchema=[
-  orderSchema,
   'CREATE TABLE IF NOT EXISTS pi_diamond_receipt(payment TEXT PRIMARY KEY, diamonds INTEGER NOT NULL, amount REAL NOT NULL, created INTEGER, cancelled INTEGER NOT NULL DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS game_cosmetic_purchase(uid TEXT NOT NULL,item TEXT NOT NULL,cost INTEGER NOT NULL CHECK(cost>0),PRIMARY KEY(uid,item))',
   'CREATE TABLE IF NOT EXISTS game_cosmetic_equipped(uid TEXT NOT NULL,kind TEXT NOT NULL,item TEXT NOT NULL,PRIMARY KEY(uid,kind))',
@@ -95,15 +93,10 @@ export async function readPiPurchaseHistory(q,uid,page){
     FROM diamond_checkout c LEFT JOIN pi_diamond_receipt r ON r.payment=c.payment
     WHERE c.uid=? AND NOT EXISTS (SELECT 1 FROM diamond_purchase p WHERE p.payment=c.payment)
     UNION ALL
-    SELECT 'diamonds',o.payment,o.diamonds,NULL,CAST(o.amount AS REAL),NULL,
-      CASE WHEN p.payment IS NOT NULL THEN 'completed' ELSE 'pending' END,o.rowid
-    FROM native_checkout o LEFT JOIN diamond_purchase p ON p.payment='native:pi:'||o.payment AND p.uid=o.uid
-    WHERE o.uid=? AND o.method='pi' AND o.payment IS NOT NULL
-    UNION ALL
     SELECT 'premium',payment,NULL,sku,price/1000000.0,created,
       CASE WHEN granted IS NOT NULL THEN 'completed' WHEN closed=1 THEN 'cancelled' ELSE 'pending' END,rowid
     FROM premium_order WHERE uid=? AND network='Pi Network' AND payment IS NOT NULL
-  ) ORDER BY created DESC,sortId DESC,kind,payment LIMIT ? OFFSET ?`,uid,uid,uid,uid,pageSize+1,page*pageSize).all();
+  ) ORDER BY created DESC,sortId DESC,kind,payment LIMIT ? OFFSET ?`,uid,uid,uid,pageSize+1,page*pageSize).all();
   return {rows:results.slice(0,pageSize).map(({sortId,...row})=>row),hasMore:results.length>pageSize};
 }
 

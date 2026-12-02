@@ -3,15 +3,16 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readPiPurchaseHistory,walletSchema} from './diamond-wallet.mjs';
 import {premiumSchema} from './premium.mjs';
+import {orderSchema} from './external-checkout.mjs';
 import worker from './worker.mjs';
 import {roomStore} from './room-controls.mjs';
 
-test('Pi purchase history includes old and current receipts only for the requesting account',async t=>{
+test('Pi purchase history includes only Pi Browser receipts for the requesting account',async t=>{
   const db=new DatabaseSync(':memory:');
   t.after(()=>db.close());
   const q=(sql,...params)=>({all:()=>({results:db.prepare(sql).all(...params)})});
   db.exec('CREATE TABLE room_chat(room,uid,name,text); CREATE TABLE room_member(room,uid,name);');
-  for(const sql of [...walletSchema,...premiumSchema])db.exec(sql);
+  for(const sql of [...walletSchema,...premiumSchema,orderSchema])db.exec(sql);
   db.exec(`
     INSERT INTO diamond_purchase VALUES ('old','buyer',1000,'old-tx'),('new','buyer',2000,'new-tx'),
       ('native:pi:phone','buyer',1200,'native-tx'),('store:android:1','buyer',1000,'store-tx'),
@@ -20,7 +21,8 @@ test('Pi purchase history includes old and current receipts only for the request
     INSERT INTO pi_diamond_receipt(payment,diamonds,amount,created,cancelled)
       VALUES ('new',2000,2,30,0),('wait',1000,1,20,0),('stop',1000,1,10,1);
     INSERT INTO native_checkout(id,uid,method,dollars,diamonds,amount,expires,payment)
-      VALUES ('phone-order','buyer','pi',1,1200,'4.1150901',0,'phone');
+      VALUES ('phone-order','buyer','pi',1,1200,'4.1150901',0,'phone'),
+        ('pending-phone-order','buyer','pi',1,1200,'18.6011905',0,'pending-phone');
     INSERT INTO premium_order(id,uid,sku,network,price,created,payment,granted,closed) VALUES
       ('1','buyer','vip','Pi Network',500000,40,'expired-vip',41,0),
       ('2','buyer','midnight-car','Pi Network',250000,35,'car',NULL,0),
@@ -32,11 +34,10 @@ test('Pi purchase history includes old and current receipts only for the request
   const history=await readPiPurchaseHistory(q,'buyer',0);
   assert.deepEqual(history.rows.map(({payment,status})=>[payment,status]),[
     ['expired-vip','completed'],['car','pending'],['canceled-item','cancelled'],['new','completed'],
-    ['wait','pending'],['stop','cancelled'],['old','completed'],['phone','completed']
+    ['wait','pending'],['stop','cancelled'],['old','completed']
   ]);
   assert.equal(history.rows[0].amount,0.5);
   assert.equal(history.rows[3].diamonds,2000);
-  assert.equal(history.rows.find(row=>row.payment==='phone').amount,4.1150901);
   assert.equal(history.rows.find(row=>row.payment==='old').amount,null);
   assert.equal(history.rows.find(row=>row.payment==='old').created,null);
   assert.deepEqual(await readPiPurchaseHistory(q,'missing',0),{rows:[],hasMore:false});
@@ -44,7 +45,7 @@ test('Pi purchase history includes old and current receipts only for the request
   const [first,next]=await Promise.all([readPiPurchaseHistory(q,'buyer',0),readPiPurchaseHistory(q,'buyer',1)]);
   assert.equal(first.hasMore,true);
   assert.equal(next.hasMore,false);
-  assert.equal(new Set([...first.rows,...next.rows].map(row=>row.payment)).size,38);
+  assert.equal(new Set([...first.rows,...next.rows].map(row=>row.payment)).size,37);
 });
 
 
