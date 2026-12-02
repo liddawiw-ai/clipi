@@ -35,3 +35,5 @@ await cp('assets/premium','dist/premium-art',{recursive:true});
 await mkdir('dist/entrance-fx/v3',{recursive:true});
 for(const file of new Set(Object.values(entranceScenes).flatMap(s=>[s.image,s.sound])))
   await copyFile('assets/entrances/'+file,'dist/entrance-fx/v3/'+file);
+
+await cp('assets/royal-frames','dist/royal-frames',{recursive:true});

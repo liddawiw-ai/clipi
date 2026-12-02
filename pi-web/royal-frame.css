@@ -1,0 +1,50 @@
+.royal-avatar-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 106px;
+  aspect-ratio: 1;
+  isolation: isolate;
+}
+
+.royal-avatar-photo {
+  position: absolute;
+  inset: 21%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #193733;
+  color: #fff1c8;
+  font: 600 30px Georgia, serif;
+}
+
+.royal-avatar-photo > *,
+.royal-avatar-photo > * > * {
+  max-inline-size: 100%;
+  max-block-size: 100%;
+}
+
+.royal-avatar-photo > img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.royal-avatar-frame picture,
+.royal-avatar-frame picture img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}
+
+.royal-avatar-frame.royal-frame-preview {
+  inline-size: clamp(124px, 44vw, 194px);
+}
+
+.royal-frame-shelf {
+  margin-block-start: 24px;
+  border-block-start: 1px solid #c7d8cd;
+}

@@ -98,6 +98,8 @@ export default {
       return response;
     }
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&entranceAssets.has(path))return env.CLIPI_APP.fetch(request);
+    if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/royal-frames\/(emerald-crown|silver-sapphire|ember-dragon-frame|golden-phoenix)(-still)?\.webp$/.test(path))
+      return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/premium-art\/(ember-dragon|midnight-car)\.(mp4|jpg)$/.test(path))
       return env.CLIPI_APP.fetch(request);
     if(request.method==='GET'&&(path==='/device-install/android'||path==='/device-install/ios'))return deviceInstall(request,path.split('/').pop());

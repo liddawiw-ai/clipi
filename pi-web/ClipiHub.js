@@ -1,3 +1,5 @@
+import RoyalFrame from './RoyalFrame';
+import {royalFrames} from './premium-catalog.mjs';
 import {ui as appText} from './interface-language.mjs';
 import {ProfilePeople} from './ProfilePeople';
 import {HostLevels} from './RoomHostCard';
@@ -107,9 +109,14 @@ export function AccountPhoto({avatar,label,onPress}){
 }
 
 function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premium,children}){
+  const photo=<AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel}/>;
   return <View style={s.account}><View pointerEvents="none" style={s.royalHalo}/><View pointerEvents="none" style={s.royalRing}/><View style={s.royalBrand}><Text style={s.royalCrown}>♛</Text><View style={{alignItems:"center"}}><Text style={s.royalWordmark}>clipi</Text><Text style={s.royalSubtitle}>Live &amp; Clips</Text></View></View>
     <View style={s.identity}>
-      <View style={s.photoColumn}><div className={premium?.frame?'clipi-profile-frame frame-'+premium.frame:undefined}><AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel}/></div>{followAction}</View>
+      <View style={s.photoColumn}>
+        {royalFrames.includes(premium?.frame)?<RoyalFrame id={premium.frame}>{photo}</RoyalFrame>:
+          <div className={premium?.frame?'clipi-profile-frame frame-'+premium.frame:undefined}>{photo}</div>}
+        {followAction}
+      </View>
       <View style={{flex:1}}>
         <Text style={s.profileName} numberOfLines={2}>{name}</Text>
         {premium?.vip&&<span className="clipi-vip-badge">{appText('الشارة الملكية')} · VIP</span>}

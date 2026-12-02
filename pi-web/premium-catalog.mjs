@@ -16,5 +16,11 @@ export const premiumItems = Object.freeze({
   crown: {slot:'frame', label:'إطار التاج'},
   jade: {slot:'frame', label:'إطار اليشم'},
   'ember-dragon': {slot:'entrance', label:'دخول تنين الجمر', ride:8},
-  'midnight-car': {slot:'entrance', label:'دخول سيارة منتصف الليل', ride:9}
+  'midnight-car': {slot:'entrance', label:'دخول سيارة منتصف الليل', ride:9},
+  'emerald-crown': {slot:'frame', label:'التاج الزمردي', price:5000000},
+  'silver-sapphire': {slot:'frame', label:'الياقوت الفضي', price:5000000},
+  'ember-dragon-frame': {slot:'frame', label:'إطار تنين الجمر', price:10000000},
+  'golden-phoenix': {slot:'frame', label:'العنقاء الذهبية', price:10000000}
 });
+
+export const royalFrames=Object.freeze(Object.keys(premiumItems).filter(id=>premiumItems[id].price!=null));

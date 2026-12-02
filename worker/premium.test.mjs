@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {premiumSchema,premiumAccount,premiumAppearance} from './premium.mjs';
 import {appOwnerSchema} from './app-owners.mjs';
+import {premiumItems,royalFrames} from '../pi-web/premium-catalog.mjs';
 
 for(const network of ['Pi Testnet','Pi Network']){
   test('Pi premium receipts, ownership, retries and expiry — '+network,async t=>{
@@ -52,6 +53,13 @@ for(const network of ['Pi Testnet','Pi Network']){
     assert.equal((await invoke('premiumComplete',{...request,txid})).data.completed,true);
     assert.equal(completed,1);
     assert.equal((await state()).data.owned.length,1);assert.equal((await state()).data.appearance.vip,true);
+    for(const [sku,price] of Object.entries({'emerald-crown':5,'silver-sapphire':5,'ember-dragon-frame':10,'golden-phoenix':10})){
+      assert.ok(royalFrames.includes(sku));
+      assert.equal(premiumItems[sku].slot,'frame');
+      assert.equal((await state()).data.prices[sku],price*1000000);
+      assert.equal((await invoke('premiumEquip',{sku})).status,403);
+      assert.equal((await invoke('premiumQuote',{sku,price:1})).status,409);
+    }
     assert.equal((await invoke('premiumQuote',{sku:'vip',price:500000})).status,409);
     assert.equal((await invoke('premiumEquip',{sku:'jade'})).status,200);
     assert.equal((await premiumAppearance(q,'pi:customer')).frame,'jade');
@@ -92,5 +100,19 @@ for(const network of ['Pi Testnet','Pi Network']){
     txid='e'.repeat(64);
     assert.equal((await invoke('premiumRestore',nextCar)).data.completed,true);
     assert.equal((await state()).data.owned[0].sku,'midnight-car');
+
+    const frameSku='golden-phoenix';
+    const frameOrder=(await invoke('premiumQuote',{sku:frameSku,price:10000000})).data;
+    const frameRequest={paymentId:'phoenixReceipt',accessToken:'test'};
+    txid='f'.repeat(64);
+    dto={...dto,identifier:frameRequest.paymentId,amount:10,metadata:{kind:'premium_service',order:frameOrder.id,sku:frameSku},status:unpaid(),transaction:null};
+    assert.equal((await invoke('premiumApprove',frameRequest)).data.approved,true);
+    assert.equal((await invoke('premiumEquip',{sku:frameSku})).status,403);
+    dto.transaction={txid};
+    assert.equal((await invoke('premiumComplete',{...frameRequest,txid})).data.completed,true);
+    assert.equal((await invoke('premiumEquip',{sku:frameSku})).status,200);
+    const look=await premiumAppearance(q,'pi:customer');
+    assert.equal(look.vip,false);
+    assert.equal(look.frame,frameSku);
   });
 }

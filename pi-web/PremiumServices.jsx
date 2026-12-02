@@ -2,7 +2,8 @@ import EntranceStage from './EntranceStage';
 import {entranceScenes,entranceAsset} from './entrance-scenes.mjs';
 import {unlockEffectsAudio} from './effect-audio.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {serviceCatalog,premiumItems} from './premium-catalog.mjs';
+import RoyalFrame from './RoyalFrame';
+import {serviceCatalog,premiumItems,royalFrames} from './premium-catalog.mjs';
 import {interfaceLocale,ui,uiError} from './interface-language.mjs';
 import {premiumRequest,purchasePremium} from './premium-payment';
 import './premium.css';
@@ -27,8 +28,9 @@ function EntrancePlayer({asset,label}){
 }
 
 function ProductShelf({service,uid,name,avatar}){
-  const vip=service==='vip';
-  const [item,setItem]=useState(vip?'crown':'ember-dragon'),[data,setData]=useState(null);
+  const vip=service==='vip', frames=service==='royalFrames';
+  const options=frames?royalFrames:Object.keys(premiumItems).filter(id=>!royalFrames.includes(id));
+  const [item,setItem]=useState(frames?options[0]:vip?'crown':'ember-dragon'),[data,setData]=useState(null);
   const [status,setStatus]=useState(''),[busy,setBusy]=useState(false),[draft,setDraft]=useState('');
   const mounted=useRef(false),lock=useRef(false);
   const sku=vip?'vip':item;
@@ -63,6 +65,7 @@ function ProductShelf({service,uid,name,avatar}){
   const price=data?.prices[sku],permanent=data?.owned.some(p=>p.sku===item);
   const pendingId=data?.pending.find(p=>p.sku===sku)?.payment;
   const equipped=data?.appearance[meta.slot]===item;
+  const photo=avatar?.startsWith('data:image/')?<img src={avatar} alt=""/>:<span>{avatar&&avatar!=='👤'?avatar:(Array.from(name||'C')[0])}</span>;
   function buy(){
     return run(()=>purchasePremium({uid,sku,price,memo:'Clipi · '+ui(vip?'العضوية الملكية':meta.label),pendingId,
       notify:message=>{if(mounted.current)setStatus(message)}}));
@@ -77,11 +80,11 @@ function ProductShelf({service,uid,name,avatar}){
   return <>
     {meta.slot==='entrance'?<EntrancePlayer key={item} asset={item} label={meta.label}/>:
       <div className={'premium-portrait frame-'+item}>
-        <div className="premium-medallion">{avatar?.startsWith('data:image/')?<img src={avatar} alt=""/>:<span>{avatar&&avatar!=='👤'?avatar:(Array.from(name||'C')[0])}</span>}</div>
+        {frames?<RoyalFrame id={item} className="royal-frame-preview">{photo}</RoyalFrame>:<div className="premium-medallion">{photo}</div>}
         <strong dir="auto">{name}</strong>{vip&&<span className="clipi-vip-badge">♛ VIP</span>}
       </div>}
     <div className="premium-options" role="group" aria-label={ui('خيارات المعاينة')}>
-      {Object.entries(premiumItems).map(([id,v])=><button type="button" key={id} disabled={busy} aria-pressed={item===id} onClick={()=>{setItem(id);setStatus('');setDraft('')}}>{ui(v.label)}</button>)}
+      {options.map(id=><button type="button" key={id} disabled={busy} aria-pressed={item===id} onClick={()=>{setItem(id);setStatus('');setDraft('')}}>{ui(premiumItems[id].label)}</button>)}
     </div>
     {data&&<div className="premium-sale">
       <span>{ui(vip?'العضوية الملكية':meta.label)}</span>
@@ -94,7 +97,7 @@ function ProductShelf({service,uid,name,avatar}){
             {ui(pendingId?'التحقق من الدفعة السابقة':'الدفع بمحفظة Pi')}{!pendingId&&price!=null?' · '+amounts(price):''}
           </button>{!data.enabled&&<small>{ui('الدفع غير متاح حالياً.')}</small>}</>}</>}
       {purchase?.receipt&&<small>{ui('معرّف دفعة Pi')} · <bdi>{purchase.receipt}</bdi></small>}
-      {(member||permanent)&&<button disabled={busy} onClick={()=>run(async()=>{
+      {(permanent||(!frames&&member))&&<button disabled={busy} onClick={()=>run(async()=>{
         await premiumRequest({op:'premiumEquip',sku:item,remove:equipped},uid);return 'تم تحديث المظهر';
       })}>{ui(equipped?'إزالة من مظهري':'استخدم في حسابي')}</button>}
     </div>}
@@ -113,7 +116,10 @@ export default function PremiumServices({service,onSelect,onExisting,uid,name,av
     const offer=product.id==='vip'||product.id==='collection';
     return <section className="premium-panel">
       <h2>{ui(product.ar)}</h2><p>{ui(product.arDetail)}</p>
-      {offer?<ProductShelf key={uid+service} {...{service,uid,name,avatar}}/>:<>
+      {offer?<><ProductShelf key={uid+service} {...{service,uid,name,avatar}}/>
+        {service==='vip'&&<section className="royal-frame-shelf"><h3>{ui('الإطارات الملكية المتحركة')}</h3>
+          <ProductShelf key={uid+'royalFrames'} service="royalFrames" {...{uid,name,avatar}}/>
+        </section>}</>:<>
         <p>{ui('معاينة فقط · الشراء غير متاح بعد')}</p>
         {product.id==='equipment'&&<button onClick={()=>onExisting(product.id)}>{ui('فتح قسم الألعاب')}</button>}
         {product.id==='tickets'&&<button onClick={()=>onExisting(product.id)}>{ui('فتح مركز المضيف')}</button>}

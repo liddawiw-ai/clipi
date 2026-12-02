@@ -1,4 +1,4 @@
-import {serviceCatalog,premiumItems} from '../pi-web/premium-catalog.mjs';
+import {serviceCatalog,premiumItems,royalFrames} from '../pi-web/premium-catalog.mjs';
 import {isAppOwner} from './app-owners.mjs';
 import {linkedPi,linkStore} from './pi-account-link.mjs';
 
@@ -36,7 +36,7 @@ export async function premiumAppearance(q,uid){
 export async function premiumAccount(q,uid,input,env,json){
   const {op,sku}=input, net=network(env);
   if(!net)return json({error:'الدفع غير متاح حالياً.'},503);
-  const priceFor=async key=>key==='vip'?vip.price:(await q('SELECT price FROM premium_price WHERE sku=?',key).first())?.price??null;
+  const priceFor=async key=>key==='vip'?vip.price:(await q('SELECT price FROM premium_price WHERE sku=?',key).first())?.price??premiumItems[key]?.price??null;
   if(op==='premiumState'){
     const [owned,prices,owner,appearance,pending]=await Promise.all([
       q(`SELECT sku,payment,MAX(granted) AS granted FROM premium_order WHERE uid=? AND ${activeSql} GROUP BY sku`,uid).all(),
@@ -44,7 +44,7 @@ export async function premiumAccount(q,uid,input,env,json){
       q('SELECT sku,payment FROM premium_order WHERE uid=? AND network=? AND payment IS NOT NULL AND granted IS NULL AND closed=0',uid,net).all()
     ]);
     return json({network:net,enabled:!!env.PI_NETWORK_API_KEY,owner,appearance,pending:pending.results,
-      prices:{vip:vip.price,...Object.fromEntries(prices.results.map(p=>[p.sku,p.price]))},
+      prices:{vip:vip.price,...Object.fromEntries(royalFrames.map(id=>[id,premiumItems[id].price])),...Object.fromEntries(prices.results.map(p=>[p.sku,p.price]))},
       owned:owned.results.map(p=>({sku:p.sku,receipt:p.payment,expires:p.sku==='vip'?p.granted+week:null}))});
   }
   if(op==='premiumPrice'){
@@ -58,8 +58,8 @@ export async function premiumAccount(q,uid,input,env,json){
     const slot=premiumItems[sku]?.slot;
     if(!Object.hasOwn(premiumItems,sku)||!slot)return json({error:'طلب غير صالح'},400);
     const result=await q(`INSERT INTO premium_look(uid,slot,sku) SELECT ?,?,? WHERE EXISTS
-      (SELECT 1 FROM premium_order WHERE uid=? AND sku IN (?,'vip') AND ${activeSql})
-      ON CONFLICT(uid,slot) DO UPDATE SET sku=excluded.sku`,uid,slot,input.remove===true?'':sku,uid,sku).run();
+      (SELECT 1 FROM premium_order WHERE uid=? AND (sku=? OR (sku='vip' AND ?)) AND ${activeSql})
+      ON CONFLICT(uid,slot) DO UPDATE SET sku=excluded.sku`,uid,slot,input.remove===true?'':sku,uid,sku,Number(!royalFrames.includes(sku))).run();
     return result.meta.changes?json({saved:true}):json({error:'يتطلب امتلاك المقتنى'},403);
   }
   if(!env.PI_NETWORK_API_KEY)return json({error:'الدفع غير متاح حالياً.'},503);
