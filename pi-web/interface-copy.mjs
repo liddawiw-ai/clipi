@@ -1040,6 +1040,7 @@ export const english = {
   "استخدام البريد الإلكتروني": "Use email",
   "استخدام رقم الهاتف": "Use phone number",
   "استعادة شراء سابق": "Restore purchase",
+  "لم نجد دفعة مؤكدة لاستعادتها. تحقق من معرّف الدفعة في محفظة Pi.": "No confirmed payment found to restore. Check the payment ID in Pi Wallet.",
   "استعادة كلمة المرور": "Reset password",
   "اسم البنك (أي بنك في الدولة المختارة)": "Bank name (any bank in the selected country)",
   "اسم الدولة": "Country name",

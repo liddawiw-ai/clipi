@@ -29,15 +29,18 @@ test('Pi purchase history includes only Pi Browser receipts for the requesting a
       ('3','buyer','jade','Pi Network',400000,34,'canceled-item',NULL,1),
       ('4','buyer','vip','Pi Testnet',500000,50,'test-only',51,0),
       ('5','other','vip','Pi Network',500000,60,'other-vip',61,0),
-      ('6','buyer','ember-dragon','Pi Network',100000,55,NULL,NULL,0);
+      ('6','buyer','ember-dragon','Pi Network',100000,55,'dragon',56,0),
+      ('7','buyer','crown','Pi Network',100000,54,NULL,NULL,0);
   `);
   const history=await readPiPurchaseHistory(q,'buyer',0);
   assert.deepEqual(history.rows.map(({payment,status})=>[payment,status]),[
-    ['expired-vip','completed'],['car','pending'],['canceled-item','cancelled'],['new','completed'],
+    ['dragon','completed'],['expired-vip','completed'],['car','pending'],['canceled-item','cancelled'],['new','completed'],
     ['wait','pending'],['stop','cancelled'],['old','completed']
   ]);
-  assert.equal(history.rows[0].amount,0.5);
-  assert.equal(history.rows[3].diamonds,2000);
+  assert.equal(history.rows[0].sku,'ember-dragon');
+  assert.equal(history.rows[1].amount,0.5);
+  assert.equal(history.rows[2].sku,'midnight-car');
+  assert.equal(history.rows[4].diamonds,2000);
   assert.equal(history.rows.find(row=>row.payment==='old').amount,null);
   assert.equal(history.rows.find(row=>row.payment==='old').created,null);
   assert.deepEqual(await readPiPurchaseHistory(q,'missing',0),{rows:[],hasMore:false});
@@ -45,7 +48,7 @@ test('Pi purchase history includes only Pi Browser receipts for the requesting a
   const [first,next]=await Promise.all([readPiPurchaseHistory(q,'buyer',0),readPiPurchaseHistory(q,'buyer',1)]);
   assert.equal(first.hasMore,true);
   assert.equal(next.hasMore,false);
-  assert.equal(new Set([...first.rows,...next.rows].map(row=>row.payment)).size,37);
+  assert.equal(new Set([...first.rows,...next.rows].map(row=>row.payment)).size,38);
 });
 
 

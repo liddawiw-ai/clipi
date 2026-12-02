@@ -1,4 +1,4 @@
-import {recoverPiPayment} from './premium-payment';
+import {premiumRequest,recoverPiPayment} from './premium-payment';
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {BalanceCard} from './ClipiSurfaces';
 import './wallet.css';
@@ -94,7 +94,7 @@ async function payment(action,data){
 }
 export function DiamondWallet({uid,onHelp,onEarnings}){
   const [data,setData]=useState(null),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
-  const [receipt,setReceipt]=useState('');
+  const [receipt,setReceipt]=useState(''),[restoreMessage,setRestoreMessage]=useState('');
   const [linkMessage,setLinkMessage]=useState('');
   const [editingWallet,setEditingWallet]=useState(false);
   const [walletDraft,setWalletDraft]=useState(''),[walletChoices,setWalletChoices]=useState([]);
@@ -163,19 +163,49 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
   }
   async function restore(){
     if(lock.current)return;
-    lock.current=true;setBusy(true);setMessage('');
+    lock.current=true;setBusy(true);setRestoreMessage('');
     try{
-      const ids=new Set((data?.pending||[]).map(p=>p.payment));
-      if(receipt.trim())ids.add(receipt.trim());
-      const session=await piSdk().authenticate(['username','payments'],p=>{if(p.metadata?.kind==='diamond_pack')ids.add(p.identifier)});
-      if('pi:'+session.user.uid!==paymentPiUid)throw Error(appText('ادخل بحساب PI نفسه'));
-      let restored=0;
-      for(const paymentId of ids){
-        try{await payment('restore',{paymentId,kind:'diamond_pack',accessToken:session.accessToken});restored++}catch{}
+      const ids=new Map((data?.pending||[]).map(p=>[p.payment,'diamond_pack']));
+      const session=await piSdk().authenticate(['username','payments'],p=>{
+        const kind=p.metadata?.kind;
+        if(kind==='diamond_pack'||kind==='premium_service')ids.set(p.identifier,kind);
+      });
+      if(auth().currentUser?.uid!==uid||'pi:'+session.user.uid!==paymentPiUid)
+        throw Error(appText('ادخل بحساب PI نفسه'));
+      const {accessToken}=session;
+      const requested=receipt.trim();
+      if(requested){
+        const kind=ids.get(requested);
+        ids.clear();
+        ids.set(requested,kind);
+      }else{
+        const premium=await premiumRequest({op:'premiumState'},uid).catch(()=>null);
+        for(const pending of premium?.pending||[])ids.set(pending.payment,'premium_service');
+      }
+      const restoreDiamonds=paymentId=>payment('restore',{paymentId,kind:'diamond_pack',accessToken});
+      const restorePremium=paymentId=>premiumRequest({op:'premiumRestore',paymentId,accessToken},uid);
+      let restored=false;
+      for(const [paymentId,kind] of ids){
+        if(auth().currentUser?.uid!==uid)return;
+        try{
+          if(kind==='premium_service'){
+            const result=await restorePremium(paymentId);
+            restored=restored||result.completed===true;
+          }else if(kind==='diamond_pack'){
+            await restoreDiamonds(paymentId);
+            restored=true;
+          }else{
+            const result=await restorePremium(paymentId).catch(async()=>{
+              await restoreDiamonds(paymentId);
+              return {completed:true};
+            });
+            restored=restored||result.completed===true;
+          }
+        }catch{}
       }
       await refresh();
-      setMessage(restored?appText('تم التحقق من الشراء وتحديث المحفظة'):appText('لم نجد دفعة باقة مؤكدة للاستعادة. راجع سجل الشحن أو أدخل معرّف دفعة PI.'));
-    }catch(e){setMessage(uiError(e))}finally{lock.current=false;setBusy(false)}
+      setRestoreMessage(appText(restored?'تم التحقق من الشراء وتحديث المحفظة':'لم نجد دفعة مؤكدة لاستعادتها. تحقق من معرّف الدفعة في محفظة Pi.'));
+    }catch(e){setRestoreMessage(uiError(e))}finally{lock.current=false;setBusy(false)}
   }
   async function buy(diamonds){
     if(lock.current)return;
@@ -238,7 +268,7 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
     </section>}
     {!!data?.earningsUnits&&<p>{appText('رصيد سابق محفوظ')} · {data.earningsUnits/20} PI</p>}
     <button onClick={()=>refresh().catch(e=>setMessage(uiError(e)))}>{appText('تحديث الرصيد')}</button>
-    {paymentPiUid&&<div><input aria-label={appText('معرّف دفعة PI')} placeholder={appText('معرّف دفعة PI (اختياري)')} value={receipt} onChange={e=>setReceipt(e.target.value)}/><button disabled={busy} onClick={restore}>{appText('استعادة شراء سابق')}</button></div>}
+    {paymentPiUid&&<div><input aria-label={appText('معرّف دفعة PI')} placeholder={appText('معرّف دفعة PI (اختياري)')} value={receipt} onChange={e=>setReceipt(e.target.value)}/><button disabled={busy} onClick={restore}>{appText('استعادة شراء سابق')}</button>{restoreMessage&&<p role="status">{restoreMessage}</p>}</div>}
     <PiPurchaseHistory key={uid} uid={uid} wallet={data}/>
     {data?.purchases?.some(p=>p.payment.includes(':')&&!p.payment.startsWith('native:pi:'))&&<section>
       <h3>{appText('سجل شحن الماس')}</h3>
