@@ -2,26 +2,60 @@ name: Distribute verified Android 52 test APK
 on:
   push:
     branches: [distribution/android-52-apk]
-    paths: [.github/workflows/distribute-android-52.yml]
+    paths: [.github/workflows/distribute-android-52.yml, scripts/check-installed-video.py]
 permissions:
-  actions: read
-  contents: write
+  contents: read
 jobs:
-  release:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the signed APK build completed at the expected revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh run view 46993942741 --json headSha,jobs > run.json
+          jq -e '.headSha == "189a5961cdb48d9b8f2a8540fb9e19b663fbdb03" and any(.jobs[]; .name == "android-apk" and .conclusion == "success")' run.json
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 46993942741
+          name: Clipi-Live-Android-52
+          github-token: ${{ github.token }}
+      - name: Enable emulator acceleration
+        run: sudo chmod a+rw /dev/kvm
+      - name: Verify the real app's login and streaming feed
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          heap-size: 512M
+          disable-animations: true
+          script: |
+            adb shell settings put system screen_off_timeout 900000
+            adb shell wm dismiss-keyguard
+            adb install -r Clipi-Live-Android-52.apk
+            python3 scripts/check-installed-language.py
+            python3 scripts/check-installed-video.py
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       BUILD_COMMIT: 189a5961cdb48d9b8f2a8540fb9e19b663fbdb03
-      BUILD_RUN: '46993942741'
     steps:
-      - name: Verify the build and installed-device test succeeded
-        run: |
-          set -euo pipefail
-          gh run watch "$BUILD_RUN" --exit-status --interval 30
-          gh run view "$BUILD_RUN" --json conclusion,headSha,jobs > run.json
-          jq -e --arg sha "$BUILD_COMMIT" '.headSha == $sha and .conclusion == "success" and any(.jobs[]; .name == "installed-apk" and .conclusion == "success")' run.json
       - uses: actions/download-artifact@v4
         with:
           run-id: 46993942741
