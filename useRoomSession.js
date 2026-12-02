@@ -2,17 +2,19 @@ import {communityPath} from './community-path.mjs';
 import {uiError,ui as appText} from './interface-language.mjs';
 import {equippedEntrance,incomingEntries} from './entranceStyles.mjs';
 import {useState,useRef,useEffect} from 'react';
+import {AppState} from 'react-native';
 import auth from '@react-native-firebase/auth';
 import {randomUUID} from 'expo-crypto';
 
-export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,initialGame){
+export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,initialGame,minimized){
   const [session]=useState(()=>randomUUID());
   const [state,setState]=useState(null),[error,setError]=useState(''),[pinRequired,setPinRequired]=useState(false);
   const current=useRef({onEntry,onExit,username,equipped,avatar});
   current.current={onEntry,onExit,username,equipped,avatar};
   const known=useRef(null),sequence=useRef(0),lastApplied=useRef(0),alive=useRef(true);
   const [supportBalance,setSupportBalance]=useState(null);
-  const lastBalanceResponse=useRef(0);
+  const lastBalanceResponse=useRef(0),tableRevision=useRef(0);
+  tableRevision.current=state?.audioTable?.rev??0;
   async function act(op,extra={}){
     const index=++sequence.current;
     const token=await auth().currentUser?.getIdToken();
@@ -23,7 +25,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
         if(data.pinRequired)setPinRequired(true);
         if(op==='poll'&&[403,404].includes(response.status)){current.current.onExit(appText(data.error));return}
       }
-      throw Error(appText(data.error)||appText('تعذّر الاتصال بالغرفة'));
+      throw Object.assign(Error(appText(data.error)||appText('تعذّر الاتصال بالغرفة')),{status:response.status});
     }
     const diamonds=data.senderDiamonds??data.supportBalance;
     if(alive.current&&index>lastBalanceResponse.current&&Number.isSafeInteger(diamonds)){
@@ -32,10 +34,18 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     }
     if(['giftRecipient','hostCard','roomAdmins','setRoomAdmin','inviteChoices','inviteFriends','inviteAtStart'].includes(op))return data;
     if(op==='paidGift')return data.receipt;
+    if(op==='ludoSync'||(op==='audioMove'&&extra.tableOnly&&data.audioTable&&!data.people)){
+      if(alive.current&&data.audioTable)setState(previous=>
+        previous&&data.audioTable.rev>(previous.audioTable?.rev??0)?{...previous,audioTable:data.audioTable}:previous);
+      return data;
+    }
     if(!alive.current||!data.people||index<lastApplied.current)return data;
     lastApplied.current=index;
     const {known:next,arrivals}=incomingEntries(known.current,data.people,auth().currentUser?.uid);
-    known.current=next;setState(data);setError('');setPinRequired(false);
+    known.current=next;
+    setState(previous=>(previous?.audioTable?.rev??0)>(data.audioTable?.rev??0)
+      ?{...data,audioTable:previous.audioTable}:data);
+    setError('');setPinRequired(false);
     if(arrivals.length)current.current.onEntry(arrivals);
     return data;
   }
@@ -66,5 +76,21 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     timer=setTimeout(poll,3500);
     return()=>{stopped=true;clearTimeout(timer)};
   },[roomId,joined]);
+  const table=state?.audioTable;
+  const playingLudo=!minimized&&table?.kind==='ludo'&&table.game?.winner===null
+    &&table.players.includes(auth().currentUser?.uid);
+  useEffect(()=>{
+    if(!playingLudo)return;
+    let stopped=false,timer;
+    async function sync(){
+      if(AppState.currentState==='active'){
+        try{await act('ludoSync',{rev:tableRevision.current});}
+        catch(error){if([400,403,404].includes(error.status))return;}
+      }
+      if(!stopped)timer=setTimeout(sync,750);
+    }
+    timer=setTimeout(sync,750);
+    return ()=>{stopped=true;clearTimeout(timer);};
+  },[roomId,playingLudo]);
   return {state,supportBalance,error,pinRequired,joining,join,act,session};
 }

@@ -74,7 +74,7 @@ export default function AudioRoomGame({table,uid,owner,people,act,requestMic,wai
     <View style={row}>{seat(at(number===4?2:1))}</View>
     <View style={{justifyContent:'center',minHeight:number>2?100:0}}>
     {number===4&&<View style={[sideStyle,{left:0}]}>{seat(at(3))}</View>}{number>2&&<View style={[sideStyle,{right:0}]}>{seat(at(number===4?1:2))}</View>}
-    {game?<View style={{height:kind==='pool'?330:400,marginHorizontal:number>2?30:0}}><Play key={kind+'/'+players.join('/')} g={game} me={me} names={names} kits={kits} effects={effects} busy={busy} send={action=>run('audioMove',{action})} theme={table.theme?{color:kind==='pool'?'#19504b':'#eabe72'}:null}/></View>:<View style={{gap:4,marginHorizontal:number>2?30:0}}>
+    {game?<View style={{height:kind==='pool'?330:400,marginHorizontal:number>2?30:0}}><Play key={kind+'/'+players.join('/')} g={game} me={me} names={names} kits={kits} effects={effects} busy={busy} send={action=>run('audioMove',{action,tableOnly:kind==='ludo'})} fastLudo={kind==='ludo'} theme={table.theme?{color:kind==='pool'?'#19504b':'#eabe72'}:null}/></View>:<View style={{gap:4,marginHorizontal:number>2?30:0}}>
       <View testID="audio-game-waiting-board" style={{height:kind==='pool'?330:300,justifyContent:'center',alignItems:'center'}}>
         {kind==='pool'?<BilliardTable game={idleBoard} me={-1} locked send={()=>{}} theme={boardTheme}/>:<Board game={idleBoard} viewerSeat={perspective} fitHeight legalOptions={[]} theme={boardTheme}/>}
       </View>

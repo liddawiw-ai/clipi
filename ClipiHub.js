@@ -1,3 +1,4 @@
+import {validNameStyle} from './profile-name-style.mjs';
 import {ui as appText} from './interface-language.mjs';
 import {ProfilePeople} from './ProfilePeople';
 import {HostLevels} from './RoomHostCard';
@@ -110,12 +111,12 @@ export function AccountPhoto({avatar,label,onPress}){
   </TouchableOpacity>;
 }
 
-function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premium,children}){
+function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premium,nameStyle,children}){
   return <View style={s.account}><View pointerEvents="none" style={s.royalHalo}/><View pointerEvents="none" style={s.royalRing}/><View style={s.royalBrand}><Text style={s.royalCrown}>♛</Text><Text style={s.royalWordmark}>Clipi Live</Text></View>
     <View style={s.identity}>
       <View style={s.photoColumn}><View style={premium?.frame?{borderWidth:3,borderRadius:64,borderColor:premium.frame==='jade'?'#50BD94':'#E7BF69'}:undefined}><AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel}/></View>{followAction}</View>
       <View style={{flex:1}}>
-        <Text style={s.profileName} numberOfLines={2}>{name}</Text>
+        <Text style={[s.profileName,nameStyle]} numberOfLines={2}>{name}</Text>
         {premium?.vip&&<Text style={s.followText}>{appText('الشارة الملكية')} · VIP</Text>}
         {(number!=null||onPhoto)&&<Text style={s.profileId}>{appText('معرّف الحساب')} · {number??'…'}</Text>}
       </View>
@@ -144,7 +145,7 @@ function SocialAccountCard({socialProfile,labels,...identity}){
     writing.current=true;generation.current++;setSaving(true);setError('');
     try{
       const profile={name:viewerName,avatar:viewerAvatar};
-      const body=action==='follow'?{op:'shortProfileFollow',following:!state.following}:{op:'shortFriend',action};
+      const body=action==='follow'?{op:'shortProfileFollow',following:!state.following}:{op:'shortFriend',action,followOnRequest:action==='request'};
       const result=await request('/account-number',{...body,owner,profile});
       if(mounted.current){generation.current++;setState(result);}
       onFollowChange();
@@ -159,24 +160,29 @@ function SocialAccountCard({socialProfile,labels,...identity}){
   }
   const followAction=owner!==viewer&&<><TouchableOpacity accessibilityRole="button"
     accessibilityState={{selected:!!state?.following,disabled:!state||saving}} disabled={!state||saving} onPress={()=>change('follow')} style={s.followAction}>
-    <Text style={s.followText}>{state?.following?labels.followed:labels.follow}</Text>
+    <Text style={s.followText}>{state?.following?labels.followed:state?.followsYou?appText('ردّ المتابعة'):labels.follow}</Text>
   </TouchableOpacity>
     {owner!=='clipi:official'&&!socialProfile.blocked.includes(owner)&&<>
       {friends==='none'&&friendButton('إضافة صديق','request')}
       {friends==='outgoing'&&<><Text style={s.socialLabel}>{appText('تم إرسال طلب الصداقة')}</Text>{friendButton('إلغاء الطلب','cancel')}</>}
       {friends==='incoming'&&<>{friendButton('قبول طلب الصداقة','accept')}{friendButton('رفض الطلب','decline')}</>}
-      {friends==='friends'&&<Text style={s.socialLabel}>{appText('صديق')}</Text>}
+      {friends==='friends'&&<TouchableOpacity accessibilityRole="button" style={s.followAction}
+        onPress={()=>socialProfile.openMessages?.({uid:owner,name:state?.displayName||identity.name})}>
+        <Text style={s.followText}>{appText('رسالة')}</Text>
+      </TouchableOpacity>}
     </>}
   </>;
-  return <IdentityCard {...identity} number={identity.number??state?.number} premium={state?.premium} followAction={followAction}>
+  const nameStyle=validNameStyle(state)?{color:state.color,fontSize:state.fontSize}:null;
+  return <IdentityCard {...identity} name={state?.displayName||identity.name} nameStyle={nameStyle}
+    number={identity.number??state?.number} premium={state?.premium} followAction={followAction}>
     <View style={s.socialCounts}>{['friends','followers','followingCount'].map(key=><TouchableOpacity key={key} accessibilityRole="button" onPress={()=>setList(key)}
       accessibilityLabel={labels[key]+' '+(state?.[key]??'…')} style={s.socialCount}>
       <Text style={s.socialValue}>{state?.[key]??'…'}</Text><Text style={s.socialLabel}>{labels[key]}</Text>
     </TouchableOpacity>)}</View>
     {owner===viewer&&<TouchableOpacity accessibilityRole="button" style={s.followAction} onPress={()=>setList('requests')}>
       <Text style={s.followText}>{requestsTitle}{state?.pendingCount?' · '+state.pendingCount:''}</Text></TouchableOpacity>}
-    {!!list&&<ProfilePeople key={list} kind={list} title={list==='requests'?requestsTitle:labels[list]} owner={owner}
-      request={request} blocked={socialProfile.blocked} onOpen={socialProfile.openPerson} onClose={()=>setList(null)}/>}
+    {!!list&&<ProfilePeople key={list+'|'+followRevision} kind={list} title={list==='requests'?requestsTitle:labels[list]} owner={owner}
+      request={request} blocked={socialProfile.blocked} onOpen={socialProfile.openPerson} onMessage={owner===viewer&&list==='friends'?socialProfile.openMessages:null} onClose={()=>setList(null)}/>}
     <HostLevels key={owner} owner={owner} request={request} locale={socialProfile.locale} initialOpen={socialProfile.fromRoom}/>
     {!!error&&<View><Text accessibilityRole="alert" style={s.socialLabel}>{appText(error)}</Text>
       <TouchableOpacity accessibilityRole="button" onPress={()=>setAttempt(n=>n+1)} style={s.followAction}><Text style={s.followText}>{appText(labels.retry)}</Text></TouchableOpacity>

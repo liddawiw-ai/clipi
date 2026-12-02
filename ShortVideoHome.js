@@ -149,7 +149,7 @@ function Clip({item,isCurrent,onSettled,playback,onHide,liveRooms,onVisitLive,on
   async function follow(){
     if(lock.current||!stats?.social)return;
     lock.current=true;
-    try{const v=await api('shortFollow',{following:!stats.following,profile:{name:viewer?.name,avatar:viewer?.avatar}});if(alive.current)setStats(prev=>({...prev,following:v.following}));onFollowChange?.();}
+    try{const v=await api('shortFollow',{following:!stats.following,profile:{name:viewer?.name,avatar:viewer?.avatar}});if(alive.current)setStats(prev=>({...prev,following:v.following,followsYou:v.followsYou,friends:v.friends}));onFollowChange?.();}
     catch(e){if(alive.current)setMessage(uiError(e,'تعذّرت المتابعة'));}finally{lock.current=false;}
   }
   const showing=dialog==='comments';
@@ -195,7 +195,7 @@ function Clip({item,isCurrent,onSettled,playback,onHide,liveRooms,onVisitLive,on
         {liveRoom&&onVisitLive&&<Pressable accessibilityRole="button" accessibilityLabel={appText('دخول البث المباشر')+' · '+authorName}
           style={{backgroundColor:'#992449',borderColor:'white',borderWidth:1,borderRadius:15,minHeight:44,marginBottom:6,paddingHorizontal:6,justifyContent:'center'}}
           onPress={()=>onVisitLive(liveRoom)}><Text style={{color:'white',fontSize:12}}>{appText('مباشر الآن')}</Text></Pressable>}
-        {stats?.social&&stats.owner!==viewer?.uid&&<Pressable accessibilityRole="button" accessibilityLabel={stats.following?(followLabels?.followed??appText('متابَع')):(followLabels?.follow??appText('متابعة'))} accessibilityState={{selected:!!stats.following}} onPress={follow} style={s.follow}><Text style={s.followText}>{stats.following?(followLabels?.followed??appText('متابَع')):(followLabels?.follow??appText('متابعة'))}</Text></Pressable>}</View>
+        {stats?.social&&stats.owner!==viewer?.uid&&<Pressable accessibilityRole="button" accessibilityLabel={stats.friends?(followLabels?.friends??appText('أصدقاء')):stats.following?(followLabels?.followed??appText('متابَع')):stats.followsYou?appText('ردّ المتابعة'):(followLabels?.follow??appText('متابعة'))} accessibilityState={{selected:!!stats.following}} onPress={follow} style={s.follow}><Text style={s.followText}>{stats.friends?(followLabels?.friends??appText('أصدقاء')):stats.following?(followLabels?.followed??appText('متابَع')):stats.followsYou?appText('ردّ المتابعة'):(followLabels?.follow??appText('متابعة'))}</Text></Pressable>}</View>
       <Button label={liked?appText('إلغاء الإعجاب'):appText('إعجاب')} selected={liked} onPress={()=>like()}>
         {liked?<Image source={redHeart} style={s.heart}/>:<Text style={s.icon}>♥</Text>}{likes!=null&&<Text style={s.count}>{likes}</Text>}
       </Button>

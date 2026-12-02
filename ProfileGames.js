@@ -27,7 +27,7 @@ function IconAction({symbol,label,onPress,selected=false,disabled=false}){
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected,disabled}} onPress={onPress} disabled={disabled} style={{width:44,height:44,alignItems:'center',justifyContent:'center',borderRadius:12,borderWidth:1,borderColor:colors.line,backgroundColor:selected?colors.green:'#21354a',opacity:disabled?.52:1}}><Text style={{fontSize:19,color:selected?'#20170c':colors.ink}}>{symbol}</Text></Pressable>;
 }
 const rules={ludo:'نزّل الحجر بالستة. ارجع حجر الخصم إذا وصلت لخانته خارج الخانات الآمنة. الستة تعطي رمية إضافية. يلزم العدد الدقيق لإيصال الأحجار الأربعة.',jackaroo:'على نفس الجهاز، اختر ورقة تمرّرها لشريكك عند التوزيع. الآس والملك ينزّلان حجرًا أو يتحركان ١ و١٣. الأربعة ترجع للخلف، السبعة تُقسَم بين حجرين، والجاك يبدّل حجرين. باقي الأوراق تتحرك بقيمتها والملكة ١٢. بعد تأمين أحجارك تلعب بأحجار زميلك.',pool:'المس القماش لتوجيه العصا، واختر القوة ثم اضرب. أول كرة ملوّنة تدخل بضربة صحيحة تحدد مجموعتك. بعد إنهاء مجموعتك أدخل الثمانية. الخطأ يعطي الخصم الكرة البيضاء باليد. إدخال الثمانية مبكرًا يخسّر الجولة.'};
-export function Play({g,me,names,send,busy,theme,kits=[],effects=[]}){
+export function Play({g,me,names,send,busy,theme,kits=[],effects=[],fastLudo=false}){
   const [cardIndex,setCardIndex]=useState(null),[piece,setPiece]=useState(null),[rollKey,setRollKey]=useState(0);
   const card=cardIndex===null?null:g.hands?.[me]?.[cardIndex];
   const previous=useRef(g);
@@ -65,7 +65,7 @@ export function Play({g,me,names,send,busy,theme,kits=[],effects=[]}){
     {pool?<BilliardTable kit={kits[g.turn]} theme={theme} game={g} me={me} locked={locked} send={send}/>:<>
       <View style={styles.row}>{names.map((name,i)=><View key={i} style={{flexDirection:'row-reverse',alignItems:'center',gap:4,paddingVertical:4,paddingHorizontal:8,borderRadius:9,borderWidth:1,borderColor:i===g.turn?'#BB872F':'#ded6c8',backgroundColor:i===g.turn?'#f9e8af':'#f7f3e9'}}>
         <View style={{width:9,height:9,borderRadius:5,backgroundColor:colorForSeat(g,i)}}/><Text style={{color:'#283d32',fontSize:12}}>{name+'  '+secured(i)+'/4'}</Text></View>)}</View>
-      <View style={{flex:1,minHeight:0,justifyContent:"center",alignItems:"center"}}><Board fitHeight kits={kits} viewerSeat={Math.max(0,me)} theme={theme} game={g} selectedPiece={piece} legalOptions={locked?[]:eligible} hintOption={piece!=null&&matches.length===1?matches[0].id:null} onPiece={tapPawn}/></View>
+      <View style={{flex:1,minHeight:0,justifyContent:"center",alignItems:"center"}}><Board fitHeight fastLudo={fastLudo} kits={kits} viewerSeat={Math.max(0,me)} theme={theme} game={g} selectedPiece={piece} legalOptions={locked?[]:eligible} hintOption={piece!=null&&matches.length===1?matches[0].id:null} onPiece={tapPawn}/></View>
       {!jack&&<View style={{flexDirection:'row-reverse',alignItems:'center',gap:6,height:68,flexShrink:0,overflow:'hidden'}}>
         <View style={{width:70,height:68,flexShrink:0,alignItems:'center',justifyContent:'center'}}><Pressable accessibilityLabel={appText('ارمِ النرد')} disabled={busy||!myTurn||!!g.die} onPress={()=>send({type:'roll'})}><Die value={lastDie||(myTurn?5:0)} rollKey={rollKey} royal={kits[g.turn]}/></Pressable></View>
         <View style={{flex:1,minWidth:0,height:68,justifyContent:'center',alignItems:'flex-start'}}>

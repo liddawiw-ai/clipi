@@ -78,8 +78,8 @@ function tokenGroups(game){
   }));
   return [...clusters.values()];
 }
-const hopMs=210;
-const motionDuration=(kind,route)=>kind==='ludo'?(route.length-1)*hopMs:420;
+const hopMs=fastLudo=>fastLudo?105:210;
+const motionDuration=(kind,route,fastLudo)=>kind==='ludo'?(route.length-1)*hopMs(fastLudo):420;
 const disk = (size,color) => ({width:size,height:size,borderRadius:size/2,backgroundColor:color});
 function Piece({tone,diameter:d,piece,selected,available,stacked,sculpted=false}){
   return <View pointerEvents="none" style={[disk(d,selected?'#F9DD88':available?'#FCF2CE':tone.shadow),s.center,{
@@ -98,7 +98,7 @@ function Piece({tone,diameter:d,piece,selected,available,stacked,sculpted=false}
 }
 
 // A stack of identical square positions opens large, individually labeled selectors.
-export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=null,theme,kits=[],viewerSeat=0,fitHeight=false}){
+export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=null,theme,kits=[],viewerSeat=0,fitHeight=false,fastLudo=false}){
   const {width}=useWindowDimensions();
   const [space,setSpace]=useState(0),[size,setSize]=useState(0),[open,setOpen]=useState(null),[motion,setMotion]=useState([]);
   const quarter=((game.kind==='ludo'?3:1)-corner(game,viewerSeat)+4)%4;
@@ -115,8 +115,8 @@ export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=n
       changed.push({seat,piece,route});
     }));
     if(!changed.length){setMotion([]);return;}
-    setMotion(changed);const timer=setTimeout(()=>setMotion([]),Math.max(...changed.map(m=>motionDuration(game.kind,m.route)))+45);return()=>clearTimeout(timer);
-  },[game.kind,game.count,JSON.stringify(game.pieces)]);
+    setMotion(changed);const timer=setTimeout(()=>setMotion([]),Math.max(...changed.map(m=>motionDuration(game.kind,m.route,fastLudo)))+45);return()=>clearTimeout(timer);
+  },[game.kind,game.count,fastLudo,JSON.stringify(game.pieces)]);
   const ludo=game.kind==='ludo',seat=activeSeat(game);
   const groups=useMemo(()=>tokenGroups(game).map(group=>{const [x,y]=rotate([group.x,group.y],quarter);return {...group,x,y};}),[game,quarter]);
   const options=useMemo(()=>legalOptions??choices(game),[legalOptions,game]);
@@ -156,7 +156,7 @@ export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=n
           onPress={()=>legal.length===1?select(legal[0]):setOpen(old=>old===group.key?null:group.key)}
           style={[s.spot,pos,{zIndex:2},moving&&group.pieces.length===1&&{opacity:0}]}>{glyph}</Pressable>;
       })}
-      {motion.map(({seat,piece,route})=><MotionPawn key={seat+'/'+piece} {...{seat,piece,route:route.map(p=>rotate(p,quarter)),game,pixels}}/>)}
+      {motion.map(({seat,piece,route})=><MotionPawn key={seat+'/'+piece} {...{seat,piece,route,quarter,game,pixels,fastLudo}}/>)}
       {targets.map(([x,y],i)=>{
         const d=pixels*(ludo?.050:.041);
         return <View key={'hint'+i} pointerEvents="none" style={[s.destination,{left:x*pixels-d/2,top:y*pixels-d/2,width:d,height:d,borderRadius:d/2}]}/>;
@@ -171,18 +171,19 @@ export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=n
     </View>}
   </View>;
 }
-function MotionPawn({seat,piece,route,game,pixels}){
+function MotionPawn({seat,piece,route,quarter,game,pixels,fastLudo}){
   const point=useRef(new Animated.ValueXY()).current;
   useEffect(()=>{
-    point.setValue({x:route[0][0]*pixels,y:route[0][1]*pixels});
-    const steps=route.slice(1).flatMap(([x,y],i)=>{
-      const [px,py]=route[i];
+    const path=route.map(point=>rotate(point,quarter));
+    point.setValue({x:path[0][0]*pixels,y:path[0][1]*pixels});
+    const steps=path.slice(1).flatMap(([x,y],i)=>{
+      const [px,py]=path[i];
       const hop=game.kind==='ludo';
       const positions=hop?[[.5*(px+x),.5*(py+y)-.038],[x,y]]:[[x,y]];
-      return positions.map(([a,b])=>Animated.timing(point,{toValue:{x:a*pixels,y:b*pixels},duration:hop?hopMs/2:420/Math.max(1,route.length-1),useNativeDriver:true}));
+      return positions.map(([a,b])=>Animated.timing(point,{toValue:{x:a*pixels,y:b*pixels},duration:hop?hopMs(fastLudo)/2:420/Math.max(1,path.length-1),useNativeDriver:true}));
     });
     const animation=Animated.sequence(steps);animation.start();return ()=>animation.stop();
-  },[route,pixels,game.kind,point]);
+  },[route,quarter,pixels,game.kind,fastLudo,point]);
   const d=pixels*(game.kind==='ludo'?.060:.044);
   return <Animated.View pointerEvents="none" style={{position:'absolute',left:-d/2,top:-d/2,transform:point.getTranslateTransform(),zIndex:5}}><Piece sculpted={game.kind==='ludo'} tone={seats[corner(game,seat)]} diameter={d} piece={piece}/></Animated.View>;
 }

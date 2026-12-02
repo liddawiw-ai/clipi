@@ -10,6 +10,8 @@ import {BroadcastName,PreviousRooms,openPreviousBroadcast} from './BroadcastRoom
 import * as FileSystem from 'expo-file-system';
 import {accountLabels} from './AccountLabels';
 import PkChallenges from './PkChallenges';
+import DirectMessages from './DirectMessages';
+import {defaultNameStyle,nameColors,nameSizes,validNameStyle} from './profile-name-style.mjs';
 import {PkOpponent,PkScore,useActivePk} from './PkStage';
 import AudioRoomGame,{RoomGamePicker} from './AudioRoomGame';
 import WelcomeScreen from './WelcomeScreen';
@@ -666,7 +668,7 @@ const mediaStyles=StyleSheet.create({
   videoStatus:{marginTop:140,color:'#FFF',textShadowColor:'#10241D',textShadowOffset:{width:0,height:1},textShadowRadius:3},
   notice:{alignItems:'center'},
   requests:{maxHeight:110,backgroundColor:theme.paper},
-  guest:{position:'absolute',right:12,bottom:185,width:116,height:150,zIndex:2,overflow:'hidden',borderRadius:12,borderWidth:2,borderColor:GOLD},
+  guest:{position:'absolute',end:12,bottom:185,width:116,maxWidth:'29%',aspectRatio:116/150,zIndex:2,overflow:'hidden',borderRadius:12,borderWidth:2,borderColor:GOLD},
 });
 
 const RoomHeader=Platform.OS==='ios'?SafeAreaView:View;
@@ -750,7 +752,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const fx=effects[0];
   function finishGift(){setEffects(queue=>queue.slice(1))}
   const entrance=useRoomEntrances(minimized,blocked);
-  const membership=useRoomSession(room.id,isHost?(room.ownerName||username):username,equipped,entrance.add,reason=>{if(closingByHostRef.current){exitRoomOnce();return;}if(exitHandledRef.current)return;Alert.alert(appText('الغرفة'),uiError(reason));exitRoomOnce()},avatar,isHost?room.initialGame:null);
+  const membership=useRoomSession(room.id,isHost?(room.ownerName||username):username,equipped,entrance.add,reason=>{if(closingByHostRef.current){exitRoomOnce();return;}if(exitHandledRef.current)return;Alert.alert(appText('الغرفة'),uiError(reason));exitRoomOnce()},avatar,isHost?room.initialGame:null,minimized);
   const audioTable=membership.state?.audioTable,roomGame=audioTable?.kind;
   const pk=useActivePk(membership.state?.pk);
   useEffect(()=>{
@@ -773,8 +775,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const people=(membership.state?.people||[]).map(person=>person.uid===room.ownerUid?{...person,avatar:hostPhoto}:person);
   const guests=Object.fromEntries(people.filter(p=>p.uid!==room.ownerUid&&p.seat>0).map(p=>[p.uid,p.name]));
   const self=people.find(p=>p.uid===userId);
-  const onStage=audio?audioSlot(self,room.ownerUid)!==null:!!self?.seat;
-  const isGuest=Boolean(self?.seat&&!self?.muted);
+  const onStage=audio?audioSlot(self,room.ownerUid)!==null:(self?.seat??0)>0;
+  const isGuest=onStage&&!self?.muted;
   const videoCanPublish=isHost?(self?.seat??0)>=0:isGuest;
   const audioCanPublish=onStage&&!self?.muted;
   useStartInvites(!!(inviteFriends&&isHost&&(mediaControls?.micOn||mediaControls?.cameraOn)),membership.act);
@@ -943,12 +945,16 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   },[room.id,admitted]);
   const [guestMedia,setGuestMedia]=useState({mic:false,camera:false});
   function stagePanel(){
-    if(!isHost)return onStage?null:<Small title={requested?appText('إلغاء الطلب'):appText('طلب مقعد')} onPress={()=>{
-      if(requested){void act('cancel');return}
-      Alert.alert(appText('طلب مقعد'),appText('اختر ما تريد تشغيله عند قبول طلبك.'),[
+    if(!isHost)return <Small title={appText(onStage?'إنهاء الاتصال':requested?'إلغاء الاتصال':'اتصال بالمضيف')} onPress={()=>{
+      if(onStage||requested){void act(onStage?'stepDown':'cancel');return}
+      function call(callMode){
+        setGuestMedia({mic:true,camera:callMode==='video'});
+        void act('request',{callMode});
+      }
+      Alert.alert(appText('اتصال بالمضيف'),appText('اختر ما تريد تشغيله عند قبول طلبك.'),[
         {text:appText('إلغاء'),style:'cancel'},
-        {text:appText('صوت فقط'),onPress:()=>{setGuestMedia({mic:true,camera:false});void act('request')}},
-        {text:appText('صوت وكاميرا'),onPress:()=>{setGuestMedia({mic:true,camera:true});void act('request')}}
+        {text:appText('صوت فقط'),onPress:()=>call('audio')},
+        {text:appText('صوت وكاميرا'),onPress:()=>call('video')}
       ]);
     }}/>;
 
@@ -976,6 +982,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   async function blockUser(uid){
     try{
       await firestore().collection('users').doc(userId).collection('blocked').doc(uid).set({createdAt:firestore.FieldValue.serverTimestamp()});
+      await mediaRequest('/account-number',{op:'dmBlock',peer:uid,blocked:true}).catch(()=>{});
       Alert.alert(appText('تم الحظر'));
     }catch(error){Alert.alert(appText('تعذر الحظر'),uiError(error))}
   }
@@ -1083,6 +1090,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
               catch(e){Alert.alert(appText('ثيم الغرفة'),uiError(e))}
             }}/>
           </>:<>
+            {audio&&isHost&&!officialHelp&&<RoomOption title={appText('نوع الغرفة')} onPress={()=>setRoomMenu('roomGames')}/>}
             <Text style={S.muted}>{appText(room.type==='video'?'معرّف البث':'معرّف الغرفة')}</Text>
             <Text selectable style={S.muted}>{publicRoomNumber===null?appText('جارٍ تحميل الرقم…'):publicRoomNumber||appText('الرقم غير متاح حاليًا')}</Text>
             <RoomOption title={appText("مشاركة الغرفة")} onPress={()=>{
@@ -1108,7 +1116,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
               {canEditCover&&<RoomOption title={appText('تغيير غلاف البث')} onPress={()=>setRoomMenu('cover')}/>}
               <RoomOption title={broadcast.invite} onPress={()=>setRoomMenu('friends')}/>
               {canApprove&&<RoomOption title={appText('المحظورون من الغرفة')} onPress={()=>setRoomMenu('bans')}/>}
-              {audio&&isHost&&!officialHelp&&<RoomOption title={appText('نوع الغرفة')} onPress={()=>setRoomMenu('roomGames')}/>}
               {audio&&<MicFreedom label={broadcast.free} locale={locale} value={micFree} known={micModeKnown} disabled={roomActionPending||!micModeKnown} onChange={value=>updateRoomSettings({micFree:value})}/>}
               <RoomOption title={appText('الكلمات المحظورة')} onPress={()=>{setFilterDraft((membership.state.words||[]).join('\n'));setRoomMenu('filter')}}/>
               <RoomOption title={appText('مهلة الدردشة')+' · '+(membership.state?.slow||0)+' '+appText('ثانية')}
@@ -1191,6 +1198,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           </TouchableOpacity>
         </View>
         {!minimized&&!audio&&mediaControls&&<View style={S.cameraActions}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText(mediaControls.micOn?'كتم الميكروفون':'تشغيل الميكروفون')}
+            disabled={mediaControls.busy||!!self?.muted} style={S.roomMenuTrigger} onPress={mediaControls.mic}>
+            <Text style={[S.roomControlGlyph,S.onVideo]}>{mediaControls.micOn?'🎙':'🔇'}</Text>
+          </TouchableOpacity>
           {mediaControls.cameraOn&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={appText("تبديل الكاميرا")} disabled={mediaControls.busy}
             style={S.roomMenuTrigger} onPress={mediaControls.flip}><Text style={[S.roomControlGlyph,S.onVideo]}>⟲</Text></TouchableOpacity>}
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={mediaControls.cameraOn?appText("إغلاق الكاميرا"):appText("تشغيل الكاميرا")} disabled={mediaControls.busy}
@@ -1210,10 +1221,13 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     </View>
     <View pointerEvents="none" style={{flex:1}}/>
 
+    {canApprove&&!audio&&requests.length>0&&!keyboardOn&&<View style={S.roomSeatAction}>
+      <Small title={appText('طلبات الاتصال')+' · '+requests.length} onPress={()=>setStagePanelVisible(value=>!value)}/>
+    </View>}
     {canApprove&&stagePanelVisible&&!keyboardOn&&<ScrollView style={mediaStyles.requests}>
-      {!requests.length&&<Text style={S.white}>{appText("لا توجد طلبات مايك")}</Text>}
+      {!requests.length&&<Text style={S.white}>{appText(audio?'لا توجد طلبات مايك':'لا توجد طلبات اتصال')}</Text>}
       {requests.map(item=><View key={item.uid} style={S.seatRequest}>
-        <Text numberOfLines={1} style={S.white}>{item.name}</Text>
+        <Text numberOfLines={1} style={S.white}>{item.name}{item.callMode?' · '+appText(item.callMode==='video'?'صوت وكاميرا':'صوت فقط'):''}</Text>
         <Small title={appText("قبول")} onPress={()=>act('approve',{uid:item.uid})}/>
         <Small title={appText("رفض")} onPress={()=>act('reject',{uid:item.uid})}/>
       </View>)}
@@ -1224,7 +1238,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         <Text style={S.gold} numberOfLines={2}>{appText('رسالة مثبّتة')} · {membership.state.pinned.text}</Text>
       </TouchableOpacity>}
     {chatVisible&&membership.state.slow>0&&<Text style={S.tiny}>{appText('مهلة الدردشة')} · {membership.state.slow} {appText('ثانية')}</Text>}
-    {chatVisible&&!keyboardOn&&<ScrollView ref={chatRef} style={S.chat} contentContainerStyle={{padding:7}}><Text style={S.tiny}>{appText("اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.")}</Text>{[...legacyChat,...(membership.state?.chat||[])].filter(m=>!blocked.includes(m.userUid)).map(m=><TouchableOpacity key={m.id} onLongPress={()=>moderateMessage(m)} style={S.bubble}><Text style={S.white}><Text style={{color:GOLD}}>{m.userName||appText('مستخدم')}: </Text>{m.text}</Text></TouchableOpacity>)}</ScrollView>}
+    {chatVisible&&!keyboardOn&&<ScrollView ref={chatRef} style={[S.chat,!audio&&Object.keys(guests).length>0&&{marginEnd:'33%'}]} contentContainerStyle={{padding:7}}><Text style={S.tiny}>{appText("اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.")}</Text>{[...legacyChat,...(membership.state?.chat||[])].filter(m=>!blocked.includes(m.userUid)).map(m=><TouchableOpacity key={m.id} onLongPress={()=>moderateMessage(m)} style={S.bubble}><Text style={S.white}><Text style={{color:GOLD}}>{m.userName||appText('مستخدم')}: </Text>{m.text}</Text></TouchableOpacity>)}</ScrollView>}
     <RoomGiftSheet recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId} allowSelf={allowSelfGift}
         act={membership.act} onSelect={openGifts}/>} visible={giftOpen&&!minimized} recipientReady={recipientReady}
       gifts={GIFTS} allLabel="الكل" translate={appText}
@@ -1263,7 +1277,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           onPress={()=>{Keyboard.dismiss();setGiftOpen(false);setGamePanel('picker')}}>
           <Image accessible={false} source={greedyStarCover} resizeMode="cover" style={S.gameThumbnail}/>
         </RoomAction>}
-        {!audio&&isHost&&!keyboardOn&&<RoomAction icon="PK" label="PK" onPress={()=>setPkOpen(true)}/>}
+        {!audio&&isHost&&!keyboardOn&&<RoomAction icon={membership.state.pkInvitationCount>0?'PK '+membership.state.pkInvitationCount:'PK'} label="PK" onPress={()=>setPkOpen(true)}/>}
         <RoomAction icon="🎁" label={appText("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
@@ -1484,6 +1498,7 @@ export default function App(){
   const searchMemory=useRef({});
 
   const [shortAuthor,setShortAuthor]=useState(null);
+  const [messagePeer,setMessagePeer]=useState(null);
   const [roomProfileUid,setRoomProfileUid]=useState(null);
   const [inviteAll,setInviteAll]=useState(false),[inviteRoomId,setInviteRoomId]=useState(null);
   const [broadcastName,setBroadcastName]=useState('');
@@ -1548,6 +1563,9 @@ export default function App(){
   useEffect(()=>{if(user?.uid)numbers().catch(e=>setNumberError(uiError(e)));else setIdentity(null)},[user?.uid,page]);
   const numberAction=(op,n)=>numbers(op,n).catch(e=>Alert.alert(appText('أرقام كليبي'),uiError(e)));
 
+  const [nameStyle,setNameStyle]=useState(defaultNameStyle);
+  const [savingProfileEdit,setSavingProfileEdit]=useState(false);
+  const profileEditLock=useRef(false),nameStyleChanged=useRef(false);
   const [name,setName]=useState(''),[phone,setPhone]=useState(''),[country,setCountry]=useState(0),[countriesOpen,setCountriesOpen]=useState(false),[accepted,setAccepted]=useState(false);
   const [loginMethod,setLoginMethod]=useState('email');
   const [emailMode,setEmailMode]=useState('login');
@@ -1689,7 +1707,7 @@ export default function App(){
   const backAction=useRef(null);
   const isEntry=p=>['loading','login','verify'].includes(p);
   function snapshot(){
-    return {page:pageRef.current,author:shortAuthor,roomUid:roomProfileUid,short:initialShort,room:activeRoom?.id,mini};
+    return {page:pageRef.current,peer:messagePeer,author:shortAuthor,roomUid:roomProfileUid,short:initialShort,room:activeRoom?.id,mini};
   }
   function remember(){
     const trail=itinerary.current;
@@ -1705,7 +1723,7 @@ export default function App(){
     if(!entry)return false;
     remember();
     trail.index=index;
-    setShortAuthor(entry.author);setRoomProfileUid(entry.roomUid);setInitialShort(entry.short);
+    setMessagePeer(entry.peer??null);setShortAuthor(entry.author);setRoomProfileUid(entry.roomUid);setInitialShort(entry.short);
     if(activeRoomRef.current?.id&&activeRoomRef.current.id===entry.room)setMini(entry.mini);
     showPage(entry.page);
     return true;
@@ -1790,7 +1808,7 @@ export default function App(){
         currentSessionUidRef.current=u?.uid;
         leaveOpeningRoom();
         closeUpload();setLoginLanguages(false);
-        selectedEmoji.current=null;setAvatar('👤');
+        selectedEmoji.current=null;setAvatar('👤');setNameStyle(defaultNameStyle);nameStyleChanged.current=false;
         setBalance({welcome:WELCOME,purchased:0,owner:0});
         setOwnerDemo(false);setOwnerGranted(false);
         setInventory(['👑 إطار فاخر','🏎️ دخول سيارة فاخرة']);
@@ -1879,7 +1897,12 @@ export default function App(){
   useEffect(()=>{
     if(!user?.uid){setBlockedUsers([]);return;}
     const unsub=firestore().collection('users').doc(user.uid).collection('blocked').onSnapshot(
-      snapshot=>setBlockedUsers(snapshot.docs.map(doc=>doc.id)),
+      snapshot=>{
+        if(auth().currentUser?.uid!==user.uid)return;
+        const peers=snapshot.docs.map(doc=>doc.id);
+        setBlockedUsers(peers);
+        for(let i=0;i<peers.length;i+=64)void mediaRequest('/account-number',{op:'dmBlockSync',peers:peers.slice(i,i+64)}).catch(()=>{});
+      },
       error=>console.warn('Blocked users:',error.message)
     );
     return unsub;
@@ -1888,11 +1911,12 @@ export default function App(){
     if(!user?.uid||!uid)return;
     try{
       await firestore().collection('users').doc(user.uid).collection('blocked').doc(uid).delete();
+      if(auth().currentUser?.uid===user.uid)await mediaRequest('/account-number',{op:'dmBlock',peer:uid,blocked:false}).catch(()=>{});
       Alert.alert(appText('تم'),appText('أزلنا هذا الحساب من قائمة الحظر لديك'));
     }catch(error){Alert.alert(appText('تعذر إلغاء الحظر'),uiError(error))}
   }
   function deleteAccount(){go('deleteAccount')}
-  async function saveProfile(u,label,editing=false){
+  async function saveProfile(u,label,editing=false,appearance){
     if(!u?.uid)throw new Error(appText('يرجى تسجيل الدخول أولًا'));
     if(!editing&&(await firestore().collection('users').doc(u.uid).get()).exists)return;
     const displayName=(label||u.displayName||'مستخدم').trim();
@@ -1900,7 +1924,27 @@ export default function App(){
     const update={displayName,updatedAt:firestore.FieldValue.serverTimestamp()};
     if(!editing||selectedEmoji.current)update.avatar=selectedEmoji.current||avatar;
     await firestore().collection('users').doc(u.uid).set(update,{merge:true});
-    if(auth().currentUser?.uid===u.uid){setName(displayName);indexPublicName(displayName);}
+    if(auth().currentUser?.uid===u.uid){
+      setName(displayName);
+      if(appearance){
+        const result=await mediaRequest('/account-number',{op:'shortProfileSocial',owner:u.uid,nameStyle:appearance,profile:{name:displayName,avatar}});
+        if(!validNameStyle(result)||result.color!==appearance.color||result.fontSize!==appearance.fontSize)
+          throw Error(appText('تعذّر حفظ مظهر الاسم'));
+        if(auth().currentUser?.uid===u.uid)setFollowRevision(revision=>revision+1);
+      }else indexPublicName(displayName);
+    }
+  }
+  async function saveProfileEdit(){
+    if(!user||profileEditLock.current)return;
+    if(!name.trim()){Alert.alert(appText('أدخل الاسم'));return;}
+    profileEditLock.current=true;setSavingProfileEdit(true);
+    try{
+      await saveProfile(user,name.trim(),true,nameStyleChanged.current?nameStyle:undefined);
+      if(auth().currentUser?.uid!==user.uid)return;
+      nameStyleChanged.current=false;
+      Alert.alert(appText('تم الحفظ'));
+    }catch(error){if(auth().currentUser?.uid===user.uid)Alert.alert(appText('خطأ'),uiError(error));}
+    finally{profileEditLock.current=false;setSavingProfileEdit(false);}
   }
   async function emailLogin(){
     if(busy)return;
@@ -2184,10 +2228,10 @@ export default function App(){
       {id:'home',icon:'⌂',label:appText('الرئيسية')},
       {id:'rooms',icon:'◫',label:appText('الغرف')},
       {id:'create',icon:'+',label:appText('رفع فيديو')},
-      {id:'store',icon:'◇',label:appText('المتجر')},
+      {id:'inbox',icon:'✉',label:appText('الرسائل')},
       {id:'profile',icon:'◎',label:appText('حسابي')}
     ];
-    const current=page==='profileEdit'||page==='accountSettings'||page==='accountLanguage'||page==='earningsWallet'?'profile':page;
+    const current=page==='profileEdit'||page==='accountSettings'||page==='accountLanguage'||page==='earningsWallet'?'profile':page==='conversation'?'inbox':page;
     return <ClipiDock items={items} page={current} onNavigate={destination=>{
       if(destination==='home'||destination==='rooms'){setDiscoveryFilter('all');setRoomSearch('')}
       if(destination==='create'){stopShortPlayback();Keyboard.dismiss();setUploadOpen(true);return}
@@ -2197,7 +2241,11 @@ export default function App(){
   function layout(title,children,back){return <View style={S.page}><StatusBar barStyle="dark-content"/>{header(title,back)}<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.content}>{children}</ScrollView>{nav()}</View>}
   const visibleNumber=identity?.uid===user?.uid?identity:null;
   const onFollowChange=()=>setFollowRevision(n=>n+1);
-  const socialProfile=owner=>({request:mediaRequest,locale,fromRoom:!!activeRoom&&mini&&roomProfileUid===owner,owner,viewer:user?.uid,viewerName:name||user?.displayName,viewerAvatar:avatar,blocked:blockedUsers,openPerson,followRevision,onFollowChange});
+  const socialProfile=owner=>({request:mediaRequest,locale,fromRoom:!!activeRoom&&mini&&roomProfileUid===owner,owner,viewer:user?.uid,viewerName:name||user?.displayName,viewerAvatar:avatar,blocked:blockedUsers,openPerson,openMessages,followRevision,onFollowChange});
+  function openMessages(peer){
+    if(!peer?.uid||peer.uid===user?.uid||blockedUsers.includes(peer.uid))return;
+    setMessagePeer(peer);go('conversation',true);
+  }
   function openPerson(person){
     if(person.uid===user.uid){setRoomProfileUid(null);go('profile');return;}
     setRoomProfileUid(null);setShortAuthor({uid:person.uid,name:person.name,avatar:person.avatar});go('shortAuthor',true);
@@ -2240,6 +2288,18 @@ export default function App(){
   if(registrationAge.form)return registrationAge.form;
   if(page==='loading'||(!user&&!['login','verify'].includes(page)))return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>{appText("Clipi · تحميل الحساب...")}</Text></View>;
   if(page==='diamondShop')return layout(appText('شراء الماس'),<DiamondShop uid={user.uid} isCurrentUser={uid=>auth().currentUser?.uid===uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} externalAllowed={Constants.expoConfig?.extra?.directCheckout===true&&(Platform.OS==='android'||(Platform.OS==='ios'&&Constants.expoConfig?.extra?.internalIosCheckout===true))}/>,back);
+  if(page==='inbox'||page==='conversation'){
+    const peer=page==='conversation'?messagePeer:null;
+    return <HubScreen scrollable={false} title={peer?.name||appText('الرسائل')} action={{label:menu.back,onPress:back}} dock={nav()}>
+      <DirectMessages key={user.uid+'|'+(peer?.uid||'inbox')} uid={user.uid} peer={peer}
+        request={async(path,body,signal)=>{
+          if(auth().currentUser?.uid!==user.uid)throw Error(appText('انتهت جلسة الدخول'));
+          const result=await mediaRequest(path,body,signal);
+          if(auth().currentUser?.uid!==user.uid)throw Error(appText('انتهت جلسة الدخول'));
+          return result;
+        }} blocked={blockedUsers} onSelect={openMessages}/>
+    </HubScreen>;
+  }
   if(page==='earningsWallet')return <EarningsWalletScreen request={supportRequest} onBack={back}/>;
   if(page==='login'||page==='verify')return <View style={{flex:1,backgroundColor:theme.canvas}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.content}>
     <LoginCover image={require('./assets/clipi-icon.png')}/>{page==='verify'&&languageButton}<View style={{backgroundColor:theme.paper,borderRadius:24,padding:18}}>
@@ -2453,7 +2513,13 @@ export default function App(){
       <HubRows items={[
         ...(supervision?.manage||supervision?.supervise?[{label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')+(supervision.unread?' · '+supervision.unread:''),onPress:()=>go('supervisors')}]:[]),
         ...(supervision?.failed?[{label:appText('تحديث صلاحيات الحساب'),onPress:retryAccess}]:[]),
-        {label:menu.edit,onPress:()=>go('profileEdit')},
+        {label:menu.edit,onPress:()=>{
+          const uid=user.uid;nameStyleChanged.current=false;setNameStyle(defaultNameStyle);go('profileEdit');
+          void mediaRequest('/account-number',{op:'shortProfileSocial',owner:uid}).then(profile=>{
+            if(auth().currentUser?.uid===uid&&pageRef.current==='profileEdit'&&validNameStyle(profile))
+              setNameStyle(current=>nameStyleChanged.current?current:{color:profile.color,fontSize:profile.fontSize});
+          }).catch(()=>{});
+        }},
         {label:menu.changeLanguage,onPress:()=>go('accountLanguage')},
         {label:appText('صندوق الوارد والدعم'),onPress:()=>go('help')},
         {label:appText('طلب حذف الحساب'),destructive:true,onPress:deleteAccount},
@@ -2469,7 +2535,18 @@ export default function App(){
       ]}/>
     </HubScreen>;
   }
-  if(page==='profileEdit')return layout(menu.edit,<>{myProfile}<AccountLinks key={user.uid} uid={user.uid} locale={locale}/><Btn color={ORANGE} title={appText("💼 محفظة النقاط والأرباح")} onPress={()=>go('earningsWallet')}/><Text style={S.label}>{appText("الاسم")}</Text><TextInput style={S.input} value={name} onChangeText={setName}/><Text style={S.label}>{appText("الصورة الرمزية")}</Text><View style={S.giftGrid}>{AVATARS.map(a=><TouchableOpacity key={a} style={S.avatarChoice} onPress={()=>{if(!pickingPhoto.current){selectedEmoji.current=a;setAvatar(a)}}}><Text style={{fontSize:29}}>{a}</Text></TouchableOpacity>)}</View><Btn title={appText("حفظ الاسم والصورة")} onPress={async()=>{try{if(!name.trim())throw Error(appText('أدخل الاسم'));await saveProfile(user,name.trim(),true);Alert.alert(appText('تم الحفظ'))}catch(e){Alert.alert(appText('خطأ'),uiError(e))}}}/>{__DEV__&&<View style={S.panel}><Text style={S.title}>{appText("👑 معاينة المالك فقط")}</Text><Text style={S.muted}>{appText("زر غير محمي ويجب إزالته قبل النشر. لا يجوز منح رصيد مالي من التطبيق.")}</Text><Btn title={ownerDemo?appText('إيقاف معاينة المالك'):appText('تفعيل 100,000,000 تجريبية')} color="#946e2c" onPress={toggleOwnerDemo}/></View>}<View style={S.panel}><Text style={S.title}>{appText("🚫 الحسابات المحظورة (")}{blockedUsers.length})</Text>{blockedUsers.length===0?<Text style={S.muted}>{appText("لا توجد حسابات محظورة")}</Text>:blockedUsers.map(uid=><View key={uid} style={{marginBottom:9}}><Text style={S.muted}>{appText("المستخدم: ")}{uid.slice(0,14)}...</Text><Btn title={appText("إلغاء الحظر")} color={theme.sea} onPress={()=>unblockUser(uid)}/></View>)}</View><Text style={S.muted}>{appText("حذف الحساب في هذه النسخة غير شامل للمحادثات والبلاغات القديمة، ويجب تشغيل خدمة حذف بيانات كاملة قبل إطلاق التطبيق للعامة.")}</Text><Btn title={appText("حذف حسابي")} color={theme.peach} onPress={deleteAccount}/><Btn title={appText("تسجيل الخروج")} color={theme.secondary} onPress={logout}/></>,back);
+  if(page==='profileEdit')return layout(menu.edit,<>{myProfile}<AccountLinks key={user.uid} uid={user.uid} locale={locale}/><Btn color={ORANGE} title={appText("💼 محفظة النقاط والأرباح")} onPress={()=>go('earningsWallet')}/><Text style={S.label}>{appText("الاسم")}</Text><TextInput style={S.input} value={name} onChangeText={setName}/>
+    <View style={{backgroundColor:'#28163F',padding:12,borderRadius:12}}><Text style={[{textAlign:'center',fontWeight:'800'},nameStyle]}>{name||appText('الاسم')}</Text></View>
+    <Text style={S.label}>{appText('لون الاسم')}</Text>
+    <View style={S.giftGrid}>{nameColors.map(([color,label])=><TouchableOpacity key={color} accessibilityRole="button"
+      accessibilityLabel={appText(label)} accessibilityState={{selected:nameStyle.color===color}}
+      style={[S.avatarChoice,{backgroundColor:color,borderColor:theme.ink,borderWidth:nameStyle.color===color?2:0}]}
+      disabled={savingProfileEdit} onPress={()=>{nameStyleChanged.current=true;setNameStyle(current=>({...current,color}));}}><Text style={{color:theme.ink}}>{nameStyle.color===color?'✓':''}</Text></TouchableOpacity>)}</View>
+    <Text style={S.label}>{appText('حجم الاسم')}</Text>
+    <View style={S.giftGrid}>{nameSizes.map(([fontSize,label])=><TouchableOpacity key={fontSize} accessibilityRole="button"
+      accessibilityState={{selected:nameStyle.fontSize===fontSize}} style={S.avatarChoice}
+      disabled={savingProfileEdit} onPress={()=>{nameStyleChanged.current=true;setNameStyle(current=>({...current,fontSize}));}}><Text style={{color:theme.ink}}>{nameStyle.fontSize===fontSize?'✓ ':''}{appText(label)}</Text></TouchableOpacity>)}</View>
+    <Text style={S.label}>{appText("الصورة الرمزية")}</Text><View style={S.giftGrid}>{AVATARS.map(a=><TouchableOpacity key={a} style={S.avatarChoice} onPress={()=>{if(!pickingPhoto.current){selectedEmoji.current=a;setAvatar(a)}}}><Text style={{fontSize:29}}>{a}</Text></TouchableOpacity>)}</View><Btn title={appText("حفظ الاسم والصورة")} disabled={savingProfileEdit} onPress={saveProfileEdit}/>{__DEV__&&<View style={S.panel}><Text style={S.title}>{appText("👑 معاينة المالك فقط")}</Text><Text style={S.muted}>{appText("زر غير محمي ويجب إزالته قبل النشر. لا يجوز منح رصيد مالي من التطبيق.")}</Text><Btn title={ownerDemo?appText('إيقاف معاينة المالك'):appText('تفعيل 100,000,000 تجريبية')} color="#946e2c" onPress={toggleOwnerDemo}/></View>}<View style={S.panel}><Text style={S.title}>{appText("🚫 الحسابات المحظورة (")}{blockedUsers.length})</Text>{blockedUsers.length===0?<Text style={S.muted}>{appText("لا توجد حسابات محظورة")}</Text>:blockedUsers.map(uid=><View key={uid} style={{marginBottom:9}}><Text style={S.muted}>{appText("المستخدم: ")}{uid.slice(0,14)}...</Text><Btn title={appText("إلغاء الحظر")} color={theme.sea} onPress={()=>unblockUser(uid)}/></View>)}</View><Text style={S.muted}>{appText("حذف الحساب في هذه النسخة غير شامل للمحادثات والبلاغات القديمة، ويجب تشغيل خدمة حذف بيانات كاملة قبل إطلاق التطبيق للعامة.")}</Text><Btn title={appText("حذف حسابي")} color={theme.peach} onPress={deleteAccount}/><Btn title={appText("تسجيل الخروج")} color={theme.secondary} onPress={logout}/></>,back);
   if(page==='games')return layout(appText('الألعاب'),<View style={S.card}><Text style={S.title}>🎰 Greedy Star</Text><Text style={S.muted}>{appText("الماسات والنتائج هنا تجريبية")}</Text><Btn title={appText("العب الآن")} onPress={()=>{resetGame();go('game')}}/></View>);
   if(page==='game')return <View style={S.starPage}>
     <StatusBar barStyle="dark-content"/>
