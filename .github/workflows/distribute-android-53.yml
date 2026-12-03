@@ -2,7 +2,7 @@ name: Distribute verified Android 53 test APK
 on:
   push:
     branches: [distribution/android-53-apk]
-    paths: [.github/workflows/distribute-android-53.yml]
+    paths: [.github/workflows/distribute-android-53.yml, scripts/check-installed-video.py]
 permissions:
   actions: read
   contents: write

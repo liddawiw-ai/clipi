@@ -2,6 +2,7 @@
 import json
 import re
 import secrets
+import struct
 import subprocess
 import time
 import urllib.request
@@ -96,6 +97,36 @@ def frame(exclude=None):
     return control(rendered,timeout=90)
 
 
+def preview_pixels(play):
+    raw = subprocess.check_output(['adb','exec-out','screencap'],timeout=8)
+    width, height, format = struct.unpack_from('<III',raw)
+    assert format in (1,2), 'Expected RGBA or RGBX emulator surface'
+    offset = len(raw)-width*height*4
+    assert offset in (12,16), 'Unexpected Android screenshot header'
+    _, top, _, _ = bounds(play)
+    density = int(adb('shell','wm','density').split()[-1])/160
+    y1,y2 = max(0,top-round(185*density)), min(height,top-round(60*density))
+    assert y2>y1+45, 'Expected the entrance preview above its playback control'
+    return [raw[p:p+3] for y in range(y1,y2,14) for x in range(width//5,width*4//5,14)
+            for p in (offset+(y*width+x)*4,)]
+
+
+def observe_entrance(play):
+    before = preview_pixels(play)
+    tap(play)
+    frames = [before]
+    for _ in range(5):
+        frames.append(preview_pixels(play))
+        time.sleep(.32)
+    changes = []
+    for first, second in zip(frames,frames[1:]):
+        changed = sum(max(abs(a-b) for a,b in zip(left,right))>18 for left,right in zip(first,second))
+        changes.append(changed/len(first))
+    assert sum(fraction>.06 for fraction in changes)>=2, f'Ocean liner preview did not animate: {changes}'
+    control(exact_label('تشغيل المؤثر','Play entrance'),timeout=15)
+    print('Ocean liner preview rendered visibly different frames on the emulator.',flush=True)
+
+
 def login_and_play(email, password):
     adb('shell','am','force-stop',PACKAGE)
     adb('shell','am','start','-W','-n',PACKAGE+'/.MainActivity')
@@ -142,8 +173,6 @@ def login_and_play(email, password):
         ('load the Emerald Crown frame', lambda n:n.get('resource-id','').endswith('royal-frame-ready-emerald-crown'), False, False),
         ('open the Entrances tab', exact_label('مؤثرات الدخول','Entrances'), True, False),
         ('choose the ocean liner', exact_label('الباخرة الملكية العملاقة','Royal ocean liner'), True, True),
-        ('play the ocean liner entrance', exact_label('تشغيل المؤثر','Play entrance'), True, 'up'),
-        ('start the ocean liner animation', lambda n:n.get('resource-id','').endswith('room-entrance-17'), False, False),
     ]
     for description, predicate, click, scroll in steps:
         try:
@@ -153,7 +182,12 @@ def login_and_play(email, password):
         except Exception:
             print('::error::Android preview check could not ' + description, flush=True)
             raise
-    print('Installed Android APK displayed the royal frame and started the ocean liner entrance.',flush=True)
+    try:
+        observe_entrance(control(exact_label('تشغيل المؤثر','Play entrance'),scroll='up'))
+    except Exception:
+        print('::error::Android ocean liner preview did not show visibly changing frames',flush=True)
+        raise
+    print('Installed Android APK displayed the royal frame and animated the ocean liner entrance.',flush=True)
 
 
 
