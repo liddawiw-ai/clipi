@@ -1,12 +1,18 @@
 import React from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
+import RoyalFrame from './RoyalFrame';
+import {hasRoyalFrame} from './premium-catalog.mjs';
 import {theme} from './ClipiTheme';
 
 export default function MicFace({main, person, host, locked, speaking}) {
   const portrait = person?.avatar?.startsWith('data:image/');
+  const royal=hasRoyalFrame(person?.premiumFrame);
   return <View pointerEvents="none" style={[s.seat, main && s.main, person && s.occupied,
-    host && s.host, speaking && s.live, person?.frame && s.frame]}>
-    {portrait ? <Image source={{uri:person.avatar}} style={s.photo}/> : person?.avatar ?
+    host && s.host, speaking && s.live, person?.frame && s.frame, royal&&s.royalSeat]}>
+    {royal?<RoyalFrame id={person.premiumFrame} size={main?68:49}>
+      {portrait?<Image source={{uri:person.avatar}} style={s.royalPortrait}/>:
+        <Text style={s.royalInitial}>{person?.avatar||Array.from(person?.name?.trim()||'👤')[0]}</Text>}
+    </RoyalFrame>:portrait ? <Image source={{uri:person.avatar}} style={s.photo}/> : person?.avatar ?
       <Text style={s.avatar}>{person.avatar}</Text> : person?.name ?
       <Text style={s.initial}>{Array.from(person.name.trim())[0]}</Text> : locked && !person ?
       <Text style={s.avatar}>🔒</Text> :
@@ -19,6 +25,8 @@ export default function MicFace({main, person, host, locked, speaking}) {
 }
 
 const s = StyleSheet.create({
+  royalSeat:{borderWidth:0,backgroundColor:'transparent'},royalPortrait:{width:'100%',height:'100%'},
+  royalInitial:{fontSize:18,color:'#FFF4DD',fontWeight:'700'},
   seat:{width:49,height:49,borderRadius:25,borderWidth:1,borderColor:'#AFCABD',backgroundColor:theme.paper,alignItems:'center',justifyContent:'center'},
   main:{width:68,height:68,borderRadius:34},
   occupied:{backgroundColor:theme.mint,borderWidth:2,borderColor:'#79AD97'},

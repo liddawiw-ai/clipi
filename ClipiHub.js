@@ -1,3 +1,5 @@
+import RoyalFrame from './RoyalFrame';
+import {hasRoyalFrame} from './premium-catalog.mjs';
 import {validNameStyle} from './profile-name-style.mjs';
 import {ui as appText} from './interface-language.mjs';
 import {ProfilePeople} from './ProfilePeople';
@@ -102,8 +104,12 @@ export function RoomDiscovery({extraDiscovery,helpRoom,helpImage,hostField,copy,
   </>;
 }
 
-export function AccountPhoto({avatar,label,onPress}){
-  const image=avatar?.startsWith('data:image/')?<Image source={{uri:avatar}} style={s.avatar}/>
+export function AccountPhoto({avatar,label,onPress,frame}){
+  const portrait=avatar?.startsWith('data:image/');
+  const royal=hasRoyalFrame(frame);
+  const image=royal?<RoyalFrame id={frame} size={104}>
+    {portrait?<Image source={{uri:avatar}} style={s.royalPortrait}/>:<Text style={s.avatarIcon}>{avatar||'👤'}</Text>}
+  </RoyalFrame>:portrait?<Image source={{uri:avatar}} style={s.avatar}/>
     :<View style={s.avatar}><Text style={s.avatarIcon}>{avatar||'👤'}</Text></View>;
   if(!onPress)return <View accessible accessibilityLabel={label} style={s.photoButton}>{image}</View>;
   return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.photoButton}>
@@ -114,7 +120,7 @@ export function AccountPhoto({avatar,label,onPress}){
 function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premium,nameStyle,children}){
   return <View style={s.account}><View pointerEvents="none" style={s.royalHalo}/><View pointerEvents="none" style={s.royalRing}/><View style={s.royalBrand}><Text style={s.royalCrown}>♛</Text><Text style={s.royalWordmark}>Clipi Live</Text></View>
     <View style={s.identity}>
-      <View style={s.photoColumn}><View style={premium?.frame?{borderWidth:3,borderRadius:64,borderColor:premium.frame==='jade'?'#50BD94':'#E7BF69'}:undefined}><AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel}/></View>{followAction}</View>
+      <View style={s.photoColumn}><AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel} frame={premium?.frame}/>{followAction}</View>
       <View style={{flex:1}}>
         <Text style={[s.profileName,nameStyle]} numberOfLines={2}>{name}</Text>
         {premium?.vip&&<Text style={s.followText}>{appText('الشارة الملكية')} · VIP</Text>}
@@ -218,6 +224,7 @@ export function HubRows({items}) {
 }
 
 const s = StyleSheet.create({
+  royalPortrait:{width:'100%',height:'100%'},
   photoColumn:{alignItems:'center'},
   socialCounts:{flexDirection:'row',alignItems:'flex-start',marginTop:14},
   socialCount:{flex:1,minHeight:44,minWidth:0,alignItems:'center',paddingHorizontal:2},

@@ -10,11 +10,37 @@ export const serviceCatalog=Object.freeze([
  {id:'fans',ar:'نادي المعجبين',en:'Fan clubs',price:1000000,days:30,icon:'heart',arDetail:'عضوية محددة المدة لدعم المبدعين.',enDetail:'Fixed-term membership supporting creators.'},
  {id:'talents',ar:'سوق المواهب',en:'Talent marketplace',price:null,icon:'talent',arDetail:'تعليم وتدريب وعروض وخدمات إبداعية.',enDetail:'Teaching, coaching, performances and creative services.'}
 ].map(product=>Object.freeze(product)));
-export function displayPi(micro){if(!Number.isSafeInteger(micro)||micro<0)throw Error('Invalid price');return (micro/1000000).toFixed(6).replace(/\.?0+$/,'')||'0';}
 
 export const premiumItems = Object.freeze({
-  crown: {slot:'frame', label:'إطار التاج'},
-  jade: {slot:'frame', label:'إطار اليشم'},
-  'ember-dragon': {slot:'entrance', label:'دخول تنين الجمر', ride:8},
-  'midnight-car': {slot:'entrance', label:'دخول سيارة منتصف الليل', ride:9}
+  crown: {includedInVip:true, slot:'frame', label:'إطار التاج'},
+  jade: {includedInVip:true, slot:'frame', label:'إطار اليشم'},
+  'ember-dragon': {includedInVip:true, slot:'entrance', label:'دخول تنين الجمر', ride:8},
+  'midnight-car': {includedInVip:true, slot:'entrance', label:'دخول سيارة منتصف الليل', ride:9},
+  'emerald-crown': {slot:'frame', label:'التاج الزمردي'},
+  'silver-sapphire': {slot:'frame', label:'الياقوت الفضي'},
+  'ember-dragon-frame': {slot:'frame', label:'إطار تنين الجمر'},
+  'golden-phoenix': {slot:'frame', label:'العنقاء الذهبية'},
+  'olive-sport-suv': {slot:'entrance', label:'جيب رياضي زيتوني', ride:10},
+  'pearl-sport-suv': {slot:'entrance', label:'جيب رياضي لؤلؤي', ride:11},
+  'obsidian-sport-suv': {slot:'entrance', label:'جيب رياضي أسود', ride:12},
+  'midnight-executive-suv': {slot:'entrance', label:'جيب تنفيذي أزرق ليلي', ride:13},
+  'royal-sedan': {slot:'entrance', label:'السيدان الملكية', ride:14},
+  'cherry-supercar': {slot:'entrance', label:'الكوبيه الخارقة', ride:15},
+  'imperial-limousine': {slot:'entrance', label:'الليموزين الإمبراطورية', ride:16},
+  'royal-ocean-liner': {slot:'entrance', label:'الباخرة الملكية العملاقة', ride:17},
+  'naval-crown': {slot:'frame',label:'إطار التاج البحري'}
 });
+
+export const royalFrames=Object.freeze(Object.keys(premiumItems).filter(id=>
+  premiumItems[id].slot==='frame'&&!premiumItems[id].includedInVip));
+export const hasRoyalFrame=id=>Object.hasOwn(premiumItems,id)&&premiumItems[id].slot==='frame';
+const limitedItems=new Set(['naval-crown','imperial-limousine','royal-ocean-liner']);
+
+export function canEquipPremium(state,sku,now=Date.now()/1000){
+  const item=Object.hasOwn(premiumItems,sku)?premiumItems[sku]:null;
+  if(!state||!item)return false;
+  const access=new Set([...(state.owned??[]),...(state.gifted??[])]
+    .filter(record=>record.expires==null||record.expires>now).map(record=>record.sku));
+  return state.ownerAccess===true||access.has(sku)||(item.includedInVip&&access.has('vip'))||
+    (access.has('royal-limited')&&limitedItems.has(sku));
+}

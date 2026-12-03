@@ -5,7 +5,6 @@ import secrets
 import subprocess
 import time
 import urllib.request
-import urllib.error
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -68,6 +67,10 @@ def label(text):
     return lambda n: any(value.lower() in n.get(k,'').lower() for value in choices for k in ('text','content-desc','hint'))
 
 
+def exact_label(*choices):
+    return lambda node: any(node.get(key,'') in choices for key in ('text','content-desc','hint'))
+
+
 def tap(node):
     x1,y1,x2,y2=bounds(node)
     adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
@@ -83,7 +86,7 @@ def type_field(label_text, value):
 def frame(exclude=None):
     def rendered(n):
         name=n.get('resource-id','')
-        return 'short-frame-' in name and name != exclude
+        return bool(re.search(r'short-frame-[0-9a-f-]{36}$',name,re.I)) and name != exclude
     return control(rendered,timeout=90)
 
 
@@ -106,22 +109,10 @@ def login_and_play(email, password):
     for _ in range(4):adb('shell','input','keyevent','KEYCODE_DEL')
     adb('shell','input','text','2000');adb('shell','input','keyevent','KEYCODE_BACK')
     tap(control(label(('متابعة التسجيل','Continue registration')),True))
-    # Verify the authenticated mobile feed contract independently of the UI.
-    # This uses only the disposable test account; do not print its token.
-    token=account('signInWithPassword',{'email':email,'password':password,'returnSecureToken':True})['idToken']
-    endpoint='https://clipi-mainnet.liddawiw.workers.dev/mobile-community/account-number'
-    request=urllib.request.Request(endpoint,json.dumps({'op':'shortList','includePhotos':True}).encode(),{'Content-Type':'application/json','Authorization':'Bearer '+token})
-    try:
-        with urllib.request.urlopen(request,timeout=25) as response:
-            catalog=json.load(response)
-    except urllib.error.HTTPError as exc:
-        raise AssertionError('Authenticated mobile video catalog returned HTTP '+str(exc.code)) from None
-    assert isinstance(catalog.get('clips'),list) and len(catalog['clips'])>=3, 'Mobile video catalog must provide at least three clips for playback test'
-    print('Authenticated mobile video catalog returned',len(catalog['clips']),'clips',flush=True)
+    # Render real catalog clips through the signed Android app after registration.
+    # The video IDs prove that the normal authenticated feed loaded on-device.
     first=frame()
-    print('Decoded first visible frame',first.get('resource-id'),bounds(first),flush=True)
-    time.sleep(6)
-    first=frame()  # The feed may replace its offline starter when the catalog arrives.
+    print('Decoded first visible catalog frame',first.get('resource-id'),bounds(first),flush=True)
     pid=adb('shell','pidof',PACKAGE)
     x1,y1,x2,y2=bounds(first)
     if (x2-x1)<80 or (y2-y1)<120:
@@ -130,7 +121,7 @@ def login_and_play(email, password):
     for _ in range(2):
         x,h=str((x1+x2)//2),y2-y1
         adb('shell','input','swipe',x,str(y1+4*h//5),x,str(y1+h//5),'325')
-        current=control(lambda n:'short-frame-' in n.get('resource-id','') and n.get('resource-id') not in seen,timeout=75)
+        current=control(lambda n:bool(re.search(r'short-frame-[0-9a-f-]{36}$',n.get('resource-id',''),re.I)) and n.get('resource-id') not in seen,timeout=75)
         seen.add(current.get('resource-id'))
         print('Decoded new clip after swipe',current.get('resource-id'),bounds(current),flush=True)
         assert pid and adb('shell','pidof',PACKAGE)==pid
@@ -138,6 +129,17 @@ def login_and_play(email, password):
         time.sleep(2)
     assert len(seen)==3
     print('Signed APK decoded first and next two video frames through the viewer flow in the same process.')
+    tap(control(exact_label('حسابي','My account','Profile','Account')))
+    tap(control(exact_label('المتجر','Shop','Store'),scroll=True))
+    tap(control(exact_label('معاينة المقتنيات ومؤثرات الدخول','Preview collectibles and entrances'),scroll=True))
+    control(lambda n:n.get('resource-id','').endswith('royal-frame-ready-emerald-crown'),timeout=65)
+    tap(control(exact_label('مؤثرات الدخول','Entrances'),scroll=True))
+    tap(control(exact_label('الباخرة الملكية العملاقة','Royal ocean liner'),scroll=True))
+    # Selecting from the lower catalog can leave the preview above the viewport.
+    adb('shell','input','swipe','520','600','520','1840','350')
+    tap(control(exact_label('تشغيل المؤثر','Play entrance')))
+    control(lambda n:n.get('resource-id','').endswith('room-entrance-17'),timeout=15)
+    print('Installed Android APK displayed the royal frame and started the ocean liner entrance.',flush=True)
 
 
 

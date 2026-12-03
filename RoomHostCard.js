@@ -2,6 +2,8 @@ import {ui as appText} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Image,Modal,ScrollView,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
 import {accountLabels} from './AccountLabels';
+import RoyalFrame from './RoyalFrame';
+import {hasRoyalFrame} from './premium-catalog.mjs';
 import {theme} from './ClipiTheme';
 
 const levelSize=1000;
@@ -114,16 +116,19 @@ function SupporterList({act,lastGiftId,menu,onClose}){
   </Modal>;
 }
 
-export default function RoomHostCard({hostName,portrait,total,locale,act,lastGiftId,onProfile,textStyle}){
+export default function RoomHostCard({hostName,portrait,frame,total,locale,act,lastGiftId,onProfile,textStyle}){
   const menu=accountLabels[locale]||accountLabels.en;
   const [open,setOpen]=useState(false);
   const count=Number.isSafeInteger(total)?total.toLocaleString(locale):'…';
   return <View style={s.roomHost}>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={menu.hostCard.title+' · '+(hostName||'')} onPress={onProfile} style={s.hostProfile}>
-      <View style={s.portrait}>
+      {hasRoyalFrame(frame)?<RoyalFrame id={frame} size={54}>
+        {portrait?.startsWith('data:image/')?<Image style={s.photo} source={{uri:portrait}}/>:
+          <Text style={[s.royalInitial,textStyle]}>{portrait||Array.from(hostName||'👤')[0]}</Text>}
+      </RoyalFrame>:<View style={s.portrait}>
       {portrait?.startsWith('data:image/')?<Image style={s.photo} source={{uri:portrait}}/>:
         <Text style={[s.initial,textStyle]}>{portrait||Array.from(hostName||'👤')[0]}</Text>}
-      </View>
+      </View>}
       {!!hostName&&<Text testID="room-host-name" numberOfLines={1} style={[s.hostName,textStyle]}>{hostName}</Text>}
     </TouchableOpacity>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={menu.roomSupporters+' · '+count} onPress={()=>setOpen(true)} style={s.counter}>
@@ -137,6 +142,7 @@ const s=StyleSheet.create({
   roomHost:{alignItems:'center',flexShrink:0,maxWidth:'28%'},hostProfile:{alignItems:'center',maxWidth:'100%'},
   hostName:{fontSize:12,fontWeight:'700',color:theme.ink,backgroundColor:'transparent',textAlign:'center',maxWidth:'100%'},counter:{alignItems:'center',justifyContent:'center',minHeight:24},count:{fontSize:12,fontWeight:'700',color:theme.ink},
   levels:{marginTop:10,gap:10},portrait:{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:theme.brass,overflow:'hidden'},
+  royalInitial:{fontSize:15,color:'#FFF4DD',fontWeight:'700'},
   photo:{height:'100%',width:'100%'},initial:{fontSize:19,fontWeight:'700',color:theme.ink},
   scrim:{flex:1,justifyContent:'center',alignItems:'center',padding:20,backgroundColor:theme.scrim},
   panel:{width:'100%',maxWidth:430,maxHeight:'85%',padding:20,borderRadius:18,backgroundColor:'#fff'},

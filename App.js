@@ -772,7 +772,24 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const hostSummary=useRoomHost(membership.act,!officialHelp&&!!membership.state&&!minimized,lastGiftId);
   const hostPhoto=isHost?avatar:hostSummary.avatar;
   const displayHostName=room.ownerName||room.host||hostSummary.profileName||'';
-  const people=(membership.state?.people||[]).map(person=>person.uid===room.ownerUid?{...person,avatar:hostPhoto}:person);
+  const roster=membership.state?.people||[];
+  const seatedKey=audio?JSON.stringify(roster.filter(person=>person.uid!==room.ownerUid&&
+    audioSlot(person,room.ownerUid)!==null&&!blocked.includes(person.uid)).map(person=>person.uid).sort()):'[]';
+  const [micPortraits,setMicPortraits]=useState({});
+  const roomRequest=useRef(membership.act);roomRequest.current=membership.act;
+  useEffect(()=>{
+    const uids=JSON.parse(seatedKey);
+    if(!uids.length){setMicPortraits({});return;}
+    let active=true;
+    void roomRequest.current('micPortraits',{uids}).then(data=>{
+      if(active&&Array.isArray(data?.portraits)){
+        setMicPortraits(Object.fromEntries(data.portraits.filter(person=>
+          uids.includes(person.uid)&&person.avatar).map(person=>[person.uid,person.avatar])));
+      }
+    }).catch(()=>{});
+    return ()=>{active=false;};
+  },[room.id,seatedKey]);
+  const people=roster.map(person=>({...person,avatar:person.uid===room.ownerUid?hostPhoto:micPortraits[person.uid]||person.avatar}));
   const guests=Object.fromEntries(people.filter(p=>p.uid!==room.ownerUid&&p.seat>0).map(p=>[p.uid,p.name]));
   const self=people.find(p=>p.uid===userId);
   const onStage=audio?audioSlot(self,room.ownerUid)!==null:(self?.seat??0)>0;
@@ -1209,7 +1226,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         </View>}
       </View>
       {!minimized&&officialHelp&&<Image accessible accessibilityLabel={appText(helpRoom.name)} source={helpCoverImage} resizeMode="contain" style={{width:46,height:46,borderRadius:12}}/>}
-      {!minimized&&!officialHelp&&<RoomHostCard textStyle={headerOnImage&&S.onVideo} hostName={displayHostName} portrait={hostPhoto} total={hostSummary.roomTotal}
+      {!minimized&&!officialHelp&&<RoomHostCard textStyle={headerOnImage&&S.onVideo} hostName={displayHostName} portrait={hostPhoto} frame={people.find(person=>person.uid===room.ownerUid)?.premiumFrame} total={hostSummary.roomTotal}
           locale={locale} act={membership.act} lastGiftId={lastGiftId}
           onProfile={()=>onHostProfile(room.ownerUid,hostSummary.profileName||room.ownerName||room.host,hostPhoto)}/>}
     </RoomHeader>
@@ -2456,13 +2473,14 @@ export default function App(){
     </View>)}
   </>,back);
 
-  if(page==='vipBenefits'||page==='premiumBenefits'){
-    const vip=page==='vipBenefits';
-    const title=appText(vip?'العضوية الملكية':'خدمات كليبي');
-    return layout(title,<PremiumBenefits key={user.uid+page} request={mediaRequest} name={name||user.displayName} locale={locale} vip={vip}/>,back);
+  if(['vipBenefits','premiumBenefits','royalPreviews'].includes(page)){
+    const vip=page==='vipBenefits',catalogOnly=page==='royalPreviews';
+    const title=appText(catalogOnly?'معاينة المقتنيات ومؤثرات الدخول':vip?'العضوية الملكية':'خدمات كليبي');
+    return layout(title,<PremiumBenefits key={user.uid+'|'+page} request={mediaRequest} name={name||user.displayName}
+      avatar={avatar} locale={locale} vip={vip} catalogOnly={catalogOnly} onAppearanceChange={onFollowChange}/>,back);
   }
   if(page==='store')return <HubScreen title={appText("المتجر")} action={{label:appText("رجوع"),onPress:back}} dock={nav()}>
-    <HubRows items={[{label:appText('معاينة المقتنيات ومؤثرات الدخول'),onPress:()=>Linking.openURL('pi://clipi-mainnet.liddawiw.workers.dev/room?open=entrances').catch(e=>Alert.alert(appText('المتجر'),uiError(e)))}]}/>
+    <HubRows items={[{label:appText('معاينة المقتنيات ومؤثرات الدخول'),onPress:()=>go('royalPreviews')}]}/>
     <ClipiCollection copy={{store:"المتجر",frame:"إطارات",ride:"مؤثرات الدخول",numbers:"أرقام مميزة",owned:"مقتنياتي",buy:"شراء",equip:"تفعيل",remove:"إزالة",retry:"إعادة تحميل الأرقام",translate:appText}}
       goods={GOODS} identity={visibleNumber} inventory={inventory} equipped={equipped} error={numberError}
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
