@@ -51,17 +51,17 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
         request={request} onSelect={onSelect}/>}/>;
 }
 
-export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, onWallet, onShop, onClose, onSend, children}) {
+export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, children}) {
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
     <View style={s.overlay}>
       <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={onClose}/>
       {visible&&<GiftPanel recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
-        recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} onClose={onClose} onSend={onSend}>{children}</GiftPanel>}
+        recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} feedback={feedback} onClose={onClose} onSend={onSend}>{children}</GiftPanel>}
     </View>
   </Modal>;
 }
 
-function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, onWallet, onShop, onClose, onSend, children}) {
+function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, children}) {
   const [category,setCategory]=useState(allLabel);
   const [selected,setSelected]=useState(null);
   const [pending,setPending]=useState(false);
@@ -69,6 +69,8 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
   const categories=[allLabel,...new Set(gifts.map(gift=>gift[4]))];
   const insufficient=selected&&Number.isSafeInteger(balance)&&balance<selected[2];
   const canSend=Boolean(selected && recipientReady && !pending);
+  const status=pending?translate("جارٍ إرسال الهدية"):feedback||
+    (!recipientReady?translate("اختر مستلمًا للهدية"):insufficient?translate("رصيد الماس المشترى غير كافٍ"):'');
   async function send(){
     if(!canSend||sending.current)return;
     sending.current=true;
@@ -108,7 +110,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
       )}
     </ScrollView>
     {children}
-    {insufficient&&<Text accessibilityLiveRegion="polite" style={s.sub}>{translate("رصيد الماس المشترى غير كافٍ")}</Text>}
+    {!!status&&<Text accessibilityLiveRegion="polite" style={s.giftStatus}>{status}</Text>}
     <View style={s.footer}>
       <TouchableOpacity accessibilityRole="button" disabled={pending} onPress={onWallet} style={s.edgeAction}>
         <Text style={s.walletText}>{appText(copy.wallet)}</Text>
@@ -119,10 +121,10 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
           <Text style={s.shopText}>{appText(copy.shop)}</Text>
         </TouchableOpacity>}
       </View>
-      <TouchableOpacity accessibilityRole="button" disabled={!canSend}
+      <TouchableOpacity testID="room-gift-send" accessibilityRole="button" disabled={!canSend}
         accessibilityState={{disabled:!canSend,busy:pending}}
-        style={s.edgeAction} onPress={send}>
-        <Text style={[s.sendText,!canSend&&s.inactive]}>{appText(copy.send)}</Text>
+        style={[s.edgeAction,s.sendAction,!canSend&&s.disabled]} onPress={send}>
+        <Text style={s.sendText}>{appText(copy.send)}</Text>
       </TouchableOpacity>
     </View>
   </View>;
@@ -157,14 +159,15 @@ const s=StyleSheet.create({
   giftIcon:{fontSize:23},
   giftName:{fontSize:12,fontWeight:'700',color:theme.ink,textAlign:'center'},
   price:{fontSize:11,color:theme.secondary,marginTop:3},
-  footer:{direction:'ltr',flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,
+  giftStatus:{flexShrink:0,color:theme.ink,fontSize:13,marginTop:4},
+  footer:{direction:'ltr',flexDirection:'row',flexShrink:0,alignItems:'center',justifyContent:'space-between',gap:8,
     marginTop:8,paddingTop:5,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.line},
   edgeAction:{minWidth:44,minHeight:44,paddingHorizontal:6,alignItems:'center',justifyContent:'center',backgroundColor:'transparent'},
   funds:{flex:1,alignItems:'center',justifyContent:'center'},
   balance:{color:theme.ink,fontSize:12,textAlign:'center'},
   walletText:{color:theme.accent,fontSize:14,fontWeight:'700'},
-  sendText:{color:theme.accent,fontSize:15,fontWeight:'800'},
-  inactive:{color:theme.secondary},
+  sendAction:{backgroundColor:'#A74716',borderRadius:12,paddingHorizontal:12},
+  sendText:{color:'#FFF',fontSize:15,fontWeight:'800'},
   shop:{paddingHorizontal:8,paddingVertical:4},shopText:{color:theme.gold,fontSize:12,fontWeight:'700'},
   disabled:{opacity:.48},
 });

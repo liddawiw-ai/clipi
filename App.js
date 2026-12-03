@@ -35,6 +35,7 @@ import {LoginCover,RoomStudio,BalanceCard} from './ClipiSurfaces';
 import PremiumBenefits from './PremiumBenefits';
 import ClipiCollection from './ClipiCollection';
 import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption} from './RoomControls';
+import {roomGiftRecipient} from './room-gift-recipient.mjs';
 import {PolicySheet,PolicyModal} from './PolicySheet';
 import {RoomTermsNotice} from './RoomTermsNotice';
 import {normalizeRoomNumber,AccountPhoto, AccountHub, ClipiDock, HubRows, HubScreen, RoomDiscovery} from './ClipiHub';
@@ -916,9 +917,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const giftPeople=people.filter(person=>!blocked.includes(person.uid))
     .map(person=>person.uid===userId?{...person,avatar}:person)
     .sort((a,b)=>Number(b.uid===room.ownerUid)-Number(a.uid===room.ownerUid));
-  const defaultRecipient=room.ownerUid!==userId||allowSelfGift?room.ownerUid:null;
-  const recipientUid=giftTarget||defaultRecipient;
-  const selectedPerson=giftPeople.find(person=>person.uid===recipientUid);
+  const selectedPerson=roomGiftRecipient(giftPeople,{ownerUid:room.ownerUid,userId,targetUid:giftTarget,allowSelf:allowSelfGift});
+  const recipientUid=giftTarget||selectedPerson?.uid;
   const recipientReady=giftOpen&&!minimized&&!!selectedPerson&&(recipientUid!==userId||allowSelfGift);
   useEffect(()=>{
     if(!giftNotice)return;
@@ -933,11 +933,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       return;
     }
     setGiftIssue('');
-    const key=JSON.stringify([room.id,recipientUid,gift[1]]);
-    if(paidNonce.current?.key!==key)paidNonce.current={key,nonce:Crypto.randomUUID()};
-    const nonce=paidNonce.current.nonce;
+    const key=JSON.stringify([room.id,recipientUid,gift[1],gift[2]]);
     giftSending.current=true;
     try{
+      if(paidNonce.current?.key!==key)paidNonce.current={key,nonce:Crypto.randomUUID()};
+      const nonce=paidNonce.current.nonce;
       const receipt=await membership.act('paidGift',{recipient:recipientUid,nonce,gift:gift[1],cost:gift[2]});
       if(receipt?.nonce!==nonce||receipt.recipient!==recipientUid||receipt.diamonds!==gift[2]||receipt.gift!==gift[1]){
         throw Error(appText("تعذّر تأكيد الهدية. أعد المحاولة."));
@@ -947,8 +947,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       setGiftNotice("أُضيفت الهدية إلى هدف"+' '+selectedPerson.name+' · '+fmt(receipt.diamonds)+' 💎');
       showGift(userId+'|'+nonce,gift);
     }catch(error){
-      setGiftIssue(error.message==='Purchased diamonds insufficient or host offline'
-        ?"الرصيد غير كافٍ أو المستلم غادر الغرفة":error.message);
+      setGiftIssue(uiError(error));
     }finally{giftSending.current=false}
   }
   async function moveToMic(slot){
@@ -1353,14 +1352,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         act={membership.act} onSelect={openGifts}/>} visible={giftOpen&&!minimized} recipientReady={recipientReady}
       gifts={GIFTS} allLabel="الكل" translate={appText}
       copy={{title:appText("صندوق الهدايا"),close:"إغلاق",balance:"الماس المشترى",wallet:"المحفظة",shop:"شراء الماس",send:"إرسال"}}
-      recipient={selectedPerson?.name||"اختر مستلمًا للهدية"}
+      recipient={selectedPerson?.name||appText("اختر مستلمًا للهدية")}
+      feedback={giftIssue||(giftTarget&&!selectedPerson?appText("المستلم غير متاح"):'')}
       balance={paidBalance}
       onWallet={()=>{setGiftOpen(false);onWallet()}}
       onShop={()=>{setGiftOpen(false);onShop()}}
-      onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}>
-      {!!giftTarget&&!selectedPerson&&<Text accessibilityLiveRegion="polite" style={S.white}>{appText("المستلم غير متاح")}</Text>}
-      {!!giftIssue&&<Text accessibilityLiveRegion="polite" style={S.white}>{giftIssue}</Text>}
-    </RoomGiftSheet>
+      onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}/>
     {!!giftNotice&&<Text accessibilityLiveRegion="polite" style={S.gold}>{giftNotice}</Text>}
     <RoomTermsNotice onRead={openRoomPolicy} obscured={keyboardOn||minimized||pickerVisible||gameVisible}/>
     <View style={[S.roomBottom,!audio&&S.videoChrome]}>

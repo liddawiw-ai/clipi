@@ -18,8 +18,13 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
   async function act(op,extra={}){
     const index=++sequence.current;
     const token=await auth().currentUser?.getIdToken();
-    const response=await fetch('https://clipi-mainnet.liddawiw.workers.dev'+communityPath('/room-control',{op}),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,roomId,session,...extra})});
-    const data=await response.json();
+    const controller=op==='paidGift'?new AbortController():null;
+    const timer=controller&&setTimeout(()=>controller.abort(),15000);
+    let response,data;
+    try{
+      response=await fetch('https://clipi-mainnet.liddawiw.workers.dev'+communityPath('/room-control',{op}),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,roomId,session,...extra}),signal:controller?.signal});
+      data=await response.json();
+    }finally{if(timer)clearTimeout(timer)}
     if(!response.ok){
       if(alive.current){
         if(data.pinRequired)setPinRequired(true);
