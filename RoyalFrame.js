@@ -1,5 +1,5 @@
-import React,{useEffect,useState} from 'react';
-import {AccessibilityInfo,StyleSheet,View} from 'react-native';
+import React,{useEffect,useRef,useState} from 'react';
+import {AccessibilityInfo,Animated,Easing,StyleSheet,View} from 'react-native';
 import {Image} from 'expo-image';
 import {royalFrames} from './premium-catalog.mjs';
 
@@ -20,6 +20,14 @@ export default function RoyalFrame({id,size,children,animate=true}){
   useEffect(()=>{setFailed(false);setReady(false);},[id,animate,reduced]);
 
   const artwork=royalFrames.includes(id);
+  const orbit=useRef(new Animated.Value(0)).current;
+  useEffect(()=>{
+    if(!animate||reduced||!artwork||failed)return;
+    const spin=Animated.loop(Animated.timing(orbit,{toValue:1,duration:3400,easing:Easing.linear,
+      useNativeDriver:true,isInteraction:false}));
+    spin.start();
+    return ()=>{spin.stop();orbit.setValue(0);};
+  },[animate,reduced,artwork,failed,orbit]);
   const still=!animate||reduced||failed;
   const tone=green.has(id)?'#77F4BE':aqua.has(id)?'#AADFFF':id==='ember-dragon-frame'?'#FFA67D':'#FBD47B';
   return <View collapsable={false} testID={ready&&!failed?'royal-frame-ready-'+id:undefined} style={{width:size,height:size,position:'relative'}}>
@@ -29,10 +37,18 @@ export default function RoyalFrame({id,size,children,animate=true}){
     {artwork&&<Image accessible={false} pointerEvents="none" style={StyleSheet.absoluteFillObject}
       source={{uri:origin+id+(still?'-still':'')+'.webp'}} contentFit="contain" autoplay={!still}
       cachePolicy="disk" onLoad={()=>setReady(true)} onError={()=>setFailed(true)}/>}
+    {artwork&&ready&&!still&&<Animated.View pointerEvents="none" style={[s.orbit,{
+      transform:[{rotate:orbit.interpolate({inputRange:[0,1],outputRange:['0deg','360deg']})}]
+    }]}>
+      <View style={[s.glint,{top:'11%',left:'82%',width:size*.075,height:size*.075,backgroundColor:tone}]}/>
+      <View style={[s.glint,{bottom:'11%',right:'82%',width:size*.045,height:size*.045,backgroundColor:'#FFFBEA'}]}/>
+    </Animated.View>}
   </View>;
 }
 
 const s=StyleSheet.create({
+  orbit:{position:'absolute',top:'17%',left:'17%',width:'66%',height:'66%'},
+  glint:{position:'absolute',borderColor:'#FFFBEA',borderWidth:1,borderRadius:1000},
   portrait:{position:'absolute',left:'21%',top:'21%',width:'58%',height:'58%',borderRadius:1000,overflow:'hidden',
     justifyContent:'center',alignItems:'center',backgroundColor:'#281A37'}
 });

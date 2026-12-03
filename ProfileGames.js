@@ -63,24 +63,26 @@ export function Play({g,me,names,send,busy,theme,kits=[],effects=[],fastLudo=fal
   const board=<Board fitHeight fitWidth={!!roomBoard} fastLudo={fastLudo} kits={kits} viewerSeat={Math.max(0,me)}
     theme={theme} game={g} selectedPiece={piece} legalOptions={locked?[]:eligible}
     hintOption={piece!=null&&matches.length===1?matches[0].id:null} onPiece={tapPawn}/>;
+  const jackControls=jack&&<>{kits.some(Boolean)&&<View style={styles.row}>{names.map((name,i)=>kits[i]&&<View key={i} accessibilityLabel={name} style={{backgroundColor:'#173450',borderRadius:5,borderColor:'#efc26b',borderWidth:2,paddingHorizontal:8}}><Text style={{fontSize:15,color:'#efc26b'}}>✥</Text></View>)}</View>}{!!g.lastCard&&<LastCard card={g.lastCard} player={names[g.lastCard.seat]}/>}<Text style={styles.text}>{myTurn?(g.exchange?appText('اختر ورقة تمرّرها إلى شريكك'):card==null?appText('اختر ورقة من يدك'):eligible.some(o=>o.id.endsWith('/pass'))?appText('مرّر الورقة لإنهاء الدور'):appText('المس الحجر المضيء لاختيار الحركة')):appText('أوراقك')}</Text>
+        <View style={styles.row}>{(g.hands?.[me]||[]).map((c,i)=><PlayingCard royal={kits[me]} width={cardWidth} key={i} rank={c} suit={g.handSuits?.[me]?.[i]} selected={cardIndex===i} enabled={!locked&&(!!g.exchange||valid.some(o=>Number(o.id.split('/')[0])===c))} onPress={()=>{
+          if(g.exchange){send({type:'exchange',cardIndex:i});return;}
+          setCardIndex(i);setPiece(null);}}/>)}</View>
+      {card!=null&&<View style={styles.row}>{matches.filter(o=>piece!=null||o.id.endsWith('/pass')).map(o=><Action key={o.id} disabled={locked} onPress={()=>playOption(o.id)}>{moveLabel(o.label)}</Action>)}</View>}</>;
+  const diceHeight=roomBoard?48:68;
   return <View style={{flex:1,minHeight:0,gap:4}}>
-    <Text accessibilityLiveRegion="polite" style={[styles.heading,{padding:5,fontSize:14,borderRadius:12,backgroundColor:g.winner!==null?'#805c20':myTurn?'#176348':'#28394f'}]}>{g.winner!==null?appText('فاز ')+winning:g.turn===me?appText('دورك · ')+names[me]:appText('الدور · ')+names[g.turn]}</Text>
+    <Text numberOfLines={1} accessibilityLiveRegion="polite" style={[styles.heading,{padding:roomBoard?2:5,fontSize:14,borderRadius:12,backgroundColor:g.winner!==null?'#805c20':myTurn?'#176348':'#28394f'}]}>{g.winner!==null?appText('فاز ')+winning:g.turn===me?appText('دورك · ')+names[me]:appText('الدور · ')+names[g.turn]}</Text>
     {pool?<BilliardTable kit={kits[g.turn]} theme={theme} game={g} me={me} locked={locked} send={send} roomBoard={roomBoard}/>:<>
       {!roomBoard&&<View style={styles.row}>{names.map((name,i)=><View key={i} style={{flexDirection:'row-reverse',alignItems:'center',gap:4,paddingVertical:4,paddingHorizontal:8,borderRadius:9,borderWidth:1,borderColor:i===g.turn?'#BB872F':'#ded6c8',backgroundColor:i===g.turn?'#f9e8af':'#f7f3e9'}}>
         <View style={{width:9,height:9,borderRadius:5,backgroundColor:colorForSeat(g,i)}}/><Text style={{color:'#283d32',fontSize:12}}>{name+'  '+secured(i)+'/4'}</Text></View>)}</View>}
       <View style={{flex:1,minHeight:0,justifyContent:"center",alignItems:roomBoard?"stretch":"center"}}>{roomBoard?roomBoard(g,board):board}</View>
-      {!jack&&<View style={{flexDirection:'row-reverse',alignItems:'center',gap:6,height:68,flexShrink:0,overflow:'hidden'}}>
-        <View style={{width:70,height:68,flexShrink:0,alignItems:'center',justifyContent:'center'}}><Pressable accessibilityLabel={appText('ارمِ النرد')} disabled={busy||!myTurn||!!g.die} onPress={()=>send({type:'roll'})}><Die value={lastDie||(myTurn?5:0)} rollKey={rollKey} royal={kits[g.turn]}/></Pressable></View>
-        <View style={{flex:1,minWidth:0,height:68,justifyContent:'center',alignItems:'flex-start'}}>
+      {!jack&&<View style={{flexDirection:'row-reverse',alignItems:'center',gap:6,height:diceHeight,flexShrink:0,overflow:'hidden'}}>
+        <View style={{width:roomBoard?50:70,height:diceHeight,flexShrink:0,alignItems:'center',justifyContent:'center'}}><Pressable accessibilityLabel={appText('ارمِ النرد')} disabled={busy||!myTurn||!!g.die} onPress={()=>send({type:'roll'})}><Die value={lastDie||(myTurn?5:0)} rollKey={rollKey} royal={kits[g.turn]} compact={!!roomBoard}/></Pressable></View>
+        <View style={{flex:1,minWidth:0,height:diceHeight,justifyContent:'center',alignItems:'flex-start'}}>
           {!!g.die&&myTurn&&<Text numberOfLines={2} style={[styles.text,{fontSize:13,lineHeight:18}]}>{appText("المس الحجر المضيء لتحريكه")}</Text>}
         </View></View>}
-      {jack&&<>{kits.some(Boolean)&&<View style={styles.row}>{names.map((name,i)=>kits[i]&&<View key={i} accessibilityLabel={name} style={{backgroundColor:'#173450',borderRadius:5,borderColor:'#efc26b',borderWidth:2,paddingHorizontal:8}}><Text style={{fontSize:15,color:'#efc26b'}}>✥</Text></View>)}</View>}{!!g.lastCard&&<LastCard card={g.lastCard} player={names[g.lastCard.seat]}/>}<Text style={styles.text}>{myTurn?(g.exchange?appText('اختر ورقة تمرّرها إلى شريكك'):card==null?appText('اختر ورقة من يدك'):eligible.some(o=>o.id.endsWith('/pass'))?appText('مرّر الورقة لإنهاء الدور'):appText('المس الحجر المضيء لاختيار الحركة')):appText('أوراقك')}</Text>
-        <View style={styles.row}>{(g.hands[me]||[]).map((c,i)=><PlayingCard royal={kits[me]} width={cardWidth} key={i} rank={c} suit={g.handSuits?.[me]?.[i]} selected={cardIndex===i} enabled={!locked&&(!!g.exchange||valid.some(o=>Number(o.id.split('/')[0])===c))} onPress={()=>{
-          if(g.exchange){send({type:'exchange',cardIndex:i});return;}
-          setCardIndex(i);setPiece(null);}}/>)}</View></>}
-      {jack&&card!=null&&<View style={styles.row}>{matches.filter(o=>piece!=null||o.id.endsWith('/pass')).map(o=><Action key={o.id} disabled={locked} onPress={()=>playOption(o.id)}>{moveLabel(o.label)}</Action>)}</View>}
+      {jack&&(roomBoard?<ScrollView nestedScrollEnabled style={{flexGrow:0,maxHeight:100}} keyboardShouldPersistTaps="handled">{jackControls}</ScrollView>:jackControls)}
     </>}
-    {g.kind==='ludo'?<View style={{height:38,flexShrink:0,justifyContent:'center',overflow:'hidden'}}><Text accessibilityLiveRegion="polite" numberOfLines={2} style={[styles.text,{fontSize:13,lineHeight:18}]}>{g.note?moveLabel(appText(g.note)):''}</Text></View>:!!g.note&&<Text accessibilityLiveRegion="polite" style={styles.text}>{moveLabel(appText(g.note))}</Text>}
+    {g.kind==='ludo'?<View style={{height:roomBoard?19:38,flexShrink:0,justifyContent:'center',overflow:'hidden'}}><Text accessibilityLiveRegion="polite" numberOfLines={roomBoard?1:2} style={[styles.text,{fontSize:13,lineHeight:18}]}>{g.note?moveLabel(appText(g.note)):''}</Text></View>:!!g.note&&<Text accessibilityLiveRegion="polite" style={styles.text}>{moveLabel(appText(g.note))}</Text>}
   </View>;
 }
 function GameOverlay({children,onClose}){

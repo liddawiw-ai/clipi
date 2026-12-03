@@ -6,7 +6,7 @@ import {CameraTool,CameraTextEditor} from './CaptureTools';
 import {Album,Overlay} from './Album';
 import {Player,releaseDraft,uploadFile} from './ShortMedia';
 import {useShortPlayback} from './useShortPlayback';
-import {readShortDraft,saveShortDraft,clearShortDraft} from './ShortDraft';
+import {readShortDraft,saveShortDraft,clearShortDraft,keepShortDraftSoundtrack} from './ShortDraft';
 import {shortProfile} from './photo';
 import {ui,uiError} from './interface-language.mjs';
 import {PolicyModal} from './PolicySheet';
@@ -25,10 +25,11 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   const [title,setTitle]=useState(''),[overlay,setOverlay]=useState(''),[notes,setNotes]=useState([]),[index,setIndex]=useState(0);
   const [cues,setCues]=useState([]),[cue,setCue]=useState(null),[accepted,setAccepted]=useState(false),[muted,setMuted]=useState(true);
   const [writing,setWriting]=useState(false);
-  const [music,setMusic]=useState(null),[musicOpen,setMusicOpen]=useState(false),[musicMuted,setMusicMuted]=useState(false);
+  const [music,setMusic]=useState(null),[musicFile,setMusicFile]=useState(null),[musicOpen,setMusicOpen]=useState(false),[musicMuted,setMusicMuted]=useState(false);
   const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[policy,setPolicy]=useState(null);
   const uid=viewer?.uid,life=useRef(true),job=useRef(null),cached=useRef(null),lock=useRef(false),player=useRef(null);
   const studioBack=useRef(null);
+  const musicPreview=musicFile||musicSource(endpoint,music);
   const photos=draft?.photos,editable=!busy&&!job.current,playback=useShortPlayback(draft?.uri,!!draft?.uri&&!studio&&!cue&&!policy&&!writing);
   const timedText=useShortCaption(player,cues,!!draft?.uri&&!studio);
   useEffect(()=>()=>{if(draft?.uri)releaseDraft(draft);},[draft]);
@@ -37,7 +38,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     if(uid)readShortDraft(uid).then(saved=>{
       if(!current){if(saved?.draft?.uri)releaseDraft(saved.draft);return;}
       if(saved){setDraft(saved.draft);cached.current=saved.draft;job.current=saved.job||null;
-        setTitle(saved.title||'');setOverlay(saved.overlay||'');setNotes(saved.notes||[]);setCues(saved.cues||[]);setCue(saved.cue||null);setAccepted(!!saved.accepted);setMusic(saved.music??null);}
+        setTitle(saved.title||'');setOverlay(saved.overlay||'');setNotes(saved.notes||[]);setCues(saved.cues||[]);setCue(saved.cue||null);setAccepted(!!saved.accepted);setMusic(saved.music??null);setMusicFile(saved.musicFile);}
     }).catch(()=>{if(current)setNotice(ui('تعذّرت قراءة المسودة المحلية'));}).finally(()=>{if(current)setReady(true);});
     else setReady(true);
     return ()=>{current=false;life.current=false;};
@@ -45,7 +46,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   function selectMedia(media,initialText=''){
     setWriting(false);
     job.current=null;cached.current=null;setDraft(media);setStudio(false);setTitle('');setOverlay(media.photos?'':initialText);setNotes(media.photos?.map((_,i)=>i===0?initialText:'')||[]);
-    setMusic(null);setMusicMuted(false);setIndex(0);setCues([]);setCue(null);setAccepted(false);setNotice('');
+    setMusic(null);setMusicFile(null);setMusicMuted(false);setIndex(0);setCues([]);setCue(null);setAccepted(false);setNotice('');
   }
   function changeText(value){
     if(photos)setNotes(prev=>prev.map((note,i)=>i===index?value:note));
@@ -66,7 +67,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     return [...cues.filter(c=>c.at!==cue.at),{at:cue.at,text:cue.text.trim()}].sort((a,b)=>a.at-b.at);
   }
   async function save(attempted,finalCues=cues){
-    cached.current=await saveShortDraft(uid,cached.current||draft,{title,cues:finalCues,cue:attempted?null:cue,overlay,notes,music,accepted,job:job.current,attempted});
+    cached.current=await saveShortDraft(uid,cached.current||draft,{title,cues:finalCues,cue:attempted?null:cue,overlay,notes,music,musicFile,accepted,job:job.current,attempted});
   }
   async function perform(action){
     if(lock.current)return;
@@ -82,7 +83,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       await save(true,finalCues);
       const token=await getToken();
       const encodedAlbum=photos&&albumExporter;
-      const soundtrack=musicSource(endpoint,music);
+      const soundtrack=musicPreview;
       let rendered;
       try{
         if(encodedAlbum)rendered=await albumExporter.exportAlbum(photos,notes,soundtrack);
@@ -124,10 +125,13 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
         <View style={s.audio}><Action label={muted?'تشغيل الصوت':'كتم الصوت'} onPress={()=>setMuted(!muted)}/></View></>}
       <View style={s.typeTool}><CameraTool icon="T" label="الكتابة على الشاشة" onPress={()=>setWriting(true)} disabled={!editable}/></View>
     </View>
-    <MusicPlayback source={musicSource(endpoint,music)} active={!busy&&!musicOpen&&!writing&&!policy&&!musicMuted}
+    <MusicPlayback source={musicPreview} active={!busy&&!musicOpen&&!writing&&!policy&&!musicMuted}
       video={photos?null:player}/>
     {musicOpen&&<MusicPicker request={request} endpoint={endpoint} getToken={getToken} selection={music} onClose={()=>setMusicOpen(false)}
-      onSelect={id=>{setMusic(id);setMusicMuted(false);setMusicOpen(false);}}/>}
+      onSelect={async(id,uri,name)=>{
+        const file=uri?await keepShortDraftSoundtrack(uid,uri,name):null;
+        setMusic(id);setMusicFile(file);setMusicMuted(false);setMusicOpen(false);
+      }}/>}
     <ScrollView style={s.panel} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
       <View style={s.row}>
         <Action label="مكتبة الأغاني" disabled={!editable} onPress={()=>setMusicOpen(true)}/>

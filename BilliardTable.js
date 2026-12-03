@@ -256,7 +256,7 @@ export default function BilliardTable({game, me, locked, send,theme,kit,roomBoar
   const inventory=<View style={styles.inventory}>
     <Remaining balls={balls} group="solid"/><View style={styles.divider}/><Remaining balls={balls} group="striped"/>
   </View>;
-  const surface=<View style={{direction:'ltr',alignSelf:'center',width:(tableWidth+2*rails)*u,height:(tableHeight+2*rails)*u}}>
+  const surface=<View testID="pool-board-surface" style={{direction:'ltr',alignSelf:'center',width:(tableWidth+2*rails)*u,height:(tableHeight+2*rails)*u}}>
       <TableSurface unit={u} theme={theme}/>
       <View style={[rect(rails*u,rails*u,tableWidth*u,tableHeight*u),{direction:'ltr',overflow:'hidden'}]}>
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
