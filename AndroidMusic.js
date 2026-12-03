@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Modal,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
+import {Modal,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {getDocumentAsync} from 'expo-document-picker';
 import * as FS from 'expo-file-system';
 import {randomUUID} from 'expo-crypto';
@@ -29,31 +29,70 @@ function Button({label,onPress,selected,disabled}){
 }
 export function MusicPicker({request,selection,onSelect,onClose,getToken,endpoint}){
   const [tracks,setTracks]=useState(starters),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  const [owner,setOwner]=useState(false),[storage,setStorage]=useState(false);
+  const [adding,setAdding]=useState(false),[publicFile,setPublicFile]=useState(null),[title,setTitle]=useState('');
   const picking=useRef(false);
-  async function pickDevice(){
+  async function selectAudio(){
+    const result=await getDocumentAsync({type:'audio/*',copyToCacheDirectory:true});
+    if(result.canceled)return null;
+    const asset=result.assets[0];
+    const size=asset.size??(await FS.getInfoAsync(asset.uri)).size;
+    if(!size||size>12*1024*1024)throw Error(ui('اختر ملفًا صوتيًا حتى ١٢ ميغابايت'));
+    return asset;
+  }
+  async function uploadAudio(url,asset,headers={}){
+    const token=await getToken();
+    if(!token)throw Error(ui('انتهت جلسة الدخول'));
+    const upload=await FS.uploadAsync(url,asset.uri,{httpMethod:'PUT',
+      uploadType:FS.FileSystemUploadType.BINARY_CONTENT,
+      headers:{Authorization:'Bearer '+token,'Content-Type':'application/octet-stream',...headers}});
+    let data;
+    try{data=JSON.parse(upload.body||'{}')}catch{data={};}
+    if(upload.status<200||upload.status>=300)throw Error(data.error||ui('تعذّر حفظ المقطع الصوتي الآن'));
+    return data;
+  }
+  async function whileBusy(action){
     if(picking.current)return;
     picking.current=true;setBusy(true);setError('');
-    try{
-      const result=await getDocumentAsync({type:'audio/*',copyToCacheDirectory:true});
-      if(result.canceled)return;
-      const asset=result.assets[0];
-      const size=asset.size??(await FS.getInfoAsync(asset.uri)).size;
-      if(!size||size>12*1024*1024)throw Error(ui('اختر ملفًا صوتيًا حتى ١٢ ميغابايت'));
-      const id='device:'+randomUUID();
-      const token=await getToken();
-      if(!token)throw Error(ui('انتهت جلسة الدخول'));
-      const upload=await FS.uploadAsync(musicSource(endpoint,id),asset.uri,{
-        httpMethod:'PUT',uploadType:FS.FileSystemUploadType.BINARY_CONTENT,headers:{Authorization:'Bearer '+token}
-      });
-      if(upload.status!==200)throw Error(JSON.parse(upload.body||'{}').error||ui('تعذّر تشغيل الموسيقى'));
-      await onSelect(id,asset.uri,asset.name);
-    }catch(cause){setError(uiError(cause));}
+    try{await action();}
+    catch(cause){setError(uiError(cause));}
     finally{picking.current=false;setBusy(false);}
+  }
+  function pickDevice(){
+    return whileBusy(async()=>{
+      const asset=await selectAudio();
+      if(!asset)return;
+      const id='device:'+randomUUID();
+      await uploadAudio(musicSource(endpoint,id),asset);
+      await onSelect(id,asset.uri,asset.name);
+    });
+  }
+  function choosePublicFile(){
+    return whileBusy(async()=>{
+      const asset=await selectAudio();
+      if(!asset)return;
+      setPublicFile(asset);
+      setTitle(previous=>previous||asset.name.replace(/\.[^.]+$/,'').slice(0,80));
+    });
+  }
+  function addToLibrary(){
+    const name=title.trim();
+    if(!owner||!storage||!getToken||!publicFile||!name)return;
+    return whileBusy(async()=>{
+      const id=randomUUID();
+      const result=await uploadAudio(endpoint+'/mobile-community/music-library/audio/'+id,publicFile,
+        {'X-Music-Title':encodeURIComponent(name)});
+      if(result.id!==id)throw Error(ui('تعذّر حفظ المقطع الصوتي الآن'));
+      setTracks(current=>[{id,title:name},...current]);
+      setAdding(false);setTitle('');setPublicFile(null);
+    });
   }
   useEffect(()=>{
     let live=true;
     request('/account-number',{op:'musicList'}).then(result=>{
-      if(live&&Array.isArray(result.tracks))setTracks([...starters,...result.tracks]);
+      if(!live)return;
+      if(Array.isArray(result.tracks))setTracks([...result.tracks,...starters]);
+      setOwner(result.owner===true);setStorage(result.storage===true);
     }).catch(cause=>{if(live)setError(uiError(cause));});
     return ()=>{live=false;};
   },[request]);
@@ -61,9 +100,19 @@ export function MusicPicker({request,selection,onSelect,onClose,getToken,endpoin
     <View style={s.backdrop}>
       <View style={s.panel}>
         <Text accessibilityRole="header" style={s.text}>{ui('مكتبة الأغاني')}</Text>
-        <ScrollView style={s.list}>
+        <ScrollView style={s.list} keyboardShouldPersistTaps="handled">
           <Button disabled={busy} label={ui('إيقاف الموسيقى')} onPress={()=>onSelect(null)}/>
           {!!getToken&&<Button disabled={busy} label={ui(busy?'جارٍ رفع الموسيقى…':'اختيار موسيقى من الهاتف')} onPress={pickDevice}/>}
+          {owner&&!!getToken&&<View style={s.owner}>
+            <Button disabled={busy||!storage} label={ui('إضافة أغنية للمكتبة')} onPress={()=>setAdding(value=>!value)}/>
+            {!storage&&<Text style={s.text}>{ui('التخزين غير متاح')}</Text>}
+            {adding&&<>
+              <TextInput value={title} onChangeText={setTitle} editable={!busy} maxLength={80} style={s.input}
+                placeholder={ui('اسم الأغنية')} accessibilityLabel={ui('اسم الأغنية')}/>
+              <Button disabled={busy} label={publicFile?.name||ui('اختر ملفًا صوتيًا')} onPress={choosePublicFile}/>
+              <Button disabled={busy||!publicFile||!title.trim()} label={ui('حفظ في مكتبة كليبي')} onPress={addToLibrary}/>
+            </>}
+          </View>}
           {tracks.map(track=><Button disabled={busy} key={track.id} label={ui(track.title)} selected={selection===track.id}
             onPress={()=>onSelect(track.id)}/>)}
         </ScrollView>
@@ -102,5 +151,7 @@ const s=StyleSheet.create({
   backdrop:{flex:1,backgroundColor:'#0008',padding:18,justifyContent:'center'},
   panel:{backgroundColor:theme.paper,borderRadius:16,padding:14,gap:8,maxHeight:'82%'},
   list:{flexGrow:0},button:{minHeight:44,padding:10,justifyContent:'center',borderBottomWidth:1,borderColor:theme.line},
+  owner:{marginVertical:6,paddingHorizontal:8,borderWidth:1,borderColor:theme.line,borderRadius:10},
+  input:{color:theme.ink,minHeight:44,padding:8,borderBottomWidth:1,borderColor:theme.line},
   selected:{backgroundColor:theme.mint},text:{color:theme.ink,fontWeight:'700'}
 });

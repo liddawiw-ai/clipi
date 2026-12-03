@@ -892,6 +892,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     try{await membership.act('roomMusic',{id});setRoomMusicOpen(false);}
     catch(error){Alert.alert(appText('مكتبة الأغاني'),uiError(error));}
   }
+  function openRoomMusic(){
+    Keyboard.dismiss();
+    closeRoomMenu();
+    setGiftOpen(false);
+    setRoomMusicOpen(true);
+  }
   async function updateRoomSettings(settings, close=false){
     if(roomActionLock.current)return;
     roomActionLock.current=true;
@@ -1200,9 +1206,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
             }}/>
             <RoomOption title={appText("شروط الخدمة")} onPress={()=>openRoomPolicy('terms')}/>
             <RoomOption title={appText("سياسة الخصوصية")} onPress={()=>openRoomPolicy('privacy')}/>
-            {isHost&&!audio&&<RoomOption title={appText('مكتبة الأغاني')} onPress={()=>{
-              closeRoomMenu();setRoomMusicOpen(true);
-            }}/>}
+            {isHost&&<RoomOption title={appText('مكتبة الأغاني')} onPress={openRoomMusic}/>}
             <RoomOption title={appText('المشاركون')+' · '+people.length} onPress={()=>setRoomMenu('people')}/>
             {!isHost&&<RoomOption title={appText('إبلاغ عن البث')} onPress={()=>startReport('room',JSON.stringify([room.id,room.ownerUid]))}/>}
             {!officialHelp&&!isHost&&!blocked.includes(room.ownerUid)&&<RoomOption title={appText('حظر المضيف')} onPress={()=>{closeRoomMenu();void blockUser(room.ownerUid)}}/>}
@@ -1282,10 +1286,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       </View></View>
     </Modal>
     {roomSettings}
-    {roomMusicOpen&&!minimized&&isHost&&!audio&&<MusicPicker request={mediaRequest} endpoint={MEDIA_ENDPOINT} getToken={()=>auth().currentUser?.getIdToken()}
+    {roomMusicOpen&&!minimized&&isHost&&<MusicPicker request={mediaRequest} endpoint={MEDIA_ENDPOINT} getToken={()=>auth().currentUser?.getIdToken()}
       selection={membership.state?.music?.id} onSelect={selectRoomMusic} onClose={()=>setRoomMusicOpen(false)}/>}
     <MusicPlayback source={musicSource(MEDIA_ENDPOINT,membership.state?.music?.id)}
-      startedAt={membership.state?.music?.started} active={!audio&&!minimized&&!speakerMuted}/>
+      startedAt={membership.state?.music?.started} active={!minimized&&!speakerMuted}/>
     {!!room.entryNotice&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{room.entryNotice}</Text>}
     <View style={tableVisible&&!gameFinished&&{flex:1,minHeight:0}}>
     <View collapsable={false} testID="room-mic-stage" onLayout={rememberMicBottom}>
@@ -1298,6 +1302,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
             {!!room.name&&room.name.trim()!==displayHostName.trim()&&<Text style={[S.roomName,headerOnImage&&S.onVideo]} numberOfLines={1}>{room.name}</Text>}
             <Text style={[S.roomType,headerOnImage&&S.onVideo]}>{audio?appText('🎙 غرفة صوتية'):appText('📹 بث فيديو')}</Text>
           </View>
+          {isHost&&<TouchableOpacity testID="room-music-library" accessibilityRole="button" accessibilityLabel={appText('مكتبة الأغاني')}
+            accessibilityState={{expanded:roomMusicOpen}} style={S.roomMenuTrigger} onPress={openRoomMusic}>
+            <Text style={[S.roomControlGlyph,headerOnImage&&S.onVideo]}>♫</Text>
+          </TouchableOpacity>}
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText('تصغير الغرفة')} style={S.roomMenuTrigger} onPress={onMinimize}><Text style={[S.roomControlGlyph,headerOnImage&&S.onVideo]}>−</Text></TouchableOpacity>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText("إعدادات الغرفة")}
             accessibilityState={{expanded:roomMenu!==null}} style={S.roomMenuTrigger}
