@@ -12,8 +12,8 @@ import {soundEnabled,setGameSound,gameSound} from './GameAudio';
 
 const ink={color:'#fff1d6',textAlign:'center'};
 const row={flexDirection:'row',justifyContent:'center',alignItems:'center',flexWrap:'wrap',gap:4};
-function Btn({label,press,disabled,selected}){
-  return <Pressable accessibilityRole="button" accessibilityState={{disabled:!!disabled,selected:!!selected}} disabled={disabled} onPress={press} style={{padding:9,borderRadius:12,backgroundColor:selected?'#795925':'#243750',opacity:disabled?.5:1}}><Text style={ink}>{label}</Text></Pressable>;
+function Btn({label,press,disabled,selected,compact=false}){
+  return <Pressable accessibilityRole="button" accessibilityState={{disabled:!!disabled,selected:!!selected}} disabled={disabled} onPress={press} style={{paddingVertical:compact?7:9,paddingHorizontal:compact?7:9,borderRadius:12,backgroundColor:selected?'#795925':'#243750',opacity:disabled?.5:1}}><Text numberOfLines={compact?1:undefined} style={[ink,compact&&{fontSize:13,lineHeight:17}]}>{label}</Text></Pressable>;
 }
 export function RoomGamePicker({kind,choose,preview=false}){
   return <View style={row}>{Object.entries(roomGameLabels).map(([key,label])=><Btn key={key} label={ui(label)} selected={key===(kind||'normal')} press={()=>choose(key==='normal'?null:key)}/>)}{preview&&!!kind&&<Preview kind={kind}/>}</View>;
@@ -85,13 +85,16 @@ export default function AudioRoomGame({table,uid,owner,people,act,requestMic,wai
         {kind==='pool'?<BilliardTable game={idleBoard} me={-1} locked send={()=>{}} theme={boardTheme} roomBoard={layout}/>:layout(idleBoard,
           <Board game={idleBoard} viewerSeat={perspective} fitHeight fitWidth legalOptions={[]} theme={boardTheme}/>)}
       </View><Text accessibilityLiveRegion="polite" style={ink}>{ui('بانتظار اللاعبين')+' · '+players.length+'/'+capacity}</Text></>}
-    <View style={row}>
-      {me<0&&players.length<capacity&&!active&&<Btn disabled={busy||!!waiting} label={ui(onMic?'انضم إلى الطاولة':waiting?'بانتظار الموافقة':'اصعد إلى المايك')} press={onMic?()=>run('audioJoin'):requestMic}/>}
-      {me>=0&&<Btn disabled={busy} label={ui('مغادرة الطاولة')} press={()=>{if(!active)run('audioLeave');else Alert.alert(ui('مغادرة الطاولة تنهي الجولة. متابعة؟'),undefined,[{text:ui('إلغاء'),style:'cancel'},{text:ui('مغادرة الطاولة'),onPress:()=>run('audioLeave')}]);}}/>}
-      {host&&!active&&<Btn disabled={busy||!seatsFor(kind).includes(players.length)} label={ui('ابدأ الجولة')} press={()=>run('audioStart')}/>}
-      <Btn label={ui('امتيازات اللعبة')} press={()=>{pick(null);fail('');setShop(true);}}/>
-      <Btn label={sound?'🔊':'🔇'} press={()=>{setGameSound(!sound);setSound(!sound);}}/>
-      {!expanded&&<Btn label="⛶" press={()=>expand(true)}/>}
+    <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{flex:1,flexGrow:1,flexShrink:1}}
+        contentContainerStyle={{alignItems:'center',gap:4}}>
+      {me<0&&players.length<capacity&&!active&&<Btn compact disabled={busy||!!waiting} label={ui(onMic?'انضم إلى الطاولة':waiting?'بانتظار الموافقة':'اصعد إلى المايك')} press={onMic?()=>run('audioJoin'):requestMic}/>}
+      {me>=0&&<Btn compact disabled={busy} label={ui('مغادرة الطاولة')} press={()=>{if(!active)run('audioLeave');else Alert.alert(ui('مغادرة الطاولة تنهي الجولة. متابعة؟'),undefined,[{text:ui('إلغاء'),style:'cancel'},{text:ui('مغادرة الطاولة'),onPress:()=>run('audioLeave')}]);}}/>}
+      {host&&!active&&<Btn compact disabled={busy||!seatsFor(kind).includes(players.length)} label={ui('ابدأ الجولة')} press={()=>run('audioStart')}/>}
+      <Btn compact label={ui('امتيازات اللعبة')} press={()=>{pick(null);fail('');setShop(true);}}/>
+      <Btn compact label={sound?'🔊':'🔇'} press={()=>{setGameSound(!sound);setSound(!sound);}}/>
+      </ScrollView>
+      {!expanded&&<Btn compact label="⛶" press={()=>expand(true)}/>}
     </View>
     {!!error&&!shop&&<Text style={ink}>{error}</Text>}
   </Animated.View>;
