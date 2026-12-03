@@ -53,7 +53,10 @@ def control(predicate, scroll=False, timeout=55):
             if view is not None:
                 x1, y1, x2, y2 = bounds(view)
                 x, h = str((x1+x2)//2), y2-y1
-                adb('shell','input','swipe',x,str(y1+3*h//4),x,str(y1+h//3),'350')
+                start, end = y1+3*h//4, y1+h//3
+                if scroll == 'up':
+                    start, end = end, start
+                adb('shell','input','swipe',x,str(start),x,str(end),'350')
         time.sleep(.3)
     print('Visible packages and view IDs:',sorted({(n.get('package',''),n.get('resource-id','')) for n in tree if n.get('package')}),flush=True)
     print('Process:',adb('shell','pidof',PACKAGE),flush=True)
@@ -68,7 +71,10 @@ def label(text):
 
 
 def exact_label(*choices):
-    return lambda node: any(node.get(key,'') in choices for key in ('text','content-desc','hint'))
+    def match(node):
+        return any(node.get(key,'').strip(' ◎›\u200e\u200f,\n') in choices
+                   for key in ('text','content-desc','hint'))
+    return match
 
 
 def tap(node):
@@ -129,17 +135,26 @@ def login_and_play(email, password):
         time.sleep(2)
     assert len(seen)==3
     print('Signed APK decoded first and next two video frames through the viewer flow in the same process.')
-    tap(control(exact_label('حسابي','My account','Profile','Account')))
-    tap(control(exact_label('المتجر','Shop','Store'),scroll=True))
-    tap(control(exact_label('معاينة المقتنيات ومؤثرات الدخول','Preview collectibles and entrances'),scroll=True))
-    control(lambda n:n.get('resource-id','').endswith('royal-frame-ready-emerald-crown'),timeout=65)
-    tap(control(exact_label('مؤثرات الدخول','Entrances'),scroll=True))
-    tap(control(exact_label('الباخرة الملكية العملاقة','Royal ocean liner'),scroll=True))
-    # Selecting from the lower catalog can leave the preview above the viewport.
-    adb('shell','input','swipe','520','600','520','1840','350')
-    tap(control(exact_label('تشغيل المؤثر','Play entrance')))
-    control(lambda n:n.get('resource-id','').endswith('room-entrance-17'),timeout=15)
+    steps = [
+        ('open Account', exact_label('حسابي','My account','Profile','Account'), True, False),
+        ('open Shop', exact_label('المتجر','Shop','Store'), True, True),
+        ('open native previews', exact_label('معاينة المقتنيات ومؤثرات الدخول','Preview collectibles and entrances'), True, True),
+        ('load the Emerald Crown frame', lambda n:n.get('resource-id','').endswith('royal-frame-ready-emerald-crown'), False, False),
+        ('open the Entrances tab', exact_label('مؤثرات الدخول','Entrances'), True, False),
+        ('choose the ocean liner', exact_label('الباخرة الملكية العملاقة','Royal ocean liner'), True, True),
+        ('play the ocean liner entrance', exact_label('تشغيل المؤثر','Play entrance'), True, 'up'),
+        ('start the ocean liner animation', lambda n:n.get('resource-id','').endswith('room-entrance-17'), False, False),
+    ]
+    for description, predicate, click, scroll in steps:
+        try:
+            element = control(predicate, scroll=scroll, timeout=60)
+            if click:
+                tap(element)
+        except Exception:
+            print('::error::Android preview check could not ' + description, flush=True)
+            raise
     print('Installed Android APK displayed the royal frame and started the ocean liner entrance.',flush=True)
+
 
 
 

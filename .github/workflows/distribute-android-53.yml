@@ -16,21 +16,45 @@ jobs:
       BUILD_COMMIT: 923b9448c563dbb084e80edccdc8f23a0d803a6c
       BUILD_RUN: "47001061370"
     steps:
-      - name: Require a successful build and installed APK test
+      - uses: actions/checkout@v4
+      - name: Read the first test failure
+        run: |
+          gh run view "$BUILD_RUN" --log-failed > first-run.log || true
+          python3 - <<'PY'
+          import re
+          for line in open('first-run.log'):
+              match=re.search(r"line (\d+), in (\w+)|AssertionError: Expected viewer control did not appear|Installed APK refused registration|Decoded first visible catalog frame|Signed APK decoded first|Signed APK opened", line)
+              if match:
+                  print("::notice::First run: "+match.group())
+          PY
+      - name: Require the signed APK build at the expected revision
         run: |
           set -euo pipefail
-          gh run watch "$BUILD_RUN" --exit-status --interval 25
-          gh run view "$BUILD_RUN" --json headSha,conclusion,jobs > run.json
-          jq -e --arg sha "$BUILD_COMMIT" '
-            .headSha == $sha and .conclusion == "success"
-            and any(.jobs[]; .name == "android-apk" and .conclusion == "success")
-            and any(.jobs[]; .name == "installed-apk" and .conclusion == "success")
-          ' run.json
+          gh run view "$BUILD_RUN" --json headSha,jobs > run.json
+          jq -e --arg sha "$BUILD_COMMIT" '.headSha == $sha and any(.jobs[]; .name == "android-apk" and .conclusion == "success")' run.json
       - uses: actions/download-artifact@v4
         with:
           run-id: 47001061370
           name: Clipi-Live-Android-53
           github-token: ${{ github.token }}
+      - name: Enable emulator acceleration
+        run: sudo chmod a+rw /dev/kvm
+      - name: Test the signed Android 53 APK
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          heap-size: 512M
+          disable-animations: true
+          script: |
+            adb shell settings put system screen_off_timeout 900000
+            adb shell wm dismiss-keyguard
+            adb install -r Clipi-Live-Android-53.apk
+            python3 scripts/check-installed-language.py
+            python3 scripts/check-installed-video.py
       - name: Verify the signature and publish the test APK
         run: |
           set -euo pipefail
