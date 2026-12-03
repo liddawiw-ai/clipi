@@ -1,6 +1,6 @@
 import {ui as appText} from './interface-language.mjs';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {Animated,Image, Pressable, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {Animated,Easing,Image, Pressable, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {choices, trackPos} from './TableRules.mjs';
 
 const ludoArt=require('./assets/game-art/board.png');
@@ -82,6 +82,20 @@ const hopMs=fastLudo=>fastLudo?105:210;
 const motionDuration=(kind,route,fastLudo)=>kind==='ludo'?(route.length-1)*hopMs(fastLudo):420;
 const disk = (size,color) => ({width:size,height:size,borderRadius:size/2,backgroundColor:color});
 function Piece({tone,diameter:d,piece,selected,available,stacked,sculpted=false}){
+  if(sculpted){
+    const rim=selected||available?'#FFE58A':tone.light;
+    return <View pointerEvents="none" style={{width:d,height:d}}>
+      <View style={[s.pawnBase,{width:d,height:d*.30,borderRadius:d*.18,backgroundColor:tone.shadow,borderColor:rim}]}/>
+      <View style={[s.pawnStem,{left:d*.25,top:d*.32,width:d*.5,height:d*.54,borderRadius:d*.15,backgroundColor:tone.color,borderColor:tone.shadow}]}/>
+      <View style={[disk(d*.63,tone.color),s.center,{position:'absolute',left:d*.185,top:-d*.02,borderColor:rim,borderWidth:1}]}>
+        <View style={[s.specular,{width:d*.23,height:d*.08,left:d*.06,top:d*.05,backgroundColor:tone.light}]}/>
+        <Text allowFontScaling={false} style={[s.numeral,{fontSize:d*.43,color:'#FFFAEE'}]}>{arabic[piece]}</Text>
+      </View>
+      {stacked>1&&<View style={[s.counter,s.center,{right:-d*.25,top:-d*.22,minWidth:d*.64,height:d*.64,borderRadius:d*.32}]}>
+        <Text allowFontScaling={false} style={[s.count,{fontSize:Math.max(8,d*.38)}]}>{stacked}</Text>
+      </View>}
+    </View>;
+  }
   return <View pointerEvents="none" style={[disk(d,selected?'#F9DD88':available?'#FCF2CE':tone.shadow),s.center,{
     borderColor:selected?'#6A4A24':available?'#836641':'#523E31',borderWidth:available||selected?1.15:.7,
   }]}>
@@ -100,7 +114,7 @@ function Piece({tone,diameter:d,piece,selected,available,stacked,sculpted=false}
 // A stack of identical square positions opens large, individually labeled selectors.
 export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=null,theme,kits=[],viewerSeat=0,fitHeight=false,fitWidth=false,fastLudo=false}){
   const {width}=useWindowDimensions();
-  const [space,setSpace]=useState(0),[available,setAvailable]=useState(0),[size,setSize]=useState(0),[open,setOpen]=useState(null),[motion,setMotion]=useState([]);
+  const [bounds,setBounds]=useState(null),[open,setOpen]=useState(null),[motion,setMotion]=useState([]);
   const quarter=((game.kind==='ludo'?3:1)-corner(game,viewerSeat)+4)%4;
   const previous=useRef(game);
   useEffect(()=>{
@@ -123,8 +137,9 @@ export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=n
   const selectable=new Set(options.map(o=>o.id.split('/')[2]).filter(i=>i!==undefined).map(Number));
   const permitted=p=>!motion.length && !!onPiece && p.seat===seat && selectable.has(p.piece);
   const owner=seats[corner(game,seat)];
-  const limit=Math.max(1,Math.min(520,width-24,fitWidth&&available>0?available:520,fitHeight&&space>0?space-8:520));
-  const pixels=size||limit;
+  const measuredWidth=bounds?.width??0;
+  const pixels=Math.max(0,Math.min(520,fitWidth?measuredWidth:Math.min(width-24,measuredWidth),
+    fitHeight?bounds?.height??0:520));
   const hint=typeof hintOption==='string'?hintOption:hintOption?.id;
   const targets=options.some(o=>o.id===hint)?destinations(game,hint,seat).map(p=>rotate(p,quarter)):[];
   const stack=groups.find(g=>g.key===open && g.pieces.filter(permitted).length>1);
@@ -136,8 +151,8 @@ export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=n
     setOpen(null);
     onPiece?.(p.seat,p.piece);
   }
-  return <View style={[s.container,fitHeight&&{flex:1,minHeight:0,justifyContent:'center',alignItems:'center'}]} onLayout={({nativeEvent:{layout}})=>{setSpace(layout.height);if(fitWidth)setAvailable(layout.width);}}>
-    <View style={[s.frame,fitHeight&&{width:limit,height:limit,flexShrink:0},theme&&{outlineStyle:'solid',outlineWidth:3,outlineColor:theme.color}]} onLayout={event=>{const w=event.nativeEvent.layout.width;if(w>0)setSize(w);}}>
+  return <View style={[s.container,fitHeight&&{flex:1,minHeight:0,justifyContent:'center',alignItems:'center'}]} onLayout={({nativeEvent:{layout:{width,height}}})=>setBounds(prior=>prior?.width===width&&prior?.height===height?prior:{width,height})}>
+    {pixels>0&&<View testID={ludo?'ludo-board':undefined} style={[s.frame,{width:pixels,height:pixels,flexShrink:0},theme&&{outlineStyle:'solid',outlineWidth:3,outlineColor:theme.color}]}>
       <View pointerEvents="none" style={[s.art,{transform:[{rotate:(quarter*90)+'deg'}]}]}>{ludo?<Image accessible={false} source={ludoArt} resizeMode="stretch" style={s.art}/>:<Image accessible={false} source={jackarooArt} resizeMode="stretch" style={s.art}/>}</View>
       {groups.map(group=>{
         const legal=group.pieces.filter(permitted);
@@ -161,8 +176,8 @@ export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=n
         const d=pixels*(ludo?.050:.041);
         return <View key={'hint'+i} pointerEvents="none" style={[s.destination,{left:x*pixels-d/2,top:y*pixels-d/2,width:d,height:d,borderRadius:d/2}]}/>;
       })}
-    </View>
-    {stack&&<View style={[s.stackChoices,fitHeight&&{position:'absolute',bottom:0,left:0,right:0,zIndex:10,backgroundColor:'#29251f',padding:4}]}>
+    </View>}
+    {pixels>0&&stack&&<View style={[s.stackChoices,fitHeight&&{position:'absolute',bottom:0,left:0,right:0,zIndex:10,backgroundColor:'#29251f',padding:4}]}>
       {stack.pieces.filter(permitted).map(p=><Pressable key={p.piece} accessibilityRole="button" accessibilityLabel={label(p)}
         accessibilityState={{selected:selectedPiece===p.piece}} onPress={()=>select(p)} style={s.stackButton}>
         <Piece sculpted={ludo} tone={owner} diameter={22} piece={p.piece} available selected={selectedPiece===p.piece}/>
@@ -172,20 +187,29 @@ export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=n
   </View>;
 }
 function MotionPawn({seat,piece,route,quarter,game,pixels,fastLudo}){
-  const point=useRef(new Animated.ValueXY()).current;
+  const progress=useRef(new Animated.Value(0)).current;
+  const ludo=game.kind==='ludo';
+  const frames=useMemo(()=>{
+    const path=route.map(position=>rotate(position,quarter));
+    if(!ludo)return path;
+    return [path[0],...path.slice(1).flatMap(([x,y],index)=>{
+      const [previousX,previousY]=path[index];
+      return [[(previousX+x)/2,(previousY+y)/2-.038],[x,y]];
+    })];
+  },[route,quarter,ludo]);
   useEffect(()=>{
-    const path=route.map(point=>rotate(point,quarter));
-    point.setValue({x:path[0][0]*pixels,y:path[0][1]*pixels});
-    const steps=path.slice(1).flatMap(([x,y],i)=>{
-      const [px,py]=path[i];
-      const hop=game.kind==='ludo';
-      const positions=hop?[[.5*(px+x),.5*(py+y)-.038],[x,y]]:[[x,y]];
-      return positions.map(([a,b])=>Animated.timing(point,{toValue:{x:a*pixels,y:b*pixels},duration:hop?hopMs(fastLudo)/2:420/Math.max(1,path.length-1),useNativeDriver:true}));
+    progress.setValue(0);
+    const animation=Animated.timing(progress,{
+      toValue:1,duration:motionDuration(game.kind,route,fastLudo),easing:Easing.linear,useNativeDriver:true
     });
-    const animation=Animated.sequence(steps);animation.start();return ()=>animation.stop();
-  },[route,quarter,pixels,game.kind,fastLudo,point]);
+    animation.start();
+    return ()=>animation.stop();
+  },[route,quarter,game.kind,fastLudo,progress]);
+  const inputRange=frames.map((_,index)=>index/(frames.length-1));
+  const translateX=progress.interpolate({inputRange,outputRange:frames.map(([x])=>x*pixels)});
+  const translateY=progress.interpolate({inputRange,outputRange:frames.map(([,y])=>y*pixels)});
   const d=pixels*(game.kind==='ludo'?.060:.044);
-  return <Animated.View pointerEvents="none" style={{position:'absolute',left:-d/2,top:-d/2,transform:point.getTranslateTransform(),zIndex:5}}><Piece sculpted={game.kind==='ludo'} tone={seats[corner(game,seat)]} diameter={d} piece={piece}/></Animated.View>;
+  return <Animated.View pointerEvents="none" style={{position:'absolute',left:-d/2,top:-d/2,transform:[{translateX},{translateY}],zIndex:5}}><Piece sculpted={game.kind==='ludo'} tone={seats[corner(game,seat)]} diameter={d} piece={piece}/></Animated.View>;
 }
 export const RaceBoard=Board;
 const s=StyleSheet.create({
@@ -194,6 +218,8 @@ const s=StyleSheet.create({
   art:{position:'absolute',top:0,left:0,width:'100%',height:'100%'},
   spot:{position:'absolute',justifyContent:'center',alignItems:'center'},
   center:{justifyContent:'center',alignItems:'center'},
+  pawnBase:{position:'absolute',bottom:0,borderWidth:1},
+  pawnStem:{position:'absolute',borderWidth:1},
   specular:{position:'absolute',borderRadius:20,opacity:.82,transform:[{rotate:'-24deg'}]},
   numeral:{fontWeight:'900',textAlign:'center',includeFontPadding:false,textShadowColor:'#493521',textShadowOffset:{width:0,height:1},textShadowRadius:1},
   counter:{position:'absolute',backgroundColor:'#2E2825',borderWidth:.8,borderColor:'#EFD6A7'},

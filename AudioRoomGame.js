@@ -34,7 +34,14 @@ function Preview({kind}){
   const [open,set]=useState(false);
   return <><Btn label={ui('معاينة')} press={()=>set(true)}/>{open&&<Sheet close={()=>set(false)}><Sample kind={kind}/></Sheet>}</>;
 }
-function Sheet({close,children}){
+function Sheet({close,children,game=false}){
+  if(game)return <Modal transparent animationType="fade" visible onRequestClose={close}>
+    <View style={{flex:1,backgroundColor:'#0009',paddingHorizontal:14,paddingVertical:32}}>
+      <View style={{flex:1,minHeight:0,backgroundColor:'#16263a',borderRadius:18,padding:8,gap:4}}>
+        <Btn label={ui('إغلاق')} press={close}/>{children}
+      </View>
+    </View>
+  </Modal>;
   return <Modal transparent animationType="fade" visible onRequestClose={close}><View style={{flex:1,justifyContent:'center',backgroundColor:'#0009',padding:14}}><ScrollView style={{flexGrow:0,maxHeight:'92%',backgroundColor:'#16263a',borderRadius:18}} contentContainerStyle={{padding:12,gap:8}}><Btn label={ui('إغلاق')} press={close}/>{children}</ScrollView></View></Modal>;
 }
 export default function AudioRoomGame({table,uid,owner,people,act,requestMic,waiting,renderSeat}){
@@ -69,12 +76,12 @@ export default function AudioRoomGame({table,uid,owner,people,act,requestMic,wai
   const winners=result&&(kind==='jackaroo'?[names[game.winner],names[game.winner+2]].join(' · '):names[game.winner]);
   const layout=(state,surface)=><RoomGameLayout game={state} players={players} people={people} looks={looks}
     viewerSeat={perspective} running={!!active} renderSeat={renderSeat}>{surface}</RoomGameLayout>;
-  const board=<Animated.View style={{transform:[{scale:flash}],gap:4,padding:5,borderRadius:15,backgroundColor:table.theme?'#433321':'#15253a',borderWidth:1,borderColor:table.theme?'#eabe72':'#40536b'}}>
+  const board=<Animated.View style={[!result&&{flex:1,minHeight:0},{transform:[{scale:flash}],gap:4,padding:5,borderRadius:15,backgroundColor:table.theme?'#433321':'#15253a',borderWidth:1,borderColor:table.theme?'#eabe72':'#40536b'}]}>
     {result?<Text accessibilityLiveRegion="polite" style={ink}>{ui('فاز ')+winners}</Text>:game?
-      <View style={{height:kind==='pool'?375:425}}><Play key={players.join('/')} g={game} me={me} names={names}
+      <View style={{flex:1,minHeight:0}}><Play key={players.join('/')} g={game} me={me} names={names}
         kits={kits} effects={effects} busy={busy} send={action=>run('audioMove',{action,tableOnly:kind==='ludo'})}
         fastLudo={kind==='ludo'} theme={boardTheme} roomBoard={layout}/></View>:
-      <><View testID="audio-game-waiting-board" style={{height:kind==='pool'?245:300}}>
+      <><View testID="audio-game-waiting-board" style={{flex:1,minHeight:0}}>
         {kind==='pool'?<BilliardTable game={idleBoard} me={-1} locked send={()=>{}} theme={boardTheme} roomBoard={layout}/>:layout(idleBoard,
           <Board game={idleBoard} viewerSeat={perspective} fitHeight fitWidth legalOptions={[]} theme={boardTheme}/>)}
       </View><Text accessibilityLiveRegion="polite" style={ink}>{ui('بانتظار اللاعبين')+' · '+players.length+'/'+capacity}</Text></>}
@@ -88,7 +95,7 @@ export default function AudioRoomGame({table,uid,owner,people,act,requestMic,wai
     </View>
     {!!error&&!shop&&<Text style={ink}>{error}</Text>}
   </Animated.View>;
-  return <>{!expanded&&(result?board:<ScrollView nestedScrollEnabled>{board}</ScrollView>)}{expanded&&<Sheet close={()=>expand(false)}>{board}</Sheet>}
+  return <>{!expanded&&board}{expanded&&<Sheet game close={()=>expand(false)}>{board}</Sheet>}
     {shop&&<Sheet close={()=>setShop(false)}><Text style={ink}>{ui('امتيازات اللعبة')}</Text>
       {Object.entries(roomPerks).filter(([,p])=>!p.host||host).map(([key,p])=><Btn key={key} selected={item===key} label={ui(p.label)+' · '+(have(key)?ui('مملوك'):p.cost+' 💎')+' · '+(p.days?p.days+' '+ui('يوم'):ui(key==='rental'?'لهذا البث':'دائم'))+' · '+ui('معاينة')} press={()=>select(key)}/>)}
       {item&&<>{item==='frame'&&<View style={row}>{perkColors.map(c=><Pressable key={c} accessibilityRole="button" accessibilityLabel={c} onPress={()=>paint(c)} style={{width:36,height:36,borderRadius:18,backgroundColor:c,borderColor:'white',borderWidth:color===c?3:0}}/>)}</View>}

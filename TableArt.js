@@ -46,7 +46,7 @@ export function PlayingCard({rank,suit,enabled,selected,onPress}){
 }
 
 const tumbleFrames=[[3,-15,-2],[6,9,-5],[2,18,-6],[5,-8,-4],[1,5,-1],[4,-3,0]];
-export function Die({value,rollKey,royal}){
+export function Die({value,rollKey,royal,compact=false}){
   const [motionLimited,setMotionLimited]=useState(false),[step,setStep]=useState(-1);
   const previousRoll=useRef(rollKey);
   useEffect(()=>{
@@ -64,14 +64,14 @@ export function Die({value,rollKey,royal}){
       frame++;
       if(frame===tumbleFrames.length){clearInterval(timer);setStep(-1);}
       else setStep(frame);
-    },58);
+    },compact?32:58);
     return ()=>clearInterval(timer);
-  },[rollKey,motionLimited]);
+  },[rollKey,motionLimited,compact]);
   if(!value&&step<0)return null;
   const [face,rotation,rise]=step<0?[value,0,0]:tumbleFrames[step];
   return <View accessible accessibilityLabel={value?ui('نتيجة النرد')+' '+value:ui('جارٍ رمي النرد')}
     style={{transform:[{translateY:rise},{rotate:rotation+'deg'}]}}>
-    <Sprite source={royal?royalDice:dice} frame={face-1} columns={3} rows={2} width={64} height={62}/>
+    <Sprite source={royal?royalDice:dice} frame={face-1} columns={3} rows={2} width={compact?40:64} height={compact?39:62}/>
   </View>;
 }
 const styles=StyleSheet.create({

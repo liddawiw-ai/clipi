@@ -69,9 +69,9 @@ export function Play({g,me,names,send,busy,theme,kits=[],effects=[],fastLudo=fal
       {!roomBoard&&<View style={styles.row}>{names.map((name,i)=><View key={i} style={{flexDirection:'row-reverse',alignItems:'center',gap:4,paddingVertical:4,paddingHorizontal:8,borderRadius:9,borderWidth:1,borderColor:i===g.turn?'#BB872F':'#ded6c8',backgroundColor:i===g.turn?'#f9e8af':'#f7f3e9'}}>
         <View style={{width:9,height:9,borderRadius:5,backgroundColor:colorForSeat(g,i)}}/><Text style={{color:'#283d32',fontSize:12}}>{name+'  '+secured(i)+'/4'}</Text></View>)}</View>}
       <View style={{flex:1,minHeight:0,justifyContent:"center",alignItems:roomBoard?"stretch":"center"}}>{roomBoard?roomBoard(g,board):board}</View>
-      {!jack&&<View style={{flexDirection:'row-reverse',alignItems:'center',gap:6,height:68,flexShrink:0,overflow:'hidden'}}>
-        <View style={{width:70,height:68,flexShrink:0,alignItems:'center',justifyContent:'center'}}><Pressable accessibilityLabel={appText('ارمِ النرد')} disabled={busy||!myTurn||!!g.die} onPress={()=>send({type:'roll'})}><Die value={lastDie||(myTurn?5:0)} rollKey={rollKey} royal={kits[g.turn]}/></Pressable></View>
-        <View style={{flex:1,minWidth:0,height:68,justifyContent:'center',alignItems:'flex-start'}}>
+      {!jack&&<View style={{flexDirection:'row-reverse',alignItems:'center',gap:6,height:fastLudo?48:68,flexShrink:0,overflow:'hidden'}}>
+        <View style={{width:70,height:fastLudo?48:68,flexShrink:0,alignItems:'center',justifyContent:'center'}}><Pressable accessibilityLabel={appText('ارمِ النرد')} disabled={busy||!myTurn||!!g.die} onPress={()=>send({type:'roll'})}><Die value={lastDie||(myTurn?5:0)} rollKey={rollKey} royal={kits[g.turn]} compact={fastLudo}/></Pressable></View>
+        <View style={{flex:1,minWidth:0,height:fastLudo?48:68,justifyContent:'center',alignItems:'flex-start'}}>
           {!!g.die&&myTurn&&<Text numberOfLines={2} style={[styles.text,{fontSize:13,lineHeight:18}]}>{appText("المس الحجر المضيء لتحريكه")}</Text>}
         </View></View>}
       {jack&&<>{kits.some(Boolean)&&<View style={styles.row}>{names.map((name,i)=>kits[i]&&<View key={i} accessibilityLabel={name} style={{backgroundColor:'#173450',borderRadius:5,borderColor:'#efc26b',borderWidth:2,paddingHorizontal:8}}><Text style={{fontSize:15,color:'#efc26b'}}>✥</Text></View>)}</View>}{!!g.lastCard&&<LastCard card={g.lastCard} player={names[g.lastCard.seat]}/>}<Text style={styles.text}>{myTurn?(g.exchange?appText('اختر ورقة تمرّرها إلى شريكك'):card==null?appText('اختر ورقة من يدك'):eligible.some(o=>o.id.endsWith('/pass'))?appText('مرّر الورقة لإنهاء الدور'):appText('المس الحجر المضيء لاختيار الحركة')):appText('أوراقك')}</Text>
@@ -80,7 +80,7 @@ export function Play({g,me,names,send,busy,theme,kits=[],effects=[],fastLudo=fal
           setCardIndex(i);setPiece(null);}}/>)}</View></>}
       {jack&&card!=null&&<View style={styles.row}>{matches.filter(o=>piece!=null||o.id.endsWith('/pass')).map(o=><Action key={o.id} disabled={locked} onPress={()=>playOption(o.id)}>{moveLabel(o.label)}</Action>)}</View>}
     </>}
-    {g.kind==='ludo'?<View style={{height:38,flexShrink:0,justifyContent:'center',overflow:'hidden'}}><Text accessibilityLiveRegion="polite" numberOfLines={2} style={[styles.text,{fontSize:13,lineHeight:18}]}>{g.note?moveLabel(appText(g.note)):''}</Text></View>:!!g.note&&<Text accessibilityLiveRegion="polite" style={styles.text}>{moveLabel(appText(g.note))}</Text>}
+    {g.kind==='ludo'?<View style={{height:fastLudo?24:38,flexShrink:0,justifyContent:'center',overflow:'hidden'}}><Text accessibilityLiveRegion="polite" numberOfLines={2} style={[styles.text,{fontSize:13,lineHeight:18}]}>{g.note?moveLabel(appText(g.note)):''}</Text></View>:!!g.note&&<Text accessibilityLiveRegion="polite" style={styles.text}>{moveLabel(appText(g.note))}</Text>}
   </View>;
 }
 function GameOverlay({children,onClose}){
