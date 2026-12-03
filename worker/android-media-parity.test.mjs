@@ -16,6 +16,7 @@ function fixture(){
 test('Android photo posts publish, preserve captions and music, and stay out of the legacy video-only feed',async()=>{
   const {db,sql,json}=fixture();
   try{
+    sql.exec("CREATE TABLE short_hidden(viewer TEXT NOT NULL, clip TEXT NOT NULL, PRIMARY KEY(viewer,clip))");
     const q=await roomStore(db);
     const call=(uid,op,data={})=>shortAccount(q,uid,{op,...data},json,true);
     const data={title:'Album',photos:['First','Second'],includePhotos:true,music:'amber'};

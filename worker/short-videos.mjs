@@ -38,7 +38,7 @@ export const shortSchema = [
   'CREATE TABLE IF NOT EXISTS short_captions(clip TEXT PRIMARY KEY,cues TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS short_album(clip TEXT PRIMARY KEY, notes TEXT NOT NULL, count INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS short_music(clip TEXT PRIMARY KEY, track TEXT NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS short_hidden(clip TEXT NOT NULL, uid TEXT NOT NULL, PRIMARY KEY(clip,uid))',
+  'CREATE TABLE IF NOT EXISTS short_hidden(viewer TEXT NOT NULL, clip TEXT NOT NULL, PRIMARY KEY(viewer,clip))',
   'CREATE TABLE IF NOT EXISTS short_visit(clip TEXT NOT NULL, uid TEXT NOT NULL, visit TEXT NOT NULL, finished INTEGER NOT NULL, PRIMARY KEY(clip,uid,visit))',
   `CREATE TRIGGER IF NOT EXISTS remove_clip_media_metadata AFTER DELETE ON short_clip BEGIN
     DELETE FROM short_album WHERE clip=OLD.id;
@@ -119,7 +119,7 @@ export async function shortAccount(q, uid, input, json, hasStorage) {
     const before = Number(input.before) || Number.MAX_SAFE_INTEGER;
     const rows = await q(`SELECT ${photos} rowid AS cursor,id,title,owner FROM visible_short_clips
       WHERE object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<?
-        AND NOT EXISTS(SELECT 1 FROM short_hidden WHERE clip=visible_short_clips.id AND uid=?)
+        AND NOT EXISTS(SELECT 1 FROM short_hidden WHERE viewer=? AND clip=visible_short_clips.id)
       ORDER BY rowid DESC LIMIT 30`, before,uid).all();
     return json({clips: rows.results.map(row => ({...row,canDelete:row.owner === uid}))});
   }
@@ -149,7 +149,7 @@ export async function shortAccount(q, uid, input, json, hasStorage) {
   const owner=publishedId.test(clip)?(await q('SELECT owner FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL',clip).first())?.owner:null;
   if(!owner)return json({error:'الفيديو غير متاح'},404);
   if(op==='shortHide'){
-    await q('INSERT OR IGNORE INTO short_hidden VALUES(?,?)',clip,uid).run();
+    await q('INSERT OR IGNORE INTO short_hidden(viewer,clip) VALUES(?,?)',uid,clip).run();
     return json({hidden:true});
   }
   if(op==='shortWatch'){

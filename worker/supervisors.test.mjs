@@ -30,7 +30,8 @@ test('Pi and mobile supervisor assignment, scoped actions, auditable decisions a
   for(const uid of [owner,second])assert.equal((await account(uid,'supervisorAccess')).manage,true);
   assert.equal((await account(mod,'supervisorAccess')).number,'1000001');
   assert.equal((await account('anon','supervisorAccess')).status,403);
-  for(const op of ['wallet','premiumComplete','buy','caseDecision','roomCover'])assert.equal((await post(mod,'/mobile-community/account-number',{op})).status,403);
+  for(const op of ['wallet','premiumComplete','buy','caseDecision'])assert.equal((await post(mod,'/mobile-community/account-number',{op})).status,403);
+  assert.equal((await account(mod,'roomCover',{room:'audio'})).status,403);
   assert.equal((await mutate(reporter,true)).status,403);
   assert.equal((await account(owner,'supervisorLookup',{number:'1000002'})).owner,true);
   assert.equal((await account(owner,'supervisorLookup',{number:'1000001'})).uid,mod);
