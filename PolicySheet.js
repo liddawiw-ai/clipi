@@ -1,13 +1,17 @@
-import {ui as appText,isRTL} from './interface-language.mjs';
+import {ui as appText} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
 import React,{useState} from 'react';
 import {Clipboard,Modal,Platform,ScrollView,Share,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
 import pages from './policy-content.json';
 
+const languages=[['en','English'],['ar','العربية']];
+
 export function PolicySheet({page,endpoint,onClose}){
   const [status,setStatus]=useState('');
-  const document=pages[page];
-  if(!document)return null;
+  const [language,setLanguage]=useState('en');
+  const lines=pages[page]?.[language];
+  if(!lines)return null;
+  const rtl=language==='ar';
   const url=endpoint+'/'+page;
   async function copy(){
     try{
@@ -22,7 +26,7 @@ export function PolicySheet({page,endpoint,onClose}){
     try{
       if(Platform.OS==='web'){
         if(!navigator.share){setStatus(url);return}
-        await navigator.share({title:appText(document.ar[0]),url});
+        await navigator.share({title:lines[0],url});
       }else await Share.share({message:url});
     }catch(error){if(error.name!=='AbortError')setStatus(url)}
   }
@@ -32,9 +36,16 @@ export function PolicySheet({page,endpoint,onClose}){
       <View style={s.heading}><Text accessibilityRole="header" style={s.brand}>Clipi</Text>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText('إغلاق')} onPress={onClose} style={s.close}><Text style={s.cross}>×</Text></TouchableOpacity>
       </View>
-      <ScrollView key={page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        <View style={s.section}>{document.ar.map((line,index)=><Text key={line} selectable accessibilityRole={index===0?'header':undefined}
-          style={[index===0?s.title:s.text,{textAlign:isRTL()?'right':'left',writingDirection:isRTL()?'rtl':'ltr'}]}>{appText(line)}</Text>)}</View>
+      <View style={s.languages}>
+        {languages.map(([code,label])=><TouchableOpacity key={code} accessibilityRole="button" accessibilityLanguage={code}
+          accessibilityState={{selected:language===code}} onPress={()=>setLanguage(code)}
+          style={[s.language,language===code&&s.languageSelected]}>
+          <Text style={s.actionText}>{label}</Text>
+        </TouchableOpacity>)}
+      </View>
+      <ScrollView key={page+'/'+language} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+        <View style={s.section}>{lines.map((line,index)=><Text key={line} selectable accessibilityRole={index===0?'header':undefined}
+          accessibilityLanguage={language} style={[index===0?s.title:s.text,{textAlign:rtl?'right':'left',writingDirection:rtl?'rtl':'ltr'}]}>{line}</Text>)}</View>
       </ScrollView>
       <View style={s.actions}>{[['مشاركة',share],['نسخ الرابط',copy]].map(([label,press])=>
         <TouchableOpacity key={label} accessibilityRole="button" onPress={press} style={s.action}><Text style={s.actionText}>{appText(label)}</Text></TouchableOpacity>)}</View>
@@ -55,6 +66,9 @@ const s=StyleSheet.create({
   heading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:4},
   brand:{fontSize:18,fontWeight:'800',color:theme.accent},
   close:{width:44,height:44,justifyContent:'center',alignItems:'center'},cross:{color:theme.ink,fontWeight:'600',fontSize:28},
+  languages:{direction:'ltr',flexDirection:'row',gap:8,marginBottom:10},
+  language:{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:10,borderWidth:1,borderColor:theme.line},
+  languageSelected:{backgroundColor:theme.paper,borderColor:theme.accent},
   content:{gap:16,paddingVertical:5},section:{gap:6},title:{color:theme.ink,fontWeight:'800',fontSize:18},
   text:{color:theme.ink,fontSize:14,lineHeight:21},actions:{flexDirection:'row',flexWrap:'wrap',gap:10,marginTop:12},
   action:{backgroundColor:'transparent',paddingVertical:8,paddingHorizontal:12,borderRadius:12},actionText:{color:theme.accent,fontWeight:'700',fontSize:13}
