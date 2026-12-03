@@ -1,0 +1,42 @@
+name: Distribute verified Android 53 test APK
+on:
+  push:
+    branches: [distribution/android-53-apk]
+    paths: [.github/workflows/distribute-android-53.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_COMMIT: 923b9448c563dbb084e80edccdc8f23a0d803a6c
+      BUILD_RUN: "47001061370"
+    steps:
+      - name: Require a successful build and installed APK test
+        run: |
+          set -euo pipefail
+          gh run watch "$BUILD_RUN" --exit-status --interval 25
+          gh run view "$BUILD_RUN" --json headSha,conclusion,jobs > run.json
+          jq -e --arg sha "$BUILD_COMMIT" '
+            .headSha == $sha and .conclusion == "success"
+            and any(.jobs[]; .name == "android-apk" and .conclusion == "success")
+            and any(.jobs[]; .name == "installed-apk" and .conclusion == "success")
+          ' run.json
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47001061370
+          name: Clipi-Live-Android-53
+          github-token: ${{ github.token }}
+      - name: Verify the signature and publish the test APK
+        run: |
+          set -euo pipefail
+          apk=Clipi-Live-Android-53.apk
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          "$apksigner" verify --print-certs "$apk" > signing.txt
+          grep -Fqi 'certificate SHA-256 digest: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c' signing.txt
+          sha256sum "$apk" > "$apk.sha256"
+          gh release create android-53 "$apk" "$apk.sha256" --target "$BUILD_COMMIT" --title 'Clipi Live Android 53 Test' --prerelease --latest=false --notes 'Direct Android test APK with animated royal frames, luxury car entrances and the royal ocean liner. Uses the same test signing certificate as Android 52.'
