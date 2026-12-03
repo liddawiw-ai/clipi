@@ -4,12 +4,12 @@ import RoyalFrame from './RoyalFrame';
 import {hasRoyalFrame} from './premium-catalog.mjs';
 import {theme} from './ClipiTheme';
 
-export default function MicFace({main, person, host, locked, speaking}) {
+export default function MicFace({main, person, host, locked, speaking,compact}) {
   const portrait = person?.avatar?.startsWith('data:image/');
   const royal=hasRoyalFrame(person?.premiumFrame);
-  return <View pointerEvents="none" style={[s.seat, main && s.main, person && s.occupied,
+  return <View pointerEvents="none" style={[s.seat, main && s.main, compact && s.compact, person && s.occupied,
     host && s.host, speaking && s.live, person?.frame && s.frame, royal&&s.royalSeat]}>
-    {royal?<RoyalFrame id={person.premiumFrame} size={main?68:49}>
+    {royal?<RoyalFrame id={person.premiumFrame} size={compact?38:main?68:49}>
       {portrait?<Image source={{uri:person.avatar}} style={s.royalPortrait}/>:
         <Text style={s.royalInitial}>{person?.avatar||Array.from(person?.name?.trim()||'👤')[0]}</Text>}
     </RoyalFrame>:portrait ? <Image source={{uri:person.avatar}} style={s.photo}/> : person?.avatar ?
@@ -29,6 +29,7 @@ const s = StyleSheet.create({
   royalInitial:{fontSize:18,color:'#FFF4DD',fontWeight:'700'},
   seat:{width:49,height:49,borderRadius:25,borderWidth:1,borderColor:'#AFCABD',backgroundColor:theme.paper,alignItems:'center',justifyContent:'center'},
   main:{width:68,height:68,borderRadius:34},
+  compact:{width:38,height:38,borderRadius:19},
   occupied:{backgroundColor:theme.mint,borderWidth:2,borderColor:'#79AD97'},
   host:{backgroundColor:theme.sand,borderColor:theme.brass},
   live:{borderColor:theme.accent},frame:{borderColor:theme.brass,borderWidth:3},

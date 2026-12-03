@@ -1,3 +1,4 @@
+import RoomGameLayout from './RoomGameLayout';
 import React,{useEffect,useRef,useState,useMemo} from 'react';
 import {Alert,Animated,View,Text,Pressable,ScrollView,Modal} from 'react-native';
 import {randomUUID} from 'expo-crypto';
@@ -46,6 +47,7 @@ export default function AudioRoomGame({table,uid,owner,people,act,requestMic,wai
   const kits=players.map(id=>looks.some(x=>x.uid===id&&x.item==='kit'));
   const effects=players.map(id=>looks.some(x=>x.uid===id&&x.item==='effect'));
   useEffect(()=>{
+    if(last.current?.game?.winner===null&&game?.winner!=null)gameSound('win');
     if(game&&last.current&&last.current.rev!==rev&&last.current.game&&effects[last.current.game.turn])
       moveEffect(flash);
     last.current={game,rev};
@@ -62,25 +64,20 @@ export default function AudioRoomGame({table,uid,owner,people,act,requestMic,wai
   // Keep this local preview separate from the authoritative multiplayer match.
   const idleBoard=useMemo(()=>match(kind,number),[kind,number]);
   const boardTheme=table.theme?{color:kind==='pool'?'#19504b':'#eabe72'}:null;
-  function seat(index){
-    const id=players[index],p=people.find(x=>x.uid===id),frame=looks.find(x=>x.uid===id&&x.item==='frame');
-    return <View key={index} style={{minWidth:66,alignItems:'center',padding:3,borderRadius:14,borderWidth:frame?2:0,borderColor:frame?.color}}>
-      {p?renderSeat(p):<Text style={ink}>{'🎙 '+(index+1)}</Text>}
-    </View>;
-  }
-  const perspective=me<0?0:me,at=offset=>(perspective+offset)%number;
-  const sideStyle={position:'absolute',top:'48%',zIndex:2,backgroundColor:'#182837eb',borderRadius:12};
-  const board=<Animated.View style={{transform:[{scale:flash}],gap:4,padding:6,borderRadius:15,backgroundColor:table.theme?'#433321':'#15253a',borderWidth:1,borderColor:table.theme?'#eabe72':'#40536b'}}>
-    <View style={row}>{seat(at(number===4?2:1))}</View>
-    <View style={{justifyContent:'center',minHeight:number>2?100:0}}>
-    {number===4&&<View style={[sideStyle,{left:0}]}>{seat(at(3))}</View>}{number>2&&<View style={[sideStyle,{right:0}]}>{seat(at(number===4?1:2))}</View>}
-    {game?<View style={{height:kind==='pool'?330:400,marginHorizontal:number>2?30:0}}><Play key={kind+'/'+players.join('/')} g={game} me={me} names={names} kits={kits} effects={effects} busy={busy} send={action=>run('audioMove',{action,tableOnly:kind==='ludo'})} fastLudo={kind==='ludo'} theme={table.theme?{color:kind==='pool'?'#19504b':'#eabe72'}:null}/></View>:<View style={{gap:4,marginHorizontal:number>2?30:0}}>
-      <View testID="audio-game-waiting-board" style={{height:kind==='pool'?330:300,justifyContent:'center',alignItems:'center'}}>
-        {kind==='pool'?<BilliardTable game={idleBoard} me={-1} locked send={()=>{}} theme={boardTheme}/>:<Board game={idleBoard} viewerSeat={perspective} fitHeight legalOptions={[]} theme={boardTheme}/>}
-      </View>
-      <Text accessibilityLiveRegion="polite" style={ink}>{ui('بانتظار اللاعبين')+' · '+players.length+'/'+capacity}</Text>
-    </View>}</View>
-    <View style={row}>{seat(at(0))}</View>
+  const perspective=Math.max(0,me);
+  const result=game&&game.winner!==null;
+  const winners=result&&(kind==='jackaroo'?[names[game.winner],names[game.winner+2]].join(' · '):names[game.winner]);
+  const layout=(state,surface)=><RoomGameLayout game={state} players={players} people={people} looks={looks}
+    viewerSeat={perspective} running={!!active} renderSeat={renderSeat}>{surface}</RoomGameLayout>;
+  const board=<Animated.View style={{transform:[{scale:flash}],gap:4,padding:5,borderRadius:15,backgroundColor:table.theme?'#433321':'#15253a',borderWidth:1,borderColor:table.theme?'#eabe72':'#40536b'}}>
+    {result?<Text accessibilityLiveRegion="polite" style={ink}>{ui('فاز ')+winners}</Text>:game?
+      <View style={{height:kind==='pool'?375:425}}><Play key={players.join('/')} g={game} me={me} names={names}
+        kits={kits} effects={effects} busy={busy} send={action=>run('audioMove',{action,tableOnly:kind==='ludo'})}
+        fastLudo={kind==='ludo'} theme={boardTheme} roomBoard={layout}/></View>:
+      <><View testID="audio-game-waiting-board" style={{height:kind==='pool'?245:300}}>
+        {kind==='pool'?<BilliardTable game={idleBoard} me={-1} locked send={()=>{}} theme={boardTheme} roomBoard={layout}/>:layout(idleBoard,
+          <Board game={idleBoard} viewerSeat={perspective} fitHeight fitWidth legalOptions={[]} theme={boardTheme}/>)}
+      </View><Text accessibilityLiveRegion="polite" style={ink}>{ui('بانتظار اللاعبين')+' · '+players.length+'/'+capacity}</Text></>}
     <View style={row}>
       {me<0&&players.length<capacity&&!active&&<Btn disabled={busy||!!waiting} label={ui(onMic?'انضم إلى الطاولة':waiting?'بانتظار الموافقة':'اصعد إلى المايك')} press={onMic?()=>run('audioJoin'):requestMic}/>}
       {me>=0&&<Btn disabled={busy} label={ui('مغادرة الطاولة')} press={()=>{if(!active)run('audioLeave');else Alert.alert(ui('مغادرة الطاولة تنهي الجولة. متابعة؟'),undefined,[{text:ui('إلغاء'),style:'cancel'},{text:ui('مغادرة الطاولة'),onPress:()=>run('audioLeave')}]);}}/>}
@@ -91,7 +88,7 @@ export default function AudioRoomGame({table,uid,owner,people,act,requestMic,wai
     </View>
     {!!error&&!shop&&<Text style={ink}>{error}</Text>}
   </Animated.View>;
-  return <>{!expanded&&<ScrollView nestedScrollEnabled>{board}</ScrollView>}{expanded&&<Sheet close={()=>expand(false)}>{board}</Sheet>}
+  return <>{!expanded&&(result?board:<ScrollView nestedScrollEnabled>{board}</ScrollView>)}{expanded&&<Sheet close={()=>expand(false)}>{board}</Sheet>}
     {shop&&<Sheet close={()=>setShop(false)}><Text style={ink}>{ui('امتيازات اللعبة')}</Text>
       {Object.entries(roomPerks).filter(([,p])=>!p.host||host).map(([key,p])=><Btn key={key} selected={item===key} label={ui(p.label)+' · '+(have(key)?ui('مملوك'):p.cost+' 💎')+' · '+(p.days?p.days+' '+ui('يوم'):ui(key==='rental'?'لهذا البث':'دائم'))+' · '+ui('معاينة')} press={()=>select(key)}/>)}
       {item&&<>{item==='frame'&&<View style={row}>{perkColors.map(c=><Pressable key={c} accessibilityRole="button" accessibilityLabel={c} onPress={()=>paint(c)} style={{width:36,height:36,borderRadius:18,backgroundColor:c,borderColor:'white',borderWidth:color===c?3:0}}/>)}</View>}

@@ -98,9 +98,9 @@ function Piece({tone,diameter:d,piece,selected,available,stacked,sculpted=false}
 }
 
 // A stack of identical square positions opens large, individually labeled selectors.
-export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=null,theme,kits=[],viewerSeat=0,fitHeight=false,fastLudo=false}){
+export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=null,theme,kits=[],viewerSeat=0,fitHeight=false,fitWidth=false,fastLudo=false}){
   const {width}=useWindowDimensions();
-  const [space,setSpace]=useState(0),[size,setSize]=useState(0),[open,setOpen]=useState(null),[motion,setMotion]=useState([]);
+  const [space,setSpace]=useState(0),[available,setAvailable]=useState(0),[size,setSize]=useState(0),[open,setOpen]=useState(null),[motion,setMotion]=useState([]);
   const quarter=((game.kind==='ludo'?3:1)-corner(game,viewerSeat)+4)%4;
   const previous=useRef(game);
   useEffect(()=>{
@@ -123,7 +123,7 @@ export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=n
   const selectable=new Set(options.map(o=>o.id.split('/')[2]).filter(i=>i!==undefined).map(Number));
   const permitted=p=>!motion.length && !!onPiece && p.seat===seat && selectable.has(p.piece);
   const owner=seats[corner(game,seat)];
-  const limit=Math.max(1,Math.min(520,width-24,fitHeight&&space>0?space-8:520));
+  const limit=Math.max(1,Math.min(520,width-24,fitWidth&&available>0?available:520,fitHeight&&space>0?space-8:520));
   const pixels=size||limit;
   const hint=typeof hintOption==='string'?hintOption:hintOption?.id;
   const targets=options.some(o=>o.id===hint)?destinations(game,hint,seat).map(p=>rotate(p,quarter)):[];
@@ -136,7 +136,7 @@ export function Board({game,onPiece,legalOptions,selectedPiece=null,hintOption=n
     setOpen(null);
     onPiece?.(p.seat,p.piece);
   }
-  return <View style={[s.container,fitHeight&&{flex:1,minHeight:0,justifyContent:'center',alignItems:'center'}]} onLayout={e=>setSpace(e.nativeEvent.layout.height)}>
+  return <View style={[s.container,fitHeight&&{flex:1,minHeight:0,justifyContent:'center',alignItems:'center'}]} onLayout={({nativeEvent:{layout}})=>{setSpace(layout.height);if(fitWidth)setAvailable(layout.width);}}>
     <View style={[s.frame,fitHeight&&{width:limit,height:limit,flexShrink:0},theme&&{outlineStyle:'solid',outlineWidth:3,outlineColor:theme.color}]} onLayout={event=>{const w=event.nativeEvent.layout.width;if(w>0)setSize(w);}}>
       <View pointerEvents="none" style={[s.art,{transform:[{rotate:(quarter*90)+'deg'}]}]}>{ludo?<Image accessible={false} source={ludoArt} resizeMode="stretch" style={s.art}/>:<Image accessible={false} source={jackarooArt} resizeMode="stretch" style={s.art}/>}</View>
       {groups.map(group=>{

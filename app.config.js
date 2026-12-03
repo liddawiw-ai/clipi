@@ -64,7 +64,7 @@ module.exports = {
     },
     android: {
       package: androidPackage,
-      versionCode: 55,
+      versionCode: playStore ? 55 : 56,
       runtimeVersion: {policy: 'nativeVersion'},
       googleServicesFile: './google-services.json',
       permissions: ['CAMERA', 'RECORD_AUDIO'],

@@ -173,7 +173,7 @@ function Remaining({balls,group}) {
 
 import {gameSound} from './GameAudio';
 
-export default function BilliardTable({game, me, locked, send,theme,kit}) {
+export default function BilliardTable({game, me, locked, send,theme,kit,roomBoard}) {
   const screen=useWindowDimensions(), [available,setAvailable]=useState(null);
   const [viewportHeight,setViewportHeight]=useState(0),[deckHeight,setDeckHeight]=useState(145);
   const [angle,setAngle]=useState(-Math.PI/2),[power,setPower]=useState(82),[placing,setPlacing]=useState(false);
@@ -213,7 +213,8 @@ export default function BilliardTable({game, me, locked, send,theme,kit}) {
   const disabled=!!locked||!!frame||game.winner!=null;
   const myTurn=game.turn===me&&game.winner==null;
   const canAim=!disabled&&myTurn;
-  const maxHeight=Math.max(180,Math.min(760,(viewportHeight||screen.height-200)-deckHeight-52));
+  const height=viewportHeight||screen.height-200;
+  const maxHeight=Math.max(roomBoard?35:180,Math.min(760,roomBoard?height-4:height-deckHeight-52));
   const u=Math.max(.1,Math.min(((available??Math.max(100,screen.width-16))-4)/(tableWidth+2*rails),maxHeight/(tableHeight+2*rails)));
   const point=(event,release=false)=>{
     if (!canAim||playback.current) return;
@@ -252,12 +253,10 @@ export default function BilliardTable({game, me, locked, send,theme,kit}) {
   }
   useEffect(()=>{if(!canAim||placing)cancelDrag();},[canAim,placing]);
   const group=game.groups?.[me];
-  return <ScrollView style={{flex:1,minHeight:0}} onLayout={e=>setViewportHeight(e.nativeEvent.layout.height)} keyboardShouldPersistTaps="handled">
-    <View style={styles.console} onLayout={e=>setAvailable(e.nativeEvent.layout.width-2)}>
-    <View style={styles.inventory}>
-      <Remaining balls={balls} group="solid"/><View style={styles.divider}/><Remaining balls={balls} group="striped"/>
-    </View>
-    <View style={{direction:'ltr',alignSelf:'center',width:(tableWidth+2*rails)*u,height:(tableHeight+2*rails)*u}}>
+  const inventory=<View style={styles.inventory}>
+    <Remaining balls={balls} group="solid"/><View style={styles.divider}/><Remaining balls={balls} group="striped"/>
+  </View>;
+  const surface=<View style={{direction:'ltr',alignSelf:'center',width:(tableWidth+2*rails)*u,height:(tableHeight+2*rails)*u}}>
       <TableSurface unit={u} theme={theme}/>
       <View style={[rect(rails*u,rails*u,tableWidth*u,tableHeight*u),{direction:'ltr',overflow:'hidden'}]}>
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -271,8 +270,8 @@ export default function BilliardTable({game, me, locked, send,theme,kit}) {
           onResponderMove={moveDrag} onResponderRelease={endDrag} onResponderTerminate={cancelDrag}
           onResponderTerminationRequest={()=>false} style={[StyleSheet.absoluteFill,{touchAction:'none'}]}/>
       </View>
-    </View>
-    <View style={styles.deck} onLayout={e=>setDeckHeight(e.nativeEvent.layout.height)}>
+    </View>;
+  const deck=<View style={styles.deck} onLayout={e=>setDeckHeight(e.nativeEvent.layout.height)}>
       {!!group&&<Text style={styles.instruction}>{group==='striped'?appText('كراتك المخططة'):appText('كراتك السادة')}</Text>}
       {myTurn&&<>
         <Text style={styles.instruction}>{placing?appText('المس مكانًا خاليًا لوضع الكرة البيضاء'):(pulling?appText('قوة الضربة')+' '+power+'%':appText('المس القماش أو اسحب عليه لتوجيه العصا'))}</Text>
@@ -290,8 +289,16 @@ export default function BilliardTable({game, me, locked, send,theme,kit}) {
         <Text style={{color:'#b6d3c5',fontSize:12}}>Matter.js · MIT</Text>
       </Pressable>
       {showLicense&&<Text selectable style={{direction:'ltr',textAlign:'left',color:light,fontSize:13}}>{matterLicense}</Text>}
-    </View>
-  </View></ScrollView>;
+    </View>;
+  if(roomBoard)return <View style={{flex:1,minHeight:0,gap:4}}>
+    {roomBoard(game,<View style={{flex:1,minHeight:0,justifyContent:'center'}} onLayout={e=>{
+      setAvailable(e.nativeEvent.layout.width);setViewportHeight(e.nativeEvent.layout.height);
+    }}>{surface}</View>)}
+    {me>=0&&<ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{flexGrow:0,maxHeight:132}}>{inventory}{deck}</ScrollView>}
+  </View>;
+  return <ScrollView style={{flex:1,minHeight:0}} onLayout={e=>setViewportHeight(e.nativeEvent.layout.height)} keyboardShouldPersistTaps="handled">
+    <View style={styles.console} onLayout={e=>setAvailable(e.nativeEvent.layout.width-2)}>{inventory}{surface}{deck}</View>
+  </ScrollView>;
 }
 
 const styles=StyleSheet.create({
