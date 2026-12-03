@@ -2,7 +2,7 @@ import {ClipiSearch,ActivityList} from './DiscoveryScreens';
 import {stopShortPlayback} from './short-playback.mjs';
 import {communityPath} from './community-path.mjs';
 import {createRoundClock} from './greedy-clock.mjs';
-import {roomWheelFoods, roomWheelPayout, roomWheelStakeLimit} from './greedy-room-rules.mjs';
+import {roomWheelFoods, roomWheelPayout, roomWheelPrizeBudget, selectRoomWheelResult} from './greedy-room-rules.mjs';
 import {uiError,setInterfaceLanguage} from './interface-language.mjs';
 import {ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
 import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,RoomBans,FriendPicker,InviteInbox,MicFreedom} from './BroadcastFriends';
@@ -328,20 +328,29 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
     return ()=>{controller.abort();clearInterval(interval)};
   },[visible,roundClock]);
   const state=globalRoundAt(now);
+  function outcomeFor(round){
+    const {winner}=globalRoundAt(round*GLOBAL_ROUND_MS);
+    const bets=roundBets.current;
+    const stakes=bets.round===round?bets.stakes:{};
+    return roomPractice?selectRoomWheelResult(winner,stakes,roomWheelPrizeBudget):
+      {winner,payout:roomWheelPayout(stakes[winner]||0,foods[winner][2])};
+  }
+  const result=state.betting?null:outcomeFor(state.round);
+  const winner=result?.winner??null;
   function settle(current){
     const bets=roundBets.current;
     if(bets.round===null||bets.settled||current.round<bets.round||
       (current.round===bets.round&&current.phase!=='result'))return;
     bets.settled=true;
-    const {winner}=globalRoundAt(bets.round*GLOBAL_ROUND_MS);
-    const prize=roomWheelPayout(bets.stakes[winner]||0,foods[winner][2]);
-    if(prize>0)creditRef.current(prize);
+    const {payout}=outcomeFor(bets.round);
+    if(payout>0)creditRef.current(payout);
   }
   useEffect(()=>{
     settle(state);
     if(state.round!==lastRound.current){
-      const previous=globalRoundAt((state.round-1)*GLOBAL_ROUND_MS);
-      setRoundHistory(h=>[{round:previous.round,winner:previous.winner},...h].slice(0,8));
+      const previousRound=state.round-1;
+      const previous=outcomeFor(previousRound);
+      if(previous.winner!==null)setRoundHistory(h=>[{round:previousRound,winner:previous.winner},...h].slice(0,8));
       setChosen({});
       setPendingChoice(null);
       lastRound.current=state.round;
@@ -357,7 +366,6 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
     if(roundBets.current.round!==current.round)roundBets.current={round:current.round,stakes:{},settled:false};
     const {stakes}=roundBets.current;
     if(!stakes[i]&&Object.keys(stakes).length>=6)return Alert.alert(appText('الحد الأقصى'),appText('اختر حتى ست خانات'));
-    if(roomPractice&&(stakes[i]||0)+amount>roomWheelStakeLimit(foods[i][2]))return;
     placingTrialBet.current=true;
     try{
       const accepted=practice?practicePoints>=amount:await onBet(amount,i,current.round);
@@ -373,7 +381,7 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
   };
   useEffect(()=>{
     const current=globalRoundAt(roundClock.now());
-    const target=5*360+(360-current.winner*360/foods.length)%360;
+    const target=winner===null?0:5*360+(360-winner*360/foods.length)%360;
     if(!visible||current.phase!=='spinning'){
       rotation.setValue(current.phase==='result'?target:0);
       return;
@@ -386,12 +394,15 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
     });
     animation.start();
     return()=>animation.stop();
-  },[visible,state.round,state.phase,rotation,foods.length]);
+  },[visible,state.round,state.phase,rotation,foods.length,winner]);
   const sheetHeight=inRoom ? height-topEdge : Math.round(height*.52);
   const size=Math.min(width-28,roomPractice?306:250,Math.max(142,sheetHeight-(roomPractice?176:155)));
   const foodSize=size*.225,radius=size*.374,mid=size/2,centerSize=size*.34;
   const angle=rotation.interpolate({inputRange:[0,2160],outputRange:['0deg','2160deg']});
   const label=state.phase==='betting'?'المراهنة':state.phase==='spinning'?'الدوران':'الجولة التالية';
+  const resultLabel=winner===null
+    ? (isRTL()?'الجولة بلا فائز':'No winner this round')
+    : appText('الفائز: ')+appText(foods[winner][1])+' ×'+foods[winner][2];
   if(!visible)return null;
   const panel=<View testID="greedy-panel" style={[S.gameSheet,roomPractice&&S.roomWheelPanel,inRoom ? [S.roomGameLayer,{top:topEdge}] : {height:sheetHeight}]} accessibilityViewIsModal={!inRoom}>
         <View style={S.sheetHandle}/>
@@ -408,14 +419,14 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
             {!roomPractice&&<View style={[S.starWheelRing,{width:size*.75,height:size*.75,left:size*.125,top:size*.125,borderRadius:size*.375}]}/>}
             <Animated.View style={[StyleSheet.absoluteFillObject,roomPractice&&[S.roomWheelRim,{borderRadius:mid}],{transform:[{rotate:angle}]}]}>
             {roomPractice&&foods.map((food,i)=><View key={food[0]} pointerEvents="none" style={[StyleSheet.absoluteFillObject,{transform:[{rotate:i*45+'deg'}]}]}>
-              <View style={{position:'absolute',top:0,left:mid-size*.21,width:0,height:0,borderTopWidth:mid,borderLeftWidth:size*.21,borderRightWidth:size*.21,borderLeftColor:'transparent',borderRightColor:'transparent',borderTopColor:pendingChoice===i||state.phase==='result'&&state.winner===i?'#FFC269':i%2?'#F6D49D':'#FFE9BF'}}/>
+              <View style={{position:'absolute',top:0,left:mid-size*.21,width:0,height:0,borderTopWidth:mid,borderLeftWidth:size*.21,borderRightWidth:size*.21,borderLeftColor:'transparent',borderRightColor:'transparent',borderTopColor:pendingChoice===i||state.phase==='result'&&winner===i?'#FFC269':i%2?'#F6D49D':'#FFE9BF'}}/>
             </View>)}
             {foods.map((food,i)=>{
               const position=(i*360/foods.length-90)*Math.PI/180;
               return <TouchableOpacity key={i} accessibilityRole="button" accessibilityLabel={appText(food[1])+' ×'+food[2]} disabled={!state.betting} onPress={()=>roomPractice?setPendingChoice(i):choose(i)}
                 style={[S.starFood,{width:foodSize,height:foodSize,borderRadius:foodSize/2,
                   left:mid+Math.cos(position)*radius-foodSize/2,top:mid+Math.sin(position)*radius-foodSize/2},
-                  roomPractice?S.roomWheelFood:(state.phase==='result'&&state.winner===i||Boolean(chosen[i]))&&S.starFoodLit]}>
+                  roomPractice?S.roomWheelFood:(state.phase==='result'&&winner===i||Boolean(chosen[i]))&&S.starFoodLit]}>
                 {roomPractice?<RoomWheelFood index={i} size={foodSize*.64}/>:<Text style={S.gameFood}>{food[0]}</Text>}
                 <Text style={S.starFoodLabel}>{roomPractice?'×'+food[2]:chosen[i]?fmt(chosen[i])+' 💎':'×'+food[2]}</Text>
                 {roomPractice&&Boolean(chosen[i])&&<Text style={S.starStake}>{fmt(chosen[i])}</Text>}
@@ -425,7 +436,7 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
             {roomPractice&&<View pointerEvents="none" style={[StyleSheet.absoluteFillObject,S.roomWheelOutline,{borderRadius:mid}]}/>}
             <View pointerEvents="none" style={[S.starCenter,roomPractice&&S.roomWheelCenter,{width:centerSize,height:centerSize,borderRadius:centerSize/2,
               left:mid-centerSize/2,top:mid-centerSize/2}]}>
-              <Text style={S.gameClock}>{state.phase==='result'?foods[state.winner][0]:state.remaining+appText(' ث')}</Text>
+              <Text style={S.gameClock}>{state.phase==='result'?(winner===null?'—':foods[winner][0]):state.remaining+appText(' ث')}</Text>
             </View>
             {(roomPractice||state.phase!=='betting')&&<Text pointerEvents="none" style={[S.gamePointer,{top:0,left:mid-10,zIndex:10,elevation:10},roomPractice&&S.roomWheelLight]}>▼</Text>}
           </View>
@@ -436,7 +447,8 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
         </ScrollView>
         <View style={S.gameFooter}>
           <Text style={[S.gameMeta,roomPractice&&S.roomWheelLight]} accessibilityLiveRegion="polite">
-            {state.phase==='result'?appText('الفائز: ')+appText(foods[state.winner][1])+' ×'+foods[state.winner][2]:
+            {state.phase==='result'?resultLabel:state.betting&&roomPractice?
+              (isRTL()?'اختيارات تجريبية · النتيجة حسب ميزانية الجوائز':'Practice picks · outcome subject to prize budget'):
               state.betting?appText('اختر حتى 6 خانات · ألماس تجريبي'):appText('العجلة تدور · المراهنة مغلقة')}
           </Text>
           <View style={S.gameAmounts}>{[10,100,500,1000,10000].map(n=>

@@ -12,10 +12,30 @@ export const roomWheelFoods = [
 export const roomWheelFundingTarget = 200_000;
 export const roomWheelPrizeBudget = roomWheelFundingTarget * 4 / 5;
 
-export function roomWheelStakeLimit(multiplier) {
-  return Math.floor(roomWheelPrizeBudget / multiplier);
-}
-
 export function roomWheelPayout(stake, multiplier) {
   return stake * multiplier;
+}
+
+export function selectRoomWheelResult(preferred, stakes, prizeBudget) {
+  if (!Number.isSafeInteger(prizeBudget) || prizeBudget < 0) {
+    throw new RangeError('Prize budget must be a non-negative safe integer');
+  }
+  const outcomes = roomWheelFoods.map(([, , multiplier], winner) => {
+    const stake = stakes[winner] ?? 0;
+    if (!Number.isSafeInteger(stake) || stake < 0) {
+      throw new RangeError('Stake totals must be non-negative safe integers');
+    }
+    return {winner, payout:roomWheelPayout(stake, multiplier)};
+  });
+  const initial = outcomes[preferred];
+  if (initial && initial.payout <= prizeBudget) return initial;
+
+  let cheapest = null;
+  for (const outcome of outcomes) {
+    if (outcome.payout > 0 && outcome.payout <= prizeBudget &&
+        (!cheapest || outcome.payout < cheapest.payout)) {
+      cheapest = outcome;
+    }
+  }
+  return cheapest ?? outcomes.find(outcome => outcome.payout === 0) ?? {winner:null, payout:0};
 }
