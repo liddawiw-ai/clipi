@@ -8,6 +8,7 @@ jobs:
     environment: preview
     env:
       CLIPI_DISTRIBUTION: internal
+      CLIPI_APK_57_OTA: "1"
     params:
       platform: android
       channel: preview

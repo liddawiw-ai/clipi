@@ -11,6 +11,9 @@ const playStore = process.env.EAS_BUILD_PROFILE === 'production' ||
 const directCheckout = !playStore;
 const internalAndroidApk = directCheckout &&
   (process.env.CLIPI_DISTRIBUTION === 'internal' || process.env.EAS_BUILD_PROFILE === 'preview');
+// The signed APK 57 already embeds the Facebook configuration. An OTA export
+// does not rebuild native config and may not have the signing workflow's env.
+const apk57Ota = internalAndroidApk && process.env.CLIPI_APK_57_OTA === '1';
 const firebase = require('./google-services.json');
 const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ||
   firebase.client.find(client => client.client_info.android_client_info.package_name === androidPackage)
@@ -77,7 +80,8 @@ module.exports = {
     extra: {
       internalIosCheckout: ['development','preview'].includes(process.env.EAS_BUILD_PROFILE) ||
         process.env.CLIPI_DISTRIBUTION === 'internal',
-      directCheckout, internalAndroidApk, playStore, googleWebClientId, facebookConfigured,
+      directCheckout, internalAndroidApk, playStore, googleWebClientId,
+      facebookConfigured: facebookConfigured || apk57Ota,
       eas: {projectId:easProjectId}
     },
     plugins
