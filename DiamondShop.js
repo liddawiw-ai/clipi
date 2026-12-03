@@ -6,6 +6,7 @@ import * as Crypto from 'expo-crypto';
 import {storeBilling} from './storeBilling';
 import RechargeAgents from './RechargeAgents';
 const units=[1,2,5,10,20,50,100];
+const androidDiamondsPerDollar=670;
 const fmt=n=>n.toLocaleString(interfaceLocale());
 export default function DiamondShop({request,externalAllowed,piAllowed,showRechargeAgents,endpoint,uid,isCurrentUser}){
  const canPayWithPi=Platform.OS==='ios'&&externalAllowed&&piAllowed;
@@ -24,6 +25,7 @@ export default function DiamondShop({request,externalAllowed,piAllowed,showRecha
   return ()=>controller.abort();
  },[endpoint,externalAllowed]);
  const pi=method==='pi',nativeStore=!externalAllowed&&!pi;
+ const diamondsPerDollar=pi?1200:Platform.OS==='android'?androidDiamondsPerDollar:1000;
  const storeName=Platform.OS==='ios'?'App Store':'Google Play';
  function reset(){setStoreMessage('');setOffer(null);setError('');setFallback('');attempt.current=null}
  async function next(){
@@ -31,7 +33,7 @@ export default function DiamondShop({request,externalAllowed,piAllowed,showRecha
   lock.current=true;setBusy(true);setError('');
   try{
    if(nativeStore){
-    const price=await storeBilling({request,uid,isCurrentUser,productId:'clipi_diamonds_'+count*1000,buy:!!offer});
+    const price=await storeBilling({request,uid,isCurrentUser,productId:'clipi_diamonds_'+(count*diamondsPerDollar),buy:!!offer});
     if(offer){setOffer(null);setStoreMessage('تم إرسال الشراء للتحقق. يظهر الماس في المحفظة بعد تأكيد المتجر.')}
     else setOffer({localPrice:price});
     return;
@@ -59,12 +61,11 @@ export default function DiamondShop({request,externalAllowed,piAllowed,showRecha
   }catch(e){if(e.status===409)reset();setError(e.userCancelled?appText('أُلغي الدفع.'):uiError(e))}
   finally{lock.current=false;setBusy(false)}
  }
- const selected=pi?1200:1000;
  return <View style={s.body}>
   {canPayWithPi&&<View style={s.segment}>{[['pi','عملة PI'],['card','USD']].map(([key,label])=><TouchableOpacity key={key} disabled={busy} accessibilityRole="tab" accessibilityState={{selected:method===key}} onPress={()=>{methodTo(key);reset()}} style={[s.tab,method===key&&s.on]}><Text style={[s.tabText,method===key&&s.dark]}>{appText(label)}</Text></TouchableOpacity>)}</View>}
-  <View style={s.summary}><Text style={s.eyebrow}>{pi?appText('الدفع من PI Browser'):nativeStore?storeName:'USD'}</Text><Text style={s.amount}>💎 {fmt(count*selected)}</Text><Text style={s.desc}>{pi?appText('بقيمة ')+count+appText(' USD حسب سعر PI عند الطلب'):nativeStore?appText('السعر حسب بلد حسابك في ')+storeName:count+appText(' USD عبر Visa أو Google Pay عند توفره')}</Text></View>
+  <View style={s.summary}><Text style={s.eyebrow}>{pi?appText('الدفع من PI Browser'):nativeStore?storeName:'USD'}</Text><Text style={s.amount}>💎 {fmt(count*diamondsPerDollar)}</Text><Text style={s.desc}>{pi?appText('بقيمة ')+count+appText(' USD حسب سعر PI عند الطلب'):nativeStore?appText('السعر حسب بلد حسابك في ')+storeName:count+appText(' USD عبر Visa أو Google Pay عند توفره')}</Text></View>
   <Text style={s.title}>{appText("اختر الباقة")}</Text>
-  <View style={s.grid}>{units.map(n=><TouchableOpacity key={n} disabled={busy} onPress={()=>{select(n);reset()}} accessibilityRole="button" accessibilityState={{selected:count===n}} style={[s.pack,count===n&&s.chosen]}><Text style={s.number}>{fmt(n*selected)} 💎</Text>{!nativeStore&&<Text style={s.price}>{n} USD</Text>}</TouchableOpacity>)}</View>
+  <View style={s.grid}>{units.map(n=><TouchableOpacity key={n} disabled={busy} onPress={()=>{select(n);reset()}} accessibilityRole="button" accessibilityState={{selected:count===n}} style={[s.pack,count===n&&s.chosen]}><Text style={s.number}>{fmt(n*diamondsPerDollar)} 💎</Text>{!nativeStore&&<Text style={s.price}>{n} USD</Text>}</TouchableOpacity>)}</View>
   {offer&&pi&&<Text accessibilityLiveRegion="polite" style={s.desc}>{offer.amount}{appText(" PI · السعر صالح حتى ")}{new Date(offer.expires).toLocaleTimeString(interfaceLocale())}</Text>}
   {nativeStore&&offer&&<Text style={s.desc}>{storeName} · {offer.localPrice}</Text>}
   {!!storeMessage&&<Text style={s.desc}>{appText(storeMessage)}</Text>}
