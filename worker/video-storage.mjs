@@ -123,7 +123,31 @@ export class ClipiVideo {
     return new Response(request.method==='HEAD'?null:this.readBytes(offset,length),{headers,status});
   }
 
+  async photo(request){
+    if(request.method==='PUT'){
+      const content=new Uint8Array(await request.arrayBuffer());
+      if(content.length<4||content.length>600000||content[0]!==255||content[1]!==216||content[2]!==255)
+        return failure('صورة غير صالحة',415);
+      const deleted=this.storage.transactionSync(()=>{
+        if(this.sql.exec('SELECT id FROM deletion').toArray().length)return true;
+        if(this.size())return false;
+        for(let offset=0;offset<content.length;offset+=chunkBytes)
+          this.sql.exec('INSERT INTO parts(part, bytes) VALUES(?,?)',offset/chunkBytes,
+            content.slice(offset,offset+chunkBytes).buffer);
+        return false;
+      });
+      return deleted?failure('الصورة غير متاحة',404):new Response(null,{status:204});
+    }
+    if(!['HEAD','GET'].includes(request.method))return failure('Method not allowed',405);
+    const size=this.size();
+    if(!size)return failure('الصورة غير متاحة',404);
+    return new Response(request.method==='HEAD'?null:this.readBytes(0,size),{headers:{
+      'Content-Type':'image/jpeg','Content-Length':String(size),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'
+    }});
+  }
+
   async fetch(request) {
+    if(new URL(request.url).pathname==='/photo')return this.photo(request);
     if(new URL(request.url).pathname==='/music')return this.music(request);
     if (request.method === 'DELETE') {
       this.layout = null;

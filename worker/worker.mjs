@@ -1,10 +1,11 @@
 import {moralSupportBalance} from './moral-support.mjs';
 import {directMessages} from './direct-messages.mjs';
-import {musicId,musicList,musicObject,putMusic} from './music-library.mjs';
+import {androidMusicId,musicId,musicList,musicObject,putAndroidMusic,putMusic,serveAndroidMusic} from './music-library.mjs';
 import {nativeCommunityIdentity} from './verified-play.mjs';
 import {admitted,admitBirthDate,ageError,readRegistrationInput} from './registration.mjs';
 import {checkBirthDate} from '../pi-web/registration-age.mjs';
 import {communityPath} from './community-path.mjs';
+import {rechargeAgentAccount} from './recharge-agents.mjs';
 import {standardNumber} from './identity.mjs';
 import {supervisorAccount,hasLimit,limitedComment,limitedLive} from './supervisors.mjs';
 import {isSuspended,suspensionResponse} from './moderation.mjs';
@@ -137,6 +138,9 @@ export default {
       if(!row?.image)return json({error:'Not found'},404);
       return new Response(Uint8Array.from(atob(row.image.split(',')[1]),v=>v.charCodeAt(0)),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private,max-age=3600'}});
     }
+    const androidMusic=env.PI_GIFTS_NETWORK==='mainnet'?androidMusicId.exec(path):null;
+    if(androidMusic&&['GET','HEAD'].includes(request.method))
+      return serveAndroidMusic(request,await roomStore(env.PI_GIFTS_DB),env,androidMusic[1],json);
     const music=env.PI_GIFTS_NETWORK==='mainnet'?musicId.exec(path):null;
     if(music&&['GET','HEAD'].includes(request.method)&&env.CLIP_MEDIA){
       const db=await roomStore(env.PI_GIFTS_DB);
@@ -165,7 +169,7 @@ export default {
       return code?ageError(code,json):json({eligible:true});
     }
     const registration=path==='/registration/admit'&&request.method==='POST';
-    if(registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music)&&request.method==='PUT')){
+    if(registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music||androidMusic)&&request.method==='PUT')){
       const token=(request.headers.get('Authorization')||'').match(/^Bearer ([^ ]{1,8192})$/)?.[1];
       if(!token)return json({error:'سجل الدخول'},401);
       const check=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+firebaseWebApiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:token})});
@@ -173,12 +177,12 @@ export default {
       const identity=(await check.json()).users?.[0];
       const uid=identity?.localId;
       if(!uid)return json({error:'سجل الدخول'},401);
-      const input=registration?await readRegistrationInput(request):(shortFile||music)?null:await request.json().catch(()=>null);
+      const input=registration?await readRegistrationInput(request):(shortFile||music||androidMusic)?null:await request.json().catch(()=>null);
       if(mobile&&communityPath(path,input)!==requestedPath)return json({error:'غير مصرح'},403);
       // Android 48 sends these video and social operations to the original account endpoint.
       // Preserve Firebase verification, age admission and suspension checks; never extend payment access.
       const legacyMobileCommunity=requestedPath==='/account-number'&&['shortList','shortLookup','shortState','shortProfileList','shortProfileSocial','shortProfilePeople','shortProfileFollow','shortFriend','roomTag'].includes(input?.op);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!((mobile||registration||legacyMobileCommunity)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!((mobile||registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await roomStore(env.PI_GIFTS_DB);
       if(await isSuspended(qAccount,uid)&&input?.op!=='premiumComplete')return suspensionResponse(json);
@@ -197,11 +201,19 @@ export default {
       if(typeof input?.op==='string'&&input.op.startsWith('supervisor'))return supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       if(input?.op==='shortComment'&&await hasLimit(qAccount,uid,'limitComment'))return json({error:limitedComment},403);
       if(input?.op==='moderationStatus')return json({ok:true});
+      if(androidMusic){
+        if(!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))return json({error:'غير مصرح'},403);
+        return putAndroidMusic(request,qAccount,uid,env,androidMusic[1],json);
+      }
       if(music)return putMusic(request,qAccount,uid,env,music[1],json);
       if(env.PI_GIFTS_NETWORK==='mainnet'&&['dmInbox','dmThread','dmSend','dmBlock','dmBlockSync'].includes(input?.op))
         return directMessages(qAccount,uid,input,json);
       if(input?.op==='musicList'&&env.PI_GIFTS_NETWORK==='mainnet')return musicList(qAccount,uid,env,json);
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA);
+      if (['rechargeAgentList','rechargeAgentAdd'].includes(input?.op)) {
+        if (!mobile || !nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)) return json({error:'غير مصرح'},403);
+        return rechargeAgentAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+      }
       if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(qAccount,uid,input,env,json);
       if(input?.op==='shortOfficialState'||input?.op==='shortOfficialFollow'){
         const owner=(await qAccount('SELECT uid FROM public_numbers WHERE number=? AND cost=0','9056366').first())?.uid;
