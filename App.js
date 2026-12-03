@@ -2304,7 +2304,16 @@ export default function App(){
     if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error}/>;
   if(registrationAge.form)return registrationAge.form;
   if(page==='loading'||(!user&&!['login','verify'].includes(page)))return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>{appText("Clipi · تحميل الحساب...")}</Text></View>;
-  if(page==='diamondShop')return layout(appText('شراء الماس'),<DiamondShop uid={user.uid} isCurrentUser={uid=>auth().currentUser?.uid===uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} externalAllowed={Constants.expoConfig?.extra?.directCheckout===true&&(Platform.OS==='android'||(Platform.OS==='ios'&&Constants.expoConfig?.extra?.internalIosCheckout===true))}/>,back);
+  if(page==='diamondShop'){
+    const config=Constants.expoConfig?.extra;
+    const iosPreview=Platform.OS==='ios'&&config?.internalIosCheckout===true;
+    const directAndroid=Platform.OS==='android'&&config?.internalAndroidApk===true;
+    return layout(appText('شراء الماس'),<DiamondShop uid={user.uid}
+      isCurrentUser={uid=>auth().currentUser?.uid===uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
+      externalAllowed={directAndroid||(iosPreview&&config?.directCheckout===true)}
+      piAllowed={iosPreview&&config?.directCheckout===true}
+      showRechargeAgents={directAndroid} rechargeAgent={directAndroid?config.androidRechargeAgent:null}/>,back);
+  }
   if(page==='inbox'||page==='conversation'){
     const peer=page==='conversation'?messagePeer:null;
     return <HubScreen scrollable={false} title={peer?.name||appText('الرسائل')} action={{label:menu.back,onPress:back}} dock={nav()}>
