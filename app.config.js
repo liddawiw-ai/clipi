@@ -10,10 +10,6 @@ const directCheckout = process.env.EAS_BUILD_PROFILE !== 'production' &&
   process.env.CLIPI_DISTRIBUTION !== 'store';
 const internalAndroidApk = directCheckout &&
   (process.env.CLIPI_DISTRIBUTION === 'internal' || process.env.EAS_BUILD_PROFILE === 'preview');
-const agentName = process.env.EXPO_PUBLIC_CLIPI_ANDROID_AGENT_NAME?.trim();
-const agentPhone = process.env.EXPO_PUBLIC_CLIPI_ANDROID_AGENT_WHATSAPP?.trim();
-const androidRechargeAgent = internalAndroidApk && agentName && /^[1-9]\d{7,14}$/.test(agentPhone ?? '')
-  ? {name: agentName, url: 'https://wa.me/' + agentPhone} : null;
 const firebase = require('./google-services.json');
 const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ||
   firebase.client.find(client => client.client_info.android_client_info.package_name === androidPackage)
@@ -71,7 +67,7 @@ module.exports = {
     extra: {
       internalIosCheckout: ['development','preview'].includes(process.env.EAS_BUILD_PROFILE) ||
         process.env.CLIPI_DISTRIBUTION === 'internal',
-      directCheckout, internalAndroidApk, androidRechargeAgent, googleWebClientId, facebookConfigured,
+      directCheckout, internalAndroidApk, googleWebClientId, facebookConfigured,
       eas: {projectId:easProjectId}
     },
     plugins

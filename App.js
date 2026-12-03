@@ -2312,7 +2312,7 @@ export default function App(){
       isCurrentUser={uid=>auth().currentUser?.uid===uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
       externalAllowed={directAndroid||(iosPreview&&config?.directCheckout===true)}
       piAllowed={iosPreview&&config?.directCheckout===true}
-      showRechargeAgents={directAndroid} rechargeAgent={directAndroid?config.androidRechargeAgent:null}/>,back);
+      showRechargeAgents={directAndroid}/>,back);
   }
   if(page==='inbox'||page==='conversation'){
     const peer=page==='conversation'?messagePeer:null;

@@ -4,9 +4,10 @@ import React,{useEffect,useState,useRef} from 'react';
 import {View,Text,TouchableOpacity,StyleSheet,Linking,Share,Platform} from 'react-native';
 import * as Crypto from 'expo-crypto';
 import {storeBilling} from './storeBilling';
+import RechargeAgents from './RechargeAgents';
 const units=[1,2,5,10,20,50,100];
 const fmt=n=>n.toLocaleString(interfaceLocale());
-export default function DiamondShop({request,externalAllowed,piAllowed,showRechargeAgents,rechargeAgent,endpoint,uid,isCurrentUser}){
+export default function DiamondShop({request,externalAllowed,piAllowed,showRechargeAgents,endpoint,uid,isCurrentUser}){
  const canPayWithPi=Platform.OS==='ios'&&externalAllowed&&piAllowed;
  const [method,methodTo]=useState(canPayWithPi?'pi':'card'),[count,select]=useState(1),[offer,setOffer]=useState(null);
  const [agentsOpen,setAgentsOpen]=useState(false);
@@ -76,12 +77,7 @@ export default function DiamondShop({request,externalAllowed,piAllowed,showRecha
      onPress={()=>setAgentsOpen(open=>!open)} style={s.cta}>
     <Text style={s.dark}>{appText('وكلاء الشحن')}</Text>
    </TouchableOpacity>
-   {agentsOpen&&(rechargeAgent?<TouchableOpacity accessibilityRole="link" style={s.cta}
-     onPress={()=>Linking.openURL(rechargeAgent.url).catch(e=>setError(uiError(e)))}>
-    <Text style={s.dark}>{appText('تواصل مع وكيل الشحن')}{' · '}{rechargeAgent.name}</Text>
-   </TouchableOpacity>:<Text accessibilityLiveRegion="polite" style={s.desc}>
-    {appText('لا يوجد وكيل شحن معتمد حاليًا')}
-   </Text>)}
+   {agentsOpen&&<RechargeAgents request={request}/>}
   </>}
  </View>;
 }
