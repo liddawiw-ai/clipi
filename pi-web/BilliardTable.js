@@ -257,7 +257,7 @@ export default function BilliardTable({game, me, locked, send,theme,kit,roomBoar
   const inventory=<View style={[styles.inventory,roomBoard&&{flexDirection:'column',gap:2}]}>
       <Remaining balls={balls} group="solid"/>{!roomBoard&&<View style={styles.divider}/>}<Remaining balls={balls} group="striped"/>
     </View>;
-  const surface=<View style={{direction:'ltr',alignSelf:'center',width:(tableWidth+2*rails)*u,height:(tableHeight+2*rails)*u}}>
+  const surface=<View testID="pool-board-surface" style={{direction:'ltr',alignSelf:'center',width:(tableWidth+2*rails)*u,height:(tableHeight+2*rails)*u}}>
       <TableSurface unit={u} theme={theme}/>
       <View style={[rect(rails*u,rails*u,tableWidth*u,tableHeight*u),{direction:'ltr',overflow:'hidden'}]}>
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -296,9 +296,9 @@ export default function BilliardTable({game, me, locked, send,theme,kit,roomBoar
       <View style={{minWidth:0,minHeight:0,justifyContent:'center'}} onLayout={event=>{
         setAvailable(event.nativeEvent.layout.width);setViewportHeight(event.nativeEvent.layout.height);
       }}>{surface}</View>
-      <ScrollView style={{minHeight:0}} keyboardShouldPersistTaps="handled">
+      {me>=0&&<ScrollView style={{minHeight:0,maxHeight:96}} keyboardShouldPersistTaps="handled">
         {inventory}{deck}
-      </ScrollView>
+      </ScrollView>}
     </div>);
   return <ScrollView style={{flex:1,minHeight:0}} onLayout={e=>setViewportHeight(e.nativeEvent.layout.height)} keyboardShouldPersistTaps="handled">
     <View style={styles.console} onLayout={e=>setAvailable(e.nativeEvent.layout.width-2)}>{inventory}{surface}{deck}</View>

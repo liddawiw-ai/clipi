@@ -27,10 +27,15 @@ export async function checkRoomGames(browser){
           setRev(old=>old+1);
         };
         return <main className="fixture">
-          <header>Room microphone</header>
-          {enabled&&<AudioRoomGame key={kind} table={{kind,players,game,rev,owned:[],looks:[]}} uid={'p'+viewer}
-            owner="p0" people={people} act={act} renderSeat={(person)=><button onClick={()=>{window.lastMic=person.uid}}>{person.name}</button>}/>}
-          <aside>Comments</aside><footer><input aria-label="Room comment"/><button type="button">Gifts</button>
+          <div className="clipi-audio-game-flow">
+            <header data-testid="room-mic-stage">Room microphone</header>
+            {enabled&&<div data-testid="room-game-panel" data-game-kind={kind} className={game?.winner!=null?undefined:'clipi-audio-game-panel'}>
+              <AudioRoomGame key={kind} table={{kind,players,game,rev,owned:[],looks:[]}} uid={'p'+viewer}
+                owner="p0" people={people} act={act} renderSeat={(person)=><button onClick={()=>{window.lastMic=person.uid}}>{person.name}</button>}/>
+            </div>}
+            <aside>Comments</aside>
+          </div>
+          <footer><input aria-label="Room comment"/><button type="button">Gifts</button>
           <button type="button" onClick={()=>setEnabled(false)}>Normal room</button></footer>
         </main>;
       }
@@ -39,11 +44,28 @@ export async function checkRoomGames(browser){
   });
   const page=await browser.newPage({viewport:{width:360,height:640}});
   try{
-    await page.setContent('<style>body{margin:0}.fixture{height:100dvh;display:flex;flex-direction:column}.fixture>header,.fixture>aside,.fixture>footer{padding:10px;min-height:34px}</style><div id="app"></div>');
+    await page.setContent('<style>body{margin:0}.fixture{height:100dvh;display:flex;flex-direction:column}.fixture header,.fixture aside,.fixture footer{box-sizing:border-box;padding:8px;min-height:40px;flex-shrink:0}</style><div id="app"></div>');
     await page.addStyleTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.css')).text});
     await page.addScriptTag({content:bundle.outputFiles.find(f=>f.path.endsWith('.js')).text});
+    async function fitsRoom(kind){
+      const surface=page.getByTestId(kind+'-board-surface');
+      await page.waitForFunction(kind=>{
+        const board=document.querySelector('[data-testid="'+kind+'-board-surface"]')?.getBoundingClientRect();
+        return board?.width>=125&&board.height>=90;
+      },kind);
+      const [board,panel]=await Promise.all([surface.boundingBox(),page.getByTestId('room-game-panel').boundingBox()]);
+      assert.ok(board.x>=panel.x-1&&board.x+board.width<=panel.x+panel.width+1,kind+' fits the room width');
+      assert.ok(board.y>=panel.y-1&&board.y+board.height<=panel.y+panel.height+1,kind+' fits the game panel height');
+      await surface.scrollIntoViewIfNeeded();
+      assert.equal(await surface.evaluate(element=>{
+        const viewport=element.closest('.clipi-audio-game-flow').getBoundingClientRect();
+        const board=element.getBoundingClientRect();
+        return board.top>=viewport.top-1&&board.bottom<=viewport.bottom+1;
+      }),true,kind+' can be viewed whole inside the room');
+    }
     const table=page.getByTestId('room-ludo-table');
     await table.waitFor();
+    await fitsRoom('ludo');
     assert.equal(await table.locator('[data-seat=bottom]').getAttribute('data-player'),'p0');
     assert.equal(await table.locator('[data-seat=top]').getAttribute('data-player'),'p1');
     assert.equal(await table.locator('[data-turn]').count(),0);
@@ -53,6 +75,10 @@ export async function checkRoomGames(browser){
     const legal=table.locator('button[aria-label]').first();
     await legal.click();
     await page.waitForFunction(()=>window.lastMove==='move');
+    await page.setViewportSize({width:320,height:475});
+    await fitsRoom('ludo');
+    assert.equal(await page.locator('.clipi-audio-game-flow').evaluate(e=>e.scrollHeight>e.clientHeight),true);
+    await page.setViewportSize({width:360,height:640});
     await page.evaluate(()=>window.configure(4,1));
     await table.locator('[data-seat=bottom][data-player=p1]').waitFor();
     for(const [position,id] of [['left','p2'],['top','p3'],['right','p0']])
@@ -60,7 +86,7 @@ export async function checkRoomGames(browser){
     await table.getByRole('button',{name:'Player 2',exact:true}).click();
     assert.equal(await page.evaluate(()=>window.lastMic),'p2');
     const board=await table.boundingBox(),chat=await page.locator('aside').boundingBox();
-    assert.ok(board.height>160&&board.y+board.height<=chat.y);
+    assert.ok(board.height>160&&board.y+board.height<=chat.y+1);
     await page.getByRole('textbox',{name:'Room comment'}).fill('مرحبا');
     await page.getByRole('button',{name:'Gifts'}).click();
     await page.evaluate(()=>window.configure(4,0));
@@ -76,6 +102,7 @@ export async function checkRoomGames(browser){
       assert.equal(await jack.locator('[data-seat='+position+']').getAttribute('data-player'),id);
     await page.getByRole('button',{name:'ابدأ الجولة',exact:true}).click();
     await jack.locator('[data-turn=true][data-player=p0]').waitFor();
+    await fitsRoom('jackaroo');
     const card=page.getByText('اختر ورقة تمرّرها إلى شريكك',{exact:true}).locator('xpath=following-sibling::div[1]').getByRole('button').first();
     await card.click();
     await page.waitForFunction(()=>window.lastMove==='exchange');
@@ -91,6 +118,7 @@ export async function checkRoomGames(browser){
     assert.equal(await pool.locator('[data-seat]').count(),2);
     await page.getByRole('button',{name:'ابدأ الجولة',exact:true}).click();
     await pool.locator('[data-turn=true][data-player=p0]').waitFor();
+    await fitsRoom('pool');
     await pool.getByRole('button',{name:'اضرب',exact:true}).click();
     await page.waitForFunction(()=>window.lastMove==='shot');
     await pool.getByRole('button',{name:'إعادة مشاهدة الضربة'}).waitFor();

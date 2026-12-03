@@ -536,7 +536,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
 
   const audioTable=membership.state?.audioTable,roomGame=audioTable?.kind;
   const roomGameFinished=!!roomGame&&audioTable.game?.winner!=null;
-  const roomGameStage=!!roomGame&&!roomGameFinished&&!keyboardOn;
+  const roomGameVisible=audio&&!!roomGame&&!minimized&&!keyboardOn;
+  const roomGameStage=roomGameVisible&&!roomGameFinished;
   useEffect(()=>{
     for(const [kind,moral] of [['giftEvents',false],['moralGiftEvents',true]]){
       const events=membership.state?.[kind];
@@ -1014,7 +1015,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       <Small title={ui("رجوع")} onPress={isHost?closeHostedRoom:exitRoomOnce}/>
     </View>;
   }
-  const gameChatHeight=chatVisible?Math.max(64,Math.min(120,roomViewport*.14))
+  const gameChatHeight=chatVisible?Math.max(44,Math.min(78,roomViewport*.12))
     :canApprove&&stagePanelVisible&&requests.length?88:22;
   return <KeyboardAvoidingView style={[S.room,{backgroundColor:audio?theme.canvas:theme.ink}]} behavior={Platform.OS==='ios'?'padding':undefined}>
     <StatusBar barStyle="dark-content"/>
@@ -1042,6 +1043,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {roomSettings}
     {!!room.entryNotice&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{room.entryNotice}</Text>}
     {shareSheet}
+    <div className={roomGameStage?'clipi-audio-game-flow':undefined} style={roomGameStage?undefined:{display:'contents'}}>
     <View collapsable={false} testID="room-mic-stage" onLayout={e=>setMicStageHeight(Math.round(e.nativeEvent.layout.height))}>
     <View style={S.roomTop} testID="room-header">
       <View style={S.roomHeaderMain}>
@@ -1075,7 +1077,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     </View>
     {audio&&<RoomMedia gameSeats={roomGame&&!roomGameFinished?{players:audioTable.players,show:showAudioSeats,toggle:()=>setShowAudioSeats(v=>!v)}:null} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} autoMic={!minimized} promptMic={isHost} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(audioCanPublish)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/>}
     </View>
-    {audio&&roomGame&&!minimized&&!keyboardOn&&<View testID="room-game-panel" style={{flex:roomGameFinished?0:1,minHeight:roomGameFinished?83:120,overflow:'hidden'}}><AudioRoomGame key={roomGame} table={audioTable} uid={userId} owner={room.ownerUid} people={people} act={membership.act} requestMic={requestGameMic} waiting={self?.waiting} renderSeat={gameMic}/></View>}
+    {roomGameVisible&&<div data-testid="room-game-panel" data-game-kind={roomGame} className={roomGameFinished?undefined:'clipi-audio-game-panel'}><AudioRoomGame key={roomGame} table={audioTable} uid={userId} owner={room.ownerUid} people={people} act={membership.act} requestMic={requestGameMic} waiting={self?.waiting} renderSeat={gameMic}/></div>}
     {!audio&&<View pointerEvents="none" style={{height:Math.max(0,Math.min(200,roomViewport*.40-micStageHeight)),flexShrink:1}}/>}
 
     <VideoGuestLayout audio={audio} attach={setGuestMount} controls={!audio&&!minimized&&(guestId||mutedSources.includes(room.ownerUid))&&<>
@@ -1100,6 +1102,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {chatVisible&&!keyboardOn&&<ScrollView ref={chatRef} testID="room-chat-feed" style={S.chat} contentContainerStyle={{padding:7,flexGrow:1,justifyContent:'flex-end'}} onContentSizeChange={()=>chatRef.current?.scrollToEnd?.({animated:false})}><Text style={S.tiny}>{ui("اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.")}</Text>{[...legacyChat,...(membership.state?.chat||[])].filter(m=>!blocked.includes(m.userUid)).slice(-60).map(m=><TouchableOpacity key={m.id} onLongPress={()=>moderateMessage(m)} style={S.bubble}><Text style={S.white}><Text style={{color:GOLD}}>{m.userName||ui("مستخدم")}: </Text>{m.text}</Text></TouchableOpacity>)}</ScrollView>}
     </View>
     </VideoGuestLayout>
+    </div>
     <RoomGiftSheet recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId} allowSelf={isHost}
         act={membership.act} onSelect={openGifts}/>} visible={giftOpen&&!minimized} recipientReady={recipientReady}
       gifts={GIFTS} allLabel="الكل" translate={ui}
