@@ -1666,6 +1666,32 @@ export default function App(){
     if(!result.ok||data.eligible!==true)throw Object.assign(Error(data.error||'تعذّر التحقق من العمر. حاول مجددًا.'),{code:data.code});
     if(auth().currentUser?.uid!==account.uid)throw Error('انتهت جلسة الدخول');
   }
+  async function admitWithAgePrompt(account,isActive=()=>true){
+    const isCurrent=()=>isActive()&&auth().currentUser?.uid===account.uid;
+    try{
+      try{await admitMobile(account)}
+      catch(error){
+        if(error.code!=='AGE_REQUIRED'||!isCurrent())throw error;
+        const birthDate=await registrationAge.ask();
+        if(!isCurrent())return false;
+        if(!birthDate){await auth().signOut();return false;}
+        await admitMobile(account,birthDate);
+      }
+      return isCurrent();
+    }catch(error){
+      if(isCurrent())await auth().signOut().catch(()=>{});
+      throw error;
+    }
+  }
+  async function loadAccountProfile(account,isActive=()=>true){
+    const doc=await firestore().collection('users').doc(account.uid).get();
+    if(!isActive()||auth().currentUser?.uid!==account.uid)return false;
+    const profile=doc.data()||{};
+    const displayName=profile.displayName||account.displayName;
+    if(displayName){setName(displayName);indexPublicName(displayName);}
+    if(doc.exists)setAvatar(profile.avatar||'👤');
+    return doc.exists;
+  }
   async function admitBeforeProfile(account,birthDate){
     try{await admitMobile(account,birthDate)}
     catch(e){if(auth().currentUser?.uid===account.uid)await auth().signOut();throw e}
@@ -1878,17 +1904,9 @@ export default function App(){
       }
       if(u){
         if(profileSetupRef.current)return;
-        try{
-          try{await admitMobile(u)}
-          catch(e){
-            if(e.code!=='AGE_REQUIRED'||!active||auth().currentUser?.uid!==u.uid)throw e;
-            const birthDate=await registrationAge.ask();
-            if(!birthDate){if(auth().currentUser?.uid===u.uid)await auth().signOut();return}
-            if(!active||auth().currentUser?.uid!==u.uid)return;
-            await admitMobile(u,birthDate);
-          }
-        }catch(e){
-          if(active&&auth().currentUser?.uid===u.uid){setAuthError(uiError(e,'تعذّر التحقق من العمر. حاول مجددًا.'));await auth().signOut()}
+        try{if(!await admitWithAgePrompt(u,()=>active))return;}
+        catch(error){
+          if(active)setAuthError(uiError(error,'تعذّر التحقق من العمر. حاول مجددًا.'));
           return;
         }
         if(!active||auth().currentUser?.uid!==u.uid)return;
@@ -1901,15 +1919,8 @@ export default function App(){
         // A signed-in viewer can start the local first clip while their profile loads.
         go(returnToWallet.current?'wallet':(pageRef.current==='profile'?'profile':accountLanding()));
         returnToWallet.current=false;
-        try{
-          const doc=await firestore().collection('users').doc(u.uid).get();
-          if(!active||auth().currentUser?.uid!==u.uid)return;
-          if(doc.exists){
-            const d=doc.data()||{};
-            setName(d.displayName||u.displayName||'مستخدم');
-            setAvatar(d.avatar||'👤');indexPublicName(d.displayName||u.displayName);
-          }else if(u.displayName){setName(u.displayName);indexPublicName(u.displayName);}
-        }catch(e){console.warn('Profile load failed',e.message)}
+        try{await loadAccountProfile(u,()=>active);}
+        catch(e){console.warn('Profile load failed',e.message)}
 
       }else{
         setConfirmation(null);setSmsCode('');setAvatar('👤');setBlockedUsers([]);
@@ -2111,7 +2122,6 @@ export default function App(){
     setBusy(true);setAuthError('');
     profileSetupRef.current=true;
     try{
-      const dob=await registrationAge.ask();if(!dob)return;
       let credential;
       if(google){
         GoogleSignin.configure({webClientId:GOOGLE_WEB_CLIENT_ID});
@@ -2126,9 +2136,13 @@ export default function App(){
         if(!credential)return;
       }
       const signed=await auth().signInWithCredential(credential);
-      await admitBeforeProfile(signed.user,dob);
-      try{await saveProfile(signed.user,signed.user.displayName||name.trim())}
-      catch(profileError){console.warn(provider+' profile sync:',profileError.message)}
+      if(!await admitWithAgePrompt(signed.user))return;
+      try{
+        const exists=await loadAccountProfile(signed.user);
+        if(!exists&&auth().currentUser?.uid===signed.user.uid)
+          await saveProfile(signed.user,signed.user.displayName||name.trim());
+      }catch(profileError){console.warn(provider+' profile sync:',profileError.message)}
+      if(auth().currentUser?.uid!==signed.user.uid)return;
       setUser(signed.user);go(pageRef.current==='profile'?'profile':accountLanding());
     }catch(error){
       const code=String(error?.code||'');
