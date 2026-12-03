@@ -181,7 +181,7 @@ export default {
       if(mobile&&communityPath(path,input)!==requestedPath)return json({error:'غير مصرح'},403);
       // Android 48 sends these video and social operations to the original account endpoint.
       // Preserve Firebase verification, age admission and suspension checks; never extend payment access.
-      const legacyMobileCommunity=requestedPath==='/account-number'&&['shortList','shortLookup','shortState','shortProfileList','shortProfileSocial','shortProfilePeople','shortProfileFollow','shortFriend','roomTag'].includes(input?.op);
+      const legacyMobileCommunity=requestedPath==='/account-number'&&['shortList','shortRandom','shortLookup','shortState','shortProfileList','shortProfileSocial','shortProfilePeople','shortProfileFollow','shortFriend','roomTag'].includes(input?.op);
       if(env.PI_GIFTS_NETWORK==='mainnet'&&!((mobile||registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await roomStore(env.PI_GIFTS_DB);

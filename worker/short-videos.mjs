@@ -123,6 +123,18 @@ export async function shortAccount(q, uid, input, json, hasStorage) {
       ORDER BY rowid DESC LIMIT 30`, before,uid).all();
     return json({clips: rows.results.map(row => ({...row,canDelete:row.owner === uid}))});
   }
+  if (op === 'shortRandom') {
+    const exclude = input.exclude ?? '';
+    if (exclude !== '' && (typeof exclude !== 'string' || !publishedId.test(exclude)))
+      return json({error:'طلب غير صالح'},400);
+    const row = await q(`SELECT * FROM (
+      SELECT ${photos} rowid AS cursor,id,title,owner FROM visible_short_clips
+      WHERE object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND id<>?
+        AND NOT EXISTS(SELECT 1 FROM short_hidden WHERE viewer=? AND clip=visible_short_clips.id)
+      ORDER BY rowid DESC LIMIT 30
+    ) ORDER BY RANDOM() LIMIT 1`, exclude,uid).first();
+    return json({clip:row ? {...row,canDelete:row.owner === uid} : null});
+  }
   if (op === 'shortLookup') {
     const row = publishedId.test(clip) && await q(`SELECT ${photos} id,title,owner FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL ${mediaFilter}`,clip).first();
     return json({clip: row ? {...row,canDelete:row.owner === uid} : null});

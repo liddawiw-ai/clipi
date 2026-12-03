@@ -36,6 +36,10 @@ test('Android photo posts publish, preserve captions and music, and stay out of 
     assert.equal((await upload('author',['/9j/AA==','/9j/BB=='])).id,id);
     assert.equal((await call('viewer','shortList')).clips.length,0);
     assert.equal((await call('viewer','shortList',{includePhotos:true})).clips[0].photoCount,2);
+    assert.equal((await call('viewer','shortRandom')).clip,null);
+    assert.equal((await call('viewer','shortRandom',{includePhotos:true})).clip.id,id);
+    assert.equal((await call('viewer','shortRandom',{includePhotos:true,exclude:id})).clip,null);
+    assert.equal((await call('viewer','shortRandom',{includePhotos:true,exclude:'wrong'})).status,400);
     const state=await call('viewer','shortState',{clip:id,includePhotos:true});
     assert.deepEqual(state.photos,data.photos);
     assert.equal(state.music,'amber');
@@ -49,6 +53,8 @@ test('Android photo posts publish, preserve captions and music, and stay out of 
     assert.equal((await call('author','shortInsights',{clip:id})).completed,1);
     await call('viewer','shortHide',{clip:id});
     assert.equal((await call('viewer','shortList',{includePhotos:true})).clips.length,0);
+    assert.equal((await call('viewer','shortRandom',{includePhotos:true})).clip,null);
+    assert.equal((await call('author','shortRandom',{includePhotos:true})).clip.canDelete,true);
     assert.equal((await call('other','shortList',{includePhotos:true})).clips.length,1);
     assert.equal((await deleteShort(q,'author',id,json,null,storage)).deleted,true);
     assert.equal(objects.size,0);
