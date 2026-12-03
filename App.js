@@ -1656,6 +1656,7 @@ export default function App(){
     }finally{pickingPhoto.current=false}
   }
   const profileSetupRef=useRef(false);
+  const socialLoginPending=useRef(false);
   const currentSessionUidRef=useRef(undefined);
   const smsBirthDate=useRef(null);
   async function admitMobile(account,birthDate){
@@ -1852,11 +1853,6 @@ export default function App(){
 
   const setBalance=w=>{walletRef.current=w;setWallet(w)};
 
-  useEffect(()=>{
-    if(!GOOGLE_WEB_CLIENT_ID)return;
-    try{GoogleSignin.configure({webClientId:GOOGLE_WEB_CLIENT_ID});}
-    catch(error){console.warn('Google sign-in initialization failed',error);}
-  },[]);
   useEffect(()=>{
     let active=true;
     let unsub;
@@ -2105,52 +2101,56 @@ export default function App(){
     catch(e){const message=phoneAuthMessage(e);setAuthError(message);Alert.alert(appText('فشل التحقق'),uiError(message))}
     finally{profileSetupRef.current=false;setBusy(false)}
   }
-  async function googleLogin(){
-    if(busy)return;
+  async function socialLogin(provider){
+    if(busy||socialLoginPending.current)return;
     if(!accepted)return Alert.alert(appText('الشروط'),appText('وافق على الشروط أولاً'));
-    if(!GOOGLE_WEB_CLIENT_ID)return Alert.alert(appText('إعداد Google'),appText('أضف EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID في بيئة EAS، وفعّل Google في Firebase'));
+    const google=provider==='Google';
+    if(google&&!GOOGLE_WEB_CLIENT_ID)return Alert.alert(appText('إعداد Google'),appText('تسجيل Google غير مهيأ في هذا الإصدار.'));
+    if(!google&&!FACEBOOK_CONFIGURED)return Alert.alert(appText('إعداد Facebook'),appText('تسجيل Facebook غير مهيأ في هذا الإصدار.'));
+    socialLoginPending.current=true;
     setBusy(true);setAuthError('');
     profileSetupRef.current=true;
     try{
       const dob=await registrationAge.ask();if(!dob)return;
-      if(Platform.OS==='android')await GoogleSignin.hasPlayServices({showPlayServicesUpdateDialog:true});
-      const result=await GoogleSignin.signIn();
-      if(result.type==='cancelled')return;
-      const token=result.data?.idToken||result.idToken;
-      if(!token)throw new Error(appText('Google لم يرجع ID Token'));
-      const credential=auth.GoogleAuthProvider.credential(token);
+      let credential;
+      if(google){
+        GoogleSignin.configure({webClientId:GOOGLE_WEB_CLIENT_ID});
+        if(Platform.OS==='android')await GoogleSignin.hasPlayServices({showPlayServicesUpdateDialog:true});
+        const result=await GoogleSignin.signIn();
+        if(result.type==='cancelled')return;
+        const token=result.data?.idToken||result.idToken;
+        if(!token)throw new Error(appText('Google لم يرجع ID Token'));
+        credential=auth.GoogleAuthProvider.credential(token);
+      }else{
+        credential=await facebookCredential();
+        if(!credential)return;
+      }
       const signed=await auth().signInWithCredential(credential);
       await admitBeforeProfile(signed.user,dob);
       try{await saveProfile(signed.user,signed.user.displayName||name.trim())}
-      catch(profileError){console.warn('Google profile sync:',profileError.message)}
+      catch(profileError){console.warn(provider+' profile sync:',profileError.message)}
       setUser(signed.user);go(pageRef.current==='profile'?'profile':accountLanding());
-    }catch(e){if(e?.code!=='SIGN_IN_CANCELLED'&&e?.code!=='12501'){
-      const fallback=String(e?.code)==='10'?'تعذر التحقق من إعدادات Google لهذا الإصدار.':'تعذر تسجيل الدخول باستخدام Google.';
-      const detail=uiError(e,fallback);
-      setAuthError(detail);Alert.alert(appText('فشل تسجيل Google'),detail);
-    }}finally{profileSetupRef.current=false;setBusy(false)}
+    }catch(error){
+      const code=String(error?.code||'');
+      if(code==='SIGN_IN_CANCELLED'||code==='12501')return;
+      const known={
+        'auth/network-request-failed':'تعذر الاتصال بالشبكة. تحقق من الإنترنت.',
+        'auth/account-exists-with-different-credential':'هذا البريد مرتبط بطريقة دخول أخرى. استخدم طريقة الدخول الأصلية لهذا الحساب.',
+        'auth/operation-not-allowed':'طريقة الدخول هذه غير مفعّلة لخدمة تسجيل الدخول.',
+        'PLAY_SERVICES_NOT_AVAILABLE':'حدّث خدمات Google Play على جهازك ثم حاول مجددًا.',
+      };
+      let fallback=google?'تعذر تسجيل الدخول باستخدام Google.':'تعذر تسجيل الدخول باستخدام Facebook.';
+      if(google&&code==='10')fallback='تعذر التحقق من توقيع أندرويد لدى Google لهذا الإصدار.';
+      if(!google&&/invalid key hash|key hash.*(?:match|registered)/i.test(error?.message||''))
+        fallback='تعذر التحقق من توقيع أندرويد لدى Facebook لهذا الإصدار.';
+      const detail=uiError(error,known[code]||fallback);
+      setAuthError(detail);Alert.alert(appText(google?'فشل تسجيل Google':'فشل تسجيل Facebook'),detail);
+    }finally{
+      socialLoginPending.current=false;profileSetupRef.current=false;setBusy(false);
+    }
   }
-  async function facebookLogin(){
-    if(busy)return;
-    if(!accepted)return Alert.alert(appText('الشروط'),appText('وافق على الشروط أولاً'));
-    if(!FACEBOOK_CONFIGURED)return Alert.alert(appText('إعداد Facebook'),appText('أكمل EXPO_PUBLIC_FACEBOOK_APP_ID وEXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN وإعداد مزود Facebook في Firebase قبل تسجيل الدخول'));
-    setBusy(true);setAuthError('');
-    profileSetupRef.current=true;
-    try{
-      const dob=await registrationAge.ask();if(!dob)return;
-      const credential=await facebookCredential();
-      if(!credential)return;
-      const signed=await auth().signInWithCredential(credential);
-      await admitBeforeProfile(signed.user,dob);
-      try{await saveProfile(signed.user,signed.user.displayName||name.trim())}
-      catch(profileError){console.warn('Facebook profile sync:',profileError.message)}
-      setUser(signed.user);go(pageRef.current==='profile'?'profile':accountLanding());
-    }catch(e){if(e?.code!=='SIGN_IN_CANCELLED'&&e?.code!=='12501'){
-      const detail=uiError(e,'تعذر تسجيل الدخول باستخدام Facebook.');
-      setAuthError(detail);Alert.alert(appText('فشل تسجيل Facebook'),detail);
-    }}
-    finally{profileSetupRef.current=false;setBusy(false)}
-  }
+  function googleLogin(){return socialLogin('Google');}
+  function facebookLogin(){return socialLogin('Facebook');}
   async function logout(){
     try{await auth().signOut();try{await GoogleSignin.signOut()}catch(_e){}if(FACEBOOK_CONFIGURED){try{require('react-native-fbsdk-next').LoginManager.logOut()}catch(_e){}}setOwnerDemo(false);setOwnerGranted(false);setBalance({welcome:WELCOME,purchased:0,owner:0});setPayoutDrafts([]);setSupportLog([]);setReceived(0);setSpent(0);go('login')}
     catch(e){Alert.alert(appText('تعذر الخروج'),uiError(e))}

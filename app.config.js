@@ -1,5 +1,5 @@
 // Native Facebook plugin configuration must match the values visible to App.js.
-const fbId = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID?.trim();
+const fbId = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID?.trim() || '1141915368807928';
 const fbToken = process.env.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN?.trim();
 const facebookConfigured = Boolean(fbId && fbToken);
 const androidPackage = 'com.walid.clipi';
