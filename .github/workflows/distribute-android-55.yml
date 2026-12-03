@@ -13,8 +13,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      BUILD_COMMIT: 39c067946ddff9187125079ec3d30a4ec6ae1cbe
-      BUILD_RUN: "47056813759"
+      BUILD_COMMIT: 890659b115c5dabcdf7948c9e56f7afe309eb9b1
+      BUILD_RUN: "47057681130"
     steps:
       - name: Require a successful APK build and installed app test
         run: |
@@ -38,7 +38,7 @@ jobs:
           exit 1
       - uses: actions/download-artifact@v4
         with:
-          run-id: 47056813759
+          run-id: 47057681130
           name: Clipi-Live-Android-55
           github-token: ${{ github.token }}
       - name: Verify the signature and publish the test APK
