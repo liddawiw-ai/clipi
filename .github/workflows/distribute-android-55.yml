@@ -1,0 +1,52 @@
+name: Distribute verified Android 55 test APK
+on:
+  push:
+    branches: [distribution/android-55-apk]
+    paths: [.github/workflows/distribute-android-55.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_COMMIT: 39c067946ddff9187125079ec3d30a4ec6ae1cbe
+      BUILD_RUN: "47056813759"
+    steps:
+      - name: Require a successful APK build and installed app test
+        run: |
+          set -euo pipefail
+          gh run watch "$BUILD_RUN" --exit-status --interval 25
+          gh run view "$BUILD_RUN" --json headSha,conclusion,jobs > run.json
+          jq -e --arg sha "$BUILD_COMMIT" '
+            .headSha == $sha and .conclusion == "success"
+            and any(.jobs[]; .name == "android-apk" and .conclusion == "success")
+            and any(.jobs[]; .name == "installed-apk" and .conclusion == "success")
+          ' run.json
+      - name: Wait for the Android media endpoint to reach the live server
+        run: |
+          set -euo pipefail
+          for check in {1..30}; do
+            if curl -sS --max-time 10 'https://clipi-mainnet.liddawiw.workers.dev/android-music/audio/00000000-0000-4000-8000-000000000000' | jq -e '.error == "المقطع الصوتي غير متاح"' >/dev/null; then
+              exit 0
+            fi
+            sleep 25
+          done
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47056813759
+          name: Clipi-Live-Android-55
+          github-token: ${{ github.token }}
+      - name: Verify the signature and publish the test APK
+        run: |
+          set -euo pipefail
+          apk=Clipi-Live-Android-55.apk
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          "$apksigner" verify --print-certs "$apk" > signing.txt
+          grep -Fqi 'certificate SHA-256 digest: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c' signing.txt
+          sha256sum "$apk" > "$apk.sha256"
+          gh release create android-55 "$apk" "$apk.sha256" --target "$BUILD_COMMIT" --title 'Clipi Live Android 55 Test' --prerelease --latest=false --notes 'Direct Android test APK. Royal VIP previews and grants, room gift effects, registered Android media routes, music, and slideshow export. Uses the Android 53 test signing certificate.'
