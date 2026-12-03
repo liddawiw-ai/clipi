@@ -332,7 +332,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(released.meta.changes)await disconnect(user);
   }
   if(op==='roomMusic'){
-    if(!mobile||!host||type!=='video')return json({error:'للمضيف فقط'},403);
+    if(!mobile||!host||!['audio','video'].includes(type))return json({error:'للمضيف فقط'},403);
     if(input.id===null)await q('DELETE FROM room_music WHERE room=?',room).run();
     else{
       if(!await validMusic(q,input.id,user))return json({error:'المقطع الصوتي غير متاح'},400);
@@ -530,6 +530,6 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const media=(op==='join'||changedSeat)&&mediaToken?await mediaToken(publisher,!me.muted):undefined;
   const pending=challenge?.state==='pending';
   const audioTable=type==='audio'&&room!==helpRoomId?await audioSnapshot(q,room,user,ownerUid,now):null;
-  const music=mobile&&type==='video'?await q('SELECT id,started FROM room_music WHERE room=?',room).first():null;
+  const music=mobile&&['audio','video'].includes(type)?await q('SELECT id,started FROM room_music WHERE room=?',room).first():null;
   return json({music:music??null,platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,...(moralBalance===null?{}:{moralBalance}),...(moralEvents?{moralGiftEvents:moralEvents.results.reverse()}:{}),media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse(),chat:history.results.reverse()});
 }

@@ -71,9 +71,11 @@ async function signToken(env, payload) {
 export default {
   async fetch(request, env) {
     const requestedPath=new URL(request.url).pathname;
+    const mobileMusicUpload=request.method==='PUT'&&requestedPath.startsWith('/mobile-community/')&&
+      musicId.test(requestedPath.slice('/mobile-community'.length));
     const mobile=request.method==='POST'&&['/mobile-community/account-number','/mobile-community/token','/mobile-community/room-control'].includes(requestedPath);
-    const path=mobile?requestedPath.slice('/mobile-community'.length):requestedPath;
-    if(mobile&&env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);
+    const path=mobile||mobileMusicUpload?requestedPath.slice('/mobile-community'.length):requestedPath;
+    if((mobile||mobileMusicUpload)&&env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);
     if(env.PI_GIFTS_NETWORK==='mainnet'){
       if(path.startsWith('/play-api/'))return json({error:'Sign in to Clipi'},401);
       if(['GET','HEAD'].includes(request.method)&&env.CLIPI_APP){
@@ -182,7 +184,9 @@ export default {
       // Android 48 sends these video and social operations to the original account endpoint.
       // Preserve Firebase verification, age admission and suspension checks; never extend payment access.
       const legacyMobileCommunity=requestedPath==='/account-number'&&['shortList','shortRandom','shortLookup','shortState','shortProfileList','shortProfileSocial','shortProfilePeople','shortProfileFollow','shortFriend','roomTag'].includes(input?.op);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!((mobile||registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
+      if(mobileMusicUpload&&!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))
+        return json({error:'غير مصرح'},403);
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!((mobile||registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await roomStore(env.PI_GIFTS_DB);
       if(await isSuspended(qAccount,uid)&&input?.op!=='premiumComplete')return suspensionResponse(json);

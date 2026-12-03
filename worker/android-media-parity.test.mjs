@@ -4,13 +4,14 @@ import {DatabaseSync} from 'node:sqlite';
 import {communityPath} from './community-path.mjs';
 import {roomStore,roomControls} from './room-controls.mjs';
 import {shortAccount,receiveShort,serveShort,deleteShort} from './short-videos.mjs';
+import worker from './worker.mjs';
 
 function fixture(){
   const sql=new DatabaseSync(':memory:');
   const db={prepare(query){return {query,bind(...values){
     const row=sql.prepare(query);
     return {first:()=>row.get(...values),all:()=>({results:row.all(...values)}),run:()=>({meta:row.run(...values)})};
-  }};},batch(statements){for(const entry of statements)sql.exec(entry.query);}};
+  }};},batch(statements){return statements.map(entry=>entry.all?entry.all():sql.exec(entry.query));}};
   return {db,sql,json:(data,status=200)=>({status,...data})};
 }
 test('Android photo posts publish, preserve captions and music, and stay out of the legacy video-only feed',async()=>{
@@ -60,13 +61,13 @@ test('Android photo posts publish, preserve captions and music, and stay out of 
     assert.equal(objects.size,0);
   }finally{sql.close();}
 });
-test('only the joined Android video host can set or clear music, without opening payment operations',async()=>{
+for(const type of ['audio','video'])test('only the joined Android '+type+' host can set or clear music, without opening payment operations',async()=>{
   const {db,sql,json}=fixture();
   try{
     const sessions={owner:crypto.randomUUID(),viewer:crypto.randomUUID()};
     const call=(user,op,input={},mobile=true)=>roomControls({
       env:{PI_GIFTS_DB:db,LIVEKIT_API_SECRET:'fixture'},mobile,room:'native-room',user,ownerUid:'owner',
-      host:user==='owner',type:'video',path:'/room-control',input:{...input,op,name:user,session:sessions[user]},
+      host:user==='owner',type,path:'/room-control',input:{...input,op,name:user,session:sessions[user]},
       json,disconnect:async()=>{},mediaToken:async()=>({})
     });
     await call('owner','join');
@@ -76,10 +77,40 @@ test('only the joined Android video host can set or clear music, without opening
     assert.equal((await call('owner','roomMusic',{id:'bad'})).status,400);
     assert.equal((await call('owner','roomMusic',{id:'morning'})).status,200);
     assert.equal((await call('viewer','poll')).music.id,'morning');
+    assert.equal((await call('viewer','poll',{},false)).music,null);
     await call('owner','roomMusic',{id:null});
     assert.equal((await call('viewer','poll')).music,null);
     assert.equal(communityPath('/account-number',{op:'premiumGift'}),'/mobile-community/account-number');
     for(const op of ['premiumQuote','premiumComplete','premiumPrice','externalCreate'])
       assert.equal(communityPath('/account-number',{op}),'/account-number');
+  }finally{sql.close();}
+});
+
+test('Android public music uploads require a verified native app owner',async t=>{
+  const {db,sql}=fixture();
+  const uploads=[];
+  const project='fixture';
+  const env={PI_GIFTS_DB:db,FIREBASE_PROJECT_ID:project,PI_GIFTS_NETWORK:'mainnet',CLIPI_OWNER_UID:'owner',
+    CLIP_MEDIA:{getByName(key){return {async fetch(_url,{method,body}){
+      assert.equal(method,'PUT');
+      uploads.push({key,body:await new Response(body).text()});
+      return new Response(null,{status:204});
+    }}}}};
+  t.mock.method(globalThis,'fetch',async(_url,{body})=>{
+    const id=JSON.parse(body).idToken;
+    const claims=JSON.parse(Buffer.from(id.split('.')[1],'base64url'));
+    return Response.json({users:[{localId:claims.sub,createdAt:'1609459200000'}]});
+  });
+  const token=(uid,provider)=>'header.'+Buffer.from(JSON.stringify({sub:uid,iss:'https://securetoken.google.com/'+project,aud:project,firebase:{sign_in_provider:provider}})).toString('base64url')+'.signature';
+  const id=crypto.randomUUID();
+  const upload=(uid,provider)=>worker.fetch(new Request('https://clipi.test/mobile-community/music-library/audio/'+id,{
+    method:'PUT',headers:{Authorization:'Bearer '+token(uid,provider),'X-Music-Title':encodeURIComponent('أغنية الاختبار')},body:'audio-fixture',
+  }),env);
+  try{
+    assert.equal((await upload('viewer','google.com')).status,403);
+    assert.equal((await upload('owner','custom')).status,403);
+    assert.equal((await upload('owner','google.com')).status,200);
+    assert.deepEqual(uploads,[{key:'music/'+id,body:'audio-fixture'}]);
+    assert.equal(sql.prepare('SELECT title FROM clipi_music WHERE id=?').get(id).title,'أغنية الاختبار');
   }finally{sql.close();}
 });
