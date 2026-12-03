@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {roomWheelFoods, selectRoomWheelResult} from '../greedy-room-rules.mjs';
+import {roomWheelFoods, selectRoomWheelResult, wheelLandingAngle, wheelSectorAngle} from '../greedy-room-rules.mjs';
 
 const food = name => roomWheelFoods.findIndex(([, label]) => label === name);
 const fish = food('سمك');
@@ -29,4 +29,13 @@ test('an empty outcome pays nothing when no wagered outcome is affordable', () =
 test('invalid counts cannot increase a hypothetical prize budget', () => {
   assert.throws(() => selectRoomWheelResult(fish, {}, NaN), RangeError);
   assert.throws(() => selectRoomWheelResult(fish, {[fish]:-1}, 200_000), RangeError);
+});
+
+test('every winning sector comes to rest directly beneath the fixed top pointer', () => {
+  for (let winner = 0; winner < roomWheelFoods.length; winner++) {
+    const sector = wheelSectorAngle(winner, roomWheelFoods.length);
+    const landing = wheelLandingAngle(winner, roomWheelFoods.length);
+    assert.equal((sector + landing) % 360, 0);
+  }
+  assert.equal(wheelLandingAngle(null, roomWheelFoods.length), 0);
 });

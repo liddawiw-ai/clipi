@@ -12,6 +12,14 @@ export const roomWheelFoods = [
 export const roomWheelFundingTarget = 200_000;
 export const roomWheelPrizeBudget = roomWheelFundingTarget * 4 / 5;
 
+export function wheelSectorAngle(index, sectorCount) {
+  return index * 360 / sectorCount;
+}
+
+export function wheelLandingAngle(winner, sectorCount) {
+  return winner === null ? 0 : 5 * 360 + (360 - wheelSectorAngle(winner, sectorCount)) % 360;
+}
+
 export function roomWheelPayout(stake, multiplier) {
   return stake * multiplier;
 }
