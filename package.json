@@ -55,7 +55,8 @@
     "react": "19.0.0",
     "react-native": "0.79.2",
     "react-native-fbsdk-next": "^13.4.1",
-    "react-native-purchases": "9.6.2"
+    "react-native-purchases": "9.6.2",
+    "react-native-safe-area-context": "~5.4.0"
   },
   "devDependencies": {
     "@babel/parser": "^7.26.10",

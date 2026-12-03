@@ -6,8 +6,9 @@ const androidPackage = 'com.walid.clipi';
 const easProjectId = '8b7b92e2-ebd2-48a4-a617-16b83bc83449';
 const androidUpdateChannel = process.env.CLIPI_DISTRIBUTION === 'internal' ||
   ['preview', 'development'].includes(process.env.EAS_BUILD_PROFILE) ? 'preview' : 'production';
-const directCheckout = process.env.EAS_BUILD_PROFILE !== 'production' &&
-  process.env.CLIPI_DISTRIBUTION !== 'store';
+const playStore = process.env.EAS_BUILD_PROFILE === 'production' ||
+  process.env.CLIPI_DISTRIBUTION === 'store';
+const directCheckout = !playStore;
 const internalAndroidApk = directCheckout &&
   (process.env.CLIPI_DISTRIBUTION === 'internal' || process.env.EAS_BUILD_PROFILE === 'preview');
 const firebase = require('./google-services.json');
@@ -28,8 +29,12 @@ const plugins = [
     cameraPermission: 'السماح لـ Clipi باستخدام الكاميرا للبث المباشر',
     microphonePermission: 'السماح لـ Clipi باستخدام الميكروفون في البث المباشر'
   }],
-  ['expo-build-properties', {ios: {useFrameworks: 'static'}}]
+  ['expo-build-properties', {
+    ios: {useFrameworks: 'static'},
+    ...(playStore ? {android: {compileSdkVersion: 36, targetSdkVersion: 36}} : {})
+  }]
 ];
+if (playStore) plugins.push('./plugins/withPlayAndroidGradle');
 if (facebookConfigured) {
   plugins.push(['react-native-fbsdk-next', {
     appID: fbId,
@@ -59,15 +64,20 @@ module.exports = {
     },
     android: {
       package: androidPackage,
-      versionCode: 53,
+      versionCode: playStore ? 54 : 53,
       runtimeVersion: {policy: 'nativeVersion'},
       googleServicesFile: './google-services.json',
-      permissions: ['CAMERA', 'RECORD_AUDIO']
+      permissions: ['CAMERA', 'RECORD_AUDIO'],
+      ...(playStore ? {blockedPermissions: [
+        'android.permission.SYSTEM_ALERT_WINDOW',
+        'android.permission.READ_EXTERNAL_STORAGE',
+        'android.permission.WRITE_EXTERNAL_STORAGE'
+      ]} : {})
     },
     extra: {
       internalIosCheckout: ['development','preview'].includes(process.env.EAS_BUILD_PROFILE) ||
         process.env.CLIPI_DISTRIBUTION === 'internal',
-      directCheckout, internalAndroidApk, googleWebClientId, facebookConfigured,
+      directCheckout, internalAndroidApk, playStore, googleWebClientId, facebookConfigured,
       eas: {projectId:easProjectId}
     },
     plugins

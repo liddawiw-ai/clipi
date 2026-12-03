@@ -43,6 +43,7 @@ import React,{useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {View,Text,TextInput,TouchableOpacity,ScrollView,StyleSheet,Alert,Animated,BackHandler,Keyboard,KeyboardAvoidingView,Platform,SafeAreaView,StatusBar,Dimensions,useWindowDimensions,Easing,Share,Modal,InteractionManager,Linking} from 'react-native';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
+import {SafeAreaProvider, SafeAreaView as InsetsView} from 'react-native-safe-area-context';
 import DiamondShop from './DiamondShop';
 import EarningsWalletScreen from './EarningsWalletScreen';
 import {GoogleSignin} from '@react-native-google-signin/google-signin';
@@ -73,6 +74,7 @@ const PINK=theme.peach,GOLD=theme.gold;
 const WELCOME=100,OWNER_DEMO=100000000;
 // Hide financial/game/gift simulations in release builds. They remain available for development testing.
 const SHOW_UNRELEASED_DEMOS=__DEV__;
+const PLAY_STORE_TEST=Platform.OS==='android'&&Constants.expoConfig?.extra?.playStore===true;
 // Initialize Firestore only when an authenticated feature needs it.
 // ضع Web OAuth Client ID من Firebase/Google Cloud بعد تفعيل Google.
 const GOOGLE_WEB_CLIENT_ID=Constants.expoConfig?.extra?.googleWebClientId||'';
@@ -1122,7 +1124,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
             {!officialHelp&&!isHost&&!blocked.includes(room.ownerUid)&&<RoomOption title={appText('حظر المضيف')} onPress={()=>{closeRoomMenu();void blockUser(room.ownerUid)}}/>}
             {mediaControls&&<RoomOption title={mediaControls.micOn?appText("كتم الميكروفون"):appText("تشغيل الميكروفون")} disabled={mediaControls.busy||!!self?.muted} onPress={mediaControls.mic}/>}
             <RoomOption title={speakerMuted?appText("تشغيل سماعة الغرفة"):appText("كتم سماعة الغرفة")} onPress={()=>setSpeakerMuted(value=>!value)}/>
-            <RoomOption title={locale==='ar'?'لعبة الخضار':appText("Greedy Star")} onPress={()=>{closeRoomMenu();Keyboard.dismiss();setGiftOpen(false);setGamePanel('playing')}}/>
+            {!PLAY_STORE_TEST&&<RoomOption title={locale==='ar'?'لعبة الخضار':appText("Greedy Star")} onPress={()=>{closeRoomMenu();Keyboard.dismiss();setGiftOpen(false);setGamePanel('playing')}}/>}
             <RoomOption title={chatVisible?appText('إخفاء الدردشة'):appText('إظهار الدردشة')} onPress={()=>{setChatVisible(v=>!v);closeRoomMenu()}}/>
             <RoomOption title={appText("تصغير الغرفة")} onPress={()=>{closeRoomMenu();onMinimize()}}/>
             {canApprove&&(audio||requests.length>0)&&<RoomOption title={(stagePanelVisible?appText('إخفاء طلبات المقاعد'):appText('طلبات المقاعد'))+' ('+requests.length+')'} onPress={()=>{closeRoomMenu();setStagePanelVisible(value=>!value)}}/>}
@@ -1290,7 +1292,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           <RoomAction icon="▤" label={chatVisible?appText("إخفاء الدردشة"):appText("إظهار الدردشة")} active={chatVisible}
             onPress={()=>setChatVisible(value=>!value)}/>
         </>}
-        {!keyboardOn&&!gameVisible&&!pickerVisible&&<RoomAction label={(accountLabels[locale]||accountLabels.en).games}
+        {!PLAY_STORE_TEST&&!keyboardOn&&!gameVisible&&!pickerVisible&&<RoomAction label={(accountLabels[locale]||accountLabels.en).games}
           onPress={()=>{Keyboard.dismiss();setGiftOpen(false);setGamePanel('picker')}}>
           <Image accessible={false} source={greedyStarCover} resizeMode="cover" style={S.gameThumbnail}/>
         </RoomAction>}
@@ -2305,6 +2307,8 @@ export default function App(){
   if(registrationAge.form)return registrationAge.form;
   if(page==='loading'||(!user&&!['login','verify'].includes(page)))return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>{appText("Clipi · تحميل الحساب...")}</Text></View>;
   if(page==='diamondShop'){
+    if(PLAY_STORE_TEST)return layout(appText('شراء الماس'),
+      <Text style={S.muted}>{appText('شراء الألماس غير متاح في النسخة التجريبية.')}</Text>,back);
     const config=Constants.expoConfig?.extra;
     const iosPreview=Platform.OS==='ios'&&config?.internalIosCheckout===true;
     const directAndroid=Platform.OS==='android'&&config?.internalAndroidApk===true;
@@ -2405,7 +2409,7 @@ export default function App(){
   }
   if(page==='create')return <RoomStudio hostField={hostField} name={roomName} setName={setRoomName} kind={roomType} setKind={setRoomType} onStart={()=>createRoom(roomType,roomName)} onClose={back} busy={busy} copy={{close:"رجوع",title:appText("إنشاء غرفة"),name:"اسم الغرفة",mode:"نوع الغرفة",audio:"🎙 صوت",video:"📹 فيديو",start:"فتح الغرفة",note:appText("الغرفة عامة للمستخدمين المسجلين.")}}/>;
   if(page==='wallet')return layout(appText('محفظة كليبي'),<>
-    <TrialWallet key={user.uid} request={mediaRequest} nonce={Crypto.randomUUID} gifts={GIFTS} Game={GlobalGreedyPreview}/>
+    {!PLAY_STORE_TEST&&<TrialWallet key={user.uid} request={mediaRequest} nonce={Crypto.randomUUID} gifts={GIFTS} Game={GlobalGreedyPreview}/>}
     <BalanceCard icon="💎" tone="sky" label={appText("الماس المشترى")} value={funded?fmt(funded.diamonds):'…'} action="شراء الماس" onPress={()=>go('diamondShop')}/>
     <BalanceCard icon="♡" tone="rose" label={appText("هدف ماس الهدايا")} value={(funded?fmt(funded.progress):'…')+' / 10,000 💎'}/>
     <BalanceCard icon="✦" tone="sand" label={appText("مكافآت المضيف")} value={(funded?fmt(funded.rewardPi):'…')+' PI'}/>
@@ -2599,7 +2603,7 @@ export default function App(){
   return <View style={S.page}><Btn title={appText("الرئيسية")} onPress={()=>go('home')}/></View>;
   }
   const captureVisible=uploadOpen&&!!user?.uid;
-  return <View style={{flex:1}}><StatusBar barStyle={captureVisible?'light-content':'dark-content'} backgroundColor={captureVisible?'#101415':theme.canvas}/>
+  const content=<View style={{flex:1}}><StatusBar barStyle={captureVisible?'light-content':'dark-content'} backgroundColor={captureVisible?'#101415':theme.canvas}/>
     <View style={[{flex:1},captureVisible&&{opacity:0}]} pointerEvents={captureVisible?'none':'auto'}
       importantForAccessibility={captureVisible?'no-hide-descendants':'auto'} accessibilityElementsHidden={captureVisible}>
       {renderPage()}
@@ -2624,6 +2628,10 @@ export default function App(){
         onClose={closeUpload} onDone={id=>{closeUpload();setInitialShort(id);go('home')}}/>
     </View>}
   </View>;
+  if(!PLAY_STORE_TEST)return content;
+  return <SafeAreaProvider><InsetsView style={{flex:1,backgroundColor:captureVisible?'#101415':theme.canvas}}>
+    {content}
+  </InsetsView></SafeAreaProvider>;
 }
 
 const S=StyleSheet.create({

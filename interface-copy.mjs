@@ -941,6 +941,7 @@ export const english = {
   "هذا الرقم مسجّل لوكيل آخر": "This number is already registered to another agent.",
   "حفظ الوكيل": "Save agent",
   "جارٍ تحميل وكلاء الشحن…": "Loading top-up agents…",
+  "شراء الألماس غير متاح في النسخة التجريبية.": "Diamond purchases are unavailable in this test release.",
   "وكلاء الشحن": "Top-up agents",
   "تواصل مع وكيل الشحن": "Contact the top-up agent",
   "لا يوجد وكيل شحن معتمد حاليًا": "No approved top-up agent is available right now.",
