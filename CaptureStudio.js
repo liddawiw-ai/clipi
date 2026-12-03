@@ -31,7 +31,7 @@ export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRes
     if(live.current)onMedia(media,text);
     else releaseDraft(media);
   }
-  async function gallery(nextMode=mode){
+  async function gallery(nextMode){
     if(lock.current||unavailable)return;
     lock.current=true;setLoading(true);setError('');
     try{
@@ -77,19 +77,26 @@ export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRes
       {device.torch&&<CameraTool icon="flash" label="الفلاش" disabled={unavailable} selected={torch} onPress={()=>setTorch(v=>!v)}/>}
       {!photo&&<CameraTool icon={muted||!device.audio?'silent':'mic'} label={muted?'تشغيل الميكروفون':'كتم الميكروفون'} selected={muted} disabled={unavailable||!device.audio} onPress={()=>setMuted(v=>!v)}/>}
       <CameraTool icon="T" label="الكتابة على الشاشة" disabled={unavailable} selected={!!text} onPress={()=>setWriting(true)}/>
-      <CameraTool icon="gallery" label={photo?'رفع صور':'رفع فيديو'} disabled={unavailable} onPress={()=>gallery()}/>
       {hasDraft&&<CameraTool icon="↩" label="متابعة المسودة" disabled={unavailable} onPress={onRestore}/>}
     </View>
     <View style={s.dock} pointerEvents="box-none">
       {(loading||device.processing)&&<ActivityIndicator color="#fff"/>}
       {!!error&&<Text accessibilityLiveRegion="polite" style={s.status}>{ui(error)}</Text>}
       <View style={s.selector}>
-        <Mode label="فيديو" active={!photo} disabled={unavailable} onPress={()=>{changeMode('video');void gallery('video');}}/>
+        <Mode label="فيديو" active={!photo} disabled={unavailable} onPress={()=>changeMode('video')}/>
         <Pressable accessibilityRole="button" accessibilityLabel={ui(device.recording?'إيقاف التسجيل':photo?'التقاط صورة':'بدء التسجيل')}
           disabled={loading||device.processing||device.starting||writing} style={s.ring} onPress={shutter}>
           <View style={[s.shutter,photo&&s.photo,device.recording&&s.stop]}/>
         </Pressable>
-        <Mode label="صور" active={photo} disabled={unavailable} onPress={()=>{changeMode('photos');void gallery('photos');}}/>
+        <Mode label="صور" active={photo} disabled={unavailable} onPress={()=>changeMode('photos')}/>
+      </View>
+      <View style={s.selector}>
+        <Pressable accessibilityRole="button" disabled={unavailable} style={[s.upload,unavailable&&s.disabled]} onPress={()=>gallery('video')}>
+          <Text style={s.modeLabel}>{ui('رفع فيديو')}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" disabled={unavailable} style={[s.upload,unavailable&&s.disabled]} onPress={()=>gallery('photos')}>
+          <Text style={s.modeLabel}>{ui('رفع صور')}</Text>
+        </Pressable>
       </View>
     </View>
     {writing&&<CameraTextEditor value={text} onChange={setText} onDone={()=>setWriting(false)} label="الكتابة على الشاشة"/>}
@@ -101,6 +108,7 @@ const s=StyleSheet.create({
   rail:{position:'absolute',top:Platform.OS==='web'?'max(60px,calc(env(safe-area-inset-top) + 48px))':62,right:6,alignItems:'center'},
   dock:{position:'absolute',bottom:Platform.OS==='web'?'max(20px,calc(env(safe-area-inset-bottom) + 12px))':24,left:4,right:4,alignItems:'center',gap:5},
   selector:{flexDirection:'row',direction:'ltr',alignItems:'center',justifyContent:'center',gap:6},
+  upload:{backgroundColor:'rgba(12,14,16,.74)',paddingHorizontal:15,minHeight:44,justifyContent:'center',borderRadius:12},disabled:{opacity:.45},
   mode:{minWidth:62,minHeight:48,alignItems:'center',justifyContent:'center',paddingTop:7},
   modeLabel:{color:'#e2e2e2',fontSize:15,fontWeight:'500',textShadowColor:'#101010',textShadowRadius:4,textShadowOffset:{width:0,height:1}},
   activeLabel:{color:'#fff',fontWeight:'800'},indicator:{width:15,height:2,borderRadius:1,marginTop:5},activeIndicator:{backgroundColor:'white'},
