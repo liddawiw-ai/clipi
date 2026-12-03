@@ -20,6 +20,7 @@ on:
       - scripts/check-syntax.cjs
       - scripts/check-release.cjs
       - greedy-clock.mjs
+      - modules/clipi-video-export/**
 permissions:
   contents: read
 env:
