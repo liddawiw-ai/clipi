@@ -1,3 +1,4 @@
+import {MusicPlayback,musicSource} from './AndroidMusic';
 import OfficialFollow from './OfficialFollow';
 import {useShortCaption} from './useShortCaption';
 import {PublishedAlbum,Overlay} from './Album';
@@ -185,10 +186,12 @@ function Clip({item,isCurrent,onSettled,playback,onHide,liveRooms,onVisitLive,on
   return <View style={s.fill}>
     <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<><Player playback={playback} clipId={item.id} source={source} onPlayingChange={setPlaying} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={isCurrent&&playable&&!paused&&dialog!=='insights'} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/><Overlay text={stats?.overlay}/></>}</View>
     {isCurrent&&!showing&&dialog!=='delete'&&<>
+    <MusicPlayback source={musicSource(endpoint,stats?.music)} video={item.photoCount?null:playerRef}
+      active={isCurrent&&playable&&!paused&&!muted&&dialog!=='insights'&&(!!item.photoCount||playing)}/>
     {!item.photoCount&&<VideoTapSurface clipId={item.id} paused={paused} playing={playing} onPlaybackPress={()=>setPaused(previous=>!previous)}
       playbackLabel={translate(paused?'استئناف الفيديو':'إيقاف الفيديو مؤقتًا')}
       onDoubleTap={confirm=>like(true,confirm)}/>}
-    {!item.photoCount&&<SoundControl belowHeader {...{playerRef,muted,setMuted}}/>}
+    {(!item.photoCount||stats?.music)&&<SoundControl belowHeader {...{playerRef,muted,setMuted}}/>}
     <View style={s.rail}>
       <View style={s.authorBadge}><Pressable accessibilityRole="button" accessibilityLabel={translate('عرض الملف الشخصي')+' · '+authorName}
         disabled={!ownerUid} onPress={()=>onAuthor(ownerUid,authorName,item.id,canDelete,stats?.authorAvatar)}><ShortAvatar name={authorName} avatar={stats?.authorAvatar} size={40}/></Pressable>

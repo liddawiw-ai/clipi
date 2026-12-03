@@ -51,7 +51,7 @@ export function ClipiSearch({request,rooms,blocked,openRoom,openPerson,openVideo
     let live=true;
     if(kind!=='rooms'||!/^\d{7,15}$/.test(number)){setRoomResult({id:null,busy:false,error:''});return;}
     setRoomResult({id:null,busy:true,error:''});
-    const timer=setTimeout(()=>request('/account-number',{op:'shortSearchRoomId',number}).then(r=>{
+    const timer=setTimeout(()=>request('/account-number',{op:'findRoomNumber',number}).then(r=>{
       if(live)setRoomResult({id:r.room,busy:false,error:''});
     }).catch(e=>{if(live)setRoomResult({id:null,busy:false,error:uiError(e)});}),200);
     return ()=>{live=false;clearTimeout(timer);};

@@ -1,9 +1,10 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {AppState,Image,Pressable,StyleSheet,Text,View} from 'react-native';
-import {canEquipPremium,premiumItems,serviceCatalog} from './premium-catalog.mjs';
+import {canEquipPremium,limitedOffer,premiumItems,serviceCatalog,vipTiers} from './premium-catalog.mjs';
 import {entranceScenes,entranceAsset} from './entrance-scenes.mjs';
 import {RoomEntrance} from './RoomEntrance';
 import RoyalFrame from './RoyalFrame';
+import PremiumGift from './PremiumGift';
 import {theme} from './ClipiTheme';
 import {ui,uiError} from './interface-language.mjs';
 
@@ -19,6 +20,7 @@ function Action({label,onPress,disabled,selected}){
 export default function PremiumBenefits({request,locale,vip,catalogOnly,name,avatar,onAppearanceChange}){
   const [group,setGroup]=useState('frame'),[item,select]=useState('emerald-crown');
   const [state,setState]=useState(null),[error,setError]=useState(''),[revision,refresh]=useState(0);
+  const [tier,setTier]=useState(null),[gift,setGift]=useState(null);
   const [preview,setPreview]=useState(false),[busy,setBusy]=useState(false);
   const locked=useRef(false),mounted=useRef(false);
 
@@ -37,6 +39,24 @@ export default function PremiumBenefits({request,locale,vip,catalogOnly,name,ava
   const meta=premiumItems[item],art=entranceScenes[meta.ride];
   const equipped=state?.appearance?.[meta.slot]===item;
   const eligible=canEquipPremium(state,item);
+  const currentEntitlement=[...(state?.owned??[]),...(state?.gifted??[])].find(
+    record=>record.sku===item||(record.sku===limitedOffer.id&&limitedOffer.items.includes(item))||
+      (record.sku==='vip'&&meta.includedInVip));
+  const choices=tier?tier.groups.flat().filter(sku=>premiumItems[sku].slot===group):
+    Object.keys(premiumItems).filter(sku=>premiumItems[sku].slot===group);
+  function choose(sku){setPreview(false);setGift(null);select(sku);}
+  function selectTier(level){
+    setTier(level);setGroup('frame');choose(level.groups.flat().find(sku=>premiumItems[sku].slot==='frame'));
+  }
+  async function ownerAccess(){
+    if(locked.current||!state?.owner)return;
+    locked.current=true;setBusy(true);setError('');
+    try{
+      await request('/account-number',{op:'premiumEnableOwnerAccess'});
+      if(mounted.current)refresh(n=>n+1);
+    }catch(e){if(mounted.current)setError(uiError(e));}
+    finally{locked.current=false;if(mounted.current)setBusy(false);}
+  }
   async function equip(){
     if(locked.current||(!eligible&&!equipped))return;
     locked.current=true;setBusy(true);setError('');
@@ -54,7 +74,7 @@ export default function PremiumBenefits({request,locale,vip,catalogOnly,name,ava
     </View>)}
     <View style={s.row}>{[['frame','إطارات'],['entrance','مؤثرات الدخول']].map(([slot,label])=>
       <Action key={slot} label={ui(label)} selected={group===slot} onPress={()=>{
-        setGroup(slot);select(slot==='frame'?'emerald-crown':'imperial-limousine');setPreview(false);
+        setGroup(slot);choose(tier?tier.groups.flat().find(sku=>premiumItems[sku].slot===slot):slot==='frame'?'emerald-crown':'imperial-limousine');
       }}/>)}</View>
     <View style={s.showcase}>
       {art?preview?
@@ -70,8 +90,25 @@ export default function PremiumBenefits({request,locale,vip,catalogOnly,name,ava
       {!!art&&<Action label={ui('تشغيل المؤثر')} disabled={preview} onPress={()=>setPreview(true)}/>}
       {(eligible||equipped)&&<Action label={ui(equipped?'إزالة من مظهري':'استخدم في حسابي')} disabled={busy} onPress={equip}/>}
     </View>
-    <View style={s.row}>{Object.entries(premiumItems).filter(([,entry])=>entry.slot===group).map(([sku,entry])=>
-      <Action key={sku} label={ui(entry.label)} selected={item===sku} onPress={()=>{setPreview(false);select(sku);}}/>)}</View>
+    {currentEntitlement?.expires>0&&<Text style={s.detail}>{ui('متاحة حتى')+' '+new Date(currentEntitlement.expires*1000).toLocaleDateString(locale)}</Text>}
+    <View style={s.row}>
+      <Action label={ui('كل المقتنيات')} selected={!tier} onPress={()=>{setTier(null);setGroup('frame');choose('emerald-crown');}}/>
+      {vipTiers.map(level=><Action key={level.id} label={ui(level.label)} selected={tier===level} onPress={()=>selectTier(level)}/>)}
+    </View>
+    <View style={s.row}>{choices.map(sku=>
+      <Action key={sku} label={ui(premiumItems[sku].label)} selected={item===sku} onPress={()=>choose(sku)}/>)}</View>
+    {tier?.id==='limited'&&<Text style={s.detail}>{ui(limitedOffer.label)+' · '+ui('أسبوع واحد')}</Text>}
+    {!!state?.owner&&<>
+      {!state.ownerAccess&&<Action label={ui('تفعيل امتيازات المالك مجانًا')} onPress={ownerAccess} disabled={busy}/>}
+      <View style={s.row}>
+        <Action label={ui('إهداء المقتنى')} onPress={()=>setGift(item)}/>
+        <Action label={ui('إهداء العضوية الملكية')} onPress={()=>setGift('vip')}/>
+        <Action label={ui('إهداء المجموعة المحدودة')} onPress={()=>setGift(limitedOffer.id)}/>
+      </View>
+      {gift&&<PremiumGift key={gift} request={request} sku={gift} label={ui(
+        gift==='vip'?'العضوية الملكية':gift===limitedOffer.id?limitedOffer.label:premiumItems[gift].label)}
+        onComplete={()=>refresh(n=>n+1)}/>}
+    </>}
     {!!error&&<View><Text accessibilityRole="alert" style={s.detail}>{error}</Text>
       <Action label={ui('إعادة المحاولة')} onPress={()=>refresh(n=>n+1)}/></View>}
   </View>;

@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.clipi.videoexport'
+version = '1.0.0'
+
+android {
+  namespace 'com.clipi.videoexport'
+}
+
+dependencies {
+  implementation 'androidx.media3:media3-transformer:1.4.0'
+}

@@ -34,7 +34,23 @@ export const premiumItems = Object.freeze({
 export const royalFrames=Object.freeze(Object.keys(premiumItems).filter(id=>
   premiumItems[id].slot==='frame'&&!premiumItems[id].includedInVip));
 export const hasRoyalFrame=id=>Object.hasOwn(premiumItems,id)&&premiumItems[id].slot==='frame';
-const limitedItems=new Set(['naval-crown','imperial-limousine','royal-ocean-liner']);
+export const royalCars=Object.freeze(['olive-sport-suv','pearl-sport-suv','obsidian-sport-suv',
+  'midnight-executive-suv','midnight-car','royal-sedan','cherry-supercar','imperial-limousine']);
+
+export const limitedOffer=Object.freeze({
+  id:'royal-limited',label:'المجموعة الملكية المحدودة',days:7,
+  items:['naval-crown','imperial-limousine','royal-ocean-liner']
+});
+export const premiumItemDays=sku=>sku==='vip'||sku===limitedOffer.id||[
+  'ember-dragon-frame','golden-phoenix','cherry-supercar','imperial-limousine','royal-ocean-liner','naval-crown'
+].includes(sku)?7:null;
+export const vipTiers=Object.freeze([
+  {id:'vip1',label:'VIP 1',groups:[['emerald-crown','silver-sapphire','crown','jade'],royalCars.slice(0,3),['ember-dragon']]},
+  {id:'vip2',label:'VIP 2',groups:[['ember-dragon-frame','golden-phoenix'],['midnight-executive-suv','midnight-car','royal-sedan'],['ember-dragon']]},
+  {id:'vip3',label:'VIP 3',groups:[['golden-phoenix','ember-dragon-frame'],['cherry-supercar','imperial-limousine'],['ember-dragon','royal-ocean-liner']]},
+  {id:'limited',label:'محدودة',groups:limitedOffer.items.map(sku=>[sku])}
+]);
+const limitedItems=new Set(limitedOffer.items);
 
 export function canEquipPremium(state,sku,now=Date.now()/1000){
   const item=Object.hasOwn(premiumItems,sku)?premiumItems[sku]:null;
@@ -42,5 +58,5 @@ export function canEquipPremium(state,sku,now=Date.now()/1000){
   const access=new Set([...(state.owned??[]),...(state.gifted??[])]
     .filter(record=>record.expires==null||record.expires>now).map(record=>record.sku));
   return state.ownerAccess===true||access.has(sku)||(item.includedInVip&&access.has('vip'))||
-    (access.has('royal-limited')&&limitedItems.has(sku));
+    (access.has(limitedOffer.id)&&limitedItems.has(sku));
 }

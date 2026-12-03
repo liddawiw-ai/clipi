@@ -1,6 +1,6 @@
 import {useShortCaption} from './useShortCaption';
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,BackHandler,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,BackHandler,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import CaptureStudio from './CaptureStudio';
 import {CameraTool,CameraTextEditor} from './CaptureTools';
 import {Album,Overlay} from './Album';
@@ -10,6 +10,11 @@ import {readShortDraft,saveShortDraft,clearShortDraft} from './ShortDraft';
 import {shortProfile} from './photo';
 import {ui,uiError} from './interface-language.mjs';
 import {PolicyModal} from './PolicySheet';
+import {MusicPicker,MusicPlayback,musicSource} from './AndroidMusic';
+import {requireOptionalNativeModule} from 'expo-modules-core';
+import * as FS from 'expo-file-system';
+
+const albumExporter=Platform.OS==='android'?requireOptionalNativeModule('ClipiVideoExport'):null;
 
 function Action({label,onPress,disabled,primary}){
   return <Pressable accessibilityRole="button" accessibilityLabel={ui(label)} disabled={disabled} onPress={onPress}
@@ -20,6 +25,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   const [title,setTitle]=useState(''),[overlay,setOverlay]=useState(''),[notes,setNotes]=useState([]),[index,setIndex]=useState(0);
   const [cues,setCues]=useState([]),[cue,setCue]=useState(null),[accepted,setAccepted]=useState(false),[muted,setMuted]=useState(true);
   const [writing,setWriting]=useState(false);
+  const [music,setMusic]=useState(null),[musicOpen,setMusicOpen]=useState(false),[musicMuted,setMusicMuted]=useState(false);
   const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[policy,setPolicy]=useState(null);
   const uid=viewer?.uid,life=useRef(true),job=useRef(null),cached=useRef(null),lock=useRef(false),player=useRef(null);
   const studioBack=useRef(null);
@@ -31,7 +37,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     if(uid)readShortDraft(uid).then(saved=>{
       if(!current){if(saved?.draft?.uri)releaseDraft(saved.draft);return;}
       if(saved){setDraft(saved.draft);cached.current=saved.draft;job.current=saved.job||null;
-        setTitle(saved.title||'');setOverlay(saved.overlay||'');setNotes(saved.notes||[]);setCues(saved.cues||[]);setCue(saved.cue||null);setAccepted(!!saved.accepted);}
+        setTitle(saved.title||'');setOverlay(saved.overlay||'');setNotes(saved.notes||[]);setCues(saved.cues||[]);setCue(saved.cue||null);setAccepted(!!saved.accepted);setMusic(saved.music??null);}
     }).catch(()=>{if(current)setNotice(ui('تعذّرت قراءة المسودة المحلية'));}).finally(()=>{if(current)setReady(true);});
     else setReady(true);
     return ()=>{current=false;life.current=false;};
@@ -39,7 +45,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   function selectMedia(media,initialText=''){
     setWriting(false);
     job.current=null;cached.current=null;setDraft(media);setStudio(false);setTitle('');setOverlay(media.photos?'':initialText);setNotes(media.photos?.map((_,i)=>i===0?initialText:'')||[]);
-    setIndex(0);setCues([]);setCue(null);setAccepted(false);setNotice('');
+    setMusic(null);setMusicFile(null);setMusicMuted(false);setIndex(0);setCues([]);setCue(null);setAccepted(false);setNotice('');
   }
   function changeText(value){
     if(photos)setNotes(prev=>prev.map((note,i)=>i===index?value:note));
@@ -60,7 +66,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     return [...cues.filter(c=>c.at!==cue.at),{at:cue.at,text:cue.text.trim()}].sort((a,b)=>a.at-b.at);
   }
   async function save(attempted,finalCues=cues){
-    cached.current=await saveShortDraft(uid,cached.current||draft,{title,cues:finalCues,cue:attempted?null:cue,overlay,notes,accepted,job:job.current,attempted});
+    cached.current=await saveShortDraft(uid,cached.current||draft,{title,cues:finalCues,cue:attempted?null:cue,overlay,notes,music,musicFile,accepted,job:job.current,attempted});
   }
   async function perform(action){
     if(lock.current)return;
@@ -73,14 +79,27 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     void perform(async()=>{
       const finalCues=withCue();
       setCue(null);setCues(finalCues);
-      await save(true,finalCues);const token=await getToken();
-      if(!job.current)job.current=(await request('/account-number',{op:'shortPrepare',title,cues:finalCues,overlay,photos:photos?notes:null,profile:await shortProfile(viewer)})).id;
       await save(true,finalCues);
-      const url=endpoint+'/shorts/media/'+job.current;
-      if(photos){
-        const response=await fetch(url,{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(photos)});
-        if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'تعذّر رفع الصور');
-      }else await uploadFile(url,cached.current||draft,token);
+      const token=await getToken();
+      const encodedAlbum=photos&&albumExporter;
+      const soundtrack=musicFile||musicSource(endpoint,music);
+      let rendered;
+      try{
+        if(encodedAlbum)rendered=await albumExporter.exportAlbum(photos,notes,soundtrack);
+        if(!job.current)job.current=(await request('/account-number',{
+          op:'shortPrepare',title,cues:finalCues,overlay,photos:photos&&!encodedAlbum?notes:null,
+          music:encodedAlbum?null:music,profile:await shortProfile(viewer)
+        })).id;
+        await save(true,finalCues);
+        const url=endpoint+'/shorts/media/'+job.current;
+        if(photos&&!encodedAlbum){
+          const response=await fetch(url,{method:'PUT',headers:{Authorization:'Bearer '+token,
+            'Content-Type':'application/json'},body:JSON.stringify(photos)});
+          if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'تعذّر رفع الصور');
+        }else await uploadFile(url,rendered?{uri:rendered}:cached.current||draft,token);
+      }finally{
+        if(rendered)await FS.deleteAsync(rendered.slice(0,rendered.lastIndexOf('/')),{idempotent:true}).catch(()=>{});
+      }
       await clearShortDraft(uid);if(life.current)onDone(job.current);
     });
   }
@@ -105,7 +124,15 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
         <View style={s.audio}><Action label={muted?'تشغيل الصوت':'كتم الصوت'} onPress={()=>setMuted(!muted)}/></View></>}
       <View style={s.typeTool}><CameraTool icon="T" label="الكتابة على الشاشة" onPress={()=>setWriting(true)} disabled={!editable}/></View>
     </View>
+    <MusicPlayback source={musicFile||musicSource(endpoint,music)} active={!busy&&!musicOpen&&!writing&&!policy&&!musicMuted}
+      video={photos?null:player}/>
+    {musicOpen&&<MusicPicker request={request} endpoint={endpoint} getToken={getToken} selection={music} onClose={()=>setMusicOpen(false)}
+      onSelect={(id,file)=>{setMusic(id);setMusicFile(file??null);setMusicMuted(false);setMusicOpen(false);}}/>}
     <ScrollView style={s.panel} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
+      <View style={s.row}>
+        <Action label="مكتبة الأغاني" disabled={!editable} onPress={()=>setMusicOpen(true)}/>
+        {music&&<Action label={musicMuted?'تشغيل الموسيقى':'كتم الموسيقى'} onPress={()=>setMusicMuted(value=>!value)}/>}
+      </View>
       {photos&&photos.length>1&&<View style={s.row}><Action label="تقديم الصورة" disabled={!editable||index===0} onPress={()=>changeOrder(-1)}/>
         <Action label="تأخير الصورة" disabled={!editable||index===photos.length-1} onPress={()=>changeOrder(1)}/><Action label="إزالة الصورة" disabled={!editable} onPress={removePhoto}/></View>}
       {!photos&&<Action label="إضافة نص متزامن" disabled={!editable||!!cue||cues.length>=80} onPress={()=>{setCue({at:Math.round((player.current?.currentTime||0)*10)/10,text:''});}}/>}

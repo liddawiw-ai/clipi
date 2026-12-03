@@ -28,6 +28,15 @@ export function PublishedAlbum({item,source,notes,active,request,onIndex}){
   const [index,setIndex]=useState(0),[loaded,setLoaded]=useState(-1);
   const session=useRef(null);
   useEffect(()=>{
+    if(!active||loaded!==index||item.photoCount<2)return;
+    const timer=setTimeout(()=>{
+      const next=(index+1)%item.photoCount;
+      setIndex(next);onIndex(next);
+    },2800);
+    return ()=>clearTimeout(timer);
+  },[active,index,loaded,item.photoCount,onIndex]);
+
+  useEffect(()=>{
     if(!active){session.current=null;return;}
     if(loaded!==index)return;
     const visit=session.current??(session.current={id:nonce(),seen:new Set(),sent:false,done:false});
