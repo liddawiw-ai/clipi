@@ -344,7 +344,7 @@ export default {
       if (path==='/delete-account'||(legacyTestRooms?['/clipi','/clipi/']:['/','/room','/room/']).includes(path))
         return env.CLIPI_APP.fetch(new URL('/index.html', request.url));
       if (/^\/game-art\/(welcome|ludo|jackaroo|pool)\.jpg$/.test(path)) return env.CLIPI_APP.fetch(request);
-      if (['/privacy','/terms'].includes(path)) return env.CLIPI_APP.fetch(new URL(path+'.html',request.url));
+      if (['/privacy','/terms','/android-delete-account'].includes(path)) return env.CLIPI_APP.fetch(new URL(path+'.html',request.url));
       if (['/clipi-app.js','/clipi-app.css','/clipi-policy-links.js','/photo-encoder-v1.js','/clipi-music-mix.js'].includes(path))return env.CLIPI_APP.fetch(request);
     }
     if (['/auth/pi','/auth/pi/original','/auth/pi/link-preview','/auth/pi/link-confirm'].includes(path)) return piLogin(request,env,json,firebaseWebApiKey);

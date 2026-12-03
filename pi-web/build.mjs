@@ -19,7 +19,7 @@ await writeFile('dist/sitemap.xml',sitemap);
 await writeFile('dist/robots.txt',robots);
 await copyFile('index.html','dist/index.html');
 
-for (const page of ['privacy','terms','external-checkout']) await copyFile(page+'.html','dist/'+page+'.html');
+for (const page of ['privacy','terms','external-checkout','android-delete-account']) await copyFile(page+'.html','dist/'+page+'.html');
 
 
 const themes=JSON.parse(await readFile('theme-images.json','utf8'));
