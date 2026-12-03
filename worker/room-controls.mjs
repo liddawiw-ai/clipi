@@ -498,7 +498,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     q('SELECT theme FROM room_theme WHERE room=?',room).first(),
     q('SELECT slot FROM room_lock WHERE room=?',room).all(),
     type==='video'&&op!=='join'?pkSnapshot(q,room,now,host?user:null):null,
-    type==='audio'&&!mobile?premiumMicFrames(q,room,ownerUid,cutoff,env.CLIPI_OWNER_UID):null,
+    (type==='audio'||(mobile&&type==='video'))?premiumMicFrames(q,room,ownerUid,cutoff,env.CLIPI_OWNER_UID):null,
     moralEnabled&&appStaff?moralSupportBalance(q,user,env.CLIPI_OWNER_UID):null,
     moralEnabled?q('SELECT rowid AS id,uid AS sender,nonce,gift FROM moral_support_activity WHERE room=? ORDER BY rowid DESC LIMIT 80',room).all():null
   ]);

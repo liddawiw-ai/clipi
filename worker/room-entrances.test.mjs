@@ -10,9 +10,9 @@ test('entrance selection, self entry, host re-entry and repeated polls',async()=
     run:()=>({meta:sql.prepare(query).run(...args)}),all:()=>({results:sql.prepare(query).all(...args)}),first:()=>sql.prepare(query).get(...args)
   };}};},batch(statements){return statements.map(s=>s.query?sql.exec(s.query):s.run());}};
   const room='one'; const sessions=new Map();
-  function call(user,op,extra={}){
+  function call(user,op,extra={},client={}){
     if(!sessions.has(user))sessions.set(user,crypto.randomUUID());
-    return roomControls({env:{PI_GIFTS_DB:db},input:{op,name:user,session:sessions.get(user),...extra},room,user,host:user==='host',ownerUid:'host',type:'audio',path:'/room-control',json:(data,status=200)=>({status,...data})});
+    return roomControls({env:{PI_GIFTS_DB:db},input:{op,name:user,session:sessions.get(user),...extra},room,user,host:user==='host',ownerUid:'host',type:'audio',path:'/room-control',json:(data,status=200)=>({status,...data}),...client});
   }
   const host=await call('host','join',{ride:equippedEntrance({ride:'🏎️ دخول سيارة فاخرة'})});
   let guests=incomingEntries(null,host.people,'host');
@@ -32,4 +32,20 @@ test('entrance selection, self entry, host re-entry and repeated polls',async()=
   for (const retired of [5,7]) assert.equal((await call('retired'+retired,'join',{ride:retired})).people.find(p=>p.uid==='retired'+retired).ride,0);
   assert.equal((await call('legacy','join',{ride:true})).people.find(p=>p.uid==='legacy').ride,1);
   assert.equal((await call('plain','join',{ride:false})).people.find(p=>p.uid==='plain').ride,0);
+  const mobile={mobile:true};
+  const forged=await call('plain','join',{ride:17},mobile);
+  assert.equal(forged.people.find(p=>p.uid==='plain').ride,0);
+  sql.exec(`INSERT INTO premium_gift VALUES ('frame','owner','host','naval-crown',unixepoch(),NULL),
+    ('ride','owner','host','royal-ocean-liner',unixepoch(),NULL);
+    INSERT INTO premium_look VALUES ('host','frame','naval-crown'),('host','entrance','royal-ocean-liner');
+    INSERT INTO short_profile(uid,name,avatar) VALUES ('host','Host','data:image/jpeg;base64,/9j/');
+  `);
+  const mobileHost=await call('host','join',{},mobile);
+  assert.equal(mobileHost.people.find(p=>p.uid==='host').ride,17);
+  assert.equal(mobileHost.people.find(p=>p.uid==='host').premiumFrame,'naval-crown');
+  assert.deepEqual((await call('host','micPortraits',{uids:['host','plain']},mobile)).portraits.map(({uid,avatar})=>({uid,avatar})),
+    [{uid:'host',avatar:'data:image/jpeg;base64,/9j/'}]);
+  const videoHost=await call('host','join',{}, {...mobile,type:'video',room:'live'});
+  assert.equal(videoHost.people.find(p=>p.uid==='host').premiumFrame,'naval-crown');
+  assert.equal(videoHost.people.find(p=>p.uid==='host').ride,17);
 });
