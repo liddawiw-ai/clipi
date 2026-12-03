@@ -45,7 +45,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   function selectMedia(media,initialText=''){
     setWriting(false);
     job.current=null;cached.current=null;setDraft(media);setStudio(false);setTitle('');setOverlay(media.photos?'':initialText);setNotes(media.photos?.map((_,i)=>i===0?initialText:'')||[]);
-    setMusic(null);setMusicFile(null);setMusicMuted(false);setIndex(0);setCues([]);setCue(null);setAccepted(false);setNotice('');
+    setMusic(null);setMusicMuted(false);setIndex(0);setCues([]);setCue(null);setAccepted(false);setNotice('');
   }
   function changeText(value){
     if(photos)setNotes(prev=>prev.map((note,i)=>i===index?value:note));
@@ -66,7 +66,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     return [...cues.filter(c=>c.at!==cue.at),{at:cue.at,text:cue.text.trim()}].sort((a,b)=>a.at-b.at);
   }
   async function save(attempted,finalCues=cues){
-    cached.current=await saveShortDraft(uid,cached.current||draft,{title,cues:finalCues,cue:attempted?null:cue,overlay,notes,music,musicFile,accepted,job:job.current,attempted});
+    cached.current=await saveShortDraft(uid,cached.current||draft,{title,cues:finalCues,cue:attempted?null:cue,overlay,notes,music,accepted,job:job.current,attempted});
   }
   async function perform(action){
     if(lock.current)return;
@@ -82,7 +82,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       await save(true,finalCues);
       const token=await getToken();
       const encodedAlbum=photos&&albumExporter;
-      const soundtrack=musicFile||musicSource(endpoint,music);
+      const soundtrack=musicSource(endpoint,music);
       let rendered;
       try{
         if(encodedAlbum)rendered=await albumExporter.exportAlbum(photos,notes,soundtrack);
@@ -124,10 +124,10 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
         <View style={s.audio}><Action label={muted?'تشغيل الصوت':'كتم الصوت'} onPress={()=>setMuted(!muted)}/></View></>}
       <View style={s.typeTool}><CameraTool icon="T" label="الكتابة على الشاشة" onPress={()=>setWriting(true)} disabled={!editable}/></View>
     </View>
-    <MusicPlayback source={musicFile||musicSource(endpoint,music)} active={!busy&&!musicOpen&&!writing&&!policy&&!musicMuted}
+    <MusicPlayback source={musicSource(endpoint,music)} active={!busy&&!musicOpen&&!writing&&!policy&&!musicMuted}
       video={photos?null:player}/>
     {musicOpen&&<MusicPicker request={request} endpoint={endpoint} getToken={getToken} selection={music} onClose={()=>setMusicOpen(false)}
-      onSelect={(id,file)=>{setMusic(id);setMusicFile(file??null);setMusicMuted(false);setMusicOpen(false);}}/>}
+      onSelect={id=>{setMusic(id);setMusicMuted(false);setMusicOpen(false);}}/>}
     <ScrollView style={s.panel} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
       <View style={s.row}>
         <Action label="مكتبة الأغاني" disabled={!editable} onPress={()=>setMusicOpen(true)}/>

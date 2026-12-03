@@ -87,5 +87,7 @@ jobs:
             adb shell settings put system screen_off_timeout 900000
             adb shell wm dismiss-keyguard
             adb install -r Clipi-Live-Android-55.apk
+            adb logcat -G 8M
+            adb logcat -c
             python3 scripts/check-installed-language.py
             python3 scripts/check-installed-video.py

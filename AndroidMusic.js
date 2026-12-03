@@ -46,7 +46,7 @@ export function MusicPicker({request,selection,onSelect,onClose,getToken,endpoin
         httpMethod:'PUT',uploadType:FS.FileSystemUploadType.BINARY_CONTENT,headers:{Authorization:'Bearer '+token}
       });
       if(upload.status!==200)throw Error(JSON.parse(upload.body||'{}').error||ui('تعذّر تشغيل الموسيقى'));
-      await onSelect(id,asset.uri);
+      await onSelect(id);
     }catch(cause){setError(uiError(cause));}
     finally{picking.current=false;setBusy(false);}
   }

@@ -61,7 +61,8 @@ def control(predicate, scroll=False, timeout=55):
         time.sleep(.3)
     print('Visible packages and view IDs:',sorted({(n.get('package',''),n.get('resource-id','')) for n in tree if n.get('package')}),flush=True)
     print('Process:',adb('shell','pidof',PACKAGE),flush=True)
-    logs=adb('logcat','-d','-s','AndroidRuntime:E','MediaCodec:E','ExoPlayerImplInternal:E','ReactNativeJS:E')
+    print('Visible controls:', [(n.get('text'),n.get('content-desc')) for n in tree if n.get('text') or n.get('content-desc')],flush=True)
+    logs=adb('logcat','-d','-s','AndroidRuntime:E','MediaCodec:E','ExoPlayerImplInternal:E','ReactNativeJS:W')
     print('Player/system errors:',re.sub(r'https?://\S+','[URL]',logs[-5500:]),flush=True)
     raise AssertionError('Expected viewer control did not appear')
 
@@ -189,7 +190,7 @@ def login_and_play(email, password):
         raise
     print('Installed Android APK displayed the royal frame and animated the ocean liner entrance.',flush=True)
     tap(control(exact_label('VIP 3'),scroll=True))
-    control(lambda n:n.get('resource-id','').endswith('royal-frame-ready-golden-phoenix'))
+    control(lambda n:n.get('resource-id','').endswith('royal-frame-ready-golden-phoenix'),scroll='up')
     print('Installed Android APK loaded the VIP 3 animated royal frame.',flush=True)
 
 
