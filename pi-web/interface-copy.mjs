@@ -6,6 +6,7 @@ export const english = {
   "ألوان دافئة": "Warm colors",
   "تنعيم البشرة": "Skin smoothing",
   "مكياج ناعم": "Soft makeup",
+  "مكياج سهرة": "Evening makeup",
   "إضاءة الاستوديو": "Studio light",
   "ألوان سينمائية": "Cinematic colors",
   "أبيض وأسود": "Black and white",
