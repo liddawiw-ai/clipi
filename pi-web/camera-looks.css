@@ -1,5 +1,5 @@
 .clipi-look-tools{max-width:420px;width:100%;margin:0 auto}
-.clipi-look-strip{display:flex;gap:9px;overflow-x:auto;overscroll-behavior-inline:contain;padding:6px 7px;touch-action:pan-x;scrollbar-width:none}
+.clipi-look-strip{display:flex;gap:9px;overflow-x:auto;overscroll-behavior-inline:contain;padding:6px 7px;touch-action:pan-x;scroll-snap-type:x proximity;scrollbar-width:none}
 .clipi-look-strip::-webkit-scrollbar{display:none}
 .clipi-look-strip button{flex:0 0 46px;width:46px;height:46px;padding:10px;border:1px solid transparent;border-radius:50%;background:transparent;color:#efedf0;cursor:pointer;scroll-snap-align:center;filter:drop-shadow(0 1px 2px #000)}
 .clipi-look-strip button[aria-pressed="true"]{border-color:#f1eef1;color:#fff}

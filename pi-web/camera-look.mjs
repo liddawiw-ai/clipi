@@ -1,5 +1,6 @@
+import {createFaceEffects,faceLook} from './face-filter-effects.mjs';
+export {faceLook};
 export const naturalLook = {id:'none', intensity:.75, light:0};
-export const faceLook = id => id==='soft'||id==='makeup';
 export const changedLook = look => !!look && (look.id!=='none' || look.light!==0);
 let detection;
 
@@ -21,12 +22,11 @@ export function supportedLookCanvas() {
   return !!context;
 }
 
-const lips = [61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146];
 const size = (source,w,h)=>[source.videoWidth||source.naturalWidth||source.displayWidth||source.width||w,source.videoHeight||source.naturalHeight||source.displayHeight||source.height||h];
 export function createLookRenderer(canvas, detector) {
   const context = canvas.getContext('2d',{willReadFrequently:!('filter' in CanvasRenderingContext2D.prototype)});
   const nativeFilter=typeof context.filter==='string';
-  const soften=nativeFilter?null:document.createElement('canvas');
+  const renderFace=detector?createFaceEffects():null;
   const tracking = document.createElement('canvas');
   const tracker = tracking.getContext('2d');
   let points, last = -Infinity;
@@ -78,45 +78,7 @@ export function createLookRenderer(canvas, detector) {
       context.fillStyle=light;
       context.fillRect(0,0,w,h);
     }
-    if (!faceLook(look.id) || !points?.[454]) return false;
-    const at = id => ({x:points[id].x*w,y:points[id].y*h});
-    const left=at(234),right=at(454),top=at(10),bottom=at(152);
-    const span=Math.hypot(right.x-left.x,right.y-left.y);
-    const tilt=Math.atan2(right.y-left.y,right.x-left.x);
-    if(span<2)return false;
-    if(look.id==='soft'){
-      context.save();
-      context.beginPath();
-      context.ellipse((top.x+bottom.x)/2,(top.y+bottom.y)/2,span*.43,Math.hypot(bottom.x-top.x,bottom.y-top.y)*.43,tilt,0,2*Math.PI);
-      context.clip();
-      context.globalAlpha=.55*amount;
-      if(nativeFilter){
-        context.filter=filter+` blur(${Math.max(1,span*.014)}px)`;
-        draw(context,0,0,w,h);
-      }else{
-        soften.width=Math.max(1,Math.round(w/8));soften.height=Math.max(1,Math.round(h/8));
-        soften.getContext('2d').drawImage(canvas,0,0,soften.width,soften.height);
-        context.drawImage(soften,0,0,w,h);
-      }
-      context.restore();
-    }else if(look.id==='makeup'){
-      context.save();
-      for(const id of [205,425]){
-        const cheek=at(id),radius=span*.16;
-        const blush=context.createRadialGradient(cheek.x,cheek.y,0,cheek.x,cheek.y,radius);
-        blush.addColorStop(0,'rgba(217,83,114,'+(.37*amount)+')');blush.addColorStop(1,'transparent');
-        context.fillStyle=blush;context.fillRect(cheek.x-radius,cheek.y-radius,radius*2,radius*2);
-      }
-      context.fillStyle='#b83859';
-      context.globalAlpha=.66*amount;
-      context.beginPath();
-      for(const [index,id] of lips.entries()){
-        const p=at(id);
-        index===0?context.moveTo(p.x,p.y):context.lineTo(p.x,p.y);
-      }
-      context.closePath();context.fill();context.restore();
-    }
-    return true;
+    return renderFace?.(context,canvas,points,look)??false;
   };
 }
 
