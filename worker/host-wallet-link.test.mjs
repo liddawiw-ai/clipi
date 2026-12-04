@@ -16,9 +16,12 @@ test('wallet linking uses the verified Pi identity and keeps accounts separate',
   t.after(()=>sql.close());
   const db={
     prepare(query){return {query,bind(...args){const stmt=sql.prepare(query);return {
-      first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})
+      query,args,first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})
     }}}},
-    batch(statements){return statements.map(s=>sql.exec(s.query))}
+    batch(statements){return statements.map(s=>{
+      if(!s.args)return sql.exec(s.query);
+      return s.query.startsWith('SELECT')?s.all():s.run();
+    })}
   };
   const env={PI_GIFTS_DB:db,PI_GIFTS_TESTNET:'1'};
   const addresses={first:'G'+'A'.repeat(55),second:'G'+'B'.repeat(55)};
@@ -74,4 +77,21 @@ test('wallet linking uses the verified Pi identity and keeps accounts separate',
   assert.equal(await status('first'),addresses.first);
   assert.equal((await request('unlinked-email','linkHostWallet',{accessToken:'first'})).status,403);
   assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM host_pi_wallet').get().n,2);
+
+  const unlink=(uid,walletAddress)=>request('pi:'+uid,'unlinkHostWallet',{walletAddress});
+  assert.equal((await request('unlinked-email','unlinkHostWallet',{walletAddress:addresses.first})).status,403);
+  assert.equal((await unlink('first','invalid')).status,400);
+  assert.equal((await unlink('first',addresses.second)).status,409);
+  assert.equal(await status('first'),addresses.first);
+  assert.equal(await status('second'),addresses.second);
+  assert.equal((await (await request('pi:second','wallet')).json()).walletDraftAddress,addresses.second);
+  const removed=await unlink('second',addresses.second);
+  assert.equal(removed.status,200);
+  assert.deepEqual(await removed.json(),{walletAddress:null,walletDraftAddress:null});
+  assert.equal(await status('second'),null);
+  assert.equal(await status('first'),addresses.first);
+  assert.equal((await (await request('pi:second','wallet')).json()).walletDraftAddress,null);
+  assert.equal((await unlink('second',addresses.second)).status,200);
+  assert.equal((await link('second','second')).status,200);
+  assert.equal(await status('second'),addresses.second);
 });

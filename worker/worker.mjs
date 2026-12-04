@@ -26,7 +26,7 @@ import {agencyAccount} from './agencies.mjs';
 import {shortAccount,receiveShort,serveShort,deleteShort} from './short-videos.mjs';
 import {supportCase} from './support-case.mjs';
 import {accountCheckout,externalPayment} from './external-checkout.mjs';
-import {linkHostWallet,readWallet,readPiPurchaseHistory} from './diamond-wallet.mjs';
+import {linkHostWallet,unlinkHostWallet,readWallet,readPiPurchaseHistory} from './diamond-wallet.mjs';
 import {account} from './identity.mjs';
 import {roomStore,roomControls,helpRoomId,helpRoomName} from './room-controls.mjs';
 import { piLogin,revokeAccountSessions } from './pi-login.mjs';
@@ -330,14 +330,17 @@ export default {
         if(!Number.isSafeInteger(page)||page<0||page>1000000)return json({error:'طلب غير صالح'},400);
         return json(await readPiPurchaseHistory(qAccount,uid,page));
       }
-      if(input?.op==='wallet'||input?.op==='linkHostWallet'||input?.op==='saveHostWalletDraft'){
+      if(['wallet','linkHostWallet','unlinkHostWallet','saveHostWalletDraft'].includes(input?.op)){
         const q=qAccount;
         const linkedPiUid=uid.startsWith('pi:')?null:await linkedPi(await linkStore(env),uid);
+        if(input.op==='unlinkHostWallet'){
+          if(mobile||(!uid.startsWith('pi:')&&!linkedPiUid))return json({error:'Pi account required'},403);
+          return unlinkHostWallet(env.PI_GIFTS_DB,uid,input.walletAddress,json);
+        }
         if(input.op==='saveHostWalletDraft'){
           if(!uid.startsWith('pi:')&&!linkedPiUid)return json({error:'Pi account required'},403);
           const address=input.walletAddress;
           if(typeof address!=='string'||!/^G[A-Z2-7]{55}$/.test(address))return json({error:'Invalid wallet address'},400);
-          await q('CREATE TABLE IF NOT EXISTS host_pi_wallet_draft(uid TEXT PRIMARY KEY NOT NULL,address TEXT NOT NULL)').run();
           await q('INSERT INTO host_pi_wallet_draft(uid,address) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET address=excluded.address',uid,address).run();
           return json({pending:true});
         }
@@ -346,9 +349,8 @@ export default {
         const wallet=await readWallet(q,uid,env.CLIPI_OWNER_UID);
         const moralBalance=!mobile&&env.PI_GIFTS_NETWORK==='mainnet'&&wallet.ownerBox?
           await moralSupportBalance(q,uid,env.CLIPI_OWNER_UID):null;
-        await q('CREATE TABLE IF NOT EXISTS host_pi_wallet_draft(uid TEXT PRIMARY KEY NOT NULL,address TEXT NOT NULL)').run();
-         const draft=await q('SELECT address FROM host_pi_wallet_draft WHERE uid=?',uid).first();
-         return json({...wallet,...(moralBalance===null?{}:{moralBalance}),linkedPiUid,walletDraftAddress:draft?.address??null});
+        const draft=await q('SELECT address FROM host_pi_wallet_draft WHERE uid=?',uid).first();
+        return json({...wallet,...(moralBalance===null?{}:{moralBalance}),linkedPiUid,walletDraftAddress:draft?.address??null});
       }
       if(!input||!['read','buy','equip'].includes(input.op))return json({error:'طلب غير صالح'},400);
       const q=qAccount;

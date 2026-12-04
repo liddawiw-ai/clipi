@@ -97,10 +97,11 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
   const [receipt,setReceipt]=useState(''),[restoreMessage,setRestoreMessage]=useState('');
   const [linkMessage,setLinkMessage]=useState('');
   const [editingWallet,setEditingWallet]=useState(false);
+  const [unlinkAddress,setUnlinkAddress]=useState(null);
   const [walletDraft,setWalletDraft]=useState(''),[walletChoices,setWalletChoices]=useState([]);
   const lock=useRef(false);
   const revision=useRef(0);
-  useEffect(()=>{setWalletDraft('');setWalletChoices([]);setLinkMessage('');setEditingWallet(false);setData(null)},[uid]);
+  useEffect(()=>{setWalletDraft('');setWalletChoices([]);setLinkMessage('');setEditingWallet(false);setUnlinkAddress(null);setData(null)},[uid]);
   useEffect(()=>{if(data?.walletDraftAddress)setWalletDraft(previous=>previous||data.walletDraftAddress)},[data?.walletDraftAddress]);
   const paymentPiUid=uid.startsWith('pi:')?uid:(window.Pi&&data?.linkedPiUid);
   async function refresh(){
@@ -159,6 +160,29 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
         setLinkMessage(appText('تم ربط محفظتك.'));
       }
     }catch(error){setLinkMessage(uiError(error,'تعذّر ربط المحفظة. حاول مجددًا.'))}
+    finally{lock.current=false;setBusy(false)}
+  }
+  async function unlinkWallet(){
+    if(lock.current||!unlinkAddress)return;
+    lock.current=true;setBusy(true);setLinkMessage('');
+    try{
+      const user=auth().currentUser;
+      if(user?.uid!==uid)throw Error(appText('تغيّر الحساب المفتوح. أعد التحقق.'));
+      const token=await user.getIdToken();
+      const response=await fetch('/account-number',{method:'POST',
+        headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify({op:'unlinkHostWallet',walletAddress:unlinkAddress})});
+      if(auth().currentUser?.uid!==uid)return;
+      if(response.status===409){
+        setUnlinkAddress(null);
+        await refresh();
+      }
+      if(!response.ok)throw Error(uiError((await response.json()).error,'تعذّر إلغاء ربط المحفظة. حاول مجددًا.'));
+      revision.current++;
+      setData(previous=>({...previous,walletAddress:null,walletDraftAddress:null}));
+      setEditingWallet(false);setWalletDraft('');setWalletChoices([]);setUnlinkAddress(null);
+      setLinkMessage(appText('تم إلغاء ربط المحفظة.'));
+    }catch(error){if(auth().currentUser?.uid===uid)setLinkMessage(uiError(error,'تعذّر إلغاء ربط المحفظة. حاول مجددًا.'))}
     finally{lock.current=false;setBusy(false)}
   }
   async function restore(){
@@ -240,9 +264,17 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
     <button type="button" onClick={onEarnings}>{appText('محفظة المضيف')}</button>
     {paymentPiUid&&<>
       {data?.walletAddress&&<p>{appText('محفظة Pi المرتبطة')} · <bdi dir="ltr">{data.walletAddress.slice(0,6)}…{data.walletAddress.slice(-6)}</bdi></p>}
-      <button type="button" disabled={busy||!data} onClick={linkWallet}>{appText(editingWallet?'تحقق من العنوان الجديد':data?.walletAddress?'تحديث ربط المحفظة':'اربط محفظتي')}</button>
-      <a href="pi://wallet.pinet.com" target="_top">{appText('فتح محفظة Pi')}</a>
-      {data?.walletAddress&&!editingWallet&&<button type="button" disabled={busy} onClick={()=>{setWalletDraft('');setWalletChoices([]);setLinkMessage('');setEditingWallet(true)}}>{appText('تغيير عنوان المحفظة')}</button>}
+      <button type="button" disabled={busy||!data||!!unlinkAddress} onClick={linkWallet}>{appText(editingWallet?'تحقق من العنوان الجديد':data?.walletAddress?'تحديث ربط المحفظة':'اربط محفظتي')}</button>
+      <a href="https://wallet.pinet.com" target="_top">{appText('فتح محفظة Pi')}</a>
+      {data?.walletAddress&&!editingWallet&&!unlinkAddress&&<>
+        <button type="button" disabled={busy} onClick={()=>{setWalletDraft('');setWalletChoices([]);setLinkMessage('');setEditingWallet(true)}}>{appText('تغيير عنوان المحفظة')}</button>
+        <button type="button" disabled={busy} onClick={()=>{setLinkMessage('');setUnlinkAddress(data.walletAddress)}}>{appText('إلغاء ربط المحفظة')}</button>
+      </>}
+      {unlinkAddress&&<div role="group" aria-label={appText('إلغاء ربط المحفظة')}>
+        <p>{appText('هل تريد إلغاء ربط هذه المحفظة؟ سيبقى رصيدها فيها ويمكنك ربطها مجددًا.')} <bdi dir="ltr">{unlinkAddress.slice(0,6)}…{unlinkAddress.slice(-6)}</bdi></p>
+        <button type="button" disabled={busy} onClick={unlinkWallet}>{appText('تأكيد إلغاء الربط')}</button>
+        <button type="button" disabled={busy} onClick={()=>{setUnlinkAddress(null);setLinkMessage('')}}>{appText('إلغاء')}</button>
+      </div>}
       {(!data?.walletAddress||editingWallet)&&<div>
         {editingWallet&&<><p>{appText('يبقى العنوان الحالي معتمدًا حتى التحقق من العنوان الجديد.')}</p><button type="button" disabled={busy} onClick={()=>{setEditingWallet(false);setWalletDraft('');setLinkMessage('')}}>{appText('إلغاء')}</button></>}
         {walletChoices.map(a=><button type="button" key={a} onClick={()=>setWalletDraft(a)}><bdi>{a.slice(0,8)}…{a.slice(-8)}</bdi></button>)}

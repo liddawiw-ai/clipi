@@ -12,6 +12,7 @@ export const walletSchema=[
   'CREATE TABLE IF NOT EXISTS game_cosmetic_purchase(uid TEXT NOT NULL,item TEXT NOT NULL,cost INTEGER NOT NULL CHECK(cost>0),PRIMARY KEY(uid,item))',
   'CREATE TABLE IF NOT EXISTS game_cosmetic_equipped(uid TEXT NOT NULL,kind TEXT NOT NULL,item TEXT NOT NULL,PRIMARY KEY(uid,kind))',
   'CREATE TABLE IF NOT EXISTS host_pi_wallet(uid TEXT PRIMARY KEY NOT NULL, address TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS host_pi_wallet_draft(uid TEXT PRIMARY KEY NOT NULL,address TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS diamond_checkout(payment TEXT PRIMARY KEY,uid TEXT NOT NULL)',
   'CREATE INDEX IF NOT EXISTS diamond_checkout_user ON diamond_checkout(uid)',
   'CREATE TABLE IF NOT EXISTS diamond_purchase(payment TEXT PRIMARY KEY,uid TEXT NOT NULL,diamonds INTEGER NOT NULL,txid TEXT UNIQUE NOT NULL)',
@@ -73,6 +74,20 @@ export async function linkHostWallet(q, accountUid, piUid, accessToken, json, en
     return json({error:hasRequestedAddress?'تعذّر توثيق العنوان المحدد مع Pi. يمكنك حفظه للمراجعة.':'لم يشارك Pi عنوان محفظتك. افتح محفظتك ثم أعد المحاولة.'}, 422);
   await q('INSERT INTO host_pi_wallet(uid,address) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET address=excluded.address', accountUid, address).run();
   return json({walletAddress:address});
+}
+
+export async function unlinkHostWallet(db, uid, address, json) {
+  if (typeof address !== 'string' || !/^G[A-Z2-7]{55}$/.test(address))
+    return json({error:'Invalid wallet address'},400);
+  // A confirmation in an old tab must not unlink a replacement wallet.
+  const [, , current] = await db.batch([
+    db.prepare('DELETE FROM host_pi_wallet WHERE uid=? AND address=?').bind(uid,address),
+    db.prepare('DELETE FROM host_pi_wallet_draft WHERE uid=? AND NOT EXISTS (SELECT 1 FROM host_pi_wallet WHERE uid=?)').bind(uid,uid),
+    db.prepare('SELECT address FROM host_pi_wallet WHERE uid=?').bind(uid)
+  ]);
+  if (current.results.length)
+    return json({error:'تغيّر عنوان المحفظة المرتبطة. راجع العنوان وحاول مجددًا.'},409);
+  return json({walletAddress:null,walletDraftAddress:null});
 }
 // Pi amounts in the ledger use twentieths of Pi (one half of a diamond).
 export const paidBalance='(SELECT COALESCE(SUM(p.diamonds-COALESCE(r.diamonds,0)),0) FROM diamond_purchase p LEFT JOIN native_purchase_reversal r ON r.payment=p.payment WHERE uid=?) - (SELECT COALESCE(SUM(cost),0) FROM (SELECT sender,cost FROM paid_room_gift UNION ALL SELECT uid AS sender,cost FROM game_cosmetic_purchase) WHERE sender=?)';
