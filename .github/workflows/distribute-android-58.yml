@@ -1,0 +1,27 @@
+name: Publish verified Android 58 APK
+on:
+  push:
+    branches: [distribution/android-58-apk]
+    paths: [.github/workflows/distribute-android-58.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Retrieve, verify, and publish the previously tested APK
+        run: |
+          set -euo pipefail
+          run=47241387887
+          source=4043f3b612093c048b0a565855d05db264d467d0
+          gh run view "$run" --json headSha,conclusion | jq -e --arg source "$source" '.headSha == $source and .conclusion == "success"'
+          gh run download "$run" --name Clipi-Live-Android-58
+          apk=Clipi-Live-Android-58.apk
+          printf '%s  %s\n' 6454849369c7538d72039094ff7db36eaad2da43f6b6a9fd11a6a17ab310ac96 "$apk" > "$apk.sha256"
+          sha256sum --check "$apk.sha256"
+          gh release create android-58 "$apk" "$apk.sha256" --target "$source" --title 'Clipi Live Android 58' --prerelease --latest=false --notes 'Signed Android 58 APK for direct installation. Adds camera filters and keeps the updates from Android 57. Passed installation, Shorts playback and filtered-photo capture on the Android emulator.'
