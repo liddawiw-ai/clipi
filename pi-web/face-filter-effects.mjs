@@ -179,22 +179,69 @@ function seededNoise(seed){
 
 function texturedMustache(){
   const layer=document.createElement('canvas');
-  layer.width=512;layer.height=160;
+  layer.width=560;layer.height=180;
   const ctx=layer.getContext('2d'),rand=seededNoise(911);
-  ctx.scale(690,690);ctx.translate(.371,.10);
-  const shade=ctx.createLinearGradient(0,-.058,0,.092);
-  shade.addColorStop(0,'#49372cda');shade.addColorStop(.44,'#28211ff8');shade.addColorStop(1,'#211819a3');
-  path(ctx,'M-.30 .064C-.265 .017 -.14 -.082 -.019 -.051Q0 -.039 .019 -.051C.14 -.082 .265 .017 .30 .064Q.258 .114 .025 .056Q0 .041 -.025 .056Q-.258 .114 -.30 .064Z',shade);
+  const shade=ctx.createLinearGradient(0,8,0,175);
+  shade.addColorStop(0,'#37271edc');shade.addColorStop(.40,'#271c18f5');
+  shade.addColorStop(.79,'#2b1f19f8');shade.addColorStop(1,'#33231eb0');
+  ctx.fillStyle=shade;ctx.fillRect(0,0,560,180);
   ctx.lineCap='round';
-  for(let i=0;i<900;i++){
-    const x=(rand()-.5)*.59, rise=Math.pow(Math.abs(x)/.30,1.55)*.076;
-    const y=-.052+rise+rand()*(.065-Math.abs(x)*.08);
+  for(let i=0;i<3200;i++){
+    const x=rand()*560,y=rand()*174,side=Math.sign(x-280);
+    const length=12+rand()*46;
     ctx.beginPath();ctx.moveTo(x,y);
-    ctx.quadraticCurveTo(x+Math.sign(x)*.009,y+.018,x+Math.sign(x)*(.009+rand()*.02),y+.014+rand()*.042);
-    ctx.lineWidth=.00065+rand()*.0011;
-    ctx.strokeStyle=rand()>.67?'rgba(192,169,153,'+(.11+rand()*.38)+')':'rgba(25,20,19,'+(.19+rand()*.65)+')';ctx.stroke();
+    ctx.quadraticCurveTo(x+side*length*.14,y+length*.46,x+side*length*.65,y+length);
+    ctx.lineWidth=.4+rand()*1.12;
+    ctx.strokeStyle=rand()>.74?'rgba(125,97,77,'+(.16+rand()*.36)+')':'rgba(17,12,10,'+(.20+rand()*.52)+')';
+    ctx.stroke();
   }
   return layer;
+}
+
+function drawMustache(ctx,texture,at,span,intensity){
+  const lip=at(0),nose=at(2),mouthLeft=at(61),mouthRight=at(291);
+  const angle=Math.atan2(mouthRight.y-mouthLeft.y,mouthRight.x-mouthLeft.x);
+  const cos=Math.cos(angle),sin=Math.sin(angle);
+  const local=p=>{
+    const dx=p.x-lip.x,dy=p.y-lip.y;
+    return {x:dx*cos+dy*sin,y:dy*cos-dx*sin};
+  };
+  const margin=Math.max(.6,span*.006);
+  const center=local(nose),left=local(mouthLeft),right=local(mouthRight);
+  const leftNostril=local(at(97)),rightNostril=local(at(326));
+  const lowerLeftNose=local(at(98)),lowerRightNose=local(at(327));
+  const leftCheek=local(at(165)),rightCheek=local(at(391));
+  const topY=Math.min(center.y,leftNostril.y,rightNostril.y,lowerLeftNose.y,lowerRightNose.y)+margin;
+  const upperLip=[409,270,269,267,0,37,39,40,185].map(id=>local(at(id)));
+  const bottomY=Math.max(left.y,right.y,...upperLip.map(p=>p.y))-margin;
+  if(center.y+2*margin>=0||right.x-left.x<2||bottomY-topY<1)return false;
+  const leftTip=left.x*1.05,rightTip=right.x*1.05;
+
+  const leftX=x=>Math.min(0,Math.max(left.x,x));
+  const rightX=x=>Math.max(0,Math.min(right.x,x));
+  const silhouette=new Path2D();
+  silhouette.moveTo(leftTip,left.y-margin);
+  silhouette.bezierCurveTo(leftX(leftCheek.x),leftCheek.y+margin,leftX(lowerLeftNose.x),
+    lowerLeftNose.y+2*margin,leftX(leftNostril.x),leftNostril.y+margin);
+  silhouette.quadraticCurveTo(leftX(leftNostril.x*.55),leftNostril.y+margin,0,center.y+margin);
+  silhouette.quadraticCurveTo(rightX(rightNostril.x*.55),rightNostril.y+margin,
+    rightX(rightNostril.x),rightNostril.y+margin);
+  silhouette.bezierCurveTo(rightX(lowerRightNose.x),lowerRightNose.y+2*margin,rightX(rightCheek.x),
+    rightCheek.y+margin,rightTip,right.y-margin);
+  silhouette.lineTo(right.x,right.y-margin);
+  for(const edge of upperLip)silhouette.lineTo(edge.x,edge.y-margin);
+  silhouette.lineTo(left.x,left.y-margin);
+  silhouette.closePath();
+
+  ctx.save();
+  ctx.beginPath();outline(ctx,faceOval,at);ctx.clip();
+  ctx.translate(lip.x,lip.y);ctx.rotate(angle);
+  ctx.clip(silhouette);
+  ctx.globalAlpha=.93*intensity;
+  if(leftTip<=-1)ctx.drawImage(texture,0,0,280,180,leftTip,topY,-leftTip,bottomY-topY);
+  if(rightTip>=1)ctx.drawImage(texture,280,0,280,180,0,topY,rightTip,bottomY-topY);
+  ctx.restore();
+  return true;
 }
 
 function glasses(ctx,at,span,faceTilt,yaw,amount){
@@ -411,31 +458,8 @@ export function createFaceEffects(){
       const yaw=Math.max(-1,Math.min(1,(points[234].z-points[454].z)*canvas.width/span*1.26));
       glasses(ctx,at,span,tilt,yaw,intensity);
     }else if(id==='mustache'){
-      const nose=at(2),lip=at(0),mouthLeft=at(61),mouthRight=at(291);
-      const mouthTilt=Math.atan2(mouthRight.y-mouthLeft.y,mouthRight.x-mouthLeft.x);
-      const gap=(lip.y-nose.y)*Math.cos(mouthTilt)-(lip.x-nose.x)*Math.sin(mouthTilt);
-      const width=Math.min(span*.65,separation(mouthLeft,mouthRight)*1.22);
-      const height=Math.min(span*.15,Math.max(span*.10,gap*.9));
       tacheTexture??=texturedMustache();
-      const leftEdge=offset(lip,mouthTilt,-width*.57,-height*.13);
-      const rightEdge=offset(lip,mouthTilt,width*.57,-height*.13);
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(leftEdge.x,leftEdge.y);
-      for(const id of [185,40,39,37,0,267,269,270,409]){
-        const edge=offset(at(id),mouthTilt,0,-span*.005);
-        ctx.lineTo(edge.x,edge.y);
-      }
-      ctx.lineTo(rightEdge.x,rightEdge.y);
-      for(const side of [1,-1]){
-        const top=offset(lip,mouthTilt,side*width*.57,-Math.max(span*.046,gap+span*.009));
-        ctx.lineTo(top.x,top.y);
-      }
-      ctx.closePath();ctx.clip();
-      ctx.translate(lip.x,lip.y);ctx.rotate(mouthTilt);
-      ctx.globalAlpha=intensity;
-      ctx.drawImage(tacheTexture,45,28,422,115,-width/2,-height,width,height);
-      ctx.restore();
+      return drawMustache(ctx,tacheTexture,at,span,intensity);
     }else if(isHairLook(id)){
       const photo=getHairPhoto(id);
       if(!photo)return false;
