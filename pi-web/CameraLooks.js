@@ -40,6 +40,7 @@ export function LookStrip({value,onChange,disabled}){
         aria-label={ui('درجة التأثير')} min={.15} max={1} step={.05} value={value.intensity}
         onChange={event=>onChange({...value,intensity:Number(event.target.value)})}/></label>}
     </div>
+    {isHairLook(value.id)&&!disabled&&<p className="clipi-hair-resize-hint">{ui('حرّك إصبعين لتغيير حجم الشعر')}</p>}
   </div>;
 }
 

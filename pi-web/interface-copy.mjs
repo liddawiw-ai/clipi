@@ -12,6 +12,7 @@ export const english = {
   "ألوان سينمائية": "Cinematic colors",
   "أبيض وأسود": "Black and white",
   "تسريحة شعر": "Hair styling",
+  "حرّك إصبعين لتغيير حجم الشعر": "Pinch to resize the hair",
   "شعر بتدرّج قصير": "Short fade",
   "شعر مجعّد": "Curly hair",
   "شعر رمادي بفَرْق جانبي": "Gray side part",
