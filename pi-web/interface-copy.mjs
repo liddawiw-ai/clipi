@@ -4,6 +4,7 @@ import {serviceCatalog} from './premium-catalog.mjs';
 export const english = {
   "قص الفيديو": "Trim video",
   "رفع وتعديل فيديو": "Upload and edit video",
+  "جارٍ قراءة الفيديو…": "Reading video…",
   "إغلاق أدوات القص": "Close trim controls",
   "طبّق القص لحفظ التحديد أو أغلق أدوات القص لنشر الفيديو كاملاً.": "Apply the trim to keep your selection, or close the trim controls to use the full video.",
   "تعذّرت قراءة الفيديو. اختر ملف MP4 أو MOV صالحًا.": "Could not read the video. Choose a valid MP4 or MOV file.",

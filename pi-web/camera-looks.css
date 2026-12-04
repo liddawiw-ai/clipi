@@ -16,3 +16,4 @@
 .clipi-camera-modes{display:flex;justify-content:center;gap:12px;margin:4px 0 8px}
 .clipi-camera-modes button{background:#17162899;color:white;border:0;border-radius:18px;padding:6px 12px}
 .clipi-camera-modes button[aria-pressed="true"]{background:#f2d0e8;color:#362338}
+.clipi-short-file-picker:focus-within{outline:2px solid #fff;outline-offset:2px}

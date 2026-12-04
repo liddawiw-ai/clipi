@@ -112,25 +112,31 @@ export function Player({source, initialVideo, active=true, muted=true, preload='
 
   return <span ref={container}/>;
 }
-export function pickShort(capture=false){
-  return new Promise((resolve,reject)=>{
-    const input=document.createElement('input');
-    input.type='file';input.accept=capture?'video/*':'video/mp4,video/quicktime,.mp4,.mov';
-    if(capture)input.setAttribute('capture',capture==='environment'?'environment':'user');
-    input.oncancel=()=>resolve(null);
-    input.onchange=async()=>{
-      const file=input.files[0];
-      if(!file)return resolve(null);
-      try {
-        const duration = await shortVideoDuration(file,true);
-        if (duration===null) throw new Error('تعذّرت قراءة الفيديو. اختر ملف MP4 أو MOV صالحًا.');
-        resolve({file, duration, uri:URL.createObjectURL(file)});
-      } catch (error) {
-        reject(error);
-      }
-    };
-    input.click();
-  });
+function selectShortFile(event,onFile){
+  const input=event.currentTarget;
+  const file=input.files?.[0];
+  input.value='';
+  if(file)onFile(file);
+}
+
+export function ShortFilePicker({label,disabled,onFile,style}){
+  return <label className="clipi-short-file-picker" style={{display:'grid',placeItems:'center',position:'relative',minHeight:44,opacity:disabled ? 0.5 : 1,...style}}>
+    {label}
+    <input type="file" accept="video/*" disabled={disabled}
+      style={{position:'absolute',inset:0,width:'100%',height:'100%',margin:0,opacity:0,cursor:disabled?'default':'pointer'}}
+      onChange={event=>selectShortFile(event,onFile)}/>
+  </label>;
+}
+
+export function ShortCaptureInput({facing,inputRef,onFile}){
+  return <input hidden ref={inputRef} type="file" accept="video/*" capture={facing}
+    onChange={event=>selectShortFile(event,onFile)}/>;
+}
+
+export async function prepareShortFile(file){
+  const duration=await shortVideoDuration(file,true);
+  if(duration===null)throw Error('تعذّرت قراءة الفيديو. اختر ملف MP4 أو MOV صالحًا.');
+  return {file,duration,uri:URL.createObjectURL(file)};
 }
 export const releaseDraft=draft=>URL.revokeObjectURL(draft.uri);
 export async function uploadFile(url,draft,token){

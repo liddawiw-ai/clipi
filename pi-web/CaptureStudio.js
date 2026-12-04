@@ -5,7 +5,9 @@ import {PhotoPicker} from './PhotoSlideshow';
 import {LookPreview,LookStrip,useVideoLookSupport} from './CameraLooks';
 import {naturalLook,supportedLookCanvas} from './camera-look.mjs';
 import {isFrontCamera,openCaptureCamera} from './camera-facing.mjs';
-export default function CaptureStudio({onMedia,onGallery,onPhotos,onClose}){
+import {ShortCaptureInput,ShortFilePicker} from './ShortMedia';
+export default function CaptureStudio({onMedia,onGallery,onPhotos,onClose,reading,notice}){
+ const nativeCapture=useRef(null);
  const preview=useRef(null),stream=useRef(null),rec=useRef(null),timer=useRef(null),chunks=useRef([]),alive=useRef(true),discard=useRef(false);
  const [look,setLook]=useState(naturalLook),[mode,setMode]=useState('video');
  const [filters]=useState(supportedLookCanvas),videoFilters=useVideoLookSupport();
@@ -38,9 +40,9 @@ export default function CaptureStudio({onMedia,onGallery,onPhotos,onClose}){
  function stop(){if(rec.current?.state==='recording')rec.current.stop();}
  async function record(){if(recording){stop();return}
  if(!ready||!stream.current)return;
- if(typeof MediaRecorder==='undefined'){onGallery(facing);return}
+ if(typeof MediaRecorder==='undefined'){nativeCapture.current?.click();return}
  const type=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t));
- if(!type){onGallery(facing);return}
+ if(!type){nativeCapture.current?.click();return}
  try{const recorder=new MediaRecorder(stream.current,{mimeType:type,videoBitsPerSecond:1800000,audioBitsPerSecond:96000});rec.current=recorder;chunks.current=[];discard.current=false;let bytes=0;
  recorder.ondataavailable=e=>{if(e.data.size){chunks.current.push(e.data);bytes+=e.data.size;if(bytes>48*1024*1024)stop()}};
  recorder.onerror=()=>{discard.current=true;stop();clearInterval(timer.current);if(alive.current){setRecording(false);setError(ui('تعذّر تسجيل الفيديو'));}};
@@ -62,10 +64,12 @@ export default function CaptureStudio({onMedia,onGallery,onPhotos,onClose}){
    <button type="button" disabled={recording} aria-pressed={mode==='photo'} onClick={()=>setMode('photo')}>{ui('صور')}</button>
    <button type="button" disabled={recording} aria-pressed={mode==='video'} onClick={()=>setMode('video')}>{ui('فيديو')}</button>
  </div>
- {error&&<p role="status" style={{background:'#101827cc',padding:8}}>{error}</p>}
+ {(notice||error)&&<p role="status" style={{background:'#101827cc',padding:8}}>{notice||error}</p>}
  <div style={{display:'flex',direction:'ltr',justifyContent:'space-around',alignItems:'center',gap:8}}>
- <PhotoPicker disabled={recording} onPick={files=>onPhotos(files)} style={{background:'#172437dd',border:0,color:'white',padding:10,borderRadius:12}}/>
- <button type="button" aria-label={ui(mode==='photo'?'التقاط صورة':recording?'إيقاف التسجيل':'بدء التسجيل')} disabled={!ready&&!recording} onClick={mode==='photo'?takePhoto:record} style={{width:76,height:76,border:'4px solid white',borderRadius:'50%',background:'transparent',display:'grid',placeItems:'center'}}><span style={{width:recording?30:57,height:recording?30:57,borderRadius:recording?6:'50%',background:mode==='photo'?'#fff':'#ef394e'}}/></button>
- <button type="button" disabled={recording} onClick={()=>onGallery(false)} style={{background:'#172437dd',border:0,color:'white',padding:10,borderRadius:12}}>{ui('رفع وتعديل فيديو')}</button>
+ <PhotoPicker disabled={recording||reading} onPick={files=>onPhotos(files)} style={{background:'#172437dd',border:0,color:'white',padding:10,borderRadius:12}}/>
+ <button type="button" aria-label={ui(mode==='photo'?'التقاط صورة':recording?'إيقاف التسجيل':'بدء التسجيل')} disabled={reading||(!ready&&!recording)} onClick={mode==='photo'?takePhoto:record} style={{width:76,height:76,border:'4px solid white',borderRadius:'50%',background:'transparent',display:'grid',placeItems:'center'}}><span style={{width:recording?30:57,height:recording?30:57,borderRadius:recording?6:'50%',background:mode==='photo'?'#fff':'#ef394e'}}/></button>
+ <ShortFilePicker label={ui('رفع وتعديل فيديو')} disabled={recording||reading} onFile={onGallery}
+   style={{background:'#172437dd',color:'white',padding:'0 10px',borderRadius:12,fontSize:13}}/>
+ <ShortCaptureInput facing={facing} inputRef={nativeCapture} onFile={onGallery}/>
  </div></div></div>;
 }

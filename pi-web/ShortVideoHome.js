@@ -17,7 +17,7 @@ import {FlatList,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,useWind
 import ShortCommentsSheet,{ShortAvatar} from './ShortCommentsSheet';
 import VideoTapSurface from './VideoTapSurface';
 import DeleteVideoDialog from './DeleteVideoDialog';
-import {Player,shortsLookahead,shareShort,shortVideoUrl,copyShortLink,saveShort,nonce,pickShort,uploadFile,releaseDraft} from './ShortMedia';
+import {Player,shortsLookahead,shareShort,shortVideoUrl,copyShortLink,saveShort,nonce,prepareShortFile,ShortFilePicker,uploadFile,releaseDraft} from './ShortMedia';
 import {RoomGiftSheet} from './RoomControls';
 
 import {FeedAction,FeedIcon,FeedSheet} from './FeedControls';
@@ -366,6 +366,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   const [draft,setDraft]=useState(null),[title,setTitle]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
   const [trimOpen,setTrimOpen]=useState(false),[mediaInfo,setMediaInfo]=useState(null);
   const [trimChanged,setTrimChanged]=useState(false);
+  const [reading,setReading]=useState(false);
   const [muted,setMuted]=useState(true),[overlay,setOverlay]=useState(''),[studio,setStudio]=useState(true);
   const playerRef=useRef(null),lookExport=useRef(null);
   const [look,setLook]=useState(naturalLook),[filters]=useState(supportedLookCanvas),videoFilters=useVideoLookSupport();
@@ -418,9 +419,12 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     finally{lock.current=false;if(alive.current)setBusy(false)}
   }
   function acceptMedia(file,openTrim){if(!alive.current){releaseDraft(file);return;}cached.current=null;setRetryUpload(false);job.current=null;setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setTrimChanged(false);setTrimOpen(openTrim);setDraft(file);setNotice('');setStudio(false);}
-  async function choose(capture=false){
-    try{const file=await pickShort(capture);if(file)photoOrVideo(file);}
-    catch(e){if(alive.current){setNotice(uiError(e));setStudio(false);}}
+  async function choose(file){
+    if(lock.current)return;
+    lock.current=true;setBusy(true);setReading(true);setNotice(appText('جارٍ قراءة الفيديو…'));
+    try{photoOrVideo(await prepareShortFile(file));}
+    catch(e){if(alive.current)setNotice(uiError(e,'تعذّرت قراءة الفيديو. اختر ملف MP4 أو MOV صالحًا.'));}
+    finally{lock.current=false;if(alive.current){setBusy(false);setReading(false);}}
   }
   const [photos,setPhotos]=useState(null),[musicOpen,setMusicOpen]=useState(false),[music,setMusic]=useState(null);
   const sourceFile=useRef(null);
@@ -514,7 +518,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   }
   if(photos)return <PhotoSlideshow files={photos} initialLook={photoLook} onPick={choosePhotos} onBack={()=>setPhotos(null)}
     onMedia={media=>{setPhotos(null);photoOrVideo(media,naturalLook,false)}}/>;
-  if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onPhotos={choosePhotos} onClose={onClose}/>;
+  if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onPhotos={choosePhotos} onClose={onClose} {...{reading,notice}}/>;
   return <View style={s.screen}>{draft&&<View style={[s.screen,s.preview]}><Player source={draft.uri} fit="contain" active={!editingCues&&!policy&&!musicOpen&&!trimOpen} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>{filters&&<LookPreview key={draft.uri} source={playerRef} value={look} onHairScaleChange={!busy&&!job.current?hairScale=>setLook(current=>({...current,hairScale})):undefined}/>}{!!overlay&&<div dir="auto" style={{position:'absolute',top:'36%',left:'10%',right:'10%',textAlign:'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:22,fontWeight:700,color:'#fff',textShadow:'0 2px 6px #000',pointerEvents:'none'}}>{overlay}</div>}<div className="clipi-upload-audio"><SoundControl {...{playerRef,muted,setMuted}}/></div></View>}
     <ScrollView style={[s.panel,!draft&&s.emptyUpload]} contentContainerStyle={s.panelContent}>
     <Text style={s.lightTitle}>{appText("رفع فيديو قصير")}</Text>
@@ -525,9 +529,11 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       ?<ShortTrimEditor key={draft.uri} {...{duration,playerRef,busy}} onClose={closeTrim} onApply={applyTrim} onSelectionChange={setTrimChanged}/>
       :<Button label={appText('قص الفيديو')} disabled={busy||!!job.current} onPress={()=>{setEditingCues(false);setTrimOpen(true);}}/>)}
     {filters&&draft&&(videoFilters||changedLook(look))&&<LookStrip value={look} onChange={setLook} disabled={busy||!!job.current}/>}
-    <Button label={draft?appText('اختيار فيديو آخر'):appText('اختيار فيديو من الجهاز')} disabled={busy||restoring} onPress={()=>choose(false)}/>
+    <ShortFilePicker label={draft?appText('اختيار فيديو آخر'):appText('اختيار فيديو من الجهاز')}
+      disabled={busy||restoring} onFile={choose}
+      style={{color:'white',fontSize:16,fontWeight:700,textShadow:'0 1px 4px #202020'}}/>
     {draft?.file?.name==='clipi-photos.mp4'&&<PhotoPicker label="اختيار صور أخرى" disabled={busy} onPick={choosePhotos}/>}
-    <Button label={appText('رجوع للكاميرا')} disabled={busy||restoring} onPress={()=>setStudio(true)}/>
+    <Button label={appText('رجوع للكاميرا')} disabled={busy||restoring} onPress={()=>{setNotice('');setStudio(true);}}/>
     {draft&&<Button label={appText(music?'تعديل الأغنية':'إضافة أغنية')} disabled={busy||!!job.current||needsTrim||needsConversion} onPress={()=>{closeTrim();setMusicOpen(true);}}/>}
     {draft&&<><Button label={appText('حفظ المسودة')} disabled={busy} onPress={keepDraft}/>
       <Button label={appText('حذف المسودة')} disabled={busy} onPress={discard}/></>}
@@ -547,7 +553,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       <View style={{flexDirection:'row-reverse',justifyContent:'space-around'}}><Button label={appText("شروط الخدمة")} onPress={()=>setPolicy('terms')}/><Button label={appText("سياسة الخصوصية")} onPress={()=>setPolicy('privacy')}/></View>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted}} disabled={busy} onPress={()=>setAccepted(v=>!v)} style={s.button}><Text style={s.label}>{accepted?'☑':'☐'}{appText(" أوافق على شروط نشر المقطع وإتاحة مشاركته وتنزيله")}</Text></Pressable>
       {pendingTrim&&<Text accessibilityLiveRegion="polite" style={s.label}>{appText('طبّق القص لحفظ التحديد أو أغلق أدوات القص لنشر الفيديو كاملاً.')}</Text>}
-      <Button label={busy&&!trimOpen?appText('جارٍ النشر…'):appText(retryUpload?'إعادة رفع الفيديو':'نشر الفيديو')} disabled={busy||!accepted||!readyToPublish||!uid} onPress={publish}/></>}
+      <Button label={busy&&!reading&&!trimOpen?appText('جارٍ النشر…'):appText(retryUpload?'إعادة رفع الفيديو':'نشر الفيديو')} disabled={busy||!accepted||!readyToPublish||!uid} onPress={publish}/></>}
     {!!notice&&<Text accessibilityLiveRegion="polite" style={s.label}>{appText(notice)}</Text>}
     <Button label={appText("رجوع")} disabled={busy} onPress={onClose}/></ScrollView>
     {musicOpen&&<MusicLibrary request={request} getToken={getToken} initial={music} onClose={()=>setMusicOpen(false)}
