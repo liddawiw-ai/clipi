@@ -57,6 +57,7 @@ export async function checkPhotoSlideshow(browser){
     await page.getByRole('button',{name:'متابعة للنشر'}).click();
     await page.waitForFunction(()=>Math.abs((document.querySelector('video')?.duration||0)-3)<0.05);
     assert.equal(uploaded.length,0);
+    await page.getByRole('button',{name:'الملف',exact:true}).click();
     await page.getByRole('button',{name:'رجوع للكاميرا'}).click();
     const chooser=page.waitForEvent('filechooser');await pick.click();
     const gallery=await chooser;assert.ok(gallery.isMultiple());
@@ -67,14 +68,21 @@ export async function checkPhotoSlideshow(browser){
     await page.getByRole('button',{name:'متابعة للنشر'}).click();
     const video=page.locator('video');
     await video.waitFor({timeout:20000});
-    const result=await video.evaluate(async v=>{
-      v.pause();if(v.readyState<2)await new Promise(r=>v.addEventListener('loadeddata',r,{once:true}));
+    const result=await video.evaluate(async player=>{
+      const v=document.createElement('video');
+      v.src=player.src;
+      if(v.readyState<2)await new Promise((resolve,reject)=>{
+        v.addEventListener('loadeddata',resolve,{once:true});
+        v.addEventListener('error',()=>reject(v.error),{once:true});
+      });
       const c=document.createElement('canvas');c.width=c.height=1;const ctx=c.getContext('2d'),pixels=[];
       for(const time of [0.5,3.5]){
         await new Promise(r=>{v.addEventListener('seeked',r,{once:true});v.currentTime=time});
         ctx.drawImage(v,v.videoWidth/2,v.videoHeight/2,1,1,0,0,1,1);pixels.push([...ctx.getImageData(0,0,1,1).data]);
       }
-      return {duration:v.duration,pixels};
+      const duration=v.duration;
+      v.removeAttribute('src');v.load();
+      return {duration,pixels};
     });
     assert.ok(Math.abs(result.duration-6)<0.05);
     assert.ok(result.pixels[0][2]>210&&result.pixels[1][0]>210);
@@ -82,6 +90,7 @@ export async function checkPhotoSlideshow(browser){
     await page.getByRole('button',{name:'وتر الزيتون',exact:true}).click();
     await page.getByRole('button',{name:'دمج مع المقطع',exact:true}).click();
     await page.getByRole('dialog',{name:'مكتبة الأغاني'}).waitFor({state:'detached'});
+    await page.getByRole('button',{name:'التالي',exact:true}).click();
     await page.getByRole('checkbox').click();
     await page.getByRole('button',{name:'نشر الفيديو',exact:true}).click();
     await page.waitForFunction(()=>window.published==='fixture');

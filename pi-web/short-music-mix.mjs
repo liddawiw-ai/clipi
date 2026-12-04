@@ -1,8 +1,8 @@
 import {registerAacEncoder} from '@mediabunny/aac-encoder';
-import {AudioBufferSource,BlobSource,BufferTarget,EncodedPacketSink,EncodedVideoPacketSource,Input,MP4,Mp4OutputFormat,Output,canEncodeAudio} from 'mediabunny';
+import {AudioBufferSource,BlobSource,BufferTarget,EncodedPacketSink,EncodedVideoPacketSource,Input,MP4,QTFF,Mp4OutputFormat,Output,canEncodeAudio} from 'mediabunny';
 
 export async function mixShortMusic(file,music){
-  const input=new Input({source:new BlobSource(file),formats:[MP4]});
+  const input=new Input({source:new BlobSource(file),formats:[MP4,QTFF]});
   try{
     const video=await input.getPrimaryVideoTrack();
     const [codec,decoderConfig,first,end,rotation,original]=await Promise.all([
@@ -46,6 +46,6 @@ export async function mixShortMusic(file,music){
       await Promise.all([writeVideo(),sound.add(mixed).then(()=>sound.close())]);
       await output.finalize();
     }catch(error){await output.cancel().catch(()=>{});throw error;}
-    return new File([output.target.buffer],file.name,{type:'video/mp4'});
+    return new File([output.target.buffer],file.name.replace(/\.mov$/i,'.mp4'),{type:'video/mp4'});
   }finally{input.dispose()}
 }

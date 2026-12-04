@@ -12,6 +12,7 @@ export function MusicLibrary({request,getToken,onClose,onChoose,onStop,onVolume,
   const [volume,setVolume]=useState(initial?.volume??.4),[original,setOriginal]=useState(initial?.original??.7),[start,setStart]=useState(initial?.start||0);
   const [duration,setDuration]=useState(0),[error,setError]=useState(''),[uploading,setUploading]=useState(false),[saving,setSaving]=useState(false),[title,setTitle]=useState('');
   const [file,setFile]=useState(null),[previewUrl,setPreviewUrl]=useState('');
+  const [query,setQuery]=useState(''),[playing,setPlaying]=useState(false),[position,setPosition]=useState(0);
   const audio=useRef(null);
   useEffect(()=>{
     let current=true;
@@ -23,15 +24,32 @@ export function MusicLibrary({request,getToken,onClose,onChoose,onStop,onVolume,
   },[]);
   useEffect(()=>{
     setDuration(0);
+    setPosition(0);
     const url=choice?.file?URL.createObjectURL(choice.file):choice?.url;
     setPreviewUrl(url||'');
     return()=>{if(choice?.file)URL.revokeObjectURL(url)};
   },[choice]);
   useEffect(()=>{if(audio.current)audio.current.volume=volume},[volume,previewUrl]);
   const label=track=>track.english&&interfaceLocale()!=='ar'?track.english:track.title;
-  function pick(track){setChoice(track);setStart(0);setError('');}
+  function pick(track){audio.current?.pause();setChoice(track);setStart(0);setError('');}
+  function previewTrack(track){
+    const player=audio.current;
+    if(choice?.id===track.id&&!player.paused){player.pause();return;}
+    if(choice?.id!==track.id){
+      pick(track);
+      if(player.getAttribute('src')!==track.url)player.setAttribute('src',track.url);
+    }
+    player.volume=volume;
+    void player.play().catch(()=>setError('تعذّر تشغيل معاينة الصوت'));
+  }
+  function togglePreview(){
+    const player=audio.current;
+    if(player.paused)void player.play().catch(()=>setError('تعذّر تشغيل معاينة الصوت'));
+    else player.pause();
+  }
   function pickFile(event,publicFile){
     const selected=event.target.files[0];
+    event.target.value='';
     if(!selected)return;
     if(!selected.size||selected.size>maxBytes){setError('اختر ملفًا صوتيًا حتى ١٢ ميغابايت');return;}
     if(publicFile){setFile(selected);return;}
@@ -58,19 +76,36 @@ export function MusicLibrary({request,getToken,onClose,onChoose,onStop,onVolume,
     catch(e){setError(e.message||'تعذّر تجهيز الصوت')}
     finally{setSaving(false)}
   }
-  return <div className="clipi-music-backdrop"><section role="dialog" aria-modal="true" aria-label={ui('مكتبة الأغاني')} className="clipi-music-panel">
+  const results=[...tracks.map(t=>({...t,url:'/music-library/audio/'+t.id})),...bundled]
+    .filter(track=>live||[track.title,track.english].some(name=>name?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
+  return <div className="clipi-music-backdrop"><section role="dialog" aria-modal="true" aria-label={ui('مكتبة الأغاني')} className={'clipi-music-panel'+(live?'':' clipi-music-editor')} dir="auto">
     <header><strong>{ui('مكتبة الأغاني')}</strong><button disabled={saving} aria-label={ui('إغلاق')} onClick={onClose}>×</button></header>
     <nav>
       <button aria-pressed={source==='catalog'} onClick={()=>setSource('catalog')}>{ui('مكتبة كليبي')}</button>
       <button aria-pressed={source==='device'} onClick={()=>setSource('device')}>{ui('من جهازي')}</button>
     </nav>
-    {source==='catalog'?<ul>{[...tracks.map(t=>({...t,url:'/music-library/audio/'+t.id})),...bundled].map(track=>
-      <li key={track.id}><button aria-pressed={choice?.id===track.id} onClick={()=>pick(track)}>{label(track)}</button></li>)}</ul>:
+    {source==='catalog'?<>
+      {!live&&<input className="music-search" type="search" aria-label={ui('ابحث عن صوت')} placeholder={ui('ابحث عن صوت')} value={query} onChange={event=>setQuery(event.target.value)}/>}
+      <ul>{results.map(track=><li key={track.id}>
+        {!live&&<button type="button" className="music-row-play" aria-label={ui(playing&&choice?.id===track.id?'إيقاف المعاينة':'معاينة الصوت')+' · '+label(track)}
+          onClick={()=>previewTrack(track)}>{playing&&choice?.id===track.id?'Ⅱ':'▶'}</button>}
+        <button type="button" aria-pressed={choice?.id===track.id} onClick={()=>{if(choice?.id!==track.id)pick(track);}}>{label(track)}</button>
+      </li>)}</ul>
+      {!results.length&&<p className="music-empty">{ui('لا توجد أصوات مطابقة')}</p>}
+    </>:
       <label>{ui('اختر ملفًا صوتيًا')} <input type="file" accept="audio/*,.m4a,.mp3,.wav" onChange={e=>pickFile(e,false)}/></label>}
+    <audio ref={audio} hidden={!live||!choice} controls={live} preload="metadata" src={previewUrl||undefined}
+      onLoadedMetadata={e=>{setDuration(Number.isFinite(e.currentTarget.duration)?e.currentTarget.duration:0);e.currentTarget.currentTime=start;}}
+      onTimeUpdate={event=>{if(!live)setPosition(event.currentTarget.currentTime);}}
+      onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)}
+      onError={()=>{setDuration(0);setError('تعذّرت قراءة الملف الصوتي')}}/>
     {choice&&<div className="clipi-music-preview">
       <strong dir="auto">{label(choice)}</strong>
-      <audio ref={audio} controls preload="metadata" src={previewUrl||undefined} onLoadedMetadata={e=>{setDuration(e.currentTarget.duration);e.currentTarget.currentTime=start;}}
-        onError={()=>{setDuration(0);setError('تعذّرت قراءة الملف الصوتي')}}/>
+      {!live&&<div className="music-preview-transport">
+        <button type="button" disabled={!duration} onClick={togglePreview} aria-label={ui(playing?'إيقاف المعاينة':'معاينة الصوت')}>{playing?'Ⅱ':'▶'}</button>
+        <progress value={Math.min(position,duration)} max={duration||1} aria-label={ui('معاينة الصوت')}/>
+        <bdi>{Math.floor(position)} / {Math.floor(duration)}s</bdi>
+      </div>}
       <label>{ui('صوت الأغنية')}<input type="range" min="0" max="1" step=".05" value={volume} onChange={e=>{
         const value=Number(e.target.value);setVolume(value);if(initial&&choice&&(choice.id?choice.id===initial.id:choice.file===initial.file))onVolume?.(value);
       }}/></label>
