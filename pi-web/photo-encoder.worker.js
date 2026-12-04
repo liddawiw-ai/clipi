@@ -9,8 +9,8 @@ self.onmessage=async({data})=>{
       encoder=await HME.createH264MP4Encoder();
       encoder.width=data.width;
       encoder.height=data.height;
-      encoder.frameRate=1;
-      encoder.groupOfPictures=framesPerPhoto;
+      encoder.frameRate=data.frameRate||1;
+      encoder.groupOfPictures=data.frameRate||framesPerPhoto;
       encoder.quantizationParameter=24;
       encoder.initialize();
     }else{

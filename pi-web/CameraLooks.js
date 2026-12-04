@@ -9,6 +9,10 @@ function LookIcon({id}){
   return <canvas ref={ref} width={64} height={64} aria-hidden="true"/>;
 }
 
+export function supportsPortableVideoLook(){
+  return typeof Worker==='function'&&typeof WebAssembly==='object';
+}
+
 export function useVideoLookSupport(){
   const [supported,setSupported]=useState(false);
   useEffect(()=>{
@@ -18,7 +22,7 @@ export function useVideoLookSupport(){
       .then(result=>{if(active)setSupported(result.supported);}).catch(()=>{});
     return ()=>{active=false;};
   },[]);
-  return supported;
+  return supported||supportsPortableVideoLook();
 }
 
 export function LookStrip({value,onChange,disabled}){

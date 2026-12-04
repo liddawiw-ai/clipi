@@ -22,13 +22,15 @@ export async function getFaceDetector() {
 
 export function supportedLookCanvas() {
   const context = document.createElement('canvas').getContext('2d');
-  return !!context && typeof context.filter==='string';
+  return !!context;
 }
 
 const lips = [61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146];
 const size = (source,w,h)=>[source.videoWidth||source.naturalWidth||source.displayWidth||source.width||w,source.videoHeight||source.naturalHeight||source.displayHeight||source.height||h];
 export function createLookRenderer(canvas, detector) {
-  const context = canvas.getContext('2d');
+  const context = canvas.getContext('2d',{willReadFrequently:!('filter' in CanvasRenderingContext2D.prototype)});
+  const nativeFilter=typeof context.filter==='string';
+  const soften=nativeFilter?null:document.createElement('canvas');
   const tracking = document.createElement('canvas');
   const tracker = tracking.getContext('2d');
   let points, last = -Infinity;
@@ -51,9 +53,19 @@ export function createLookRenderer(canvas, detector) {
     const color=look.id==='warm'?` sepia(${.32*amount}) saturate(${1+.24*amount})`:'';
     const filter=`brightness(${1+look.light})${color}`;
     context.save();
-    context.filter=filter;
+    if(nativeFilter)context.filter=filter;
     draw(context,0,0,w,h);
     context.restore();
+    if(!nativeFilter&&(look.light||look.id==='warm')){
+      const frame=context.getImageData(0,0,w,h),pixels=frame.data;
+      const warmth=look.id==='warm'?amount:0,brightness=1+look.light;
+      for(let i=0;i<pixels.length;i+=4){
+        pixels[i]=pixels[i]*brightness+28*warmth;
+        pixels[i+1]=pixels[i+1]*brightness+8*warmth;
+        pixels[i+2]=pixels[i+2]*brightness-15*warmth;
+      }
+      context.putImageData(frame,0,0);
+    }
     if (!faceLook(look.id) || !points?.[454]) return false;
     const at = id => ({x:points[id].x*w,y:points[id].y*h});
     const left=at(234),right=at(454),top=at(10),bottom=at(152);
@@ -66,8 +78,14 @@ export function createLookRenderer(canvas, detector) {
       context.ellipse((top.x+bottom.x)/2,(top.y+bottom.y)/2,span*.43,Math.hypot(bottom.x-top.x,bottom.y-top.y)*.43,tilt,0,2*Math.PI);
       context.clip();
       context.globalAlpha=.55*amount;
-      context.filter=filter+` blur(${Math.max(1,span*.014)}px)`;
-      draw(context,0,0,w,h);
+      if(nativeFilter){
+        context.filter=filter+` blur(${Math.max(1,span*.014)}px)`;
+        draw(context,0,0,w,h);
+      }else{
+        soften.width=Math.max(1,Math.round(w/8));soften.height=Math.max(1,Math.round(h/8));
+        soften.getContext('2d').drawImage(canvas,0,0,soften.width,soften.height);
+        context.drawImage(soften,0,0,w,h);
+      }
       context.restore();
     }else if(look.id==='makeup'){
       context.save();
