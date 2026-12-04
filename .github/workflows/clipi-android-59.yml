@@ -1,0 +1,85 @@
+name: Clipi Android 59 test APK
+concurrency: clipi-android-59
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - release/android-59
+permissions:
+  contents: read
+env:
+  CLIPI_DISTRIBUTION: internal
+  EXPO_PUBLIC_FACEBOOK_APP_ID: "1141915368807928"
+  EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN: ${{ secrets.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN || vars.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN }}
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:ci && node --test tests/greedy-room-rules.test.mjs
+      - run: node scripts/build-android-filters.mjs
+      - run: npx expo prebuild --platform android --no-install
+        env:
+          CI: '1'
+      - run: ./gradlew --no-daemon :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+        working-directory: android
+      - name: Check APK signing
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          "$apksigner" verify --print-certs "$apk" > signing.txt
+          grep -Fi 'certificate SHA-256 digest: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c' signing.txt
+          "$(dirname "$apksigner")/aapt" dump badging "$apk" > badging.txt
+          grep -F "package: name='com.walid.clipi' versionCode='59'" badging.txt
+          cp "$apk" Clipi-Live-Android-59.apk
+          sha256sum Clipi-Live-Android-59.apk > Clipi-Live-Android-59.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Clipi-Live-Android-59
+          path: |
+            Clipi-Live-Android-59.apk
+            Clipi-Live-Android-59.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+  installed-apk:
+    needs: android-apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Clipi-Live-Android-59
+      - name: Verify downloaded APK checksum
+        run: sha256sum --check Clipi-Live-Android-59.apk.sha256
+      - name: Enable emulator acceleration
+        run: sudo chmod a+rw /dev/kvm
+      - name: Test the signed APK on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          heap-size: 512M
+          disable-animations: true
+          script: |
+            adb shell settings put system screen_off_timeout 900000
+            adb shell wm dismiss-keyguard
+            adb install -g -r Clipi-Live-Android-59.apk
+            adb logcat -G 8M
+            adb logcat -c
+            python3 scripts/check-installed-language.py
+            CLIPI_VERIFY_CAMERA_FILTERS=1 python3 scripts/check-installed-video.py

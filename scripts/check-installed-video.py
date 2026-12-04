@@ -133,7 +133,13 @@ def observe_entrance(play):
 def check_camera_filters():
     tap(control(exact_label('رفع فيديو', 'Upload video')))
     tap(control(exact_label('فلاتر الكاميرا', 'Camera filters')))
-    tap(control(exact_label('ألوان دافئة', 'Warm'), timeout=60))
+    studio_light=control(exact_label('إضاءة الاستوديو', 'Studio light'), timeout=60)
+    controls=nodes()
+    for labels in [('مكياج ناعم','Soft makeup'),('تنعيم البشرة','Skin smoothing'),('ألوان سينمائية','Cinematic colors')]:
+        assert any(exact_label(*labels)(node) for node in controls), labels
+    animals=exact_label('أذنا أرنب','Rabbit ears','خشم كلب','Dog nose')
+    assert not any(animals(node) for node in controls), 'Legacy animal effects are still visible'
+    tap(studio_light)
     tap(control(exact_label('التقاط صورة', 'Take photo'), timeout=60))
     tap(control(exact_label('تطبيق الفلتر', 'Apply filter'), timeout=50))
     control(exact_label('مكتبة الأغاني', 'Music library'), timeout=50)
