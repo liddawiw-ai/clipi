@@ -4,6 +4,7 @@ export const cameraFilterPresets = [
   {id:'makeup',ar:'مكياج ناعم',en:'Soft makeup',intensity:.76,path:'M2 12c3-1 6-6 10-3c4-3 7 2 10 3c-6 8-14 8-20 0Zm0 0c6 2 14 2 20 0'},
   {id:'glam',ar:'مكياج سهرة',en:'Evening makeup',intensity:.85,path:'M2 13c3-1 6-6 10-3 4-3 7 2 10 3-6 8-14 8-20 0Zm0 0c6 2 14 2 20 0M17 1v5m-2.5-2.5h5'},
   {id:'soft',ar:'تنعيم البشرة',en:'Skin smoothing',intensity:.82,path:'M5 10a7 7 0 0 1 14 0v3a7 7 0 0 1-14 0zM8 11h1m6 0h1m-6 4q2 2 4 0M20 2v4m-2-2h4'},
+  {id:'clear',ar:'تصفية وإضاءة البشرة',en:'Clear skin',intensity:.94,path:'M15 5c-5-2-9 1-9 6v2c0 4 3 7 6 7s6-3 6-7v-2M9 12h1m4 0h1m-5 4q2 2 4 0m4-13v6m-3-3h6M4 5v4M2 7h4'},
   {id:'cinema',ar:'ألوان سينمائية',en:'Cinematic colors',intensity:.75,path:'M3 5h18v14H3zM3 8h3m-3 4h3m-3 4h3m12-8h3m-3 4h3m-3 4h3M10 9l5 3-5 3z'},
   {id:'warm',ar:'ألوان دافئة',en:'Warm colors',intensity:.75,path:'M2 16h20M5 20h14M7 16a5 5 0 0 1 10 0M12 4v3M4 8l3 3m13-3l-3 3'},
   {id:'mono',ar:'أبيض وأسود',en:'Black and white',intensity:1,path:'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 3v18m0-4 6-6m-6 2 5-5m-5 1 3-3'},
@@ -14,4 +15,5 @@ export const cameraFilterPresets = [
   {id:'rabbit',ar:'أرنب',en:'Rabbit',intensity:1,path:'M7 10C2 5 4 2 6 3c2 0 4 5 4 7m4 0c0-2 2-7 4-7 2-1 4 2-1 7M12 10c8 0 10 11 0 11s-8-11 0-11zM10 15h.1m3.8 0h.1m-3 2 1 1 1-1'},
   {id:'dog',ar:'كلب',en:'Dog',intensity:1,path:'M7 7 3 6l-2 8 4 1 2-6m10-2 4-1 2 8-4 1-2-6M12 6c7 0 8 5 7 9-1 8-13 8-14 0-1-4 0-9 7-9zM9 12h.1m5.8 0h.1m-5 3q2-2 4 0l-2 2z'},
   {id:'cat',ar:'قطة',en:'Cat',intensity:1,path:'M5 13 4 5l5 4q3-1 6 0l5-4-1 8c2 5-2 8-7 8s-9-3-7-8zM10.5 15h3l-1.5 1.5zM3 15l5 1m-6 2 6-1m13-2-5 1m6 2-6-1'},
+  {id:'monkey',ar:'قرد',en:'Monkey',intensity:1,path:'M5 9a3 3 0 1 0-1 6m15-6a3 3 0 1 1 1 6M5 10c0-4 3-6 7-6s7 2 7 6l1 4c0 4-4 6-8 6s-8-2-8-6zM8 11h1m6 0h1m-7 5q3 2 6 0'},
 ];
