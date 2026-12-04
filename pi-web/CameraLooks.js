@@ -1,12 +1,12 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ui} from './interface-language.mjs';
-import {changedLook,createLookRenderer,drawLookThumbnail,faceLook,getFaceDetector,looks} from './camera-look.mjs';
+import {changedLook,createLookRenderer,faceLook,getFaceDetector} from './camera-look.mjs';
+import {cameraFilterPresets} from './camera-filter-presets.mjs';
 import './camera-looks.css';
 
-function LookIcon({id}){
-  const ref=useRef(null);
-  useEffect(()=>{drawLookThumbnail(ref.current,id);},[id]);
-  return <canvas ref={ref} width={64} height={64} aria-hidden="true"/>;
+function LookIcon({path}){
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.45"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={path}/></svg>;
 }
 
 export function supportsPortableVideoLook(){
@@ -28,8 +28,8 @@ export function useVideoLookSupport(){
 export function LookStrip({value,onChange,disabled}){
   return <div className="clipi-look-tools">
     <div className="clipi-look-strip" role="group" aria-label={ui('فلاتر الكاميرا')}>
-      {looks.map(([id,label])=><button key={id} type="button" disabled={disabled} aria-label={ui(label)}
-        aria-pressed={id===value.id} onClick={()=>onChange({...value,id})}><LookIcon id={id}/></button>)}
+      {cameraFilterPresets.map(({id,ar,intensity,path})=><button key={id} type="button" disabled={disabled} aria-label={ui(ar)}
+        aria-pressed={id===value.id} onClick={()=>onChange({...value,id,intensity})}><LookIcon path={path}/></button>)}
     </div>
     <div className="clipi-look-adjust">
       <label aria-label={ui('الإضاءة')}><span aria-hidden="true">☀</span><input type="range" disabled={disabled}

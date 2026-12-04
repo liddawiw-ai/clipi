@@ -8,6 +8,7 @@ export const english = {
   "مكياج ناعم": "Soft makeup",
   "إضاءة الاستوديو": "Studio light",
   "ألوان سينمائية": "Cinematic colors",
+  "أبيض وأسود": "Black and white",
   "فلاتر الكاميرا": "Camera filters",
   "الإضاءة": "Brightness",
   "درجة التأثير": "Effect intensity",

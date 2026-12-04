@@ -4,16 +4,19 @@ import {checkShortVideo} from './short-upload-limits.mjs';
 import {PhotoPicker} from './PhotoSlideshow';
 import {LookPreview,LookStrip,useVideoLookSupport} from './CameraLooks';
 import {naturalLook,supportedLookCanvas} from './camera-look.mjs';
+import {isFrontCamera} from './camera-facing.mjs';
 export default function CaptureStudio({onMedia,onGallery,onPhotos,onClose}){
  const preview=useRef(null),stream=useRef(null),rec=useRef(null),timer=useRef(null),chunks=useRef([]),alive=useRef(true),discard=useRef(false);
  const [look,setLook]=useState(naturalLook),[mode,setMode]=useState('video');
  const [filters]=useState(supportedLookCanvas),videoFilters=useVideoLookSupport();
  const enabled=filters&&(mode==='photo'||videoFilters);
+ const [mirrored,setMirrored]=useState(false);
  const [facing,setFacing]=useState('environment'),[recording,setRecording]=useState(false),[seconds,setSeconds]=useState(0),[error,setError]=useState(''),[ready,setReady]=useState(false),[mic,setMic]=useState(true);
  useEffect(()=>{alive.current=true;let cancelled=false;setReady(false);setError('');
  async function open(){try{
  const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing}},audio:true});
  if(cancelled){media.getTracks().forEach(t=>t.stop());return}
+ setMirrored(isFrontCamera(media.getVideoTracks()[0],facing));
  stream.current=media;media.getAudioTracks().forEach(t=>t.enabled=mic);
  preview.current.srcObject=media;await preview.current.play();if(!cancelled)setReady(true);
  }catch{if(!cancelled)setError(ui('تعذّر فتح الكاميرا'));}}
@@ -45,8 +48,10 @@ export default function CaptureStudio({onMedia,onGallery,onPhotos,onClose}){
  }catch{setError(ui('تعذّر تسجيل الفيديو'));}}
  const button=(glyph,label,action,disabled=false)=><button type="button" aria-label={ui(label)} title={ui(label)} disabled={disabled} onClick={action} style={{border:0,color:'white',background:'#101827b8',borderRadius:22,minWidth:44,minHeight:44,fontSize:23}}>{glyph}</button>;
  return <div style={{position:'absolute',inset:0,background:'#10141a',color:'white',overflow:'hidden'}}>
- <video ref={preview} muted playsInline autoPlay style={{width:'100%',height:'100%',objectFit:'cover'}}/>
- {enabled&&<LookPreview source={preview} value={look} fit="cover"/>}
+ <div className="clipi-camera-preview" style={{position:'absolute',inset:0,transform:mirrored?'scaleX(-1)':undefined}}>
+   <video ref={preview} muted playsInline autoPlay style={{width:'100%',height:'100%',objectFit:'cover'}}/>
+   {enabled&&<LookPreview source={preview} value={look} fit="cover"/>}
+ </div>
  <div style={{position:'absolute',top:'max(12px,env(safe-area-inset-top))',left:12,right:12,display:'flex',justifyContent:'space-between',alignItems:'center'}}>{button('×','رجوع',onClose,recording)}<span>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')} / 3:00</span></div>
  <div style={{position:'absolute',right:12,top:'20%',display:'grid',gap:10}}>{button('↻','تبديل الكاميرا',()=>setFacing(v=>v==='user'?'environment':'user'),recording)}{button(mic?'♫':'×♫',mic?'كتم الميكروفون':'تشغيل الميكروفون',()=>{setMic(v=>!v);stream.current?.getAudioTracks().forEach(t=>t.enabled=!mic)})}</div>
  <div style={{position:'absolute',bottom:'max(20px,env(safe-area-inset-bottom))',left:10,right:10,textAlign:'center'}}>
