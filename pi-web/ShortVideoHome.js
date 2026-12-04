@@ -402,6 +402,11 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     const media=await saveShortDraft(uid,source,{title,cues,overlay,accepted,job:job.current,attempted,look:filter});
     cached.current=media;
   }
+  async function rememberUpload(attempted,media,filter){
+    // A retry in this screen can reuse the file even when the browser rejects disk storage.
+    cached.current=media;
+    await persist(attempted,media,filter).catch(()=>{});
+  }
   async function keepDraft(){
     if(lock.current||!draft||!uid)return;
     lock.current=true;setBusy(true);
@@ -456,7 +461,12 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   const needsConversion=!!draft&&isQuickTimeShort(draft.file);
   const needsTrim=!!draft&&(duration>maxShortSeconds||draft.file.size>maxShortBytes);
   const pendingTrim=trimOpen&&trimChanged;
-  const readyToPublish=!!duration&&!needsTrim&&!needsConversion&&!pendingTrim;
+  const publishRequirement=!uid?'انتهت جلسة الدخول'
+    :!duration?(mediaInfo?.uri===draft?.uri?'تعذّرت قراءة مدة الفيديو. اختر ملف MP4 صالحًا.':'جارٍ قراءة الفيديو…')
+    :pendingTrim?'طبّق القص لحفظ التحديد أو أغلق أدوات القص لنشر الفيديو كاملاً.'
+    :needsTrim?'قص الفيديو قبل النشر ليلتزم بالمدة والحجم المسموحين.'
+    :needsConversion?'اضغط «تطبيق القص» لتجهيز فيديو الآيفون للنشر بصيغة MP4.'
+    :!accepted?'وافق على شروط النشر لتتمكن من نشر الفيديو.':'';
   function closeTrim(){
     setTrimOpen(false);
     setTrimChanged(false);
@@ -489,14 +499,15 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   }
 
   async function publish(){
-    if(lock.current||!draft||!readyToPublish||!accepted||!uid)return;
+    if(lock.current||!draft||publishRequirement)return;
     lock.current=true;setBusy(true);setNotice('');closeTrim();
+    let failure='تعذّر تجهيز الفيديو للنشر. حاول مجددًا.';
     try{
       let media=job.current&&cached.current||draft;
       const problem=await checkShortVideo(media.file);
       if(problem)throw Error(problem.error);
       if(!job.current&&changedLook(look)){
-        await persist(false,draft,look);
+        await rememberUpload(false,draft,look);
         setNotice(appText('جارٍ حفظ الفلتر على الفيديو…'));
         const controller=new AbortController();
         lookExport.current=controller;
@@ -506,14 +517,16 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
         if(!alive.current)return;
         media={file};
       }
-      await persist(true,media,naturalLook);
+      await rememberUpload(true,media,naturalLook);
       const token=await getToken();
       if(!job.current)job.current=(await request('/account-number',{op:'shortPrepare',title,cues,overlay,profile:await shortProfile(viewer)})).id;
-      await persist(true,media,naturalLook);
+      await rememberUpload(true,media,naturalLook);
+      failure='تعذّر رفع الفيديو';
+      if(alive.current)setNotice(appText('جارٍ رفع الفيديو…'));
       await uploadFile(endpoint+'/shorts/media/'+job.current,media,token);
-      await clearShortDraft(uid);
+      await clearShortDraft(uid).catch(()=>{});
       if(alive.current)onDone(job.current);
-    }catch(e){if(alive.current){setRetryUpload(true);setNotice(uiError(e,'تعذّر نشر الفيديو'));}}
+    }catch(e){if(alive.current){setRetryUpload(true);setNotice(uiError(e,failure));}}
     finally{lookExport.current=null;lock.current=false;if(alive.current)setBusy(false);}
   }
   if(photos)return <PhotoSlideshow files={photos} initialLook={photoLook} onPick={choosePhotos} onBack={()=>setPhotos(null)}
@@ -523,8 +536,6 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     <ScrollView style={[s.panel,!draft&&s.emptyUpload]} contentContainerStyle={s.panelContent}>
     <Text style={s.lightTitle}>{appText("رفع فيديو قصير")}</Text>
     <Text style={s.label}>{appText("MP4 · حتى ٣ دقائق و٥٠ ميغابايت")}</Text>
-    {needsTrim&&<Text style={s.label}>{appText('قص الفيديو قبل النشر ليلتزم بالمدة والحجم المسموحين.')}</Text>}
-    {needsConversion&&<Text style={s.label}>{appText('اضغط «تطبيق القص» لتجهيز فيديو الآيفون للنشر بصيغة MP4.')}</Text>}
     {draft&&duration>0&&(trimOpen
       ?<ShortTrimEditor key={draft.uri} {...{duration,playerRef,busy}} onClose={closeTrim} onApply={applyTrim} onSelectionChange={setTrimChanged}/>
       :<Button label={appText('قص الفيديو')} disabled={busy||!!job.current} onPress={()=>{setEditingCues(false);setTrimOpen(true);}}/>)}
@@ -552,8 +563,9 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
         {cues.map(c=><Button key={c.at} disabled={busy||!!job.current} label={appText('حذف')+' · '+c.at+'s · '+c.text} onPress={()=>setCues(old=>old.filter(x=>x.at!==c.at))}/>)}</View>}
       <View style={{flexDirection:'row-reverse',justifyContent:'space-around'}}><Button label={appText("شروط الخدمة")} onPress={()=>setPolicy('terms')}/><Button label={appText("سياسة الخصوصية")} onPress={()=>setPolicy('privacy')}/></View>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted}} disabled={busy} onPress={()=>setAccepted(v=>!v)} style={s.button}><Text style={s.label}>{accepted?'☑':'☐'}{appText(" أوافق على شروط نشر المقطع وإتاحة مشاركته وتنزيله")}</Text></Pressable>
-      {pendingTrim&&<Text accessibilityLiveRegion="polite" style={s.label}>{appText('طبّق القص لحفظ التحديد أو أغلق أدوات القص لنشر الفيديو كاملاً.')}</Text>}
-      <Button label={busy&&!reading&&!trimOpen?appText('جارٍ النشر…'):appText(retryUpload?'إعادة رفع الفيديو':'نشر الفيديو')} disabled={busy||!accepted||!readyToPublish||!uid} onPress={publish}/></>}
+      {!!publishRequirement&&!busy&&<Text accessibilityLiveRegion="polite" style={s.label}>{appText(publishRequirement)}</Text>}
+      <Button label={busy&&!reading&&!trimOpen?appText('جارٍ النشر…'):appText(retryUpload?'إعادة رفع الفيديو':'نشر الفيديو')}
+        disabled={busy||!!publishRequirement} onPress={publish}/></>}
     {!!notice&&<Text accessibilityLiveRegion="polite" style={s.label}>{appText(notice)}</Text>}
     <Button label={appText("رجوع")} disabled={busy} onPress={onClose}/></ScrollView>
     {musicOpen&&<MusicLibrary request={request} getToken={getToken} initial={music} onClose={()=>setMusicOpen(false)}
