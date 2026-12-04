@@ -26,7 +26,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: npm ci --no-audit --no-fund
-      - run: npm run test:ci && node --test tests/greedy-room-rules.test.mjs
+      - run: npm run test:ci && node --test tests/greedy-room-rules.test.mjs tests/android-camera-presets.test.mjs
       - run: node scripts/build-android-filters.mjs
       - run: npx expo prebuild --platform android --no-install
         env:

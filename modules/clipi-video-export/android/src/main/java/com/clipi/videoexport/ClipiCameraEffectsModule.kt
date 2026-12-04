@@ -78,7 +78,8 @@ class ClipiCameraEffectsView(context: Context, appContext: AppContext) : ExpoVie
       }
       val newWeb = WebView(context)
       web = newWeb
-      val newBridge = ExportBridge()
+      val presets = config.optJSONArray("presets")?.toString().orEmpty()
+      val newBridge = ExportBridge(presets.takeIf { it.length <= 8192 }.orEmpty())
       bridge = newBridge
       newWeb.settings.apply {
         javaScriptEnabled = true
@@ -172,7 +173,10 @@ class ClipiCameraEffectsView(context: Context, appContext: AppContext) : ExpoVie
     super.onDetachedFromWindow()
   }
 
-  private inner class ExportBridge {
+  private inner class ExportBridge(private val presets: String) {
+    @JavascriptInterface
+    fun filterPresets(): String = presets
+
     private var active = true
     private var destination: File? = null
     private var stream: FileOutputStream? = null

@@ -1,6 +1,5 @@
 const english={
-  'بدون فلتر':'No filter','ألوان دافئة':'Warm','تنعيم البشرة':'Skin smoothing','مكياج ناعم':'Soft makeup',
-  'إضاءة الاستوديو':'Studio light','ألوان سينمائية':'Cinematic colors','فلاتر الكاميرا':'Camera filters','الإضاءة':'Brightness',
+  'فلاتر الكاميرا':'Camera filters','الإضاءة':'Brightness',
   'درجة التأثير':'Effect intensity','تعذّرت معاينة الفلتر':'Could not preview filter','جارٍ تجهيز الفلتر…':'Loading filter…',
   'المتصفح لا يدعم حفظ الفلتر على هذا الفيديو':'This video cannot be processed on this device',
   'المتصفح لا يدعم حفظ الفلتر مع صوت هذا الفيديو':'This video and its audio cannot be processed on this device',

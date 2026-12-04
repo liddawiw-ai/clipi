@@ -1,8 +1,4 @@
 export const naturalLook = {id:'none', intensity:.75, light:0};
-export const looks = [
-  ['none','بدون فلتر'],['studio','إضاءة الاستوديو'],['makeup','مكياج ناعم'],
-  ['soft','تنعيم البشرة'],['cinema','ألوان سينمائية'],['warm','ألوان دافئة'],
-];
 export const faceLook = id => id==='soft'||id==='makeup';
 export const changedLook = look => !!look && (look.id!=='none' || look.light!==0);
 let detection;
@@ -53,16 +49,17 @@ export function createLookRenderer(canvas, detector) {
     const warm=look.id==='warm'?amount:0;
     const cinema=look.id==='cinema'?amount:0;
     const studio=look.id==='studio'?amount:0;
+    const mono=look.id==='mono'?amount:0;
     const brightness=1+look.light+.18*studio-.05*cinema;
-    const contrast=1+.26*cinema,saturation=1-.22*cinema;
+    const contrast=1+.26*cinema,saturation=1-.22*cinema-mono;
     const color=warm?' sepia('+(.32*warm)+') saturate('+(1+.24*warm)+')':
-      cinema?' contrast('+contrast+') saturate('+saturation+')':'';
+      cinema||mono?' contrast('+contrast+') saturate('+saturation+')':'';
     const filter='brightness('+brightness+')'+color;
     context.save();
     if(nativeFilter)context.filter=filter;
     draw(context,0,0,w,h);
     context.restore();
-    if(!nativeFilter&&(brightness!==1||warm||cinema)){
+    if(!nativeFilter&&(brightness!==1||warm||cinema||mono)){
       const frame=context.getImageData(0,0,w,h),pixels=frame.data;
       const mid=128*(1-contrast);
       for(let i=0;i<pixels.length;i+=4){
@@ -121,37 +118,6 @@ export function createLookRenderer(canvas, detector) {
     }
     return true;
   };
-}
-
-const swatches={
-  none:['#a3a7b3','#242630'],studio:['#fff2c7','#9d5f37'],makeup:['#efb1b5','#771b43'],
-  soft:['#f3dbcf','#9d6c83'],cinema:['#8da2a5','#172537'],warm:['#ffe0a3','#aa4f2a'],
-};
-
-export function drawLookThumbnail(canvas,id){
-  const g=canvas.getContext('2d');
-  const [highlight,shadow]=swatches[id];
-  const gradient=g.createRadialGradient(23,18,1,33,35,45);
-  gradient.addColorStop(0,highlight);gradient.addColorStop(1,shadow);
-  g.fillStyle=gradient;g.fillRect(0,0,64,64);
-  g.strokeStyle='#fff8ee';g.fillStyle='#fff8ee';g.lineWidth=2;
-  if(id==='makeup'){
-    g.beginPath();g.moveTo(17,33);
-    g.bezierCurveTo(26,28,24,23,32,28);g.bezierCurveTo(40,23,38,28,47,33);
-    g.bezierCurveTo(39,42,25,42,17,33);g.fill();
-    g.strokeStyle=shadow;g.beginPath();g.moveTo(20,33);g.quadraticCurveTo(32,36,44,33);g.stroke();
-  }else if(id==='cinema'){
-    g.strokeRect(16,22,32,20);
-    g.beginPath();g.moveTo(16,28);g.lineTo(48,28);g.moveTo(16,36);g.lineTo(48,36);g.stroke();
-  }else{
-    g.beginPath();g.arc(32,32,id==='none'?13:9,0,2*Math.PI);g.stroke();
-    if(id!=='none'){
-      for(let ray=0;ray<8;ray++){
-        const angle=ray*Math.PI/4,x=Math.cos(angle),y=Math.sin(angle);
-        g.beginPath();g.moveTo(32+x*14,32+y*14);g.lineTo(32+x*19,32+y*19);g.stroke();
-      }
-    }
-  }
 }
 
 export function renderLookImage(image,look,detector){

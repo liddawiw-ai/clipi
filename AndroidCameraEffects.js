@@ -1,3 +1,4 @@
+import {androidCameraFilterPresets} from './android-camera-filter-presets.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Platform,Pressable,StyleSheet,Text,View} from 'react-native';
 import {requireNativeViewManager,requireOptionalNativeModule} from 'expo-modules-core';
@@ -25,7 +26,7 @@ export default function AndroidCameraEffects({media,uri,photo,onResult,onClose})
           await FS.copyAsync({from:uri,to:source});
           input=source;
         }
-        if(active)setSession(JSON.stringify({media,uri:input,language:interfaceLocale()}));
+        if(active)setSession(JSON.stringify({media,uri:input,language:interfaceLocale(),presets:androidCameraFilterPresets}));
       }catch{if(active)setError(true);}
       finally{if(!active&&source)await FS.deleteAsync(source,{idempotent:true}).catch(()=>{});}
     }
