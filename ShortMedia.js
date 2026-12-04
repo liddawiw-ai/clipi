@@ -72,8 +72,8 @@ export async function pickShort() {
   const file=result.assets[0];
   const bytes = file.fileSize ?? (await FS.getInfoAsync(file.uri).catch(() => null))?.size;
   if (bytes > 50 * 1024 * 1024) throw Error('اختر فيديو حجمه حتى ٥٠ ميغابايت');
-  if (file.duration > 180000) throw Error('أقصى مدة للفيديو ثلاث دقائق. قصّر المقطع ثم حاول مجددًا.');
-  return {uri:file.uri};
+  return {uri:file.uri,duration:file.duration>0?file.duration/1000:undefined,
+    quickTime:file.mimeType==='video/quicktime'||/\.mov$/i.test(file.fileName||file.uri)};
 }
 export async function uploadFile(url,file,token) {
   const res=await FS.uploadAsync(url,file.uri,{httpMethod:'PUT',uploadType:FS.FileSystemUploadType.BINARY_CONTENT,headers:{Authorization:'Bearer '+token,'Content-Type':'video/mp4'}});

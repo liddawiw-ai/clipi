@@ -29,7 +29,7 @@ export async function readShortDraft(uid){
       ? dir+data.soundtrack:null;
     const musicFile=soundtrack&&(await FS.getInfoAsync(soundtrack)).exists?soundtrack:null;
     if(data.photos)return {...data,musicFile,draft:{photos:data.photos}};
-    if((await FS.getInfoAsync(dir+data.media)).exists)return {...data,musicFile,draft:{uri:dir+data.media}};
+    if((await FS.getInfoAsync(dir+data.media)).exists)return {...data,musicFile,draft:{uri:dir+data.media,duration:data.duration,quickTime:data.quickTime===true}};
   }
   return null;
 }
@@ -45,11 +45,11 @@ export async function saveShortDraft(uid,draft,{musicFile,...metadata}){
   const soundtrack=musicFile?.startsWith(dir)?musicFile.slice(dir.length):null;
   const stamp=Math.max(Date.now(),Number(old[0]?.split('-')[1]||0)+1);
   const name='record-'+stamp+'-'+randomUUID()+'.json';
-  await FS.writeAsStringAsync(dir+name+'.tmp',JSON.stringify({...metadata,media,soundtrack,photos:draft.photos}));
+  await FS.writeAsStringAsync(dir+name+'.tmp',JSON.stringify({...metadata,media,soundtrack,photos:draft.photos,duration:draft.duration,quickTime:draft.quickTime}));
   await FS.moveAsync({from:dir+name+'.tmp',to:dir+name});
   for(const file of await FS.readDirectoryAsync(dir)){
     if(file!==media&&file!==name&&file!==soundtrack)await FS.deleteAsync(dir+file,{idempotent:true}).catch(()=>{});
   }
-  return draft.photos?draft:{uri:dir+media};
+  return draft.photos?draft:{...draft,uri:dir+media};
 }
 export const clearShortDraft=uid=>FS.deleteAsync(directory(uid),{idempotent:true});

@@ -27,10 +27,11 @@ function Button({label,onPress,selected,disabled}){
     <Text style={s.text}>{label}</Text>
   </Pressable>;
 }
-export function MusicPicker({request,selection,onSelect,onClose,getToken,endpoint}){
+export function MusicPicker({request,selection,onSelect,onClose,getToken,endpoint,editor=false}){
   const [tracks,setTracks]=useState(starters),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [owner,setOwner]=useState(false),[storage,setStorage]=useState(false);
   const [adding,setAdding]=useState(false),[publicFile,setPublicFile]=useState(null),[title,setTitle]=useState('');
+  const [query,setQuery]=useState(''),[preview,setPreview]=useState(null),[candidate,setCandidate]=useState(selection);
   const picking=useRef(false);
   async function selectAudio(){
     const result=await getDocumentAsync({type:'audio/*',copyToCacheDirectory:true});
@@ -59,6 +60,7 @@ export function MusicPicker({request,selection,onSelect,onClose,getToken,endpoin
     finally{picking.current=false;setBusy(false);}
   }
   function pickDevice(){
+    setPreview(null);
     return whileBusy(async()=>{
       const asset=await selectAudio();
       if(!asset)return;
@@ -96,10 +98,13 @@ export function MusicPicker({request,selection,onSelect,onClose,getToken,endpoin
     }).catch(cause=>{if(live)setError(uiError(cause));});
     return ()=>{live=false;};
   },[request]);
+  const matching=editor?tracks.filter(track=>[track.title,ui(track.title)].some(name=>name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))):tracks;
   return <Modal transparent onRequestClose={()=>{if(!picking.current)onClose();}} animationType="fade">
-    <View style={s.backdrop}>
-      <View style={s.panel}>
+    <View style={[s.backdrop,editor&&s.editorBackdrop]}>
+      <View style={[s.panel,editor&&s.editorPanel]}>
         <Text accessibilityRole="header" style={s.text}>{ui('مكتبة الأغاني')}</Text>
+        {editor&&<TextInput style={s.input} placeholder={ui('ابحث عن صوت')} accessibilityLabel={ui('ابحث عن صوت')} value={query} onChangeText={setQuery}/>}
+        {preview&&<MusicPlayback source={musicSource(endpoint,preview)} active/>}
         <ScrollView style={s.list} keyboardShouldPersistTaps="handled">
           <Button disabled={busy} label={ui('إيقاف الموسيقى')} onPress={()=>onSelect(null)}/>
           {!!getToken&&<Button disabled={busy} label={ui(busy?'جارٍ رفع الموسيقى…':'اختيار موسيقى من الهاتف')} onPress={pickDevice}/>}
@@ -113,10 +118,18 @@ export function MusicPicker({request,selection,onSelect,onClose,getToken,endpoin
               <Button disabled={busy||!publicFile||!title.trim()} label={ui('حفظ في مكتبة كليبي')} onPress={addToLibrary}/>
             </>}
           </View>}
-          {tracks.map(track=><Button disabled={busy} key={track.id} label={ui(track.title)} selected={selection===track.id}
-            onPress={()=>onSelect(track.id)}/>)}
+          {matching.map(track=><View key={track.id} style={s.trackRow}>
+            {editor&&<Pressable accessibilityRole="button" accessibilityLabel={ui(preview===track.id?'إيقاف المعاينة':'معاينة الصوت')+' · '+ui(track.title)}
+              disabled={busy} onPress={()=>{setCandidate(track.id);setPreview(preview===track.id?null:track.id);}} style={s.preview}>
+              <Text style={s.text}>{preview===track.id?'Ⅱ':'▶'}</Text>
+            </Pressable>}
+            <View style={s.trackTitle}><Button disabled={busy} label={ui(track.title)} selected={(editor?candidate:selection)===track.id}
+              onPress={()=>{if(editor){setPreview(null);setCandidate(track.id);}else onSelect(track.id);}}/></View>
+          </View>)}
+          {editor&&!matching.length&&<Text style={s.text}>{ui('لا توجد أصوات مطابقة')}</Text>}
         </ScrollView>
         {!!error&&<Text accessibilityLiveRegion="polite" style={s.text}>{error}</Text>}
+        {editor&&<Button disabled={busy||!candidate} label={ui('إضافة أغنية')} selected onPress={()=>{setPreview(null);void whileBusy(()=>onSelect(candidate));}}/>}
         <Button disabled={busy} label={ui('إغلاق')} onPress={onClose}/>
       </View>
     </View>
@@ -150,6 +163,8 @@ function Soundtrack({source,startedAt,volume,video}){
 const s=StyleSheet.create({
   backdrop:{flex:1,backgroundColor:'#0008',padding:18,justifyContent:'center'},
   panel:{backgroundColor:theme.paper,borderRadius:16,padding:14,gap:8,maxHeight:'82%'},
+  editorBackdrop:{justifyContent:'flex-end',padding:0},editorPanel:{borderBottomLeftRadius:0,borderBottomRightRadius:0,padding:18},
+  trackRow:{flexDirection:'row',alignItems:'center',gap:7},trackTitle:{flex:1},preview:{width:44,height:44,backgroundColor:theme.mint,borderRadius:12,alignItems:'center',justifyContent:'center'},
   list:{flexGrow:0},button:{minHeight:44,padding:10,justifyContent:'center',borderBottomWidth:1,borderColor:theme.line},
   owner:{marginVertical:6,paddingHorizontal:8,borderWidth:1,borderColor:theme.line,borderRadius:10},
   input:{color:theme.ink,minHeight:44,padding:8,borderBottomWidth:1,borderColor:theme.line},
