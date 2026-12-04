@@ -5,6 +5,8 @@ export const english = {
   "قص الفيديو": "Trim video",
   "رفع وتعديل فيديو": "Upload and edit video",
   "جارٍ قراءة الفيديو…": "Reading video…",
+  "جارٍ تجهيز فيديو الآيفون للنشر…": "Preparing iPhone video for publishing…",
+  "الفيديو جاهز. اضغط «نشر الفيديو».": "Your video is ready. Tap Publish video.",
   "جارٍ رفع الفيديو…": "Uploading video…",
   "تعذّر رفع الفيديو": "Could not upload the video",
   "وافق على شروط النشر لتتمكن من نشر الفيديو.": "Accept the publishing terms to publish your video.",

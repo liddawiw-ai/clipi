@@ -7,3 +7,7 @@
 .clipi-short-trim-actions button { min-height: 44px; flex: 1 1 auto; border: 1px solid #64536a; border-radius: 9px; background: #3d344a; color: white; padding: 5px 8px; font: inherit; }
 .clipi-short-trim-actions button:nth-child(2) { background: #f2b6dc; color: #1e1524; font-weight: 700; }
 .clipi-short-trim-actions button:disabled { opacity: .55; }
+.clipi-publish-consent{display:flex;align-items:center;gap:10px;min-height:44px;color:#fff;font-size:16px;cursor:pointer}
+.clipi-publish-consent input{inline-size:21px;block-size:21px;flex:none;accent-color:#f2d0e8}
+.clipi-publish-button{appearance:none;min-height:48px;padding:8px 16px;border:0;border-radius:10px;background:#f2d0e8;color:#362338;font:700 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+.clipi-publish-button:disabled{opacity:.55;cursor:wait}
