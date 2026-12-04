@@ -1,5 +1,6 @@
 """Use a disposable email account to exercise the signed APK's normal viewer login and video decoder."""
 import json
+import os
 import re
 import secrets
 import struct
@@ -128,6 +129,24 @@ def observe_entrance(play):
     print('Ocean liner preview rendered visibly different frames on the emulator.',flush=True)
 
 
+
+def check_camera_filters():
+    tap(control(exact_label('رفع فيديو', 'Upload video')))
+    tap(control(exact_label('فلاتر الكاميرا', 'Camera filters')))
+    tap(control(exact_label('ألوان دافئة', 'Warm'), timeout=60))
+    tap(control(exact_label('التقاط صورة', 'Take photo'), timeout=60))
+    tap(control(exact_label('تطبيق الفلتر', 'Apply filter'), timeout=50))
+    control(exact_label('مكتبة الأغاني', 'Music library'), timeout=50)
+    tap(control(exact_label('فلاتر الكاميرا', 'Camera filters')))
+    control(exact_label('تطبيق الفلتر', 'Apply filter'), timeout=50)
+    tap(control(exact_label('الرجوع', 'Back')))
+    control(exact_label('مكتبة الأغاني', 'Music library'))
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    frame()
+    print('Installed APK opened the filters, captured a filtered photo, reopened the editor, and returned to Shorts.', flush=True)
+
+
 def login_and_play(email, password):
     adb('shell','am','force-stop',PACKAGE)
     adb('shell','am','start','-W','-n',PACKAGE+'/.MainActivity')
@@ -167,6 +186,8 @@ def login_and_play(email, password):
         time.sleep(2)
     assert len(seen)==3
     print('Signed APK decoded first and next two video frames through the viewer flow in the same process.')
+    if os.environ.get('CLIPI_VERIFY_CAMERA_FILTERS') == '1':
+        check_camera_filters()
     steps = [
         ('open Account', exact_label('حسابي','My account','Profile','Account'), True, False),
         ('open Shop', exact_label('المتجر','Shop','Store'), True, True),

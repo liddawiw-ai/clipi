@@ -1,0 +1,19 @@
+*{box-sizing:border-box}
+html,body,#root{margin:0;width:100%;height:100%;background:#111418;color:white;font:16px system-ui;overflow:hidden}
+body{overscroll-behavior:none}
+.filter-screen{height:100%;display:flex;flex-direction:column;justify-content:flex-end;isolation:isolate}
+.filter-preview{position:absolute;inset:0;z-index:-1}
+.filter-preview video,.filter-preview img{width:100%;height:100%;object-fit:contain}
+.filter-preview.capture video{object-fit:cover}
+.filter-top{position:absolute;inset:8px 8px auto;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.filter-button,.filter-clock{min-height:42px;border:0;border-radius:22px;background:#201e2dde;color:#fff;padding:8px 14px;font:inherit}
+.filter-clock{display:grid;place-items:center;direction:ltr}
+.filter-dock{background:linear-gradient(transparent,#0f0c16ed 28%);padding:14px 7px 11px;text-align:center}
+.filter-modes{display:flex;justify-content:center;gap:12px;margin:4px 0 8px}
+.filter-modes .filter-button[aria-pressed=true],.filter-confirm{background:#f2d0e8;color:#362338}
+.filter-shutter{width:66px;height:66px;display:grid;place-items:center;border:3px solid #fff;border-radius:50%;background:#191725cc;margin:6px auto}
+.filter-shutter span{width:47px;height:47px;border-radius:50%;background:white}
+.filter-shutter.video span{background:#ef466b}
+.filter-shutter.recording span{width:27px;height:27px;border-radius:7px}
+.filter-status{max-width:440px;margin:5px auto 8px;border-radius:12px;background:#1e1833db;padding:6px 10px}
+.filter-button:disabled,.filter-shutter:disabled{opacity:.55}

@@ -65,7 +65,7 @@ export async function trimVideo(uri,start,end) {
 }
 
 export function releaseEditedVideo(uri) {
-  if (uri?.startsWith(FS.cacheDirectory+'clipi-trim-')) {
+  if (uri?.startsWith(FS.cacheDirectory+'clipi-trim-') || uri?.startsWith(FS.cacheDirectory+'clipi-filter-video-')) {
     void FS.deleteAsync(uri,{idempotent:true}).catch(()=>{});
   }
 }

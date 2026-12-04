@@ -960,6 +960,8 @@ export const english = {
   "جارٍ رفع الموسيقى…": "Uploading audio…",
   "اختر ملفًا صوتيًا حتى ١٢ ميغابايت": "Choose an audio file up to 12 MB.",
   "مكتبة الأغاني": "Music library",
+  "فلاتر الكاميرا": "Camera filters",
+  "تعذّر فتح محرّر الفلاتر": "Could not open the filter editor",
   "قص الصورة": "Crop photo",
   "تدوير الصورة": "Rotate photo",
   "قص الفيديو": "Trim video",

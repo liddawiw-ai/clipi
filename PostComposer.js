@@ -2,6 +2,7 @@ import {useShortCaption} from './useShortCaption';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,BackHandler,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import CaptureStudio from './CaptureStudio';
+import AndroidCameraEffects,{cameraEffectsAvailable} from './AndroidCameraEffects';
 import {CameraTool,CameraTextEditor} from './CaptureTools';
 import {Album,Overlay} from './Album';
 import {Player,releaseDraft,uploadFile} from './ShortMedia';
@@ -25,13 +26,14 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   const [draft,setDraft]=useState(null),[studio,setStudio]=useState(true),[ready,setReady]=useState(false);
   const [title,setTitle]=useState(''),[overlay,setOverlay]=useState(''),[notes,setNotes]=useState([]),[index,setIndex]=useState(0);
   const [cues,setCues]=useState([]),[cue,setCue]=useState(null),[accepted,setAccepted]=useState(false),[muted,setMuted]=useState(true);
+  const [effects,setEffects]=useState(null);
   const [writing,setWriting]=useState(false),[crop,setCrop]=useState(false),[trim,setTrim]=useState(null);
   const [music,setMusic]=useState(null),[musicFile,setMusicFile]=useState(null),[musicOpen,setMusicOpen]=useState(false),[musicMuted,setMusicMuted]=useState(false);
   const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[policy,setPolicy]=useState(null);
   const uid=viewer?.uid,life=useRef(true),job=useRef(null),cached=useRef(null),lock=useRef(false),player=useRef(null);
   const studioBack=useRef(null);
   const musicPreview=musicFile||musicSource(endpoint,music);
-  const photos=draft?.photos,editable=!busy&&!job.current,playback=useShortPlayback(draft?.uri,!!draft?.uri&&!studio&&!cue&&!policy&&!writing&&!trim&&!musicOpen);
+  const photos=draft?.photos,editable=!busy&&!job.current,playback=useShortPlayback(draft?.uri,!!draft?.uri&&!studio&&!cue&&!policy&&!writing&&!trim&&!musicOpen&&!effects);
   const timedText=useShortCaption(player,cues,!!draft?.uri&&!studio);
   useEffect(()=>()=>{if(draft?.uri){releaseDraft(draft);releaseEditedVideo(draft.uri);}},[draft]);
   useEffect(()=>{
@@ -145,7 +147,8 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   useEffect(()=>{
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!lock.current){
-        if(writing)setWriting(false);
+        if(effects)setEffects(null);
+        else if(writing)setWriting(false);
         else if(trim){setTrim(null);setNotice('');}
         else if(crop)setCrop(false);
         else if(policy)setPolicy(null);
@@ -155,9 +158,21 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       return true;
     });
     return ()=>back.remove();
-  },[writing,policy,studio,trim,crop]);
+  },[writing,policy,studio,trim,crop,effects]);
   if(!ready)return <View style={s.screen}><ActivityIndicator color="#fff"/></View>;
-  if(studio||!draft)return <CaptureStudio backAction={studioBack} onMedia={selectMedia} hasDraft={!!draft} onRestore={()=>setStudio(false)} onClose={onClose}/>;
+  if(effects)return <AndroidCameraEffects media={effects.kind} uri={effects.uri} photo={effects.photo}
+    onClose={()=>setEffects(null)}
+    onResult={result=>{
+      setEffects(null);
+      if(!effects.kind){selectMedia(result,effects.text);return;}
+      cached.current=null;
+      setDraft(effects.kind==='photo'
+        ? {photos:photos.map((photo,i)=>i===effects.index?result.photos[0]:photo)}
+        : result);
+    }}/>;
+  if(studio||!draft)return <CaptureStudio backAction={studioBack} onMedia={selectMedia} hasDraft={!!draft}
+    onRestore={()=>setStudio(false)} onClose={onClose}
+    onEffects={cameraEffectsAvailable?text=>setEffects({text}):undefined}/>;
   return <View style={s.screen}>
     <View style={s.preview}>{photos?<Album count={photos.length} uri={'data:image/jpeg;base64,'+photos[index]} notes={notes} index={index} setIndex={setIndex} onDismiss={editable&&!crop?()=>setStudio(true):undefined}/>:
       <><Player playback={playback} source={draft.uri} muted={muted} fit="contain" playerRef={player} onMuteRequired={setMuted}/><Overlay text={overlay}/><Overlay text={cue?.text||timedText} timed/>
@@ -191,6 +206,10 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       </View>:<>
       <View style={s.row}>
         <Action label="مكتبة الأغاني" disabled={!editable} onPress={()=>setMusicOpen(true)}/>
+        {cameraEffectsAvailable&&<Action label="فلاتر الكاميرا" disabled={!editable||!!cue} onPress={()=>{
+          setCrop(false);
+          setEffects(photos?{kind:'photo',photo:photos[index],index}:{kind:'video',uri:draft.uri});
+        }}/>}
         {!!musicPreview&&<Action label={musicMuted?'تشغيل الموسيقى':'كتم الموسيقى'} onPress={()=>setMusicMuted(value=>!value)}/>}
         {photos?<><Action label="قص الصورة" disabled={!editable} onPress={()=>setCrop(value=>!value)}/>
           <Action label="تدوير الصورة" disabled={!editable} onPress={()=>editSelectedPhoto('rotate')}/></>:

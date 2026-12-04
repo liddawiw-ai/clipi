@@ -1,4 +1,4 @@
 {
   "platforms": ["android"],
-  "android": { "modules": ["com.clipi.videoexport.ClipiVideoExportModule"] }
+  "android": { "modules": ["com.clipi.videoexport.ClipiVideoExportModule", "com.clipi.videoexport.ClipiCameraEffectsModule"] }
 }

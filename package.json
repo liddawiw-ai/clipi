@@ -63,6 +63,9 @@
   "devDependencies": {
     "@babel/parser": "^7.26.10",
     "@firebase/rules-unit-testing": "^4.0.1",
-    "firebase": "^11.6.0"
+    "@mediapipe/tasks-vision": "0.10.32",
+    "esbuild": "0.25.12",
+    "firebase": "^11.6.0",
+    "react-dom": "19.0.0"
   }
 }

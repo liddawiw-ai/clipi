@@ -14,7 +14,7 @@ function Mode({label,active,disabled,onPress}){
   </Pressable>;
 }
 
-export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRestore}){
+export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRestore,onEffects}){
   const [mode,setMode]=useState('video'),[facing,setFacing]=useState('user'),[muted,setMuted]=useState(false),[torch,setTorch]=useState(false);
   const [device,setDevice]=useState({recording:false,torch:false,audio:true}),[seconds,setSeconds]=useState(0);
   const [loading,setLoading]=useState(false),[error,setError]=useState('');
@@ -77,6 +77,7 @@ export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRes
       {device.torch&&<CameraTool icon="flash" label="الفلاش" disabled={unavailable} selected={torch} onPress={()=>setTorch(v=>!v)}/>}
       {!photo&&<CameraTool icon={muted||!device.audio?'silent':'mic'} label={muted?'تشغيل الميكروفون':'كتم الميكروفون'} selected={muted} disabled={unavailable||!device.audio} onPress={()=>setMuted(v=>!v)}/>}
       <CameraTool icon="T" label="الكتابة على الشاشة" disabled={unavailable} selected={!!text} onPress={()=>setWriting(true)}/>
+      {!!onEffects&&<CameraTool icon="✦" label="فلاتر الكاميرا" disabled={unavailable} onPress={()=>onEffects(text)}/> }
       {hasDraft&&<CameraTool icon="↩" label="متابعة المسودة" disabled={unavailable} onPress={onRestore}/>}
     </View>
     <View style={s.dock} pointerEvents="box-none">

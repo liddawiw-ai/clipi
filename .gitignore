@@ -30,3 +30,6 @@ npm-debug.log*
 
 # Firebase client app configuration files (google-services.json,
 # GoogleService-Info.plist) are intentionally tracked and are not admin credentials.
+
+# Generated assets for the Android filter studio.
+/modules/clipi-video-export/android/src/main/assets/clipi-effects/
