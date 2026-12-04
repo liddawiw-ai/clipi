@@ -5,6 +5,7 @@ export const english = {
   "قص الفيديو": "Trim video",
   "رفع وتعديل فيديو": "Upload and edit video",
   "إغلاق أدوات القص": "Close trim controls",
+  "طبّق القص لحفظ التحديد أو أغلق أدوات القص لنشر الفيديو كاملاً.": "Apply the trim to keep your selection, or close the trim controls to use the full video.",
   "تعذّرت قراءة الفيديو. اختر ملف MP4 أو MOV صالحًا.": "Could not read the video. Choose a valid MP4 or MOV file.",
   "اضغط «تطبيق القص» لتجهيز فيديو الآيفون للنشر بصيغة MP4.": "Tap Apply trim to prepare your iPhone video as an MP4.",
   "بداية الفيديو": "Start",

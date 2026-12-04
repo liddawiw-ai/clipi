@@ -9,8 +9,9 @@ function time(seconds){
   return minutes+':'+rest;
 }
 
-export default function ShortTrimEditor({duration,playerRef,busy,onApply,onClose}){
-  const [start,setStart]=useState(0),[end,setEnd]=useState(Math.min(maxShortSeconds,duration));
+export default function ShortTrimEditor({duration,playerRef,busy,onApply,onClose,onSelectionChange}){
+  const initialEnd=Math.min(maxShortSeconds,duration);
+  const [start,setStart]=useState(0),[end,setEnd]=useState(initialEnd);
   const previewEnd=useRef(null);
   const minLength=Math.min(0.5,duration);
   const length=end-start;
@@ -46,14 +47,14 @@ export default function ShortTrimEditor({duration,playerRef,busy,onApply,onClose
       <input type="range" dir="ltr" value={start} min={0} max={duration} step="0.01" disabled={busy}
         aria-valuetext={time(start)} onChange={event=>{
           const next=Math.max(0,Math.min(Number(event.target.value),end-minLength));
-          setStart(next);seek(next);
+          setStart(next);onSelectionChange(next!==0||end!==initialEnd);seek(next);
         }}/>
     </label>
     <label>{ui('نهاية الفيديو')} <output><bdi>{time(end)}</bdi></output>
       <input type="range" dir="ltr" value={end} min={0} max={duration} step="0.01" disabled={busy}
         aria-valuetext={time(end)} onChange={event=>{
           const next=Math.min(duration,Math.max(Number(event.target.value),start+minLength));
-          setEnd(next);seek(next);
+          setEnd(next);onSelectionChange(start!==0||next!==initialEnd);seek(next);
         }}/>
     </label>
     <p aria-live="polite">{ui('مدة الجزء المحدد')} <bdi>{time(length)}</bdi>{!valid&&' · '+ui('اختر جزءًا مدته ثلاث دقائق أو أقل.')}</p>
