@@ -11,6 +11,12 @@ export async function checkShortVideo(file) {
   if ((file instanceof Blob ? file.size : file.byteLength) > maxShortBytes) {
     return {error: sizeError, status: 413};
   }
+  const seconds = await shortVideoDuration(file);
+  if (seconds === null) return {error: invalidVideo, status: 415};
+  return seconds > maxShortSeconds ? {error: durationError, status: 422} : null;
+}
+
+export async function shortVideoDuration(file) {
   const source = file instanceof Blob ? new BlobSource(file) : new BufferSource(file);
   const input = new Input({formats: [MP4], source});
   try {
@@ -20,7 +26,7 @@ export async function checkShortVideo(file) {
       const [first, end] = await Promise.all([input.getFirstTimestamp(), input.computeDuration()]);
       const seconds = end - Math.max(0, first);
       if (Number.isFinite(seconds) && seconds > 0) {
-        return seconds > maxShortSeconds ? {error: durationError, status: 422} : null;
+        return seconds;
       }
     }
   } catch {
@@ -28,5 +34,5 @@ export async function checkShortVideo(file) {
   } finally {
     input.dispose();
   }
-  return {error: invalidVideo, status: 415};
+  return null;
 }

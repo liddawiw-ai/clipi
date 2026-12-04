@@ -2,6 +2,20 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "قص الفيديو": "Trim video",
+  "بداية الفيديو": "Start",
+  "نهاية الفيديو": "End",
+  "مدة الجزء المحدد": "Selected duration",
+  "معاينة القص": "Preview trim",
+  "تطبيق القص": "Apply trim",
+  "جارٍ قص الفيديو…": "Trimming video…",
+  "تم قص الفيديو": "Video trimmed",
+  "تم القص من أقرب بداية قابلة للتشغيل داخل التحديد.": "Trimmed from the next playable frame in the selection.",
+  "تعذّر قص الفيديو": "Could not trim the video",
+  "اختر جزءًا مدته ثلاث دقائق أو أقل.": "Choose a selection of three minutes or less.",
+  "اختر بداية أبكر أو نهاية أبعد لقص الفيديو": "Choose an earlier start or a later end.",
+  "تعذّر قص هذا الفيديو مع الحفاظ على صوته.": "This video could not be trimmed while keeping its audio.",
+  "قص الفيديو قبل النشر ليلتزم بالمدة والحجم المسموحين.": "Trim the video to meet the duration and file size limits before publishing.",
   "بدون فلتر": "No filter",
   "ألوان دافئة": "Warm colors",
   "تنعيم البشرة": "Skin smoothing",

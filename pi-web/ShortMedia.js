@@ -1,5 +1,5 @@
 import React,{useLayoutEffect,useImperativeHandle,useRef,useState} from 'react';
-import {checkShortVideo} from './short-upload-limits.mjs';
+import {shortVideoDuration} from './short-upload-limits.mjs';
 
 export const shortsLookahead = () => 2;
 export const nonce=()=>crypto.randomUUID();
@@ -122,9 +122,9 @@ export function pickShort(capture=false){
       const file=input.files[0];
       if(!file)return resolve(null);
       try {
-        const problem = await checkShortVideo(file);
-        if (problem) throw new Error(problem.error);
-        resolve({file, uri:URL.createObjectURL(file)});
+        const duration = await shortVideoDuration(file);
+        if (duration===null) throw new Error('تعذّرت قراءة مدة الفيديو. اختر ملف MP4 صالحًا.');
+        resolve({file, duration, uri:URL.createObjectURL(file)});
       } catch (error) {
         reject(error);
       }

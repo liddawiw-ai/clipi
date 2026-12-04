@@ -1,6 +1,7 @@
 import {cameraFilterPresets} from './camera-filter-presets.mjs';
 import {MusicLibrary} from './MusicLibrary';
-import {checkShortVideo} from './short-upload-limits.mjs';
+import {checkShortVideo,maxShortBytes,maxShortSeconds,shortVideoDuration} from './short-upload-limits.mjs';
+import ShortTrimEditor from './ShortTrimEditor';
 import PhotoSlideshow,{PhotoPicker} from './PhotoSlideshow';
 import OfficialFollow from './OfficialFollow';
 import CaptureStudio from './CaptureStudio';
@@ -363,6 +364,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
 export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   const [cues,setCues]=useState([]),[cueText,setCueText]=useState(''),[editingCues,setEditingCues]=useState(false),[cueAt,setCueAt]=useState(0);
   const [draft,setDraft]=useState(null),[title,setTitle]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
+  const [trimOpen,setTrimOpen]=useState(false),[mediaInfo,setMediaInfo]=useState(null);
   const [muted,setMuted]=useState(true),[overlay,setOverlay]=useState(''),[studio,setStudio]=useState(true);
   const playerRef=useRef(null),lookExport=useRef(null);
   const [look,setLook]=useState(naturalLook),[filters]=useState(supportedLookCanvas),videoFilters=useVideoLookSupport();
@@ -370,6 +372,14 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   const job=useRef(null),lock=useRef(false),alive=useRef(true);
   useEffect(()=>{alive.current=true;return ()=>{alive.current=false;lookExport.current?.abort();};},[]);
   useEffect(()=>()=>{if(draft)releaseDraft(draft);},[draft]);
+  useEffect(()=>{
+    if(!draft)return;
+    let current=true;
+    Promise.resolve(draft.duration??shortVideoDuration(draft.file)).then(duration=>{
+      if(current)setMediaInfo({uri:draft.uri,duration});
+    }).catch(()=>{if(current)setMediaInfo({uri:draft.uri,duration:null});});
+    return ()=>{current=false;};
+  },[draft]);
   const [restoring,setRestoring]=useState(true),[retryUpload,setRetryUpload]=useState(false);
   const cached=useRef(null);
   const uid=viewer?.uid;
@@ -406,7 +416,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     }catch(e){if(alive.current)setNotice(uiError(e))}
     finally{lock.current=false;if(alive.current)setBusy(false)}
   }
-  function acceptMedia(file){if(!alive.current){releaseDraft(file);return;}cached.current=null;setRetryUpload(false);job.current=null;setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setDraft(file);setNotice('');setStudio(false);}
+  function acceptMedia(file){if(!alive.current){releaseDraft(file);return;}cached.current=null;setRetryUpload(false);job.current=null;setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setTrimOpen(file.duration>maxShortSeconds||file.file.size>maxShortBytes);setDraft(file);setNotice('');setStudio(false);}
   async function choose(capture=false){
     try{const file=await pickShort(capture===true);if(file)photoOrVideo(file);}
     catch(e){if(alive.current){setNotice(uiError(e));setStudio(false);}}
@@ -437,12 +447,41 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     if(!sourceFile.current)return;
     setMixedDraft(sourceFile.current);sourceFile.current=null;setMusic(null);
   }
+  const duration=draft&&mediaInfo?.uri===draft.uri?mediaInfo.duration:null;
+  const needsTrim=!!draft&&(duration>maxShortSeconds||draft.file.size>maxShortBytes);
+  async function applyTrim(start,end){
+    if(lock.current||!draft||job.current)return;
+    lock.current=true;setBusy(true);setNotice('');
+    try{
+      const {trimShortVideo}=await import('/clipi-short-trim.js');
+      const original=sourceFile.current||draft.file;
+      const result=await trimShortVideo(original,start,end);
+      let file=new File([result.blob],draft.file.name,{type:'video/mp4'});
+      if(sourceFile.current&&music){
+        const {mixShortMusic}=await import('/clipi-music-mix.js');
+        const trimmedOriginal=file;
+        file=await mixShortMusic(trimmedOriginal,music);
+        const problem=await checkShortVideo(file);
+        if(problem)throw Error(problem.error);
+        if(!alive.current)return;
+        sourceFile.current=trimmedOriginal;
+      }
+      if(!alive.current)return;
+      setCues(old=>old.filter(cue=>cue.at>=result.start&&cue.at<result.end)
+        .map(cue=>({...cue,at:Math.round((cue.at-result.start)*10)/10})));
+      setMixedDraft(file);setEditingCues(false);setTrimOpen(false);
+      setNotice(appText(result.start-start>0.25?'تم القص من أقرب بداية قابلة للتشغيل داخل التحديد.':'تم قص الفيديو'));
+    }catch(error){if(alive.current)setNotice(uiError(error,'تعذّر قص الفيديو'));}
+    finally{lock.current=false;if(alive.current)setBusy(false);}
+  }
 
   async function publish(){
     if(lock.current||!draft||!accepted||!uid)return;
     lock.current=true;setBusy(true);setNotice('');
     try{
       let media=job.current&&cached.current||draft;
+      const problem=await checkShortVideo(media.file);
+      if(problem)throw Error(problem.error);
       if(!job.current&&changedLook(look)){
         await persist(false,draft,look);
         setNotice(appText('جارٍ حفظ الفلتر على الفيديو…'));
@@ -467,20 +506,24 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   if(photos)return <PhotoSlideshow files={photos} initialLook={photoLook} onPick={choosePhotos} onBack={()=>setPhotos(null)}
     onMedia={media=>{setPhotos(null);photoOrVideo(media)}}/>;
   if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onPhotos={choosePhotos} onClose={onClose}/>;
-  return <View style={s.screen}>{draft&&<View style={[s.screen,s.preview]}><Player source={draft.uri} fit="contain" active={!editingCues&&!policy&&!musicOpen} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>{filters&&<LookPreview key={draft.uri} source={playerRef} value={look} onHairScaleChange={!busy&&!job.current?hairScale=>setLook(current=>({...current,hairScale})):undefined}/>}{!!overlay&&<div dir="auto" style={{position:'absolute',top:'36%',left:'10%',right:'10%',textAlign:'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:22,fontWeight:700,color:'#fff',textShadow:'0 2px 6px #000',pointerEvents:'none'}}>{overlay}</div>}<div className="clipi-upload-audio"><SoundControl {...{playerRef,muted,setMuted}}/></div></View>}
+  return <View style={s.screen}>{draft&&<View style={[s.screen,s.preview]}><Player source={draft.uri} fit="contain" active={!editingCues&&!policy&&!musicOpen&&!trimOpen} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>{filters&&<LookPreview key={draft.uri} source={playerRef} value={look} onHairScaleChange={!busy&&!job.current?hairScale=>setLook(current=>({...current,hairScale})):undefined}/>}{!!overlay&&<div dir="auto" style={{position:'absolute',top:'36%',left:'10%',right:'10%',textAlign:'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:22,fontWeight:700,color:'#fff',textShadow:'0 2px 6px #000',pointerEvents:'none'}}>{overlay}</div>}<div className="clipi-upload-audio"><SoundControl {...{playerRef,muted,setMuted}}/></div></View>}
     <ScrollView style={[s.panel,!draft&&s.emptyUpload]} contentContainerStyle={s.panelContent}>
     {filters&&draft&&(videoFilters||changedLook(look))&&<LookStrip value={look} onChange={setLook} disabled={busy||!!job.current}/>}
     <Text style={s.lightTitle}>{appText("رفع فيديو قصير")}</Text>
     <Text style={s.label}>{appText("MP4 · حتى ٣ دقائق و٥٠ ميغابايت")}</Text>
+    {needsTrim&&<Text style={s.label}>{appText('قص الفيديو قبل النشر ليلتزم بالمدة والحجم المسموحين.')}</Text>}
+    {draft&&duration>0&&(trimOpen
+      ?<ShortTrimEditor key={draft.uri} {...{duration,playerRef,busy}} onClose={()=>setTrimOpen(false)} onApply={applyTrim}/>
+      :<Button label={appText('قص الفيديو')} disabled={busy||!!job.current} onPress={()=>{setEditingCues(false);setTrimOpen(true);}}/>)}
     <Button label={draft?appText('اختيار فيديو آخر'):appText('اختيار فيديو من الجهاز')} disabled={busy||restoring} onPress={()=>choose(false)}/>
     {draft?.file?.name==='clipi-photos.mp4'&&<PhotoPicker label="اختيار صور أخرى" disabled={busy} onPick={choosePhotos}/>}
     <Button label={appText('رجوع للكاميرا')} disabled={busy||restoring} onPress={()=>setStudio(true)}/>
-    {draft&&<Button label={appText(music?'تعديل الأغنية':'إضافة أغنية')} disabled={busy||!!job.current} onPress={()=>setMusicOpen(true)}/>}
+    {draft&&<Button label={appText(music?'تعديل الأغنية':'إضافة أغنية')} disabled={busy||!!job.current||needsTrim||trimOpen} onPress={()=>setMusicOpen(true)}/>}
     {draft&&<><Button label={appText('حفظ المسودة')} disabled={busy} onPress={keepDraft}/>
       <Button label={appText('حذف المسودة')} disabled={busy} onPress={discard}/></>}
     {draft&&<><TextInput style={s.input} value={title} maxLength={100} editable={!busy&&!job.current} onChangeText={setTitle} placeholderTextColor="#aaa" placeholder={appText("عنوان الفيديو")}/>
       <TextInput style={s.input} accessibilityLabel={appText('النص على الفيديو')} placeholder={appText('النص على الفيديو')} placeholderTextColor="#aaa" value={overlay} maxLength={160} editable={!busy&&!job.current} onChangeText={setOverlay}/>
-      <Button label={appText('إضافة نص متزامن')} disabled={busy||!!job.current} onPress={()=>{
+      <Button label={appText('إضافة نص متزامن')} disabled={busy||!!job.current||trimOpen} onPress={()=>{
         setEditingCues(!editingCues);setCueAt(Math.round((playerRef.current?.currentTime||0)*10)/10);
         if(!editingCues)playerRef.current?.pause?.();else playerRef.current?.play?.();
       }}/>
@@ -492,7 +535,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
         {cues.map(c=><Button key={c.at} disabled={busy||!!job.current} label={appText('حذف')+' · '+c.at+'s · '+c.text} onPress={()=>setCues(old=>old.filter(x=>x.at!==c.at))}/>)}</View>}
       <View style={{flexDirection:'row-reverse',justifyContent:'space-around'}}><Button label={appText("شروط الخدمة")} onPress={()=>setPolicy('terms')}/><Button label={appText("سياسة الخصوصية")} onPress={()=>setPolicy('privacy')}/></View>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted}} disabled={busy} onPress={()=>setAccepted(v=>!v)} style={s.button}><Text style={s.label}>{accepted?'☑':'☐'}{appText(" أوافق على شروط نشر المقطع وإتاحة مشاركته وتنزيله")}</Text></Pressable>
-      <Button label={busy?appText('جارٍ النشر…'):appText(retryUpload?'إعادة رفع الفيديو':'نشر الفيديو')} disabled={busy||!accepted} onPress={publish}/></>}
+      <Button label={busy&&!trimOpen?appText('جارٍ النشر…'):appText(retryUpload?'إعادة رفع الفيديو':'نشر الفيديو')} disabled={busy||!accepted||needsTrim||!duration||trimOpen} onPress={publish}/></>}
     {!!notice&&<Text accessibilityLiveRegion="polite" style={s.label}>{appText(notice)}</Text>}
     <Button label={appText("رجوع")} disabled={busy} onPress={onClose}/></ScrollView>
     {musicOpen&&<MusicLibrary request={request} getToken={getToken} initial={music} onClose={()=>setMusicOpen(false)}

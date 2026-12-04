@@ -11,6 +11,7 @@ await build({entryPoints:['policy-links.mjs'],bundle:true,minify:true,outfile:'d
 await writeFile('dist/photo-encoder-v1.js',await photoEncoderSource());
 await build({entryPoints:['short-music-mix.mjs'],bundle:true,minify:true,format:'esm',outfile:'dist/clipi-music-mix.js'});
 await build({entryPoints:['short-look-export.mjs'],bundle:true,minify:true,format:'esm',outfile:'dist/clipi-short-look.js'});
+await build({entryPoints:['short-video-trim.mjs'],bundle:true,minify:true,format:'esm',outfile:'dist/clipi-short-trim.js'});
 const filters='dist/clipi-filters/v1';
 await cp('assets/camera-hair','dist/clipi-filters/hair-v1',{recursive:true});
 await mkdir(filters,{recursive:true});
