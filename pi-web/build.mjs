@@ -6,7 +6,7 @@ import {entranceFiles} from './entrance-scenes.mjs';
 import {copyFile,readFile,mkdir,writeFile,cp,rm} from 'node:fs/promises';
 import {publicGames,discoveryPage,sitemap,robots} from './public-pages.mjs';
 await rm(new URL('./dist/',import.meta.url),{recursive:true,force:true});
-await build({entryPoints:['main.jsx'],assetNames:'pi-assets/[name]-[hash]',publicPath:'/',bundle:true,minify:true,outfile:'dist/clipi-app.js',loader:{'.js':'jsx','.mp3':'file','.jpg':'file','.png':'file','.gif':'file'},alias:{'react-native':'react-native-web'},define:{CLIPI_WEB_APP_ID:JSON.stringify(process.env.CLIPI_WEB_APP_ID||''),CLIPI_WEB_APPCHECK_KEY:JSON.stringify(process.env.CLIPI_WEB_APPCHECK_KEY||''),global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
+await build({entryPoints:{'clipi-app':'main.jsx'},assetNames:'pi-assets/[name]-[hash]',chunkNames:'pi-modules/[name]-[hash]',publicPath:'/',bundle:true,minify:true,splitting:true,format:'esm',outdir:'dist',loader:{'.js':'jsx','.mp3':'file','.jpg':'file','.png':'file','.gif':'file'},alias:{'react-native':'react-native-web'},define:{CLIPI_WEB_APP_ID:JSON.stringify(process.env.CLIPI_WEB_APP_ID||''),CLIPI_WEB_APPCHECK_KEY:JSON.stringify(process.env.CLIPI_WEB_APPCHECK_KEY||''),global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
 await build({entryPoints:['policy-links.mjs'],bundle:true,minify:true,outfile:'dist/clipi-policy-links.js'});
 await writeFile('dist/photo-encoder-v1.js',await photoEncoderSource());
 await build({entryPoints:['short-music-mix.mjs'],bundle:true,minify:true,format:'esm',outfile:'dist/clipi-music-mix.js'});
@@ -28,19 +28,18 @@ if(createHash('sha256').update(modelBytes).digest('hex')!=='64184e229b263107bc2b
 await writeFile(filters+'/face_landmarker.task',modelBytes);
 await mkdir('dist/clipi-music',{recursive:true});
 for(const [index,{id}] of musicStarters.entries())await writeFile('dist/clipi-music/'+id+'.wav',starterMusic(index));
-const template=await readFile('index.html','utf8');
+let template=await readFile('index.html','utf8');
+for(const asset of ['clipi-app.js','clipi-app.css']){
+  const content=await readFile('dist/'+asset);
+  const revision=createHash('sha256').update(content).digest('hex').slice(0,12);
+  template=template.replace('/'+asset,'/'+asset+'?v='+revision);
+}
 for(const kind of ['',...Object.keys(publicGames)]){
   await writeFile('dist/public-play'+(kind?'-'+kind:'')+'.html',discoveryPage(template,kind));
 }
 await writeFile('dist/sitemap.xml',sitemap);
 await writeFile('dist/robots.txt',robots);
-let versionedEntry=template;
-for(const asset of ['clipi-app.js','clipi-app.css']){
-  const content=await readFile('dist/'+asset);
-  const revision=createHash('sha256').update(content).digest('hex').slice(0,12);
-  versionedEntry=versionedEntry.replace('/'+asset,'/'+asset+'?v='+revision);
-}
-await writeFile('dist/index.html',versionedEntry);
+await writeFile('dist/index.html',template);
 
 for (const page of ['privacy','terms','external-checkout','android-delete-account']) await copyFile(page+'.html','dist/'+page+'.html');
 

@@ -1,5 +1,3 @@
-import {BlobSource, BufferSource, Input, MP4, QTFF} from 'mediabunny';
-
 export const maxShortBytes = 50 * 1024 * 1024;
 export const maxShortSeconds = 180;
 export const sizeError = 'اختر فيديو حجمه حتى ٥٠ ميغابايت';
@@ -19,6 +17,7 @@ export async function checkShortVideo(file) {
 export const isQuickTimeShort=file=>file?.type==='video/quicktime'||/\.mov$/i.test(file?.name||'');
 
 export async function shortVideoDuration(file,allowQuickTime=false) {
+  const {BlobSource,BufferSource,Input,MP4,QTFF}=await import('mediabunny');
   const source = file instanceof Blob ? new BlobSource(file) : new BufferSource(file);
   const input = new Input({formats:allowQuickTime?[MP4,QTFF]:[MP4],source});
   try {

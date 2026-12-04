@@ -1,4 +1,14 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App';
-createRoot(document.getElementById('app')).render(<App/>);
+
+function mount(){
+  createRoot(document.getElementById('app')).render(<App/>);
+}
+
+const style=document.getElementById('clipi-app-style');
+if(style&&style.media==='print'&&document.getElementById('clipi-startup')){
+  style.addEventListener('load',mount,{once:true});
+}else{
+  mount();
+}

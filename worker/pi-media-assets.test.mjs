@@ -48,3 +48,17 @@ test('Pi serves immutable versioned media and preserves partial, missing and HEA
     }
   }
 });
+
+test('Pi serves hashed application modules as cached JavaScript',async()=>{
+  const env={CLIPI_APP:{fetch(request){
+    return new Response(request.method==='HEAD'?null:'export {}',{headers:{'Content-Type':'text/javascript'}});
+  }}};
+  const url='https://example.test/pi-modules/clip-editor-ABCDEFG2.js';
+  const script=await worker.fetch(new Request(url),env);
+  assert.equal(await script.text(),'export {}');
+  assert.equal(script.headers.get('Content-Type'),'text/javascript');
+  assert.match(script.headers.get('Cache-Control'),/immutable/);
+  const head=await worker.fetch(new Request(url,{method:'HEAD'}),env);
+  assert.equal(head.status,200);
+  assert.equal(await head.text(),'');
+});

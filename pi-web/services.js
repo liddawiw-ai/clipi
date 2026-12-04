@@ -34,6 +34,18 @@ async function enterPiSession(data){
  if(data.username&&user.displayName!==data.username)await user.updateProfile({displayName:data.username});
 }
 export async function piLogin(original=false,expectedPiUid=null,askBirthDate){
+ const script=document.getElementById('clipi-pi-sdk');
+ if(!window.Pi&&script?.dataset.status==='loading')await new Promise(resolve=>{
+   const finish=()=>{
+     clearTimeout(timer);
+     script.removeEventListener('load',finish);
+     script.removeEventListener('error',finish);
+     resolve();
+   };
+   const timer=setTimeout(finish,6000);
+   script.addEventListener('load',finish);
+   script.addEventListener('error',finish);
+ });
  const session=await piSdk().authenticate(['username'],()=>{});
  if(expectedPiUid&&'pi:'+session.user.uid!==expectedPiUid)throw Error(ui('حساب Pi المفتوح مختلف عن حساب التطبيق.'));
  const path=original?'/auth/pi/original':'/auth/pi';
