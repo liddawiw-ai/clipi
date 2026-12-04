@@ -36,6 +36,7 @@ import PremiumServices from './PremiumServices';
 import PremiumGift from './PremiumGift';
 import GiftFX from './GiftEffect';
 import {DiamondWallet} from './DiamondWallet';
+import DailyLoginRewards from './DailyLoginRewards';
 import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption} from './RoomControls';
 import {PolicySheet,PolicyModal} from './PolicySheet';
 import {RoomTermsNotice} from './RoomTermsNotice';
@@ -1990,12 +1991,13 @@ export default function App(){
 
   </>);
   if(page==='home'&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={finishWelcome}/>;
-  if(page==='home')return <ShortVideoHome roomLabels={menu} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{
+  if(page==='home')return <><ShortVideoHome roomLabels={menu} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{
     setInitialShort(clip);
     if(own || uid===user.uid){go('profile');return;}
     setRoomProfileUid(null);setShortAuthor({uid,name:authorName,avatar:authorAvatar});go('shortAuthor');
   }} {...shortPlayerProps} translate={ui} key={user?.uid} dock={nav()} initialId={initialShort} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
-    onOpenLive={id=>{if(id)setInitialShort(id);openBroadcastPage('liveOptions');}}/>;
+    onOpenLive={id=>{if(id)setInitialShort(id);openBroadcastPage('liveOptions');}}/>
+    <DailyLoginRewards key={user.uid} request={supportRequest}/></>;
   if(page==='liveOptions'){
     function openRooms(kind){
       setDiscoveryFilter(kind);setRoomSearch('');go('rooms');

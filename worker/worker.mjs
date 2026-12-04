@@ -1,4 +1,4 @@
-import {moralSupportBalance} from './moral-support.mjs';
+import {dailyLoginReward,interactiveBalance,moralSupportBalance} from './moral-support.mjs';
 import {directMessages} from './direct-messages.mjs';
 import {androidMusicId,musicId,musicList,musicObject,putAndroidMusic,putMusic,serveAndroidMusic} from './music-library.mjs';
 import {nativeCommunityIdentity} from './verified-play.mjs';
@@ -330,6 +330,15 @@ export default {
         if(!Number.isSafeInteger(page)||page<0||page>1000000)return json({error:'طلب غير صالح'},400);
         return json(await readPiPurchaseHistory(qAccount,uid,page));
       }
+      if(['dailyLoginReward','claimDailyLoginReward'].includes(input?.op)){
+        if(mobile||env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'خيار غير متاح'},403);
+        const claiming=input.op==='claimDailyLoginReward';
+        if(claiming&&(typeof input.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(input.date)))
+          return json({error:'طلب غير صالح'},400);
+        const reward=await dailyLoginReward(qAccount,uid,claiming?input.date:null);
+        if(claiming&&input.date!==reward.date)return json({error:'تغيّر يوم المكافأة. حاول مجددًا.'},409);
+        return json(reward);
+      }
       if(['wallet','linkHostWallet','unlinkHostWallet','saveHostWalletDraft'].includes(input?.op)){
         const q=qAccount;
         const linkedPiUid=uid.startsWith('pi:')?null:await linkedPi(await linkStore(env),uid);
@@ -347,8 +356,8 @@ export default {
         if(input.op==='linkHostWallet')
           return linkHostWallet(q,uid,uid.startsWith('pi:')?uid:linkedPiUid,input.accessToken,json,env,input.walletAddress,input.replaceWallet===true);
         const wallet=await readWallet(q,uid,env.CLIPI_OWNER_UID);
-        const moralBalance=!mobile&&env.PI_GIFTS_NETWORK==='mainnet'&&wallet.ownerBox?
-          await moralSupportBalance(q,uid,env.CLIPI_OWNER_UID):null;
+        const moralBalance=!mobile&&env.PI_GIFTS_NETWORK==='mainnet'?
+          await (wallet.ownerBox?moralSupportBalance(q,uid,env.CLIPI_OWNER_UID):interactiveBalance(q,uid)):null;
         const draft=await q('SELECT address FROM host_pi_wallet_draft WHERE uid=?',uid).first();
         return json({...wallet,...(moralBalance===null?{}:{moralBalance}),linkedPiUid,walletDraftAddress:draft?.address??null});
       }

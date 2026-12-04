@@ -1,4 +1,4 @@
-import {moralSupportSchema,moralSupportBalance,sendMoralGift} from './moral-support.mjs';
+import {moralSupportSchema,interactiveBalance,moralSupportBalance,sendMoralGift} from './moral-support.mjs';
 import {directMessageSchema} from './direct-messages.mjs';
 import {androidMusicSchema,musicSchema,validMusic} from './music-library.mjs';
 import {registrationSchema} from './registration.mjs';
@@ -429,13 +429,14 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     return json({ok:true});
   }
   const moralEnabled=!mobile&&env.PI_GIFTS_NETWORK==='mainnet';
+  const readInteractiveBalance=()=>appStaff?moralSupportBalance(q,user,env.CLIPI_OWNER_UID):interactiveBalance(q,user);
   if(op==='paidGift'||op==='moralGift'){
     const {gift,cost,nonce}=input;
     const recipient=input.recipient??ownerUid;
     if(typeof recipient!=='string'||!recipient||(recipient===user&&!host)||diamondGifts.get(gift)?.cost!==cost||!Number.isSafeInteger(cost)||typeof nonce!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(nonce))return json({error:'Invalid support gift'},400);
     if(op==='moralGift'){
-      if(!moralEnabled||!appStaff||await moralSupportBalance(q,user,env.CLIPI_OWNER_UID)===null)
-        return json({error:'الرصيد التفاعلي مخصّص للمالك'},403);
+      if(!moralEnabled)return json({error:'خيار غير متاح'},403);
+      if(await readInteractiveBalance()===null)return json({error:'الرصيد التفاعلي غير كافٍ'},403);
       const sent=await sendMoralGift(q,{uid:user,nonce,room,recipient,gift,cost,host:ownerUid,cutoff});
       if(!sent)return json({error:'الرصيد غير كافٍ أو المستلم غادر الغرفة'},409);
       return json({moralBalance:sent.balance,receipt:{nonce,recipient,gift,diamonds:cost,moral:true}});
@@ -510,7 +511,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     q('SELECT slot FROM room_lock WHERE room=?',room).all(),
     type==='video'&&op!=='join'?pkSnapshot(q,room,now,host?user:null):null,
     (type==='audio'||(mobile&&type==='video'))?premiumMicFrames(q,room,ownerUid,cutoff,env.CLIPI_OWNER_UID):null,
-    moralEnabled&&appStaff?moralSupportBalance(q,user,env.CLIPI_OWNER_UID):null,
+    moralEnabled?readInteractiveBalance():null,
     moralEnabled?q('SELECT rowid AS id,uid AS sender,nonce,gift FROM moral_support_activity WHERE room=? ORDER BY rowid DESC LIMIT 80',room).all():null
   ]);
   if(type==='video'){

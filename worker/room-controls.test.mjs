@@ -4,6 +4,7 @@ import {reserveBroadcast} from './room-history.mjs';
 import {supportCase} from './support-case.mjs';
 import {piGifts} from './pi-gifts.mjs';
 import {readWallet} from './diamond-wallet.mjs';
+import {dailyLoginReward,interactiveBalance} from './moral-support.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -121,6 +122,50 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     for(const metric of ['receivedDiamonds','collected','progress','earningsUnits','rewardPi']){
       assert.equal(recipientWallet[metric],0,metric);
     }
+  });
+  await t.test('daily claims reward consecutive days once and fund only interaction gifts',async()=>{
+    const q=await roomStore(db);
+    const uid='daily-viewer',host='daily-host',room='daily-room';
+    const options={network:'mainnet'};
+    const at=day=>Date.UTC(2026,11,day,21);
+    const offers=[10,15,20,25,30,35,40,10];
+    for(const [index,amount] of offers.entries()){
+      const now=at(index+1), offer=await dailyLoginReward(q,uid,null,now);
+      assert.equal(offer.date,new Date(now+10800000).toISOString().slice(0,10));
+      assert.equal(offer.claimed,false);
+      assert.equal(offer.amount,amount);
+      const before=await interactiveBalance(q,uid);
+      if(index===0){
+        assert.equal(before,null);
+        const stale=await dailyLoginReward(q,uid,'2026-12-01',now);
+        assert.equal(stale.claimed,false);
+        assert.equal(await interactiveBalance(q,uid),null);
+      }
+      const receipts=await Promise.all([
+        dailyLoginReward(q,uid,offer.date,now),dailyLoginReward(q,uid,offer.date,now)
+      ]);
+      assert.ok(receipts.every(receipt=>receipt.claimed&&receipt.amount===amount));
+      assert.equal(await interactiveBalance(q,uid),(before??0)+amount);
+    }
+    const missed=await dailyLoginReward(q,uid,null,at(10));
+    assert.equal(missed.amount,10);
+    assert.equal(missed.day,0);
+    assert.equal(await interactiveBalance(q,uid),185);
+    const act=(account,op,extra,client=options)=>call(account,op,extra,'/room-control',room,host,'audio',client);
+    await act(host,'join');
+    assert.equal((await act(uid,'join')).moralBalance,185);
+    const gift={gift:'وردة حمراء',cost:10,recipient:host,nonce:crypto.randomUUID()};
+    assert.equal((await act(uid,'paidGift',gift)).status,409);
+    assert.equal((await act(uid,'moralGift',gift,{...options,mobile:true})).status,403);
+    const sent=await act(uid,'moralGift',gift);
+    assert.equal(sent.moralBalance,175);
+    assert.equal(sent.receipt.moral,true);
+    assert.equal((await act(host,'poll')).moralGiftEvents.length,1);
+    const receiver=await readWallet(q,host);
+    assert.equal(receiver.receivedDiamonds,0);
+    assert.equal(receiver.rewardPi,0);
+    assert.equal(receiver.earningsUnits,0);
+    assert.equal(await interactiveBalance(q,host),null);
   });
   await t.test('video admission returns primary media before PK, with invitations delivered on the host poll',async t=>{
     const enter=async(room,user,ownerUid)=>{

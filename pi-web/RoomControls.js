@@ -92,7 +92,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
     {Number.isSafeInteger(moralBalance)&&<TouchableOpacity accessibilityRole="button"
       accessibilityState={{selected:moral,disabled:pending}} disabled={pending}
       onPress={()=>setMoral(value=>!value)} style={[s.tab,moral&&s.active]}>
-      <Text style={[s.sub,moral&&s.activeGlyph]}>{translate('دعم معنوي')} · {moralBalance.toLocaleString()} 💎 {moral?' ✓':''}</Text>
+      <Text style={[s.sub,moral&&s.activeGlyph]}>{translate('رصيد تفاعلي')} · {moralBalance.toLocaleString()} 💎 {moral?' ✓':''}</Text>
     </TouchableOpacity>}
     <ScrollView horizontal style={s.tabs} showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabContent}>
       {categories.map(item=><TouchableOpacity key={item} accessibilityRole="tab"
@@ -121,7 +121,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
         <Text style={s.walletText}>{appText(copy.wallet)}</Text>
       </TouchableOpacity>
       <View style={s.funds}>
-        <Text style={s.balance}>{appText(moral?'دعم معنوي':copy.balance)} · {Number.isSafeInteger(available)?available.toLocaleString():available??'…'} 💎</Text>
+        <Text style={s.balance}>{appText(moral?'رصيد تفاعلي':copy.balance)} · {Number.isSafeInteger(available)?available.toLocaleString():available??'…'} 💎</Text>
         {onShop&&<TouchableOpacity accessibilityRole="button" disabled={pending} onPress={onShop} style={s.shop}>
           <Text style={s.shopText}>{appText(copy.shop)}</Text>
         </TouchableOpacity>}

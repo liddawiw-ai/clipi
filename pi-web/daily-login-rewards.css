@@ -1,0 +1,76 @@
+.clipi-login-reward {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  box-sizing: border-box;
+  margin: auto;
+  width: min(436px, calc(100% - 24px));
+  max-height: calc(100% - 28px);
+  max-height: calc(100dvh - 28px);
+  overflow: auto;
+  color: #fff6fb;
+  background: #171320;
+  border: 1px solid #58445f;
+  border-radius: 22px;
+  padding: 16px 12px;
+  text-align: center;
+  box-shadow: 0 16px 60px #0b0715b8;
+}
+.clipi-login-reward::backdrop { background: #0a0613b3; }
+.clipi-reward-emblem {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: #35243c;
+  color: #f4abd3;
+  font-size: 22px;
+}
+.clipi-login-reward h2 { margin: 5px 0; font-size: 23px; }
+.clipi-login-reward p { margin: 0; color: #ded1e3; font-size: 12px; line-height: 1.55; }
+.clipi-reward-days {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+  margin: 14px 0 12px;
+}
+.clipi-reward-day {
+  grid-column: span 2;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: minmax(25px, auto) auto auto;
+  gap: 3px;
+  align-items: center;
+  padding: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ded1e3;
+  background: #211b2b;
+  border: 1px solid #423551;
+  border-radius: 12px;
+}
+.clipi-reward-day:nth-child(5) { grid-column: 2 / span 2; }
+.clipi-reward-day.is-current { color: #fff6fb; background: #362239; border-color: #f4abd3; }
+.clipi-reward-day strong { font-size: 21px; white-space: nowrap; }
+.clipi-reward-gem { color: #b7a2ce; }
+.clipi-reward-day.is-current .clipi-reward-gem { color: #f4abd3; }
+.clipi-reward-day button, .clipi-reward-error button {
+  min-height: 44px;
+  padding: 3px 1px;
+  border: 0;
+  border-radius: 9px;
+  background: #f4abd3;
+  color: #271224;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.clipi-reward-day button:disabled { background: #302739; color: #cfc1d7; cursor: default; }
+.clipi-reward-day button:focus-visible, .clipi-reward-error button:focus-visible {
+  outline: 2px solid #fff6fb;
+  outline-offset: 2px;
+}
+.clipi-login-reward footer { display: grid; gap: 6px; border-top: 1px solid #403247; padding-top: 11px; }
+.clipi-reward-error { display: grid; justify-items: center; gap: 5px; padding-top: 10px; }
+.clipi-reward-error button { padding-inline: 10px; }
