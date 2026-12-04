@@ -115,7 +115,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
       )}
     </ScrollView>
     {children}
-    {insufficient&&<Text accessibilityLiveRegion="polite" style={s.sub}>{translate(moral?"رصيد الدعم المعنوي غير كافٍ":"رصيد الماس المشترى غير كافٍ")}</Text>}
+    {insufficient&&<Text accessibilityLiveRegion="polite" style={s.sub}>{translate(moral?"الرصيد التفاعلي غير كافٍ":"رصيد الماس المشترى غير كافٍ")}</Text>}
     <View style={s.footer}>
       <TouchableOpacity accessibilityRole="button" disabled={pending} onPress={onWallet} style={s.edgeAction}>
         <Text style={s.walletText}>{appText(copy.wallet)}</Text>

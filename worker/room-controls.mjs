@@ -435,7 +435,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(typeof recipient!=='string'||!recipient||(recipient===user&&!host)||diamondGifts.get(gift)?.cost!==cost||!Number.isSafeInteger(cost)||typeof nonce!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(nonce))return json({error:'Invalid support gift'},400);
     if(op==='moralGift'){
       if(!moralEnabled||!appStaff||await moralSupportBalance(q,user,env.CLIPI_OWNER_UID)===null)
-        return json({error:'رصيد الدعم المعنوي مخصّص للمالك'},403);
+        return json({error:'الرصيد التفاعلي مخصّص للمالك'},403);
       const sent=await sendMoralGift(q,{uid:user,nonce,room,recipient,gift,cost,host:ownerUid,cutoff});
       if(!sent)return json({error:'الرصيد غير كافٍ أو المستلم غادر الغرفة'},409);
       return json({moralBalance:sent.balance,receipt:{nonce,recipient,gift,diamonds:cost,moral:true}});
