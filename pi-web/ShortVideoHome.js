@@ -449,7 +449,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
         const controller=new AbortController();
         lookExport.current=controller;
         const {exportShortLook}=await import('/clipi-short-look.js');
-        const detector=faceLook(look.id)?await getFaceDetector():null;
+        const detector=faceLook(look.id)?await getFaceDetector(look.id):null;
         const file=await exportShortLook(draft.file,look,controller.signal,detector);
         if(!alive.current)return;
         media={file};
@@ -467,7 +467,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   if(photos)return <PhotoSlideshow files={photos} initialLook={photoLook} onPick={choosePhotos} onBack={()=>setPhotos(null)}
     onMedia={media=>{setPhotos(null);photoOrVideo(media)}}/>;
   if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onPhotos={choosePhotos} onClose={onClose}/>;
-  return <View style={s.screen}>{draft&&<View style={[s.screen,s.preview]}><Player source={draft.uri} fit="contain" active={!editingCues&&!policy&&!musicOpen} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>{filters&&<LookPreview key={draft.uri} source={playerRef} value={look}/>}{!!overlay&&<div dir="auto" style={{position:'absolute',top:'36%',left:'10%',right:'10%',textAlign:'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:22,fontWeight:700,color:'#fff',textShadow:'0 2px 6px #000',pointerEvents:'none'}}>{overlay}</div>}<div className="clipi-upload-audio"><SoundControl {...{playerRef,muted,setMuted}}/></div></View>}
+  return <View style={s.screen}>{draft&&<View style={[s.screen,s.preview]}><Player source={draft.uri} fit="contain" active={!editingCues&&!policy&&!musicOpen} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>{filters&&<LookPreview key={draft.uri} source={playerRef} value={look} onHairScaleChange={!busy&&!job.current?hairScale=>setLook(current=>({...current,hairScale})):undefined}/>}{!!overlay&&<div dir="auto" style={{position:'absolute',top:'36%',left:'10%',right:'10%',textAlign:'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:22,fontWeight:700,color:'#fff',textShadow:'0 2px 6px #000',pointerEvents:'none'}}>{overlay}</div>}<div className="clipi-upload-audio"><SoundControl {...{playerRef,muted,setMuted}}/></div></View>}
     <ScrollView style={[s.panel,!draft&&s.emptyUpload]} contentContainerStyle={s.panelContent}>
     {filters&&draft&&(videoFilters||changedLook(look))&&<LookStrip value={look} onChange={setLook} disabled={busy||!!job.current}/>}
     <Text style={s.lightTitle}>{appText("رفع فيديو قصير")}</Text>

@@ -50,7 +50,8 @@ export default function CaptureStudio({onMedia,onGallery,onPhotos,onClose}){
  return <div style={{position:'absolute',inset:0,background:'#10141a',color:'white',overflow:'hidden'}}>
  <div className="clipi-camera-preview" style={{position:'absolute',inset:0,transform:mirrored?'scaleX(-1)':undefined}}>
    <video ref={preview} muted playsInline autoPlay style={{width:'100%',height:'100%',objectFit:'cover'}}/>
-   {enabled&&<LookPreview source={preview} value={look} fit="cover"/>}
+   {enabled&&<LookPreview source={preview} value={look} fit="cover"
+      onHairScaleChange={!recording&&ready?hairScale=>setLook(current=>({...current,hairScale})):undefined}/>}
  </div>
  <div style={{position:'absolute',top:'max(12px,env(safe-area-inset-top))',left:12,right:12,display:'flex',justifyContent:'space-between',alignItems:'center'}}>{button('×','رجوع',onClose,recording)}<span>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')} / 3:00</span></div>
  <div style={{position:'absolute',right:12,top:'20%',display:'grid',gap:10}}>{button('↻','تبديل الكاميرا',()=>setFacing(v=>v==='user'?'environment':'user'),recording)}{button(mic?'♫':'×♫',mic?'كتم الميكروفون':'تشغيل الميكروفون',()=>{setMic(v=>!v);stream.current?.getAudioTracks().forEach(t=>t.enabled=!mic)})}</div>

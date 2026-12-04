@@ -2,6 +2,7 @@ import {BlobSource,BufferTarget,Conversion,Input,MP4,Mp4OutputFormat,Output} fro
 import {createLookRenderer,faceLook} from './camera-look.mjs';
 import {checkShortVideo} from './short-upload-limits.mjs';
 import {exportPortableShortLook} from './short-look-portable.mjs';
+import {prepareHairPhoto} from './camera-hair.mjs';
 
 export async function exportShortLook(file,look,signal,detector){
   const input=new Input({formats:[MP4],source:new BlobSource(file)});
@@ -15,6 +16,8 @@ export async function exportShortLook(file,look,signal,detector){
       &&(await VideoEncoder.isConfigSupported({codec:'avc1.42001f',width:720,height:1280,bitrate:1800000,framerate:30}).catch(()=>null))?.supported
       &&await source.canDecode();
     if(faceLook(look.id)&&!detector)throw Error('تعذّرت معاينة الفلتر');
+    await prepareHairPhoto(look.id);
+    signal.throwIfAborted();
     if(!native){
       const result=await exportPortableShortLook(file,look,signal,detector,input);
       const problem=await checkShortVideo(result);

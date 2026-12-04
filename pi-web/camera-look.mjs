@@ -1,10 +1,12 @@
 import {createFaceEffects,faceLook} from './face-filter-effects.mjs';
+import {isHairLook,prepareHairPhoto} from './camera-hair.mjs';
+import {stabilizeFaceLandmarks} from './face-landmark-tracking.mjs';
 export {faceLook};
 export const naturalLook = {id:'none', intensity:.75, light:0};
 export const changedLook = look => !!look && (look.id!=='none' || look.light!==0);
 let detection;
 
-export async function getFaceDetector() {
+export async function getFaceDetector(lookId) {
   detection ??= (async () => {
     const {FaceLandmarker,FilesetResolver} = await import('@mediapipe/tasks-vision');
     const files = await FilesetResolver.forVisionTasks('/clipi-filters/v1');
@@ -14,7 +16,8 @@ export async function getFaceDetector() {
       numFaces:1,
     });
   })().catch(error=>{detection=undefined;throw error;});
-  return detection;
+  const [detector]=await Promise.all([detection,prepareHairPhoto(lookId)]);
+  return detector;
 }
 
 export function supportedLookCanvas() {
@@ -29,6 +32,7 @@ export function createLookRenderer(canvas, detector) {
   const renderFace=detector?createFaceEffects():null;
   const tracking = document.createElement('canvas');
   const tracker = tracking.getContext('2d');
+  const stabilize=stabilizeFaceLandmarks();
   let points, last = -Infinity;
   return (source,look,time=performance.now())=>{
     const w=canvas.width,h=canvas.height;
@@ -36,13 +40,14 @@ export function createLookRenderer(canvas, detector) {
     const draw=(ctx,x,y,width,height)=>typeof source.draw==='function'
       ? source.draw(ctx,x,y,width,height)
       : ctx.drawImage(source,x,y,width,height);
-    if(detector && faceLook(look.id) && (time<last || time-last>=66)) {
+    const hair=isHairLook(look.id);
+    if(detector && faceLook(look.id) && (time<last || time-last>=(hair?24:66))) {
       const scale=Math.min(1,360/Math.max(sw,sh));
       const tw=Math.max(1,Math.round(sw*scale)),th=Math.max(1,Math.round(sh*scale));
       if(tracking.width!==tw||tracking.height!==th){tracking.width=tw;tracking.height=th;}
       draw(tracker,0,0,tw,th);
       const next=detector.detect(tracking).faceLandmarks[0];
-      points=next;
+      points=hair?stabilize(next,time):next;
       last=time;
     }
     const amount=look.intensity;

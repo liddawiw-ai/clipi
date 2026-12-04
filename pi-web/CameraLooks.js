@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ui} from './interface-language.mjs';
 import {changedLook,createLookRenderer,faceLook,getFaceDetector} from './camera-look.mjs';
 import {cameraFilterPresets} from './camera-filter-presets.mjs';
+import {hairScale,isHairLook} from './camera-hair.mjs';
 import './camera-looks.css';
 
 function LookIcon({path}){
@@ -42,19 +43,23 @@ export function LookStrip({value,onChange,disabled}){
   </div>;
 }
 
-export function LookPreview({source,value,fit='contain'}){
+export function LookPreview({source,value,fit='contain',onHairScaleChange}){
   const canvas=useRef(null);
+  const currentLook=useRef(value),pinch=useRef(null);
+  currentLook.current=value;
+  const activeLook=changedLook(value),id=value.id;
   const [status,setStatus]=useState(''),[visible,setVisible]=useState(false);
   useEffect(()=>{
     setVisible(false);setStatus('');
-    if(!changedLook(value))return;
+    pinch.current=null;
+    if(!activeLook)return;
     let active=true,frame,delay;
     async function start(){
       try{
-        const detector=faceLook(value.id)?await getFaceDetector():null;
+        const detector=faceLook(id)?await getFaceDetector(id):null;
         if(!active)return;
         const render=createLookRenderer(canvas.current,detector);
-        let lastTick=0,lastMediaTime;
+        let lastTick=0,lastMediaTime,previousLook;
         const draw=(now)=>{
           if(!active)return;
           frame=requestAnimationFrame(draw);
@@ -63,25 +68,43 @@ export function LookPreview({source,value,fit='contain'}){
           const w=media?.videoWidth||media?.naturalWidth,h=media?.videoHeight||media?.naturalHeight;
           if(!w||!h||media?.readyState<2)return;
           const mediaTime=media.currentTime??media.src;
-          if(mediaTime===lastMediaTime)return;
+          const look=currentLook.current;
+          if(mediaTime===lastMediaTime&&look===previousLook)return;
           lastTick=now;lastMediaTime=mediaTime;
+          previousLook=look;
           const scale=Math.min(1,720/Math.max(w,h));
           const width=Math.max(1,Math.round(scale*w)),height=Math.max(1,Math.round(scale*h));
           const target=canvas.current;
           if(target.width!==width||target.height!==height){target.width=width;target.height=height;}
-          try{render(media,value,now);setVisible(true);}
+          try{render(media,look,now);setVisible(true);}
           catch{cancelAnimationFrame(frame);setVisible(false);setStatus('تعذّرت معاينة الفلتر');}
         };
         frame=requestAnimationFrame(draw);
       }catch{if(active)setStatus('تعذّرت معاينة الفلتر');}
       finally{clearTimeout(delay);}
     }
-    if(faceLook(value.id))delay=setTimeout(()=>{if(active)setStatus('جارٍ تجهيز الفلتر…');},350);
+    if(faceLook(id))delay=setTimeout(()=>{if(active)setStatus('جارٍ تجهيز الفلتر…');},350);
     void start().then(()=>{if(active)setStatus(current=>current==='جارٍ تجهيز الفلتر…'?'':current);});
     return ()=>{active=false;clearTimeout(delay);cancelAnimationFrame(frame);};
-  },[source,value]);
-  if(!changedLook(value))return null;
-  return <><canvas ref={canvas} aria-hidden="true" className="clipi-look-preview"
+  },[source,activeLook,id]);
+  function resize(event){
+    const touches=event.targetTouches;
+    if(touches.length!==2){pinch.current=null;return;}
+    const [a,b]=Array.from(touches);
+    const distance=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+    if(distance<1)return;
+    if(!pinch.current){
+      pinch.current={distance,scale:hairScale(value.hairScale)};
+      return;
+    }
+    const next=hairScale(pinch.current.scale*distance/pinch.current.distance);
+    if(next!==hairScale(value.hairScale))onHairScaleChange(next);
+  }
+  if(!activeLook)return null;
+  const canPinch=visible&&isHairLook(id)&&!!onHairScaleChange;
+  const touch=canPinch?{onTouchStart:resize,onTouchMove:resize,onTouchEnd:()=>{pinch.current=null;},
+    onTouchCancel:()=>{pinch.current=null;}}:{};
+  return <><canvas ref={canvas} aria-hidden="true" className={'clipi-look-preview'+(canPinch?' clipi-look-preview--pinch':'')} {...touch}
     style={{objectFit:fit,visibility:visible?'visible':'hidden'}}/>
     {!!status&&<div className="clipi-look-status" role="status">{ui(status)}</div>}</>;
 }

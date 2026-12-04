@@ -50,7 +50,10 @@ export default function PhotoSlideshow({files,initialLook=naturalLook,onPick,onB
     <header><button type="button" onClick={onBack}>{ui('رجوع')}</button><strong>{ui('معاينة الصور')}</strong>
       <PhotoPicker label="اختيار صور أخرى" disabled={busy} onPick={onPick}/></header>
     {current&&<><div className="clipi-photo-frame" style={{position:'relative'}}><img ref={image} src={current.url} alt={current.name}/>
-      {filters&&<LookPreview key={current.url} source={image} value={current.look}/>}</div>
+      {filters&&<LookPreview key={current.url} source={image} value={current.look} onHairScaleChange={!busy?hairScale=>{
+        setPlaying(false);
+        setPhotos(previous=>previous.map((photo,i)=>i===index?{...photo,look:{...photo.look,hairScale}}:photo));
+      }:undefined}/>}</div>
       {filters&&<LookStrip value={current.look} disabled={busy} onChange={look=>{
         setPlaying(false);setPhotos(previous=>previous.map((photo,i)=>i===index?{...photo,look}:photo));
       }}/>}

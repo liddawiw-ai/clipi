@@ -36,7 +36,7 @@ export function makePhotoVideo(photos,signal,progress){
         try{await image.decode()}catch{throw Error('تعذّرت قراءة الصورة')}
         if(signal.aborted)return;
         const look=photos[data.index].look;
-        const detector=changedLook(look)&&faceLook(look.id)?await getFaceDetector():null;
+        const detector=changedLook(look)&&faceLook(look.id)?await getFaceDetector(look.id):null;
         if(signal.aborted)return;
         const rendered=changedLook(look)?renderLookImage(image,look,detector):image;
         const scale=Math.min(width/image.naturalWidth,height/image.naturalHeight);

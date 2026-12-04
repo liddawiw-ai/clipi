@@ -1,3 +1,5 @@
+import {cameraHairStyles,getHairPhoto,hairScale,isHairLook} from './camera-hair.mjs';
+
 const outerLips=[61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146];
 const innerLips=[78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95];
 const skinAreas=[
@@ -17,9 +19,9 @@ const features=[
   [[33,133,159,145],.78,.085],[[362,263,386,374],.78,.085],
   [[61,291,0,17],.63,.094],[[98,327,1,2],.64,.085],
 ];
-const faceEffects=new Set(['soft','clear','makeup','glam','hair','mustache','glasses','age','rabbit','dog','cat','monkey']);
+const faceEffects=new Set(['soft','clear','makeup','glam','mustache','glasses','age','rabbit','dog','cat','monkey']);
 
-export const faceLook=id=>faceEffects.has(id);
+export const faceLook=id=>faceEffects.has(id)||isHairLook(id);
 
 function feather(ctx,x,y,rx,ry,angle,color,strength){
   ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(rx,ry);
@@ -173,37 +175,6 @@ function seededNoise(seed){
     n=(Math.imul(n,1664525)+1013904223)>>>0;
     return n/4294967296;
   };
-}
-
-const hairShape='M-.49 .19C-.58 .05 -.60 -.10 -.53 -.247C-.43 -.433 -.24 -.532 -.025 -.532C.20 -.532 .392 -.452 .50 -.292C.606 -.126 .593 .042 .474 .198C.468 .097 .435 .036 .373 -.046C.313 -.124 .273 -.119 .215 -.108C.122 -.084 .085 -.056 .015 -.051C-.059 -.047 -.135 -.071 -.205 -.048C-.28 -.025 -.318 .034 -.365 .052C-.419 .073 -.458 .116 -.49 .19Z';
-
-function texturedHair(){
-  const layer=document.createElement('canvas');
-  layer.width=640;layer.height=480;
-  const ctx=layer.getContext('2d');
-  ctx.scale(490,490);ctx.translate(.653,.65);
-  const shade=ctx.createLinearGradient(-.43,-.46,.46,.12);
-  shade.addColorStop(0,'#161413');shade.addColorStop(.43,'#3b2d27');
-  shade.addColorStop(.72,'#28201d');shade.addColorStop(1,'#141112');
-  const silhouette=path(ctx,hairShape,shade);
-  const rand=seededNoise(431);
-  ctx.save();ctx.clip(silhouette);ctx.lineCap='round';
-  for(let i=0;i<1250;i++){
-    const x=-.70+rand()*1.39, y=-.55+rand()*.78, sweep=.07+rand()*.24;
-    ctx.beginPath();ctx.moveTo(x,y);
-    ctx.bezierCurveTo(x+sweep*.21,y-.04,x+sweep*.77,y-.07,x+sweep,y-.19-rand()*.087);
-    ctx.lineWidth=.00065+rand()*.00165;
-    ctx.strokeStyle=rand()>.51?'rgba(181,139,111,'+(.07+rand()*.23)+')':'rgba(9,7,8,'+(.12+rand()*.36)+')';
-    ctx.stroke();
-  }
-  ctx.restore();
-  for(let i=0;i<92;i++){
-    const x=-.455+i*.0097, edge=.062-.146*Math.sin(i/92*Math.PI)+.023*Math.sin(i*.29);
-    ctx.beginPath();ctx.moveTo(x+.012,edge-.028);
-    ctx.quadraticCurveTo(x+.005,edge-.009,x,edge+rand()*.027);
-    ctx.lineWidth=.0008+rand()*.0014;ctx.strokeStyle='rgba(36,25,22,'+(.18+rand()*.40)+')';ctx.stroke();
-  }
-  return layer;
 }
 
 function texturedMustache(){
@@ -420,7 +391,7 @@ function animal(ctx,id,at,span,tilt,amount){
 }
 
 export function createFaceEffects(){
-  let smooth,hairTexture,tacheTexture;
+  let smooth,tacheTexture;
   return (ctx,canvas,points,look)=>{
     if(!points?.[454]||!faceLook(look.id))return false;
     const at=id=>({x:points[id].x*canvas.width,y:points[id].y*canvas.height});
@@ -465,18 +436,24 @@ export function createFaceEffects(){
       ctx.globalAlpha=intensity;
       ctx.drawImage(tacheTexture,45,28,422,115,-width/2,-height,width,height);
       ctx.restore();
-    }else if(id==='hair'){
+    }else if(isHairLook(id)){
+      const photo=getHairPhoto(id);
+      if(!photo)return false;
+      const style=cameraHairStyles[id],scale=hairScale(look.hairScale);
       const forehead=at(10),upperLeft=at(54),upperRight=at(284);
       const hairTilt=Math.atan2(upperRight.y-upperLeft.y,upperRight.x-upperLeft.x);
-      const upperCenter=midpoint(upperLeft,upperRight);
+      const upperCenter=midpoint(left,right);
       const lateral=(upperCenter.x-forehead.x)*Math.cos(hairTilt)+(upperCenter.y-forehead.y)*Math.sin(hairTilt);
-      const anchor=offset(forehead,hairTilt,lateral*.66,0);
-      const width=Math.max(span*.94,separation(upperLeft,upperRight)*1.14);
-      const crown=span*.40,depth=span*.59;
-      hairTexture??=texturedHair();
+      const turn=Math.min(1,Math.abs((points[234].z-points[454].z)*canvas.width/span*1.26));
+      const anchor=offset(forehead,hairTilt,lateral,0);
+      const width=Math.max(span*(1.04+.29*turn),separation(upperLeft,upperRight)*1.14)*style.width;
+      const crown=span*(.40+.11*turn)*style.volume;
+      const skullWidth=width*(1.035+.04*turn)*scale;
+      const photoHeight=(crown+span*(.19+.09*turn))*scale;
       ctx.save();ctx.translate(anchor.x,anchor.y);ctx.rotate(hairTilt);
-      ctx.globalAlpha=intensity;
-      ctx.drawImage(hairTexture,29,54,582,364,-width/2,-crown,width,depth);
+      ctx.globalAlpha=.96*intensity;
+      ctx.shadowColor='rgba(25,15,9,.28)';ctx.shadowBlur=span*.018;ctx.shadowOffsetY=span*.009;
+      ctx.drawImage(photo,-skullWidth/2,-crown*scale,skullWidth,photoHeight);
       ctx.restore();
     }else{
       animal(ctx,id,at,span,tilt,intensity);
