@@ -1,4 +1,5 @@
 name: Clipi Android 58 test APK
+concurrency: clipi-android-58
 on:
   workflow_dispatch:
   push:
@@ -75,23 +76,3 @@ jobs:
             adb logcat -c
             python3 scripts/check-installed-language.py
             CLIPI_VERIFY_CAMERA_FILTERS=1 python3 scripts/check-installed-video.py
-  publish-test-apk:
-    if: github.ref == 'refs/heads/release/android-58'
-    needs: installed-apk
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Clipi-Live-Android-58
-      - name: Publish the verified APK for direct installation
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_COMMIT: ${{ github.sha }}
-        run: |
-          set -euo pipefail
-          apk=Clipi-Live-Android-58.apk
-          sha256sum "$apk" > "$apk.sha256"
-          gh release create android-58 "$apk" "$apk.sha256" --target "$RELEASE_COMMIT" --title 'Clipi Live Android 58 Test' --prerelease --latest=false --notes 'Android 58 direct APK. Adds camera filters for photos and videos and includes the updates previously delivered to Android 57.'
