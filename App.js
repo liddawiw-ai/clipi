@@ -2521,9 +2521,6 @@ export default function App(){
   if(page==='wallet')return layout(appText('محفظة كليبي'),<>
     {SHOW_UNRELEASED_DEMOS&&<TrialWallet key={user.uid} request={mediaRequest} nonce={Crypto.randomUUID} gifts={GIFTS} Game={GlobalGreedyPreview}/>}
     <BalanceCard icon="💎" tone="sky" label={appText("الماس المشترى")} value={funded?fmt(funded.diamonds):'…'} action="شراء الماس" onPress={()=>go('diamondShop')}/>
-    <BalanceCard icon="♡" tone="rose" label={appText("هدف ماس الهدايا")} value={(funded?fmt(funded.progress):'…')+' / 10,000 💎'}/>
-    <BalanceCard icon="✦" tone="sand" label={appText("مكافآت المضيف")} value={(funded?fmt(funded.rewardPi):'…')+' PI'}/>
-    <Text style={S.white}>{appText("كل 10,000 ماسة تصل إليك من الهدايا تُسجّل لك مكافأة 5 PI داخل كليبي.")}</Text>
     <Text style={S.white}>{appText("إجمالي ماس الهدايا المستلم · ")}{funded?fmt(funded.receivedDiamonds):'…'} 💎</Text>
     {giftWalletError&&<Text accessibilityLiveRegion="polite" style={S.white}>{giftWalletError}</Text>}
     <Small title={appText("تحديث الرصيد")} onPress={()=>setWalletRequest(v=>v+1)}/>
