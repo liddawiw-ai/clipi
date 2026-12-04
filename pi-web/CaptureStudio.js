@@ -4,17 +4,17 @@ import {checkShortVideo} from './short-upload-limits.mjs';
 import {PhotoPicker} from './PhotoSlideshow';
 import {LookPreview,LookStrip,useVideoLookSupport} from './CameraLooks';
 import {naturalLook,supportedLookCanvas} from './camera-look.mjs';
-import {isFrontCamera} from './camera-facing.mjs';
+import {isFrontCamera,openCaptureCamera} from './camera-facing.mjs';
 export default function CaptureStudio({onMedia,onGallery,onPhotos,onClose}){
  const preview=useRef(null),stream=useRef(null),rec=useRef(null),timer=useRef(null),chunks=useRef([]),alive=useRef(true),discard=useRef(false);
  const [look,setLook]=useState(naturalLook),[mode,setMode]=useState('video');
  const [filters]=useState(supportedLookCanvas),videoFilters=useVideoLookSupport();
  const enabled=filters&&(mode==='photo'||videoFilters);
  const [mirrored,setMirrored]=useState(false);
- const [facing,setFacing]=useState('environment'),[recording,setRecording]=useState(false),[seconds,setSeconds]=useState(0),[error,setError]=useState(''),[ready,setReady]=useState(false),[mic,setMic]=useState(true);
+ const [facing,setFacing]=useState('user'),[recording,setRecording]=useState(false),[seconds,setSeconds]=useState(0),[error,setError]=useState(''),[ready,setReady]=useState(false),[mic,setMic]=useState(true);
  useEffect(()=>{alive.current=true;let cancelled=false;setReady(false);setError('');
  async function open(){try{
- const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing}},audio:true});
+ const media=await openCaptureCamera(navigator.mediaDevices,facing);
  if(cancelled){media.getTracks().forEach(t=>t.stop());return}
  setMirrored(isFrontCamera(media.getVideoTracks()[0],facing));
  stream.current=media;media.getAudioTracks().forEach(t=>t.enabled=mic);
@@ -50,7 +50,7 @@ export default function CaptureStudio({onMedia,onGallery,onPhotos,onClose}){
  return <div style={{position:'absolute',inset:0,background:'#10141a',color:'white',overflow:'hidden'}}>
  <div className="clipi-camera-preview" style={{position:'absolute',inset:0,transform:mirrored?'scaleX(-1)':undefined}}>
    <video ref={preview} muted playsInline autoPlay style={{width:'100%',height:'100%',objectFit:'cover'}}/>
-   {enabled&&<LookPreview source={preview} value={look} fit="cover"
+   {enabled&&<LookPreview key={facing} source={preview} value={look} fit="cover"
       onHairScaleChange={!recording&&ready?hairScale=>setLook(current=>({...current,hairScale})):undefined}/>}
  </div>
  <div style={{position:'absolute',top:'max(12px,env(safe-area-inset-top))',left:12,right:12,display:'flex',justifyContent:'space-between',alignItems:'center'}}>{button('×','رجوع',onClose,recording)}<span>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')} / 3:00</span></div>

@@ -6,3 +6,12 @@ export function isFrontCamera(track,fallback){
   if(Array.isArray(facing)&&facing.length===1)return facing[0]==='user';
   return (typeof facing==='string'?facing:fallback)==='user';
 }
+
+export async function openCaptureCamera(devices,facing){
+  try{
+    return await devices.getUserMedia({video:{facingMode:{exact:facing}},audio:true});
+  }catch(error){
+    if(error?.name!=='OverconstrainedError'&&error?.name!=='NotFoundError')throw error;
+    return devices.getUserMedia({video:{facingMode:{ideal:facing}},audio:true});
+  }
+}
