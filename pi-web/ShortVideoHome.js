@@ -4,7 +4,7 @@ import PhotoSlideshow,{PhotoPicker} from './PhotoSlideshow';
 import OfficialFollow from './OfficialFollow';
 import CaptureStudio from './CaptureStudio';
 import {LookPreview,LookStrip,useVideoLookSupport} from './CameraLooks';
-import {changedLook,faceLook,getFaceDetector,naturalLook,supportedLookCanvas} from './camera-look.mjs';
+import {changedLook,faceLook,getFaceDetector,looks,naturalLook,supportedLookCanvas} from './camera-look.mjs';
 import {readShortDraft,saveShortDraft,clearShortDraft} from './ShortDraft';
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {useClipLike} from './useClipLike';
@@ -379,7 +379,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       if(!current){if(value?.draft)releaseDraft(value.draft);return;}
       if(value){
         cached.current=value.draft;setDraft(value.draft);setTitle(value.title||'');setCues(value.cues||[]);setOverlay(value.overlay||'');
-        setLook(value.look||naturalLook);job.current=value.job||null;setAccepted(!!value.accepted);setRetryUpload(!!value.attempted);
+        setLook(looks.some(([id])=>id===value.look?.id)?value.look:{...naturalLook,light:value.look?.light||0});job.current=value.job||null;setAccepted(!!value.accepted);setRetryUpload(!!value.attempted);
         setNotice(appText('تم استرجاع مسودتك'));setStudio(false);
       }
     }).catch(()=>{if(current)setNotice(appText('تعذّرت قراءة المسودة المحلية'))}).finally(()=>{if(current)setRestoring(false)});

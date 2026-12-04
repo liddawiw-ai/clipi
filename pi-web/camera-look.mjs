@@ -1,9 +1,9 @@
 export const naturalLook = {id:'none', intensity:.75, light:0};
 export const looks = [
-  ['none','بدون فلتر'],['warm','ألوان دافئة'],['soft','تنعيم البشرة'],
-  ['makeup','مكياج خفيف'],['rabbit','أذنا أرنب'],['dog','خشم كلب'],
+  ['none','بدون فلتر'],['studio','إضاءة الاستوديو'],['makeup','مكياج ناعم'],
+  ['soft','تنعيم البشرة'],['cinema','ألوان سينمائية'],['warm','ألوان دافئة'],
 ];
-export const faceLook = id => ['soft','makeup','rabbit','dog'].includes(id);
+export const faceLook = id => id==='soft'||id==='makeup';
 export const changedLook = look => !!look && (look.id!=='none' || look.light!==0);
 let detection;
 
@@ -50,21 +50,36 @@ export function createLookRenderer(canvas, detector) {
       last=time;
     }
     const amount=look.intensity;
-    const color=look.id==='warm'?` sepia(${.32*amount}) saturate(${1+.24*amount})`:'';
-    const filter=`brightness(${1+look.light})${color}`;
+    const warm=look.id==='warm'?amount:0;
+    const cinema=look.id==='cinema'?amount:0;
+    const studio=look.id==='studio'?amount:0;
+    const brightness=1+look.light+.18*studio-.05*cinema;
+    const contrast=1+.26*cinema,saturation=1-.22*cinema;
+    const color=warm?' sepia('+(.32*warm)+') saturate('+(1+.24*warm)+')':
+      cinema?' contrast('+contrast+') saturate('+saturation+')':'';
+    const filter='brightness('+brightness+')'+color;
     context.save();
     if(nativeFilter)context.filter=filter;
     draw(context,0,0,w,h);
     context.restore();
-    if(!nativeFilter&&(look.light||look.id==='warm')){
+    if(!nativeFilter&&(brightness!==1||warm||cinema)){
       const frame=context.getImageData(0,0,w,h),pixels=frame.data;
-      const warmth=look.id==='warm'?amount:0,brightness=1+look.light;
+      const mid=128*(1-contrast);
       for(let i=0;i<pixels.length;i+=4){
-        pixels[i]=pixels[i]*brightness+28*warmth;
-        pixels[i+1]=pixels[i+1]*brightness+8*warmth;
-        pixels[i+2]=pixels[i+2]*brightness-15*warmth;
+        const red=pixels[i]*brightness,green=pixels[i+1]*brightness,blue=pixels[i+2]*brightness;
+        const chroma=(.213*red+.715*green+.072*blue)*(1-saturation);
+        pixels[i]=(chroma+red*saturation)*contrast+mid+28*warm;
+        pixels[i+1]=(chroma+green*saturation)*contrast+mid+8*warm;
+        pixels[i+2]=(chroma+blue*saturation)*contrast+mid-15*warm;
       }
       context.putImageData(frame,0,0);
+    }
+    if(studio||cinema){
+      const light=context.createRadialGradient(w*.49,h*.38,0,w*.49,h*.38,Math.hypot(w,h)*.52);
+      light.addColorStop(0,studio?'rgba(255,245,226,'+(.15*studio)+')':'transparent');
+      light.addColorStop(1,studio?'transparent':'rgba(9,21,37,'+(.42*cinema)+')');
+      context.fillStyle=light;
+      context.fillRect(0,0,w,h);
     }
     if (!faceLook(look.id) || !points?.[454]) return false;
     const at = id => ({x:points[id].x*w,y:points[id].y*h});
@@ -89,69 +104,54 @@ export function createLookRenderer(canvas, detector) {
       context.restore();
     }else if(look.id==='makeup'){
       context.save();
-      context.fillStyle='#d23763';
-      context.globalAlpha=.65*amount;
+      for(const id of [205,425]){
+        const cheek=at(id),radius=span*.16;
+        const blush=context.createRadialGradient(cheek.x,cheek.y,0,cheek.x,cheek.y,radius);
+        blush.addColorStop(0,'rgba(217,83,114,'+(.37*amount)+')');blush.addColorStop(1,'transparent');
+        context.fillStyle=blush;context.fillRect(cheek.x-radius,cheek.y-radius,radius*2,radius*2);
+      }
+      context.fillStyle='#b83859';
+      context.globalAlpha=.66*amount;
       context.beginPath();
       for(const [index,id] of lips.entries()){
         const p=at(id);
         index===0?context.moveTo(p.x,p.y):context.lineTo(p.x,p.y);
       }
       context.closePath();context.fill();context.restore();
-    }else{
-      const anchor=look.id==='dog'?at(1):top;
-      drawPet(context,look.id,anchor.x,anchor.y,span,tilt,amount);
     }
     return true;
   };
 }
 
-export function drawPet(context,id,x,y,span,tilt,opacity=1){
-  const oval=(cx,cy,rx,ry,color,angle=0)=>{
-    context.beginPath();
-    context.ellipse(cx,cy,rx,ry,angle,0,2*Math.PI);
-    context.fillStyle=color;
-    context.fill();
-  };
-  context.save();
-  context.translate(x,y);
-  context.rotate(tilt);
-  context.scale(span,span);
-  context.globalAlpha=opacity;
-  if(id==='rabbit'){
-    for(const side of [-1,1]){
-      oval(.24*side,-.25,.115,.39,'#f8e9f6',side*.23);
-      oval(.24*side,-.25,.057,.28,'#ee8cab',side*.23);
-    }
-  }
-  if(id==='dog'){
-    oval(-.095,.065,.142,.105,'#d6a478');
-    oval(.095,.065,.142,.105,'#d6a478');
-    oval(0,.012,.115,.075,'#372938');
-    oval(-.031,-.013,.032,.013,'#846779',-.18);
-    for(const side of [-1,1])for(const i of [0,1,2])oval(side*(.115+i*.027),.05+(i%2)*.04,.009,.01,'#896045');
-  }
-  context.restore();
-}
+const swatches={
+  none:['#a3a7b3','#242630'],studio:['#fff2c7','#9d5f37'],makeup:['#efb1b5','#771b43'],
+  soft:['#f3dbcf','#9d6c83'],cinema:['#8da2a5','#172537'],warm:['#ffe0a3','#aa4f2a'],
+};
 
-export function drawLookThumbnail(canvas,id) {
+export function drawLookThumbnail(canvas,id){
   const g=canvas.getContext('2d');
-  g.clearRect(0,0,64,64);
-  const palettes={none:'#48577d',warm:'#d58d5b',soft:'#a887b8',makeup:'#a25481',rabbit:'#644b8f',dog:'#4a7982'};
-  g.fillStyle=palettes[id];g.fillRect(0,0,64,64);
-  g.fillStyle=id==='warm'?'#f4b376':'#edbcaa';
-  g.beginPath();g.ellipse(32,37,15,19,0,0,2*Math.PI);g.fill();
-  g.fillStyle='#50333b';
-  for(const x of [26,38]){g.beginPath();g.arc(x,35,2.2,0,2*Math.PI);g.fill();}
-  g.strokeStyle=id==='makeup'?'#b32154':'#865457';g.lineWidth=id==='makeup'?4:2;
-  g.beginPath();g.arc(32,42,5,.1,Math.PI-.1);g.stroke();
-  if(id==='soft'){
-    g.fillStyle='#fff6f8';
-    for(const [x,y,r] of [[15,20,2],[47,15,3],[51,37,2]]){
-      g.beginPath();g.moveTo(x,y-r*2);g.lineTo(x+r,y);g.lineTo(x,y+r*2);g.lineTo(x-r,y);g.fill();
+  const [highlight,shadow]=swatches[id];
+  const gradient=g.createRadialGradient(23,18,1,33,35,45);
+  gradient.addColorStop(0,highlight);gradient.addColorStop(1,shadow);
+  g.fillStyle=gradient;g.fillRect(0,0,64,64);
+  g.strokeStyle='#fff8ee';g.fillStyle='#fff8ee';g.lineWidth=2;
+  if(id==='makeup'){
+    g.beginPath();g.moveTo(17,33);
+    g.bezierCurveTo(26,28,24,23,32,28);g.bezierCurveTo(40,23,38,28,47,33);
+    g.bezierCurveTo(39,42,25,42,17,33);g.fill();
+    g.strokeStyle=shadow;g.beginPath();g.moveTo(20,33);g.quadraticCurveTo(32,36,44,33);g.stroke();
+  }else if(id==='cinema'){
+    g.strokeRect(16,22,32,20);
+    g.beginPath();g.moveTo(16,28);g.lineTo(48,28);g.moveTo(16,36);g.lineTo(48,36);g.stroke();
+  }else{
+    g.beginPath();g.arc(32,32,id==='none'?13:9,0,2*Math.PI);g.stroke();
+    if(id!=='none'){
+      for(let ray=0;ray<8;ray++){
+        const angle=ray*Math.PI/4,x=Math.cos(angle),y=Math.sin(angle);
+        g.beginPath();g.moveTo(32+x*14,32+y*14);g.lineTo(32+x*19,32+y*19);g.stroke();
+      }
     }
   }
-  if(id==='rabbit')drawPet(g,id,32,21,27,0);
-  if(id==='dog')drawPet(g,id,32,39,31,0);
 }
 
 export function renderLookImage(image,look,detector){
