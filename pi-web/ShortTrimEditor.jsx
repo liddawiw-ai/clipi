@@ -60,7 +60,7 @@ export default function ShortTrimEditor({duration,playerRef,busy,onApply,onClose
     <div className="clipi-short-trim-actions">
       <button type="button" disabled={busy||!valid} onClick={preview}>{ui('معاينة القص')}</button>
       <button type="button" disabled={busy||!valid} onClick={()=>{seek(start);onApply(start,end);}}>{ui(busy?'جارٍ قص الفيديو…':'تطبيق القص')}</button>
-      <button type="button" disabled={busy} onClick={onClose}>{ui('إلغاء')}</button>
+      <button type="button" disabled={busy} onClick={onClose}>{ui('إغلاق أدوات القص')}</button>
     </div>
   </section>;
 }

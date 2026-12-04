@@ -373,6 +373,7 @@ export function ConnectedMedia({musicAnchor,gameSeats,onMediaControls,room,canPu
     return()=>{active=false;document.removeEventListener('visibilitychange',resume)};
   },[audio,canPublish,autoMic,promptMic,micAllowed,state,localParticipant,ConnectionState.Connected]);
   const cameraHandled=useRef(false);
+  const facing=useRef('user');
   const changeCamera=useCallback(async enabled=>{
     if(audio||!canPublish||state!==ConnectionState.Connected||pending.current)return;
     cameraHandled.current=true;
@@ -380,7 +381,7 @@ export function ConnectedMedia({musicAnchor,gameSeats,onMediaControls,room,canPu
     setBusy(true);
     setDeviceIssue('');
     onCameraIntent?.(enabled);
-    try{await localParticipant.setCameraEnabled(enabled)}
+    try{await localParticipant.setCameraEnabled(enabled,enabled?{facingMode:{exact:facing.current}}:undefined)}
     catch{
       onCameraIntent?.(false);
       setDeviceIssue(ui('تعذّر فتح الكاميرا'));
@@ -413,7 +414,6 @@ export function ConnectedMedia({musicAnchor,gameSeats,onMediaControls,room,canPu
       setBusy(false);
     }
   }
-  const facing=useRef('user');
   async function switchCamera(){
     if(audio||pending.current||!canPublish||!isCameraEnabled)return;
     const track=localParticipant.getTrackPublication(Track.Source.Camera)?.track;

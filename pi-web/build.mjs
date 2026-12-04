@@ -34,7 +34,13 @@ for(const kind of ['',...Object.keys(publicGames)]){
 }
 await writeFile('dist/sitemap.xml',sitemap);
 await writeFile('dist/robots.txt',robots);
-await copyFile('index.html','dist/index.html');
+let versionedEntry=template;
+for(const asset of ['clipi-app.js','clipi-app.css']){
+  const content=await readFile('dist/'+asset);
+  const revision=createHash('sha256').update(content).digest('hex').slice(0,12);
+  versionedEntry=versionedEntry.replace('/'+asset,'/'+asset+'?v='+revision);
+}
+await writeFile('dist/index.html',versionedEntry);
 
 for (const page of ['privacy','terms','external-checkout','android-delete-account']) await copyFile(page+'.html','dist/'+page+'.html');
 

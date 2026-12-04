@@ -1,8 +1,8 @@
-import {BlobSource,BufferTarget,Conversion,EncodedPacketSink,Input,MP4,Mp4OutputFormat,Output} from 'mediabunny';
+import {BlobSource,BufferTarget,Conversion,EncodedPacketSink,Input,MP4,Mp4OutputFormat,Output,QTFF} from 'mediabunny';
 import {checkShortVideo,maxShortSeconds} from './short-upload-limits.mjs';
 
 export async function trimShortVideo(file,start,end){
-  const input=new Input({formats:[MP4],source:new BlobSource(file)});
+  const input=new Input({formats:[MP4,QTFF],source:new BlobSource(file)});
   try{
     const [video,first,last]=await Promise.all([input.getPrimaryVideoTrack(),input.getFirstTimestamp(),input.computeDuration()]);
     const origin=Math.max(0,first);

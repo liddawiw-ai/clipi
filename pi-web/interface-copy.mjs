@@ -3,6 +3,10 @@ import {serviceCatalog} from './premium-catalog.mjs';
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
   "قص الفيديو": "Trim video",
+  "رفع وتعديل فيديو": "Upload and edit video",
+  "إغلاق أدوات القص": "Close trim controls",
+  "تعذّرت قراءة الفيديو. اختر ملف MP4 أو MOV صالحًا.": "Could not read the video. Choose a valid MP4 or MOV file.",
+  "اضغط «تطبيق القص» لتجهيز فيديو الآيفون للنشر بصيغة MP4.": "Tap Apply trim to prepare your iPhone video as an MP4.",
   "بداية الفيديو": "Start",
   "نهاية الفيديو": "End",
   "مدة الجزء المحدد": "Selected duration",

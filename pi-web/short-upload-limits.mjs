@@ -1,4 +1,4 @@
-import {BlobSource, BufferSource, Input, MP4} from 'mediabunny';
+import {BlobSource, BufferSource, Input, MP4, QTFF} from 'mediabunny';
 
 export const maxShortBytes = 50 * 1024 * 1024;
 export const maxShortSeconds = 180;
@@ -16,9 +16,11 @@ export async function checkShortVideo(file) {
   return seconds > maxShortSeconds ? {error: durationError, status: 422} : null;
 }
 
-export async function shortVideoDuration(file) {
+export const isQuickTimeShort=file=>file?.type==='video/quicktime'||/\.mov$/i.test(file?.name||'');
+
+export async function shortVideoDuration(file,allowQuickTime=false) {
   const source = file instanceof Blob ? new BlobSource(file) : new BufferSource(file);
-  const input = new Input({formats: [MP4], source});
+  const input = new Input({formats:allowQuickTime?[MP4,QTFF]:[MP4],source});
   try {
     if (await input.getPrimaryVideoTrack()) {
       // Some fragmented MP4s start on a positive timestamp. Encoder priming

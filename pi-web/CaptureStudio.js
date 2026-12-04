@@ -37,9 +37,10 @@ export default function CaptureStudio({onMedia,onGallery,onPhotos,onClose}){
  }
  function stop(){if(rec.current?.state==='recording')rec.current.stop();}
  async function record(){if(recording){stop();return}
- if(!ready||!stream.current||typeof MediaRecorder==='undefined'){onGallery(true);return}
+ if(!ready||!stream.current)return;
+ if(typeof MediaRecorder==='undefined'){onGallery(facing);return}
  const type=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t));
- if(!type){onGallery(true);return}
+ if(!type){onGallery(facing);return}
  try{const recorder=new MediaRecorder(stream.current,{mimeType:type,videoBitsPerSecond:1800000,audioBitsPerSecond:96000});rec.current=recorder;chunks.current=[];discard.current=false;let bytes=0;
  recorder.ondataavailable=e=>{if(e.data.size){chunks.current.push(e.data);bytes+=e.data.size;if(bytes>48*1024*1024)stop()}};
  recorder.onerror=()=>{discard.current=true;stop();clearInterval(timer.current);if(alive.current){setRecording(false);setError(ui('تعذّر تسجيل الفيديو'));}};
@@ -64,7 +65,7 @@ export default function CaptureStudio({onMedia,onGallery,onPhotos,onClose}){
  {error&&<p role="status" style={{background:'#101827cc',padding:8}}>{error}</p>}
  <div style={{display:'flex',direction:'ltr',justifyContent:'space-around',alignItems:'center',gap:8}}>
  <PhotoPicker disabled={recording} onPick={files=>onPhotos(files)} style={{background:'#172437dd',border:0,color:'white',padding:10,borderRadius:12}}/>
- <button type="button" aria-label={ui(mode==='photo'?'التقاط صورة':recording?'إيقاف التسجيل':'بدء التسجيل')} disabled={mode==='photo'&&!ready} onClick={mode==='photo'?takePhoto:record} style={{width:76,height:76,border:'4px solid white',borderRadius:'50%',background:'transparent',display:'grid',placeItems:'center'}}><span style={{width:recording?30:57,height:recording?30:57,borderRadius:recording?6:'50%',background:mode==='photo'?'#fff':'#ef394e'}}/></button>
- <button type="button" disabled={recording} onClick={()=>onGallery(false)} style={{background:'#172437dd',border:0,color:'white',padding:10,borderRadius:12}}>{ui('رفع فيديو')}</button>
+ <button type="button" aria-label={ui(mode==='photo'?'التقاط صورة':recording?'إيقاف التسجيل':'بدء التسجيل')} disabled={!ready&&!recording} onClick={mode==='photo'?takePhoto:record} style={{width:76,height:76,border:'4px solid white',borderRadius:'50%',background:'transparent',display:'grid',placeItems:'center'}}><span style={{width:recording?30:57,height:recording?30:57,borderRadius:recording?6:'50%',background:mode==='photo'?'#fff':'#ef394e'}}/></button>
+ <button type="button" disabled={recording} onClick={()=>onGallery(false)} style={{background:'#172437dd',border:0,color:'white',padding:10,borderRadius:12}}>{ui('رفع وتعديل فيديو')}</button>
  </div></div></div>;
 }

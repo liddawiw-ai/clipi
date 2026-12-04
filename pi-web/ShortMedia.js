@@ -115,15 +115,15 @@ export function Player({source, initialVideo, active=true, muted=true, preload='
 export function pickShort(capture=false){
   return new Promise((resolve,reject)=>{
     const input=document.createElement('input');
-    input.type='file';input.accept=capture?'video/*':'video/mp4,.mp4';
-    if(capture)input.setAttribute('capture','environment');
+    input.type='file';input.accept=capture?'video/*':'video/mp4,video/quicktime,.mp4,.mov';
+    if(capture)input.setAttribute('capture',capture==='environment'?'environment':'user');
     input.oncancel=()=>resolve(null);
     input.onchange=async()=>{
       const file=input.files[0];
       if(!file)return resolve(null);
       try {
-        const duration = await shortVideoDuration(file);
-        if (duration===null) throw new Error('تعذّرت قراءة مدة الفيديو. اختر ملف MP4 صالحًا.');
+        const duration = await shortVideoDuration(file,true);
+        if (duration===null) throw new Error('تعذّرت قراءة الفيديو. اختر ملف MP4 أو MOV صالحًا.');
         resolve({file, duration, uri:URL.createObjectURL(file)});
       } catch (error) {
         reject(error);
