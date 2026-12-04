@@ -160,12 +160,13 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     return ()=>back.remove();
   },[writing,policy,studio,trim,crop,effects]);
   if(!ready)return <View style={s.screen}><ActivityIndicator color="#fff"/></View>;
-  if(effects)return <AndroidCameraEffects media={effects.kind} uri={effects.uri} photo={effects.photo}
+  if(effects)return <AndroidCameraEffects media={effects.kind} uri={effects.uri} photo={effects.photo} soundtrack={effects.soundtrack}
     onClose={()=>setEffects(null)}
     onResult={result=>{
       setEffects(null);
       if(!effects.kind){selectMedia(result,effects.text);return;}
       cached.current=null;
+      if(effects.soundtrack){setMusic(null);setMusicFile(null);setMusicMuted(false);setMuted(false);}
       setDraft(effects.kind==='photo'
         ? {photos:photos.map((photo,i)=>i===effects.index?result.photos[0]:photo)}
         : result);
@@ -211,6 +212,8 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
           setEffects(photos?{kind:'photo',photo:photos[index],index}:{kind:'video',uri:draft.uri});
         }}/>}
         {!!musicPreview&&<Action label={musicMuted?'تشغيل الموسيقى':'كتم الموسيقى'} onPress={()=>setMusicMuted(value=>!value)}/>}
+        {!photos&&!!musicPreview&&cameraEffectsAvailable&&<Action label="قص ومزج الموسيقى" disabled={!editable||!!cue}
+          onPress={()=>setEffects({kind:'video',uri:draft.uri,soundtrack:musicPreview})}/>}
         {photos?<><Action label="قص الصورة" disabled={!editable} onPress={()=>setCrop(value=>!value)}/>
           <Action label="تدوير الصورة" disabled={!editable} onPress={()=>editSelectedPhoto('rotate')}/></>:
           <Action label="قص الفيديو" disabled={!editable||!!cue||Platform.OS!=='android'} onPress={openTrim}/>}

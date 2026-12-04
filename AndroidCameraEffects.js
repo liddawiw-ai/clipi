@@ -9,11 +9,16 @@ import {interfaceLocale,ui} from './interface-language.mjs';
 export const cameraEffectsAvailable=Platform.OS==='android'&&!!requireOptionalNativeModule('ClipiCameraEffects');
 const NativeEffects=cameraEffectsAvailable?requireNativeViewManager('ClipiCameraEffects'):null;
 
-export default function AndroidCameraEffects({media,uri,photo,onResult,onClose}){
+export default function AndroidCameraEffects({media,uri,photo,soundtrack,onResult,onClose}){
   const [session,setSession]=useState(null),[error,setError]=useState(false);
   const accepting=useRef(false);
   useEffect(()=>{
-    let active=true,source;
+    let active=true,source,download;
+    async function clean(){
+      for(const file of [source,download]){
+        if(file)await FS.deleteAsync(file,{idempotent:true}).catch(()=>{});
+      }
+    }
     async function prepare(){
       try{
         let input=uri;
@@ -26,13 +31,20 @@ export default function AndroidCameraEffects({media,uri,photo,onResult,onClose})
           await FS.copyAsync({from:uri,to:source});
           input=source;
         }
-        if(active)setSession(JSON.stringify({media,uri:input,language:interfaceLocale(),presets:androidCameraFilterPresets}));
+        let audio=soundtrack;
+        if(audio&&!audio.startsWith('file://')){
+          download=FS.cacheDirectory+'clipi-effects-audio-'+randomUUID();
+          const result=await FS.downloadAsync(audio,download);
+          if(result.status!==200)throw Error();
+          audio=download;
+        }
+        if(active)setSession(JSON.stringify({media,uri:input,soundtrack:audio,language:interfaceLocale(),presets:androidCameraFilterPresets}));
       }catch{if(active)setError(true);}
-      finally{if(!active&&source)await FS.deleteAsync(source,{idempotent:true}).catch(()=>{});}
+      finally{if(!active)await clean();}
     }
     void prepare();
-    return ()=>{active=false;if(source)void FS.deleteAsync(source,{idempotent:true}).catch(()=>{});};
-  },[media,uri,photo]);
+    return ()=>{active=false;void clean();};
+  },[media,uri,photo,soundtrack]);
 
   async function accept({nativeEvent:{kind,uri:result}}){
     if(accepting.current){

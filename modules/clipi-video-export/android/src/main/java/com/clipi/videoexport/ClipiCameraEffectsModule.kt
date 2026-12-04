@@ -31,6 +31,7 @@ private const val ORIGIN = "https://appassets.androidplatform.net"
 private const val HOST = "appassets.androidplatform.net"
 private const val VIDEO_LIMIT = 50L * 1024 * 1024
 private const val PHOTO_LIMIT = 640L * 1024
+private const val AUDIO_LIMIT = 12L * 1024 * 1024
 
 class ClipiCameraEffectsModule : Module() {
   override fun definition() = ModuleDefinition {
@@ -54,6 +55,7 @@ class ClipiCameraEffectsView(context: Context, appContext: AppContext) : ExpoVie
   private var web: WebView? = null
   private var session: String? = null
   private var source: File? = null
+  private var soundtrack: File? = null
   private var kind = ""
   private var bridge: ExportBridge? = null
 
@@ -65,16 +67,14 @@ class ClipiCameraEffectsView(context: Context, appContext: AppContext) : ExpoVie
       val config = JSONObject(value)
       kind = config.optString("media")
       source = if (kind == "photo" || kind == "video") {
-        val uri = Uri.parse(config.getString("uri"))
-        require(uri.scheme == "file")
-        val candidate = File(requireNotNull(uri.path)).canonicalFile
-        val roots = listOf(context.cacheDir.canonicalPath, context.filesDir.canonicalPath)
-        require(roots.any { candidate.path.startsWith(it + File.separator) })
-        require(candidate.isFile && candidate.length() in 1L..(if (kind == "photo") PHOTO_LIMIT else VIDEO_LIMIT))
-        candidate
+        localInput(config.getString("uri"), if (kind == "photo") PHOTO_LIMIT else VIDEO_LIMIT)
       } else {
         require(kind.isEmpty())
         null
+      }
+      soundtrack = config.optString("soundtrack").takeIf { it.isNotBlank() }?.let {
+        require(kind == "video")
+        localInput(it, AUDIO_LIMIT)
       }
       val newWeb = WebView(context)
       web = newWeb
@@ -103,12 +103,18 @@ class ClipiCameraEffectsView(context: Context, appContext: AppContext) : ExpoVie
               WebResourceResponse(if (kind == "photo") "image/jpeg" else "video/mp4", null, file.inputStream())
             }.getOrElse { missing() }
           }
+          if (path == "/soundtrack") {
+            val file = soundtrack ?: return missing()
+            return runCatching { WebResourceResponse("application/octet-stream", null, file.inputStream()) }
+              .getOrElse { missing() }
+          }
           if (!allowedAsset(path)) return missing()
           val mime = when (path.substringAfterLast('.')) {
             "html" -> "text/html"
             "js" -> "application/javascript"
             "css" -> "text/css"
             "wasm" -> "application/wasm"
+            "webp" -> "image/webp"
             else -> "application/octet-stream"
           }
           return runCatching {
@@ -140,15 +146,28 @@ class ClipiCameraEffectsView(context: Context, appContext: AppContext) : ExpoVie
       }
       addView(newWeb, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
       val language = if (config.optString("language") == "ar") "ar" else "en"
-      newWeb.loadUrl("$ORIGIN/index.html?lang=$language&media=$kind")
+      val mix = if (soundtrack != null) "&soundtrack=1" else ""
+      newWeb.loadUrl("$ORIGIN/index.html?lang=$language&media=$kind$mix")
     } catch (_: Exception) {
       dispose()
       post { onFilterError(Unit) }
     }
   }
 
+  private fun localInput(value: String, limit: Long): File {
+    val uri = Uri.parse(value)
+    require(uri.scheme == "file")
+    val candidate = File(requireNotNull(uri.path)).canonicalFile
+    val roots = listOf(context.cacheDir.canonicalPath, context.filesDir.canonicalPath)
+    require(roots.any { candidate.path.startsWith(it + File.separator) })
+    require(candidate.isFile && candidate.length() in 1L..limit)
+    return candidate
+  }
+
   private fun allowedAsset(path: String): Boolean =
     path == "/index.html" || path == "/filters.js" || path == "/filters.css" ||
+      path == "/photo-encoder-v1.js" ||
+      Regex("^/clipi-filters/hair-v1/hair(-fade|-curly|-gray)?\\.webp$").matches(path) ||
       path == "/clipi-filters/v1/face_landmarker.task" ||
       Regex("^/clipi-filters/v1/vision_wasm_(nosimd_)?internal\\.(js|wasm)$").matches(path)
 
@@ -166,6 +185,7 @@ class ClipiCameraEffectsView(context: Context, appContext: AppContext) : ExpoVie
     }
     web = null
     source = null
+    soundtrack = null
   }
 
   override fun onDetachedFromWindow() {

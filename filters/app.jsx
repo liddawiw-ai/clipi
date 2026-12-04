@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
+import SoundtrackStudio from './SoundtrackStudio';
 import {LookPreview,LookStrip,useVideoLookSupport} from './CameraLooks';
 import {changedLook,faceLook,getFaceDetector,naturalLook,renderLookImage,supportedLookCanvas} from './camera-look.mjs';
 import {checkShortVideo,maxShortBytes} from './short-upload-limits.mjs';
@@ -37,6 +38,7 @@ async function sendResult(file,kind){
 function Studio(){
   const [mode,setMode]=useState('photo'),[look,setLook]=useState(naturalLook),[item,setItem]=useState(null);
   const [facing,setFacing]=useState('user'),[mic,setMic]=useState(true),[seconds,setSeconds]=useState(0);
+  const [mirrored,setMirrored]=useState(false);
   const [ready,setReady]=useState(false),[recording,setRecording]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const videoFilters=useVideoLookSupport();
   const [canvasFilters]=useState(supportedLookCanvas);
@@ -65,18 +67,27 @@ function Studio(){
     let current=true;
     setReady(false);
     async function openCamera(){
-      const video={facingMode:{ideal:facing},width:{ideal:720},height:{ideal:1280}};
+      async function access(audio){
+        const size={width:{ideal:720},height:{ideal:1280}};
+        try{return await navigator.mediaDevices.getUserMedia({video:{...size,facingMode:{exact:facing}},audio});}
+        catch(error){
+          if(error.name!=='OverconstrainedError'&&error.name!=='NotFoundError')throw error;
+          if(!current)throw error;
+          return navigator.mediaDevices.getUserMedia({video:{...size,facingMode:{ideal:facing}},audio});
+        }
+      }
       try{
         let handle;
-        try{handle=await navigator.mediaDevices.getUserMedia({video,audio:!permissionDenied.current});}
+        try{handle=await access(!permissionDenied.current);}
         catch(error){
           if(!current)return;
           if(error.name!=='NotAllowedError'&&error.name!=='NotFoundError')throw error;
           permissionDenied.current=true;
-          handle=await navigator.mediaDevices.getUserMedia({video,audio:false});
+          handle=await access(false);
         }
         if(!current){handle.getTracks().forEach(track=>track.stop());return;}
         stream.current=handle;
+        setMirrored((handle.getVideoTracks()[0]?.getSettings().facingMode||facing)==='user');
         for(const track of handle.getAudioTracks())track.enabled=micSetting.current;
         preview.current.srcObject=handle;
         await preview.current.play();
@@ -149,7 +160,7 @@ function Studio(){
     const stop=new AbortController();
     control.current=stop;
     try{
-      const detector=faceLook(look.id)?await getFaceDetector():null;
+      const detector=faceLook(look.id)?await getFaceDetector(look.id):null;
       stop.signal.throwIfAborted();
       let file;
       if(item.kind==='photo'){
@@ -176,11 +187,12 @@ function Studio(){
   const allowsLook=canvasFilters&&(cameraActive?(mode==='photo'||videoFilters):item?.kind==='photo'||videoFilters);
   const backdrop=item?.kind==='photo'?image:item?mediaVideo:preview;
   return <main className="filter-screen">
-    <div className={'filter-preview'+(cameraActive?' capture':'')}>
+    <div className={'filter-preview'+(cameraActive?' capture'+(mirrored?' is-front':''):'')}>
       {cameraActive&&<video ref={preview} muted autoPlay playsInline/>}
       {item?.kind==='photo'&&<img ref={image} src={item.uri} alt=""/>}
       {item?.kind==='video'&&<video ref={mediaVideo} src={item.uri} loop muted autoPlay playsInline/>}
-      {allowsLook&&<LookPreview source={backdrop} value={displayedLook} fit={cameraActive?'cover':'contain'}/>}
+      {allowsLook&&<LookPreview key={cameraActive?facing:item?.uri} source={backdrop} value={displayedLook} fit={cameraActive?'cover':'contain'}
+        onHairScaleChange={busy||recording?undefined:hairScale=>setLook(current=>({...current,hairScale}))}/>}
     </div>
     <div className="filter-top">
       <Button label="الرجوع" glyph="×" disabled={busy} action={()=>native.close()}/>
@@ -208,4 +220,6 @@ function Studio(){
   </main>;
 }
 
-createRoot(document.getElementById('root')).render(<Studio/>);
+createRoot(document.getElementById('root')).render(params.get('soundtrack')==='1'
+  ? <SoundtrackStudio onApply={sendResult} onClose={()=>native.close()}/>
+  : <Studio/>);

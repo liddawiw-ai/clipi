@@ -1,10 +1,13 @@
+import {photoEncoderSource} from '../photo-encoder-source.mjs';
 import {build} from 'esbuild';
 import {createHash} from 'node:crypto';
-import {copyFile,mkdir,writeFile} from 'node:fs/promises';
+import {copyFile,cp,mkdir,writeFile} from 'node:fs/promises';
 
 const assetRoot='modules/clipi-video-export/android/src/main/assets/clipi-effects';
 const modelDir=assetRoot+'/clipi-filters/v1';
 await mkdir(modelDir,{recursive:true});
+await cp('assets/camera-hair',assetRoot+'/clipi-filters/hair-v1',{recursive:true});
+await writeFile(assetRoot+'/photo-encoder-v1.js',await photoEncoderSource());
 await build({
   entryPoints:['filters/app.jsx'],bundle:true,minify:true,format:'esm',target:'chrome100',outfile:assetRoot+'/filters.js',
   loader:{'.js':'jsx'},define:{'process.env.NODE_ENV':'"production"'},

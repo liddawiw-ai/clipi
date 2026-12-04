@@ -1,5 +1,6 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "قص ومزج الموسيقى": "Trim and mix music",
   "تاريخ الميلاد": "Date of birth",
   "اليوم": "Day",
   "الشهر": "Month",

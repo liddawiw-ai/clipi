@@ -17,3 +17,11 @@ body{overscroll-behavior:none}
 .filter-shutter.recording span{width:27px;height:27px;border-radius:7px}
 .filter-status{max-width:440px;margin:5px auto 8px;border-radius:12px;background:#1e1833db;padding:6px 10px}
 .filter-button:disabled,.filter-shutter:disabled{opacity:.55}
+.filter-preview.capture.is-front{transform:scaleX(-1)}
+.soundtrack-studio{height:100%;padding:12px;display:flex;flex-direction:column;gap:12px;overflow-y:auto}
+.soundtrack-studio header{display:flex;align-items:center;gap:12px}
+.soundtrack-studio video{width:100%;height:37vh;min-height:150px;object-fit:contain;background:#07080a;border-radius:12px}
+.soundtrack-adjust{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.soundtrack-adjust label{display:grid;gap:5px;padding:8px;border-radius:10px;background:#201e2d;font-size:14px}
+.soundtrack-adjust input{width:100%;margin:0;accent-color:#f2d0e8}
+.soundtrack-adjust output{color:#f2d0e8}

@@ -1,6 +1,8 @@
 import {BlobSource,BufferTarget,Conversion,Input,MP4,WEBM,Mp4OutputFormat,Output} from 'mediabunny';
 import {createLookRenderer,faceLook} from './camera-look.mjs';
 import {checkShortVideo} from './short-upload-limits.mjs';
+import {exportPortableShortLook} from './short-look-portable.mjs';
+import {prepareHairPhoto} from './camera-hair.mjs';
 
 export async function exportShortLook(file,look,signal,detector){
   const input=new Input({formats:[MP4,WEBM],source:new BlobSource(file)});
@@ -9,13 +11,24 @@ export async function exportShortLook(file,look,signal,detector){
   signal.addEventListener('abort',cancel,{once:true});
   try{
     const source=await input.getPrimaryVideoTrack();
-    if(!source||!await source.canDecode())throw Error('المتصفح لا يدعم حفظ الفلتر على هذا الفيديو');
+    if(!source)throw Error('المتصفح لا يدعم حفظ الفلتر على هذا الفيديو');
+    const native=typeof VideoEncoder==='function'&&typeof VideoDecoder==='function'
+      &&(await VideoEncoder.isConfigSupported({codec:'avc1.42001f',width:720,height:1280,bitrate:1800000,framerate:30}).catch(()=>null))?.supported
+      &&await source.canDecode();
+    if(faceLook(look.id)&&!detector)throw Error('تعذّرت معاينة الفلتر');
+    await prepareHairPhoto(look.id);
+    signal.throwIfAborted();
+    if(!native){
+      const result=await exportPortableShortLook(file,look,signal,detector,input);
+      const problem=await checkShortVideo(result);
+      if(problem)throw Error(problem.error);
+      return result;
+    }
     const [width,height]=await Promise.all([source.getDisplayWidth(),source.getDisplayHeight()]);
     const scale=Math.min(1,1280/Math.max(width,height));
     const canvas=document.createElement('canvas');
     canvas.width=Math.max(2,Math.floor(width*scale/2)*2);
     canvas.height=Math.max(2,Math.floor(height*scale/2)*2);
-    if(faceLook(look.id)&&!detector)throw Error('تعذّرت معاينة الفلتر');
     signal.throwIfAborted();
     const render=createLookRenderer(canvas,detector);
     let foundFace=false;

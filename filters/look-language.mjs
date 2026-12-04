@@ -1,4 +1,10 @@
 const english={
+  'قص ومزج الموسيقى':'Trim and mix music','بداية الموسيقى':'Music start','نهاية الموسيقى':'Music end',
+  'مستوى الموسيقى':'Music volume','الصوت الأصلي':'Original audio','تطبيق مزج الموسيقى':'Apply audio mix',
+  'تعذّر تحميل الأغنية أو الفيديو':'Could not load music or video','تعذّر قراءة الأغنية':'Could not read the song',
+  'تعذّر مزج الموسيقى':'Could not mix the soundtrack',
+  'اختر بداية ونهاية صالحتين للموسيقى':'Choose a valid start and end for the music',
+  'حرّك إصبعين لتغيير حجم الشعر':'Pinch to resize the hair',
   'فلاتر الكاميرا':'Camera filters','الإضاءة':'Brightness',
   'درجة التأثير':'Effect intensity','تعذّرت معاينة الفلتر':'Could not preview filter','جارٍ تجهيز الفلتر…':'Loading filter…',
   'المتصفح لا يدعم حفظ الفلتر على هذا الفيديو':'This video cannot be processed on this device',
