@@ -15,13 +15,45 @@ const protectedFeatures=[
   [362,398,384,385,386,387,388,466,263,249,390,373,374,380,381,382],
   outerLips,
 ];
+const makeupProtectedFeatures=[
+  ...protectedFeatures,
+  [70,63,105,66,107,55,65,52,53,46],
+  [336,296,334,293,300,276,283,282,295,285],
+  [98,97,2,326,327,294,4,64],
+];
+const makeupForeheadEdge=new Map([[10,.11],[109,.10],[67,.082],[103,.047],[54,.018],
+  [338,.10],[297,.082],[332,.047],[284,.018]]);
 const features=[
   [[33,133,159,145],.78,.085],[[362,263,386,374],.78,.085],
   [[61,291,0,17],.63,.094],[[98,327,1,2],.64,.085],
 ];
-const faceEffects=new Set(['soft','clear','makeup','glam','mustache','glasses','age','rabbit','dog','cat','monkey']);
+const makeupStyles={
+  makeup:{
+    blush:['rgba(233,132,145,','rgba(208,106,129,',.19],
+    glow:['rgba(255,222,211,',.20],
+    shadow:['rgba(165,98,123,',.46],shimmer:'rgba(254,191,202,',
+    liner:['58,38,52',.49,.034],
+    lip:['#b75c76','#d18195','#a54e6b'],lipOpacity:.32,lipSheen:.22,
+  },
+  'makeup-velvet':{
+    blush:['rgba(211,137,99,','rgba(190,116,87,',.20],
+    glow:['rgba(249,206,157,',.10],
+    shadow:['rgba(136,88,66,',.59],shimmer:'rgba(236,177,129,',
+    liner:['55,35,27',.57,.040],
+    lip:['#a45646','#ba735b','#914637'],lipOpacity:.39,lipSheen:.07,
+  },
+  glam:{
+    blush:['rgba(193,89,123,','rgba(158,63,108,',.22],
+    glow:['rgba(247,206,214,',.17],
+    shadow:['rgba(88,47,108,',.79],shimmer:'rgba(237,163,208,',
+    liner:['51,24,57',.80,.063],
+    lip:['#873158','#ad5282','#73264e'],lipOpacity:.49,lipSheen:.19,
+  },
+};
+const faceEffects=new Set(['soft','clear','mustache','glasses','age','rabbit','dog','cat','monkey']);
 
-export const faceLook=id=>faceEffects.has(id)||isHairLook(id);
+export const isMakeupLook=id=>Object.hasOwn(makeupStyles,id);
+export const faceLook=id=>faceEffects.has(id)||isHairLook(id)||isMakeupLook(id);
 
 function feather(ctx,x,y,rx,ry,angle,color,strength){
   ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(rx,ry);
@@ -50,26 +82,34 @@ function offset(origin,angle,x,y){
   return {x:origin.x+x*cos-y*sin,y:origin.y+x*sin+y*cos};
 }
 
-function fullFaceSkinMask(ctx,at,span,scale){
+function fullFaceSkinMask(ctx,at,span,scale,makeupSkin){
   const scaled=id=>{
     const {x,y}=at(id);
     return {x:x*scale,y:y*scale};
   };
-  const edge=Math.max(1,span*scale*.035);
+  const forehead=at(10),brow=at(8),up=Math.atan2(forehead.y-brow.y,forehead.x-brow.x);
+  const outlinePoint=makeupSkin?id=>{
+    const p=scaled(id);
+    return offset(p,up,span*scale*(makeupForeheadEdge.get(id)??0),0);
+  }:scaled;
+  const edge=Math.max(1,span*scale*(makeupSkin?.065:.035));
+  const featureEdge=Math.max(1,span*scale*.035);
   ctx.save();
   ctx.fillStyle='#fff';
   ctx.lineJoin='round';
-  ctx.beginPath();outline(ctx,faceOval,scaled);ctx.fill();
+  ctx.beginPath();outline(ctx,faceOval,outlinePoint);ctx.fill();
   ctx.globalCompositeOperation='destination-out';
   ctx.strokeStyle='#fff';
+  if(makeupSkin){ctx.shadowColor='#000';ctx.shadowBlur=edge*1.9;}
   for(const [width,opacity] of [[2,.19],[1.4,.32],[.8,.53],[.3,.86]]){
     ctx.lineWidth=edge*width;ctx.globalAlpha=opacity;ctx.stroke();
   }
-  for(const feature of protectedFeatures){
+  ctx.shadowBlur=0;
+  for(const feature of makeupSkin?makeupProtectedFeatures:protectedFeatures){
     ctx.beginPath();outline(ctx,feature,scaled);
-    ctx.lineWidth=edge*1.55;ctx.globalAlpha=.22;ctx.stroke();
-    ctx.lineWidth=edge*.94;ctx.globalAlpha=.46;ctx.stroke();
-    ctx.lineWidth=edge*.48;ctx.globalAlpha=1;ctx.stroke();ctx.fill();
+    ctx.lineWidth=featureEdge*1.55;ctx.globalAlpha=.22;ctx.stroke();
+    ctx.lineWidth=featureEdge*.94;ctx.globalAlpha=.46;ctx.stroke();
+    ctx.lineWidth=featureEdge*.48;ctx.globalAlpha=1;ctx.stroke();ctx.fill();
   }
   ctx.restore();
 }
@@ -78,7 +118,8 @@ function createSkinSmoother(){
   const softened=document.createElement('canvas'),mask=document.createElement('canvas');
   const lowResolution=document.createElement('canvas'),small=lowResolution.getContext('2d');
   const pix=softened.getContext('2d'),alpha=mask.getContext('2d');
-  return (ctx,canvas,at,span,angle,amount,clear)=>{
+  return (ctx,canvas,at,span,angle,amount,mode)=>{
+    const makeupSkin=mode==='makeup',fullFace=mode!=='soft';
     const scale=Math.min(.57,430/Math.max(canvas.width,canvas.height));
     const width=Math.max(1,Math.round(canvas.width*scale)),height=Math.max(1,Math.round(canvas.height*scale));
     for(const layer of [softened,mask]){
@@ -86,11 +127,11 @@ function createSkinSmoother(){
     }
     pix.clearRect(0,0,width,height);
     pix.save();
-    const radius=Math.max(.85,span*.022*scale);
+    const radius=Math.max(.85,span*(makeupSkin?.044:.022)*scale);
     if(typeof pix.filter==='string'){
       pix.filter='blur('+radius+'px)';
       pix.drawImage(canvas,0,0,width,height);
-    }else if(clear){
+    }else if(fullFace){
       const reducedWidth=Math.max(1,Math.round(width/(radius*1.5)));
       const reducedHeight=Math.max(1,Math.round(height/(radius*1.5)));
       if(lowResolution.width!==reducedWidth||lowResolution.height!==reducedHeight){
@@ -103,8 +144,8 @@ function createSkinSmoother(){
     }
     pix.restore();
     alpha.clearRect(0,0,width,height);
-    if(clear){
-      fullFaceSkinMask(alpha,at,span,scale);
+    if(fullFace){
+      fullFaceSkinMask(alpha,at,span,scale,makeupSkin);
     }else{
       for(const [id,rx,ry] of skinAreas){
         const p=at(id);
@@ -119,41 +160,79 @@ function createSkinSmoother(){
     }
     pix.save();pix.globalCompositeOperation='destination-in';pix.drawImage(mask,0,0);pix.restore();
     ctx.save();
-    ctx.globalAlpha=(clear?.59:.82)*amount;
+    ctx.globalAlpha=(makeupSkin?.90:fullFace?.59:.82)*amount;
     ctx.drawImage(softened,0,0,canvas.width,canvas.height);
-    if(clear){
-      alpha.save();alpha.globalCompositeOperation='source-in';alpha.fillStyle='#ffe7d4';
+    if(fullFace){
+      alpha.save();alpha.globalCompositeOperation='source-in';alpha.fillStyle=makeupSkin?'#f8e0d0':'#ffe7d4';
       alpha.fillRect(0,0,width,height);alpha.restore();
-      ctx.globalCompositeOperation='screen';ctx.globalAlpha=.16*amount;
+      ctx.globalCompositeOperation='screen';ctx.globalAlpha=(makeupSkin?.23:.16)*amount;
       ctx.drawImage(mask,0,0,canvas.width,canvas.height);
     }
     ctx.restore();
   };
 }
 
-function makeup(ctx,at,span,tilt,amount,glam){
+function makeup(ctx,at,span,tilt,amount,style){
   ctx.save();
-  ctx.globalCompositeOperation='soft-light';
-  for(const [center,outer] of [[205,187],[425,411]]){
-    const p=at(center),q=at(outer),cheek=midpoint(p,q);
-    feather(ctx,p.x,p.y,span*.168,span*.102,tilt,glam?'rgba(218,92,133,':'rgba(219,119,130,',(.67+.18*glam)*amount);
-    feather(ctx,cheek.x,cheek.y-span*.026,span*.15,span*.068,tilt,'rgba(252,216,183,',(.36+.24*glam)*amount);
-    feather(ctx,cheek.x,cheek.y+span*.038,span*.155,span*.052,tilt,'rgba(102,57,55,',.28*amount);
+  ctx.beginPath();outline(ctx,faceOval,at);ctx.clip();
+  for(const [inner,outer,side] of [[205,187,-1],[425,411,1]]){
+    const cheek=midpoint(at(inner),at(outer));
+    const blush=offset(cheek,tilt,0,-span*.032);
+    const angle=tilt+side*.27;
+    ctx.globalCompositeOperation='soft-light';
+    feather(ctx,blush.x,blush.y,span*.20,span*.103,angle,style.blush[0],.79*amount);
+    ctx.globalCompositeOperation='source-over';
+    feather(ctx,blush.x,blush.y,span*.188,span*.088,angle,style.blush[1],style.blush[2]*amount);
+    const glow=offset(blush,tilt,0,-span*.041);
+    ctx.globalCompositeOperation='screen';
+    feather(ctx,glow.x,glow.y,span*.125,span*.044,angle,style.glow[0],style.glow[1]*amount);
   }
-  for(const [upper,inner,outer] of [[159,133,33],[386,362,263]]){
-    const p=at(upper),innerCorner=at(inner),outerCorner=at(outer),width=separation(innerCorner,outerCorner);
-    feather(ctx,p.x,p.y-span*.041,width*.66,span*.039,tilt,'rgba(112,75,95,',(.42+.26*glam)*amount);
-    feather(ctx,innerCorner.x,innerCorner.y-span*.015,width*.20,span*.024,tilt,'rgba(255,224,190,',.29*amount);
+  for(const lid of [[33,246,161,160,159,158,157,173,133],[263,466,388,387,386,385,384,398,362]]){
+    const lashes=lid.map(at),outer=lashes[0],inner=lashes.at(-1),middle=lashes[4];
+    const width=separation(outer,inner);
+    if(width<span*.04)continue;
+    const height=Math.min(span*.050,width*.26);
+    ctx.save();
+    ctx.beginPath();
+    lashes.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+    const arch=offset(middle,tilt,0,-height*2.5);
+    ctx.quadraticCurveTo(arch.x,arch.y,outer.x,outer.y);
+    ctx.closePath();ctx.clip();
+    const shadow=offset(midpoint(outer,middle),tilt,0,-height*.62);
+    ctx.globalCompositeOperation='multiply';
+    feather(ctx,shadow.x,shadow.y,width*.65,height*1.35,tilt,style.shadow[0],style.shadow[1]*amount);
+    const highlight=offset(midpoint(inner,middle),tilt,0,-height*.56);
+    ctx.globalCompositeOperation='screen';
+    feather(ctx,highlight.x,highlight.y,width*.46,height*.69,tilt,style.shimmer,.24*amount);
+    ctx.globalCompositeOperation='multiply';
+    ctx.beginPath();
+    lashes.forEach((p,i)=>{
+      const edge=offset(p,tilt,0,-Math.max(.5,span*.003));
+      if(i)ctx.lineTo(edge.x,edge.y);else ctx.moveTo(edge.x,edge.y);
+    });
+    ctx.lineCap='round';
+    ctx.lineWidth=Math.max(.65,width*style.liner[2]);
+    ctx.strokeStyle='rgba('+style.liner[0]+','+(style.liner[1]*amount)+')';
+    ctx.stroke();
+    ctx.restore();
   }
   const top=at(0),bottom=at(17);
+  if(separation(top,bottom)<1){ctx.restore();return;}
   const tint=ctx.createLinearGradient(top.x,top.y,bottom.x,bottom.y);
-  tint.addColorStop(0,'rgba(164,45,85,'+(.65*amount)+')');
-  tint.addColorStop(.60,'rgba(205,87,126,'+(.72*amount)+')');
-  tint.addColorStop(1,'rgba(142,43,79,'+(.61*amount)+')');
+  tint.addColorStop(0,style.lip[0]);
+  tint.addColorStop(.58,style.lip[1]);
+  tint.addColorStop(1,style.lip[2]);
   ctx.beginPath();outline(ctx,outerLips,at);outline(ctx,innerLips,at);
-  ctx.fillStyle=tint;ctx.fill('evenodd');
-  ctx.globalCompositeOperation='source-over';ctx.globalAlpha=(.13+.23*glam)*amount;
+  ctx.fillStyle=tint;ctx.globalCompositeOperation='soft-light';
+  ctx.globalAlpha=.56*amount;ctx.fill('evenodd');
+  ctx.globalCompositeOperation='source-over';ctx.globalAlpha=style.lipOpacity*amount;
   ctx.fill('evenodd');
+  ctx.clip('evenodd');
+  const sheen=midpoint(at(14),bottom);
+  ctx.globalCompositeOperation='screen';
+  ctx.globalAlpha=1;
+  feather(ctx,sheen.x,sheen.y,separation(at(61),at(291))*.31,
+    Math.max(1,separation(at(14),bottom)*.52),tilt,'rgba(250,201,181,',style.lipSheen*amount);
   ctx.restore();
 }
 
@@ -447,11 +526,11 @@ export function createFaceEffects(){
     const tilt=Math.atan2(right.y-left.y,right.x-left.x);
     if(span<2)return false;
     const {id,intensity}=look;
-    if(id==='soft'||id==='clear'||id==='makeup'||id==='glam'){
+    if(id==='soft'||id==='clear'||isMakeupLook(id)){
       smooth??=createSkinSmoother();
       const retouchOnly=id==='soft'||id==='clear';
-      smooth(ctx,canvas,at,span,tilt,intensity*(retouchOnly?1:.64),id==='clear');
-      if(!retouchOnly)makeup(ctx,at,span,tilt,intensity,Number(id==='glam'));
+      smooth(ctx,canvas,at,span,tilt,intensity,retouchOnly?id:'makeup');
+      if(!retouchOnly)makeup(ctx,at,span,tilt,intensity,makeupStyles[id]);
     }else if(id==='age'){
       age(ctx,at,span,tilt,intensity);
     }else if(id==='glasses'){
