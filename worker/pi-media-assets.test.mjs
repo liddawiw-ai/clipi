@@ -2,6 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from './worker.mjs';
 
+test('Pi serves all four photographic camera assets through the Worker',async()=>{
+  const root='https://example.test/clipi-filters/hair-v1/';
+  const env={PI_GIFTS_NETWORK:'mainnet',CLIPI_APP:{fetch(request){
+    return new Response(request.method==='GET'?'photo':null,{headers:{'Content-Type':'image/webp'}});
+  }}};
+  for(const id of ['hair','hair-fade','hair-curly','hair-gray']){
+    const url=root+id+'.webp';
+    const response=await worker.fetch(new Request(url),env);
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('Content-Type'),'image/webp');
+    assert.equal(await response.text(),'photo');
+    const head=await worker.fetch(new Request(url,{method:'HEAD'}),env);
+    assert.equal(head.status,200);
+    assert.equal(await head.text(),'');
+  }
+  assert.equal((await worker.fetch(new Request(root+'other.webp'),env)).status,404);
+});
+
 test('Pi serves immutable versioned media and preserves partial, missing and HEAD responses',async ()=>{
   const root='https://example.test';
   const path='/pi-assets/test-ABCDEFG2.mp3';

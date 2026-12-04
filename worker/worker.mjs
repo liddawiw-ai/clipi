@@ -95,7 +95,8 @@ export default {
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/clipi-music\/(?:olive|morning|amber)\.wav$/.test(path))
       return env.CLIPI_APP.fetch(request);
     if (env.CLIPI_APP && ['GET','HEAD'].includes(request.method) &&
-      (path==='/clipi-short-look.js'||/^\/clipi-filters\/v1\/(?:face_landmarker\.task|vision_wasm_(?:nosimd_)?internal\.(?:js|wasm))$/.test(path))) {
+      (path==='/clipi-short-look.js'||/^\/clipi-filters\/v1\/(?:face_landmarker\.task|vision_wasm_(?:nosimd_)?internal\.(?:js|wasm))$/.test(path)
+        ||/^\/clipi-filters\/hair-v1\/hair(?:-fade|-curly|-gray)?\.webp$/.test(path))) {
       return env.CLIPI_APP.fetch(request);
     }
     if (env.CLIPI_APP && ['GET','HEAD'].includes(request.method) && /^\/pi-assets\/[\w.-]+-[A-Z2-7]{8}\.(?:jpg|png|gif|mp3)$/.test(path)) {
