@@ -4,8 +4,14 @@ const skinAreas=[
   [151,.24,.11],[54,.13,.086],[284,.13,.086],
   [205,.189,.126],[425,.189,.126],[187,.111,.102],[411,.111,.102],[175,.104,.056],
 ];
-const clearAreas=[
-  ...skinAreas,[4,.095,.09],[195,.085,.12],[50,.115,.083],[280,.115,.083],
+const faceOval=[
+  10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,
+  152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109,
+];
+const protectedFeatures=[
+  [33,246,161,160,159,158,157,173,133,155,154,153,145,144,163,7],
+  [362,398,384,385,386,387,388,466,263,249,390,373,374,380,381,382],
+  outerLips,
 ];
 const features=[
   [[33,133,159,145],.78,.085],[[362,263,386,374],.78,.085],
@@ -42,6 +48,30 @@ function offset(origin,angle,x,y){
   return {x:origin.x+x*cos-y*sin,y:origin.y+x*sin+y*cos};
 }
 
+function fullFaceSkinMask(ctx,at,span,scale){
+  const scaled=id=>{
+    const {x,y}=at(id);
+    return {x:x*scale,y:y*scale};
+  };
+  const edge=Math.max(1,span*scale*.035);
+  ctx.save();
+  ctx.fillStyle='#fff';
+  ctx.lineJoin='round';
+  ctx.beginPath();outline(ctx,faceOval,scaled);ctx.fill();
+  ctx.globalCompositeOperation='destination-out';
+  ctx.strokeStyle='#fff';
+  for(const [width,opacity] of [[2,.19],[1.4,.32],[.8,.53],[.3,.86]]){
+    ctx.lineWidth=edge*width;ctx.globalAlpha=opacity;ctx.stroke();
+  }
+  for(const feature of protectedFeatures){
+    ctx.beginPath();outline(ctx,feature,scaled);
+    ctx.lineWidth=edge*1.55;ctx.globalAlpha=.22;ctx.stroke();
+    ctx.lineWidth=edge*.94;ctx.globalAlpha=.46;ctx.stroke();
+    ctx.lineWidth=edge*.48;ctx.globalAlpha=1;ctx.stroke();ctx.fill();
+  }
+  ctx.restore();
+}
+
 function createSkinSmoother(){
   const softened=document.createElement('canvas'),mask=document.createElement('canvas');
   const lowResolution=document.createElement('canvas'),small=lowResolution.getContext('2d');
@@ -54,7 +84,7 @@ function createSkinSmoother(){
     }
     pix.clearRect(0,0,width,height);
     pix.save();
-    const radius=Math.max(.85,span*(clear?.037:.022)*scale);
+    const radius=Math.max(.85,span*.022*scale);
     if(typeof pix.filter==='string'){
       pix.filter='blur('+radius+'px)';
       pix.drawImage(canvas,0,0,width,height);
@@ -71,23 +101,31 @@ function createSkinSmoother(){
     }
     pix.restore();
     alpha.clearRect(0,0,width,height);
-    for(const [id,rx,ry] of clear?clearAreas:skinAreas){
-      const p=at(id);
-      const coverage=clear?1.18:1;
-      feather(alpha,p.x*scale,p.y*scale,rx*span*scale*coverage,ry*span*scale*coverage,angle,'rgba(255,255,255,',.93);
-    }
-    alpha.save();alpha.globalCompositeOperation='destination-out';
-    for(const [[left,right,top,bottom],width,height] of features){
-      const a=at(left),b=at(right),center=midpoint(midpoint(a,b),midpoint(at(top),at(bottom)));
-      feather(alpha,center.x*scale,center.y*scale,Math.max(span*.045,separation(a,b)*width)*scale,height*span*scale,angle,'rgba(255,255,255,',1);
-    }
-    alpha.restore();
     if(clear){
-      pix.save();pix.globalCompositeOperation='screen';pix.fillStyle='#ffe7d43d';
-      pix.fillRect(0,0,width,height);pix.restore();
+      fullFaceSkinMask(alpha,at,span,scale);
+    }else{
+      for(const [id,rx,ry] of skinAreas){
+        const p=at(id);
+        feather(alpha,p.x*scale,p.y*scale,rx*span*scale,ry*span*scale,angle,'rgba(255,255,255,',.93);
+      }
+      alpha.save();alpha.globalCompositeOperation='destination-out';
+      for(const [[left,right,top,bottom],width,height] of features){
+        const a=at(left),b=at(right),center=midpoint(midpoint(a,b),midpoint(at(top),at(bottom)));
+        feather(alpha,center.x*scale,center.y*scale,Math.max(span*.045,separation(a,b)*width)*scale,height*span*scale,angle,'rgba(255,255,255,',1);
+      }
+      alpha.restore();
     }
     pix.save();pix.globalCompositeOperation='destination-in';pix.drawImage(mask,0,0);pix.restore();
-    ctx.save();ctx.globalAlpha=(clear?.96:.82)*amount;ctx.drawImage(softened,0,0,canvas.width,canvas.height);ctx.restore();
+    ctx.save();
+    ctx.globalAlpha=(clear?.59:.82)*amount;
+    ctx.drawImage(softened,0,0,canvas.width,canvas.height);
+    if(clear){
+      alpha.save();alpha.globalCompositeOperation='source-in';alpha.fillStyle='#ffe7d4';
+      alpha.fillRect(0,0,width,height);alpha.restore();
+      ctx.globalCompositeOperation='screen';ctx.globalAlpha=.16*amount;
+      ctx.drawImage(mask,0,0,canvas.width,canvas.height);
+    }
+    ctx.restore();
   };
 }
 
