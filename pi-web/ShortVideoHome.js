@@ -3,13 +3,15 @@ import {checkShortVideo} from './short-upload-limits.mjs';
 import PhotoSlideshow,{PhotoPicker} from './PhotoSlideshow';
 import OfficialFollow from './OfficialFollow';
 import CaptureStudio from './CaptureStudio';
+import {LookPreview,LookStrip,useVideoLookSupport} from './CameraLooks';
+import {changedLook,faceLook,getFaceDetector,naturalLook,supportedLookCanvas} from './camera-look.mjs';
 import {readShortDraft,saveShortDraft,clearShortDraft} from './ShortDraft';
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {useClipLike} from './useClipLike';
 import {shortProfile} from './photo';
 import {PolicyModal} from './PolicySheet';
 import React,{useEffect,useRef,useState} from 'react';
-import {FlatList,Platform,Pressable,StyleSheet,Text,TextInput,useWindowDimensions,View} from 'react-native';
+import {FlatList,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,useWindowDimensions,View} from 'react-native';
 import ShortCommentsSheet,{ShortAvatar} from './ShortCommentsSheet';
 import VideoTapSurface from './VideoTapSurface';
 import DeleteVideoDialog from './DeleteVideoDialog';
@@ -361,10 +363,11 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   const [cues,setCues]=useState([]),[cueText,setCueText]=useState(''),[editingCues,setEditingCues]=useState(false),[cueAt,setCueAt]=useState(0);
   const [draft,setDraft]=useState(null),[title,setTitle]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
   const [muted,setMuted]=useState(true),[overlay,setOverlay]=useState(''),[studio,setStudio]=useState(true);
-  const playerRef=useRef(null);
+  const playerRef=useRef(null),lookExport=useRef(null);
+  const [look,setLook]=useState(naturalLook),[filters]=useState(supportedLookCanvas),videoFilters=useVideoLookSupport();
   const [accepted,setAccepted]=useState(false),[policy,setPolicy]=useState(null);
   const job=useRef(null),lock=useRef(false),alive=useRef(true);
-  useEffect(()=>{alive.current=true;return ()=>{alive.current=false;};},[]);
+  useEffect(()=>{alive.current=true;return ()=>{alive.current=false;lookExport.current?.abort();};},[]);
   useEffect(()=>()=>{if(draft)releaseDraft(draft);},[draft]);
   const [restoring,setRestoring]=useState(true),[retryUpload,setRetryUpload]=useState(false);
   const cached=useRef(null);
@@ -376,14 +379,14 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       if(!current){if(value?.draft)releaseDraft(value.draft);return;}
       if(value){
         cached.current=value.draft;setDraft(value.draft);setTitle(value.title||'');setCues(value.cues||[]);setOverlay(value.overlay||'');
-        job.current=value.job||null;setAccepted(!!value.accepted);setRetryUpload(!!value.attempted);
+        setLook(value.look||naturalLook);job.current=value.job||null;setAccepted(!!value.accepted);setRetryUpload(!!value.attempted);
         setNotice(appText('تم استرجاع مسودتك'));setStudio(false);
       }
     }).catch(()=>{if(current)setNotice(appText('تعذّرت قراءة المسودة المحلية'))}).finally(()=>{if(current)setRestoring(false)});
     return ()=>{current=false};
   },[uid]);
-  async function persist(attempted){
-    const media=await saveShortDraft(uid,cached.current||draft,{title,cues,overlay,accepted,job:job.current,attempted});
+  async function persist(attempted,source=job.current&&cached.current||draft,filter=job.current?naturalLook:look){
+    const media=await saveShortDraft(uid,source,{title,cues,overlay,accepted,job:job.current,attempted,look:filter});
     cached.current=media;
   }
   async function keepDraft(){
@@ -398,7 +401,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     lock.current=true;setBusy(true);
     try{
       await clearShortDraft(uid);
-      if(alive.current){cached.current=null;sourceFile.current=null;setMusic(null);job.current=null;setDraft(null);setTitle('');setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setRetryUpload(false);setNotice('');}
+      if(alive.current){cached.current=null;sourceFile.current=null;setMusic(null);setLook(naturalLook);job.current=null;setDraft(null);setTitle('');setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setRetryUpload(false);setNotice('');}
     }catch(e){if(alive.current)setNotice(uiError(e))}
     finally{lock.current=false;if(alive.current)setBusy(false)}
   }
@@ -409,8 +412,10 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   }
   const [photos,setPhotos]=useState(null),[musicOpen,setMusicOpen]=useState(false),[music,setMusic]=useState(null);
   const sourceFile=useRef(null);
-  function photoOrVideo(media){
-    sourceFile.current=null;setMusic(null);acceptMedia(media);
+  const [photoLook,setPhotoLook]=useState(naturalLook);
+  function choosePhotos(files,filter=naturalLook){setPhotos(files);setPhotoLook(filter);}
+  function photoOrVideo(media,filter=naturalLook){
+    sourceFile.current=null;setMusic(null);setLook(filter);acceptMedia(media);
   }
   function setMixedDraft(file){
     cached.current=null;
@@ -436,24 +441,38 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     if(lock.current||!draft||!accepted||!uid)return;
     lock.current=true;setBusy(true);setNotice('');
     try{
-      await persist(true);
+      let media=job.current&&cached.current||draft;
+      if(!job.current&&changedLook(look)){
+        await persist(false,draft,look);
+        setNotice(appText('جارٍ حفظ الفلتر على الفيديو…'));
+        const controller=new AbortController();
+        lookExport.current=controller;
+        const {exportShortLook}=await import('/clipi-short-look.js');
+        const detector=faceLook(look.id)?await getFaceDetector():null;
+        const file=await exportShortLook(draft.file,look,controller.signal,detector);
+        if(!alive.current)return;
+        media={file};
+      }
+      await persist(true,media,naturalLook);
       const token=await getToken();
       if(!job.current)job.current=(await request('/account-number',{op:'shortPrepare',title,cues,overlay,profile:await shortProfile(viewer)})).id;
-      await persist(true);
-      await uploadFile(endpoint+'/shorts/media/'+job.current,cached.current||draft,token);
+      await persist(true,media,naturalLook);
+      await uploadFile(endpoint+'/shorts/media/'+job.current,media,token);
       await clearShortDraft(uid);
       if(alive.current)onDone(job.current);
     }catch(e){if(alive.current){setRetryUpload(true);setNotice(uiError(e,'تعذّر نشر الفيديو'));}}
-    finally{lock.current=false;if(alive.current)setBusy(false);}
+    finally{lookExport.current=null;lock.current=false;if(alive.current)setBusy(false);}
   }
-  if(photos)return <PhotoSlideshow files={photos} onPick={setPhotos} onBack={()=>setPhotos(null)}
+  if(photos)return <PhotoSlideshow files={photos} initialLook={photoLook} onPick={choosePhotos} onBack={()=>setPhotos(null)}
     onMedia={media=>{setPhotos(null);photoOrVideo(media)}}/>;
-  if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onPhotos={setPhotos} onClose={onClose}/>;
-  return <View style={s.screen}>{draft&&<View style={[s.screen,s.preview]}><Player source={draft.uri} fit="contain" active={!editingCues&&!policy&&!musicOpen} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>{!!overlay&&<div dir="auto" style={{position:'absolute',top:'36%',left:'10%',right:'10%',textAlign:'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:22,fontWeight:700,color:'#fff',textShadow:'0 2px 6px #000',pointerEvents:'none'}}>{overlay}</div>}<div className="clipi-upload-audio"><SoundControl {...{playerRef,muted,setMuted}}/></div></View>}
-    <View style={[s.panel,!draft&&s.emptyUpload]}><Text style={s.lightTitle}>{appText("رفع فيديو قصير")}</Text>
+  if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onPhotos={choosePhotos} onClose={onClose}/>;
+  return <View style={s.screen}>{draft&&<View style={[s.screen,s.preview]}><Player source={draft.uri} fit="contain" active={!editingCues&&!policy&&!musicOpen} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>{filters&&<LookPreview key={draft.uri} source={playerRef} value={look}/>}{!!overlay&&<div dir="auto" style={{position:'absolute',top:'36%',left:'10%',right:'10%',textAlign:'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:22,fontWeight:700,color:'#fff',textShadow:'0 2px 6px #000',pointerEvents:'none'}}>{overlay}</div>}<div className="clipi-upload-audio"><SoundControl {...{playerRef,muted,setMuted}}/></div></View>}
+    <ScrollView style={[s.panel,!draft&&s.emptyUpload]} contentContainerStyle={s.panelContent}>
+    {filters&&draft&&(videoFilters||changedLook(look))&&<LookStrip value={look} onChange={setLook} disabled={busy||!!job.current}/>}
+    <Text style={s.lightTitle}>{appText("رفع فيديو قصير")}</Text>
     <Text style={s.label}>{appText("MP4 · حتى ٣ دقائق و٥٠ ميغابايت")}</Text>
     <Button label={draft?appText('اختيار فيديو آخر'):appText('اختيار فيديو من الجهاز')} disabled={busy||restoring} onPress={()=>choose(false)}/>
-    {draft?.file?.name==='clipi-photos.mp4'&&<PhotoPicker label="اختيار صور أخرى" disabled={busy} onPick={setPhotos}/>}
+    {draft?.file?.name==='clipi-photos.mp4'&&<PhotoPicker label="اختيار صور أخرى" disabled={busy} onPick={choosePhotos}/>}
     <Button label={appText('رجوع للكاميرا')} disabled={busy||restoring} onPress={()=>setStudio(true)}/>
     {draft&&<Button label={appText(music?'تعديل الأغنية':'إضافة أغنية')} disabled={busy||!!job.current} onPress={()=>setMusicOpen(true)}/>}
     {draft&&<><Button label={appText('حفظ المسودة')} disabled={busy} onPress={keepDraft}/>
@@ -474,7 +493,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted}} disabled={busy} onPress={()=>setAccepted(v=>!v)} style={s.button}><Text style={s.label}>{accepted?'☑':'☐'}{appText(" أوافق على شروط نشر المقطع وإتاحة مشاركته وتنزيله")}</Text></Pressable>
       <Button label={busy?appText('جارٍ النشر…'):appText(retryUpload?'إعادة رفع الفيديو':'نشر الفيديو')} disabled={busy||!accepted} onPress={publish}/></>}
     {!!notice&&<Text accessibilityLiveRegion="polite" style={s.label}>{appText(notice)}</Text>}
-    <Button label={appText("رجوع")} disabled={busy} onPress={onClose}/></View>
+    <Button label={appText("رجوع")} disabled={busy} onPress={onClose}/></ScrollView>
     {musicOpen&&<MusicLibrary request={request} getToken={getToken} initial={music} onClose={()=>setMusicOpen(false)}
       onChoose={applyMusic} onStop={removeMusic}/>}
     <PolicyModal page={policy} endpoint={endpoint} onClose={()=>setPolicy(null)}/></View>;
@@ -488,7 +507,7 @@ const s=StyleSheet.create({
   button:{alignItems:'center',justifyContent:'center',minWidth:48,minHeight:46,paddingHorizontal:5},
   label:{fontSize:16,color:'white',fontWeight:'700',textShadowColor:'#202020',textShadowRadius:4},
   count:{fontSize:13,color:'white',textShadowColor:'#111',textShadowRadius:4},
-  retry:{position:'absolute',left:12,bottom:4},panel:{backgroundColor:'#202428',maxHeight:'78%',padding:16,gap:6},lightTitle:{fontSize:20,fontWeight:'700',color:'white'},
+  retry:{position:'absolute',left:12,bottom:4},panel:{flexGrow:0,backgroundColor:'#202428',maxHeight:'62%'},panelContent:{padding:16,gap:6},lightTitle:{fontSize:20,fontWeight:'700',color:'white'},
   scrim:{flex:1,justifyContent:'flex-end',backgroundColor:'rgba(0,0,0,.55)'},
   input:{borderColor:'#71767a',borderWidth:1,borderRadius:8,padding:10,color:'white'}
 });

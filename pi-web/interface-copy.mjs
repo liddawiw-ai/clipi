@@ -2,6 +2,22 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "بدون فلتر": "No filter",
+  "ألوان دافئة": "Warm colors",
+  "تنعيم البشرة": "Skin smoothing",
+  "مكياج خفيف": "Light makeup",
+  "أذنا أرنب": "Rabbit ears",
+  "خشم كلب": "Dog nose",
+  "فلاتر الكاميرا": "Camera filters",
+  "الإضاءة": "Brightness",
+  "درجة التأثير": "Effect intensity",
+  "تعذّرت معاينة الفلتر": "Could not preview the filter",
+  "جارٍ تجهيز الفلتر…": "Loading filter…",
+  "المتصفح لا يدعم حفظ الفلتر على هذا الفيديو": "This browser cannot save the filter on this video",
+  "المتصفح لا يدعم حفظ الفلتر مع صوت هذا الفيديو": "This browser cannot save the filter with this video’s audio",
+  "لم يظهر وجه يمكن تطبيق الفلتر عليه": "No face was found for this filter",
+  "جارٍ حفظ الفلتر على الفيديو…": "Saving the filter to the video…",
+  "التقاط صورة": "Take photo",
   "كبير": "Large",
   "متوسط": "Medium",
   "صغير": "Small",

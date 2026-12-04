@@ -1,0 +1,83 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {ui} from './interface-language.mjs';
+import {changedLook,createLookRenderer,drawLookThumbnail,faceLook,getFaceDetector,looks} from './camera-look.mjs';
+import './camera-looks.css';
+
+function LookIcon({id}){
+  const ref=useRef(null);
+  useEffect(()=>{drawLookThumbnail(ref.current,id);},[id]);
+  return <canvas ref={ref} width={64} height={64} aria-hidden="true"/>;
+}
+
+export function useVideoLookSupport(){
+  const [supported,setSupported]=useState(false);
+  useEffect(()=>{
+    if(typeof VideoEncoder!=='function'||typeof VideoDecoder!=='function')return;
+    let active=true;
+    VideoEncoder.isConfigSupported({codec:'avc1.42001f',width:720,height:1280,bitrate:1800000,framerate:30})
+      .then(result=>{if(active)setSupported(result.supported);}).catch(()=>{});
+    return ()=>{active=false;};
+  },[]);
+  return supported;
+}
+
+export function LookStrip({value,onChange,disabled}){
+  return <div className="clipi-look-tools">
+    <div className="clipi-look-strip" role="group" aria-label={ui('فلاتر الكاميرا')}>
+      {looks.map(([id,label])=><button key={id} type="button" disabled={disabled} aria-label={ui(label)}
+        aria-pressed={id===value.id} onClick={()=>onChange({...value,id})}><LookIcon id={id}/></button>)}
+    </div>
+    <div className="clipi-look-adjust">
+      <label aria-label={ui('الإضاءة')}><span aria-hidden="true">☀</span><input type="range" disabled={disabled}
+        aria-label={ui('الإضاءة')} min={-.35} max={.35} step={.05} value={value.light}
+        onChange={event=>onChange({...value,light:Number(event.target.value)})}/></label>
+      {value.id!=='none'&&<label aria-label={ui('درجة التأثير')}><span aria-hidden="true">◐</span><input type="range" disabled={disabled}
+        aria-label={ui('درجة التأثير')} min={.15} max={1} step={.05} value={value.intensity}
+        onChange={event=>onChange({...value,intensity:Number(event.target.value)})}/></label>}
+    </div>
+  </div>;
+}
+
+export function LookPreview({source,value,fit='contain'}){
+  const canvas=useRef(null);
+  const [status,setStatus]=useState(''),[visible,setVisible]=useState(false);
+  useEffect(()=>{
+    setVisible(false);setStatus('');
+    if(!changedLook(value))return;
+    let active=true,frame,delay;
+    async function start(){
+      try{
+        const detector=faceLook(value.id)?await getFaceDetector():null;
+        if(!active)return;
+        const render=createLookRenderer(canvas.current,detector);
+        let lastTick=0,lastMediaTime;
+        const draw=(now)=>{
+          if(!active)return;
+          frame=requestAnimationFrame(draw);
+          if(now-lastTick<33)return;
+          const media=source.current;
+          const w=media?.videoWidth||media?.naturalWidth,h=media?.videoHeight||media?.naturalHeight;
+          if(!w||!h||media?.readyState<2)return;
+          const mediaTime=media.currentTime??media.src;
+          if(mediaTime===lastMediaTime)return;
+          lastTick=now;lastMediaTime=mediaTime;
+          const scale=Math.min(1,720/Math.max(w,h));
+          const width=Math.max(1,Math.round(scale*w)),height=Math.max(1,Math.round(scale*h));
+          const target=canvas.current;
+          if(target.width!==width||target.height!==height){target.width=width;target.height=height;}
+          try{render(media,value,now);setVisible(true);}
+          catch{cancelAnimationFrame(frame);setVisible(false);setStatus('تعذّرت معاينة الفلتر');}
+        };
+        frame=requestAnimationFrame(draw);
+      }catch{if(active)setStatus('تعذّرت معاينة الفلتر');}
+      finally{clearTimeout(delay);}
+    }
+    if(faceLook(value.id))delay=setTimeout(()=>{if(active)setStatus('جارٍ تجهيز الفلتر…');},350);
+    void start().then(()=>{if(active)setStatus(current=>current==='جارٍ تجهيز الفلتر…'?'':current);});
+    return ()=>{active=false;clearTimeout(delay);cancelAnimationFrame(frame);};
+  },[source,value]);
+  if(!changedLook(value))return null;
+  return <><canvas ref={canvas} aria-hidden="true" className="clipi-look-preview"
+    style={{objectFit:fit,visibility:visible?'visible':'hidden'}}/>
+    {!!status&&<div className="clipi-look-status" role="status">{ui(status)}</div>}</>;
+}

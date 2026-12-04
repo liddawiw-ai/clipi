@@ -2,6 +2,8 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ui} from './interface-language.mjs';
 import {makePhotoVideo,maxPhotos,photoSeconds} from './photo-slideshow';
 import './photo-slideshow.css';
+import {LookPreview,LookStrip} from './CameraLooks';
+import {naturalLook,supportedLookCanvas} from './camera-look.mjs';
 
 export function PhotoPicker({onPick,disabled,label='رفع صور',style}){
   const input=useRef(null);
@@ -12,16 +14,17 @@ export function PhotoPicker({onPick,disabled,label='رفع صور',style}){
   }}/><button type="button" style={style} disabled={disabled} onClick={()=>input.current.click()}>{ui(label)}</button></>;
 }
 
-export default function PhotoSlideshow({files,onPick,onBack,onMedia}){
+export default function PhotoSlideshow({files,initialLook=naturalLook,onPick,onBack,onMedia}){
   const [photos,setPhotos]=useState([]),[index,setIndex]=useState(0),[playing,setPlaying]=useState(true);
   const [error,setError]=useState(''),[progress,setProgress]=useState(null);
-  const controller=useRef(null);
+  const controller=useRef(null),image=useRef(null);
+  const [filters]=useState(supportedLookCanvas);
   useEffect(()=>{
-    const selected=files.length<=maxPhotos?files.map(file=>({url:URL.createObjectURL(file),name:file.name})):[];
+    const selected=files.length<=maxPhotos?files.map(file=>({url:URL.createObjectURL(file),name:file.name,look:initialLook})):[];
     setPhotos(selected);setIndex(0);setPlaying(true);
     setError(selected.length?'':'اختر حتى ٦٠ صورة للمقطع');
     return ()=>{controller.current?.abort();for(const p of selected)URL.revokeObjectURL(p.url)};
-  },[files]);
+  },[files,initialLook]);
   useEffect(()=>{
     if(!playing||photos.length<2||progress!==null)return;
     const timer=setTimeout(()=>setIndex((index+1)%photos.length),photoSeconds*1000);
@@ -46,7 +49,11 @@ export default function PhotoSlideshow({files,onPick,onBack,onMedia}){
   return <section className="clipi-photo-studio">
     <header><button type="button" onClick={onBack}>{ui('رجوع')}</button><strong>{ui('معاينة الصور')}</strong>
       <PhotoPicker label="اختيار صور أخرى" disabled={busy} onPick={onPick}/></header>
-    {current&&<><div className="clipi-photo-frame"><img src={current.url} alt={current.name}/></div>
+    {current&&<><div className="clipi-photo-frame" style={{position:'relative'}}><img ref={image} src={current.url} alt={current.name}/>
+      {filters&&<LookPreview key={current.url} source={image} value={current.look}/>}</div>
+      {filters&&<LookStrip value={current.look} disabled={busy} onChange={look=>{
+        setPlaying(false);setPhotos(previous=>previous.map((photo,i)=>i===index?{...photo,look}:photo));
+      }}/>}
       <div className="clipi-photo-steps">
         <button disabled={busy||index===0} onClick={()=>{setPlaying(false);setIndex(index-1)}}>{ui('السابق')}</button>
         <span dir="ltr">{index+1} / {photos.length}</span>

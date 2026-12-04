@@ -1,5 +1,6 @@
 import {musicStarters,starterMusic} from './music-starters.mjs';
 import {build} from 'esbuild';
+import {createHash} from 'node:crypto';
 import {photoEncoderSource} from './photo-encoder-source.mjs';
 import {entranceFiles} from './entrance-scenes.mjs';
 import {copyFile,readFile,mkdir,writeFile,cp,rm} from 'node:fs/promises';
@@ -9,6 +10,20 @@ await build({entryPoints:['main.jsx'],assetNames:'pi-assets/[name]-[hash]',publi
 await build({entryPoints:['policy-links.mjs'],bundle:true,minify:true,outfile:'dist/clipi-policy-links.js'});
 await writeFile('dist/photo-encoder-v1.js',await photoEncoderSource());
 await build({entryPoints:['short-music-mix.mjs'],bundle:true,minify:true,format:'esm',outfile:'dist/clipi-music-mix.js'});
+await build({entryPoints:['short-look-export.mjs'],bundle:true,minify:true,format:'esm',outfile:'dist/clipi-short-look.js'});
+const filters='dist/clipi-filters/v1';
+await mkdir(filters,{recursive:true});
+for(const name of ['vision_wasm_internal.js','vision_wasm_internal.wasm','vision_wasm_nosimd_internal.js','vision_wasm_nosimd_internal.wasm']){
+  await copyFile('node_modules/@mediapipe/tasks-vision/wasm/'+name,filters+'/'+name);
+}
+const model=await fetch('https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',{
+  signal:AbortSignal.timeout(30000),
+});
+if(!model.ok)throw Error('Could not retrieve the pinned face landmarks model');
+const modelBytes=Buffer.from(await model.arrayBuffer());
+if(createHash('sha256').update(modelBytes).digest('hex')!=='64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff')
+  throw Error('The pinned face landmarks model checksum did not match');
+await writeFile(filters+'/face_landmarker.task',modelBytes);
 await mkdir('dist/clipi-music',{recursive:true});
 for(const [index,{id}] of musicStarters.entries())await writeFile('dist/clipi-music/'+id+'.wav',starterMusic(index));
 const template=await readFile('index.html','utf8');

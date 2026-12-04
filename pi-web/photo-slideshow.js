@@ -1,5 +1,7 @@
 import {checkShortVideo,maxShortSeconds} from './short-upload-limits.mjs';
 
+import {changedLook,faceLook,getFaceDetector,renderLookImage} from './camera-look.mjs';
+
 export const photoSeconds=3;
 export const maxPhotos=Math.floor(maxShortSeconds/photoSeconds);
 export function makePhotoVideo(photos,signal,progress){
@@ -33,10 +35,14 @@ export function makePhotoVideo(photos,signal,progress){
         image.src=photos[data.index].url;
         try{await image.decode()}catch{throw Error('تعذّرت قراءة الصورة')}
         if(signal.aborted)return;
+        const look=photos[data.index].look;
+        const detector=changedLook(look)&&faceLook(look.id)?await getFaceDetector():null;
+        if(signal.aborted)return;
+        const rendered=changedLook(look)?renderLookImage(image,look,detector):image;
         const scale=Math.min(width/image.naturalWidth,height/image.naturalHeight);
         const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
         ctx.fillStyle='#f5f6f3';ctx.fillRect(0,0,width,height);
-        ctx.drawImage(image,(width-w)/2,(height-h)/2,w,h);
+        ctx.drawImage(rendered,(width-w)/2,(height-h)/2,w,h);
         const pixels=ctx.getImageData(0,0,width,height).data.buffer;
         progress(data.index);
         worker.postMessage({pixels},[pixels]);
