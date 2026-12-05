@@ -18,7 +18,9 @@ const call=name=>async payload=>{
  return functions().httpsCallable(name)(payload);
 };
 const money=n=>'$'+((n||0)/100).toFixed(2);
-const monthlyGoals=[1000,2000,3000,4000];
+const monthlyGoals=[{points:1000,valueMinor:2000},{points:2000},{points:3000},{points:4000}];
+const diamondsPerGoalDollar=700;
+const goalDiamonds=valueMinor=>Math.floor(valueMinor*diamondsPerGoalDollar/100);
 export default function EarningsWalletScreen({onBack,request}){
  const [unlocked,setUnlocked]=useState(false),[unlocking,setUnlocking]=useState(false),[lockError,setLockError]=useState('');
  const lockRef=useRef(false);
@@ -100,14 +102,20 @@ export default function EarningsWalletScreen({onBack,request}){
        <Text style={S.buttonText}>{appText(label)}</Text>
      </TouchableOpacity>)}
    </View>
-   {conversion==='diamonds'&&<Text accessibilityLiveRegion="polite" style={S.label}>{appText('تحويل الألماس ينتظر اعتماد سعر التحويل.')}</Text>}
+   {conversion==='diamonds'&&<>
+    <Text accessibilityLiveRegion="polite" style={S.label}>{appText('لكل دولار من قيمة الهدف تحصل على ')}{quantity(diamondsPerGoalDollar)}{appText(' ماسة')}</Text>
+    <Text style={S.label}>{appText('تحويل الأهداف إلى ألماس لم يُفعّل بعد.')}</Text>
+   </>}
    {conversion==='cash'&&<Text style={S.label}>{appText('السحب الحالي يعتمد على الرصيد المؤكد. تسوية الأهداف الشهرية لم تُفعّل بعد.')}</Text>}
   </View>
   {(!data||data.role==='host')&&<View style={S.panel}>
    <Text accessibilityRole="header" style={S.section}>{appText('أهداف المضيف الشهرية')}</Text>
-   <View style={S.options}>{monthlyGoals.map(points=><View key={points} style={S.goal}>
+   <View style={S.options}>{monthlyGoals.map(({points,valueMinor})=><View key={points} style={S.goal}>
     <Text style={S.buttonText}>{quantity(points)}{appText(' نقطة')}</Text>
-    {points===1000&&<Text style={S.label}>{money(2000)}</Text>}
+    {valueMinor!==undefined&&<>
+      <Text style={S.label}>{money(valueMinor)} · {appText('نقدي')}</Text>
+      <Text style={S.label}>{quantity(goalDiamonds(valueMinor))}{appText(' ماسة')}</Text>
+    </>}
    </View>)}</View>
    <Text style={S.label}>{appText('يُحتسب أعلى هدف مكتمل خلال الشهر.')}</Text>
    <Text style={S.label}>{appText('عند إغلاق الشهر برصيد من ٥٠٠ إلى ٩٩٩ نقطة، يكون خيار الهدف الأول ١٠ دولارات أو ترحيل التقدّم إلى الشهر التالي.')}</Text>
