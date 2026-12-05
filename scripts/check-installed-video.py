@@ -134,12 +134,34 @@ def check_camera_filters():
     tap(control(exact_label('رفع فيديو', 'Upload video')))
     tap(control(exact_label('فلاتر الكاميرا', 'Camera filters')))
     studio_light=control(exact_label('إضاءة الاستوديو', 'Studio light'), timeout=60)
-    controls=nodes()
-    for labels in [('مكياج ناعم','Soft makeup'),('تنعيم البشرة','Skin smoothing'),('ألوان سينمائية','Cinematic colors')]:
-        assert any(exact_label(*labels)(node) for node in controls), labels
-    animals=exact_label('أذنا أرنب','Rabbit ears','خشم كلب','Dog nose')
-    assert not any(animals(node) for node in controls), 'Legacy animal effects are still visible'
     tap(studio_light)
+    expected = [
+        ('مكياج وردي مضيء', 'Rosy glow makeup'),
+        ('مكياج مخملي دافئ', 'Warm velvet makeup'),
+        ('مكياج سهرة موف', 'Mauve evening makeup'),
+        ('تنعيم البشرة', 'Skin smoothing'),
+        ('ألوان سينمائية', 'Cinematic colors'),
+        ('أرنب', 'Rabbit'),
+        ('كلب', 'Dog'),
+        ('قطة', 'Cat'),
+        ('قرد', 'Monkey'),
+    ]
+    _, top, _, bottom = bounds(studio_light)
+    y = str((top + bottom) // 2)
+    controls = nodes()
+    left, _, right, _ = bounds(controls[0])
+    width = right - left
+    start_x, end_x = left + 3 * width // 4, left + width // 4
+    if exact_label('إضاءة الاستوديو')(studio_light):
+        start_x, end_x = end_x, start_x
+    for _ in range(10):
+        expected = [labels for labels in expected
+                    if not any(exact_label(*labels)(node) for node in controls)]
+        if not expected:
+            break
+        adb('shell', 'input', 'swipe', str(start_x), y, str(end_x), y, '350')
+        controls = nodes()
+    assert not expected, f'Filter controls not found while scrolling: {expected}'
     tap(control(exact_label('التقاط صورة', 'Take photo'), timeout=60))
     tap(control(exact_label('تطبيق الفلتر', 'Apply filter'), timeout=50))
     control(exact_label('مكتبة الأغاني', 'Music library'), timeout=50)

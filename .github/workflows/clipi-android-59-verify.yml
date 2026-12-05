@@ -1,0 +1,40 @@
+name: Clipi Android 59 installed APK verification
+on:
+  push:
+    branches:
+      - review/android-59-apk
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47457026554
+          name: Clipi-Live-Android-59
+      - name: Verify the delivered APK checksum
+        run: echo '58b67d11a31ff60511a0029c8c3c6bfc8eded92f079a5302d91b9ad202149a51  Clipi-Live-Android-59.apk' | sha256sum --check
+      - name: Enable emulator acceleration
+        run: sudo chmod a+rw /dev/kvm
+      - name: Check filters and playback on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          heap-size: 512M
+          disable-animations: true
+          script: |
+            adb shell settings put system screen_off_timeout 900000
+            adb shell wm dismiss-keyguard
+            adb install -g -r Clipi-Live-Android-59.apk
+            adb logcat -G 8M
+            adb logcat -c
+            CLIPI_VERIFY_CAMERA_FILTERS=1 python3 scripts/check-installed-video.py
