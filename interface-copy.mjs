@@ -1470,6 +1470,7 @@ export const english = {
   "مبلغ السحب بالدولار": "Withdrawal amount in USD",
   "متابعة": "Follow",
   "متابعة إلى الدفع": "Continue to payment",
+  "Google Pay غير متاح حاليًا": "Google Pay is currently unavailable",
   "متابعة الطلب الحالي": "Continue current request",
   "متابعة اللعب": "Resume game",
   "متابعة في PI Browser": "Continue in Pi Browser",
