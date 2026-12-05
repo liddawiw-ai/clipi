@@ -1,0 +1,65 @@
+name: Read Android wallet App Check settings
+on:
+  push:
+    branches: [work/wallet-firebase-check]
+    paths: [.github/workflows/read-wallet-app-check.yml]
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/work/wallet-firebase-check'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read the Android app registration without logging credentials
+        env:
+          FIREBASE_CREDENTIALS: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_CLIPI }}
+        run: |
+          node --input-type=module <<'JS'
+          import { sign } from 'node:crypto';
+          if (!process.env.FIREBASE_CREDENTIALS) {
+            console.log('Firebase audit credential is unavailable');
+            process.exit(0);
+          }
+          const service = JSON.parse(process.env.FIREBASE_CREDENTIALS);
+          if (service.project_id !== 'clipi-f67c0') {
+            console.log('Firebase audit credential belongs to a different project');
+            process.exit(0);
+          }
+          const oauthUrl = 'https://oauth2.googleapis.com/token';
+          const now = Math.floor(Date.now() / 1000);
+          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+          const body = [encode({alg:'RS256',typ:'JWT'}),encode({
+            iss:service.client_email, scope:'https://www.googleapis.com/auth/firebase.readonly',
+            aud:oauthUrl, iat:now, exp:now+300
+          })].join('.');
+          const assertion = body + '.' + sign('RSA-SHA256',Buffer.from(body),service.private_key).toString('base64url');
+          const auth = await fetch(oauthUrl,{method:'POST',signal:AbortSignal.timeout(10000),
+            body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion})});
+          if (!auth.ok) {
+            console.log('OAuth status:',auth.status);
+            process.exit(0);
+          }
+          const {access_token:token} = await auth.json();
+          const read = url => fetch(url,{signal:AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+token}});
+          const app = '1:108915209910:android:2826e33aea61dd223fd817';
+          const [config,certs] = await Promise.all([
+            read('https://firebaseappcheck.googleapis.com/v1beta/projects/108915209910/apps/'+app+'/playIntegrityConfig'),
+            read('https://firebase.googleapis.com/v1beta1/projects/clipi-f67c0/androidApps/'+app+'/sha')
+          ]);
+          console.log('Play Integrity status:',config.status);
+          if (config.ok) {
+            const value = await config.json();
+            console.log('Direct APK recognized setting:',value.appIntegrity?.allowUnrecognizedVersion ?? false);
+            console.log('Google Play license required:',value.accountDetails?.requireLicensed ?? false);
+            const level = value.deviceIntegrity?.minDeviceRecognitionLevel;
+            console.log('Minimum device integrity:', /^([A-Z_]+)$/.test(level||'')?level:'Default');
+          }
+          console.log('Certificate list status:',certs.status);
+          if (certs.ok) {
+            const {certificates=[]} = await certs.json();
+            const expected = 'bcfb083d084df0274cfa621fb563d7f1ed9d98553a462a5337c73d1e6cf53a28';
+            console.log('Official Android 59 SHA-256 registered:',certificates.some(c=>
+              c.certType==='SHA256'&&c.shaHash?.replaceAll(':','').toLowerCase()===expected));
+          }
+          JS
