@@ -646,7 +646,9 @@ function ConnectedMedia({onMediaControls,room,canPublish,guestMedia,audio,blocke
   const {VideoTrack,isTrackReference,useConnectionState,useLocalParticipant,useParticipants,useTracks,ConnectionState,Track}=runtime;
   const state=useConnectionState();
   const {localParticipant,isMicrophoneEnabled,isCameraEnabled}=useLocalParticipant();
-  const micAllowed=!people.find(p=>p.uid===localParticipant?.identity)?.muted;
+  const localSeat=people.find(p=>p.uid===localParticipant?.identity);
+  const micAllowed=!localSeat?.muted&&!localSeat?.videoMicLocked;
+  const cameraAllowed=!localSeat?.videoCameraLocked;
   const tracks=useTracks([Track.Source.Camera],{onlySubscribed:true});
   const participants=useParticipants();
   useEffect(()=>{
@@ -657,7 +659,8 @@ function ConnectedMedia({onMediaControls,room,canPublish,guestMedia,audio,blocke
       participant.setVolume(volume,Track.Source.ScreenShareAudio);
     }
   },[participants,localParticipant,speakerMuted,blocked,Track]);
-  const guestCamera=tracks.find(track=>Object.prototype.hasOwnProperty.call(guests,track.participant.identity)&&!blocked.includes(track.participant.identity)&&isTrackReference(track));
+  const guestCamera=tracks.find(track=>Object.prototype.hasOwnProperty.call(guests,track.participant.identity)&&!blocked.includes(track.participant.identity)
+    &&!people.some(person=>person.uid===track.participant.identity&&person.videoCameraLocked)&&isTrackReference(track));
   const camera=tracks.find(track=>track.participant.identity===room.ownerUid&&isTrackReference(track));
   const hostBlocked=blocked.includes(room.ownerUid);
   const showingHost=!!camera&&!hostBlocked&&(!pkHost||!camera.publication.isMuted);
@@ -675,7 +678,7 @@ function ConnectedMedia({onMediaControls,room,canPublish,guestMedia,audio,blocke
       let failed=false;
       try{if(micAllowed&&(!guestMedia||guestMedia.mic))await localParticipant.setMicrophoneEnabled(true);}
       catch{failed=true;}
-      if(active&&!audio&&(!guestMedia||guestMedia.camera)){
+      if(active&&!audio&&cameraAllowed&&(!guestMedia||guestMedia.camera)){
         try{await localParticipant.setCameraEnabled(true);}
         catch{failed=true;}
       }
@@ -685,9 +688,9 @@ function ConnectedMedia({onMediaControls,room,canPublish,guestMedia,audio,blocke
       setBusy(false);
     });
     return()=>{active=false;};
-  },[canPublish,state,audio,localParticipant,guestMedia]);
+  },[canPublish,state,audio,localParticipant,guestMedia,micAllowed,cameraAllowed]);
   async function toggle(source, enabled){
-    if(state!==ConnectionState.Connected||pending.current||(source!=='camera'&&!micAllowed))return;
+    if(state!==ConnectionState.Connected||pending.current||(source==='camera'?!cameraAllowed:!micAllowed))return;
     pending.current=true;
     setBusy(true);
     setDeviceIssue('');
@@ -702,6 +705,11 @@ function ConnectedMedia({onMediaControls,room,canPublish,guestMedia,audio,blocke
     }
   }
   const facing=useRef('user');
+  useEffect(()=>{
+    if(state!==ConnectionState.Connected||!localParticipant)return;
+    if(!cameraAllowed&&isCameraEnabled)void localParticipant.setCameraEnabled(false).catch(()=>{});
+    if(localSeat?.videoMicLocked&&isMicrophoneEnabled)void localParticipant.setMicrophoneEnabled(false).catch(()=>{});
+  },[cameraAllowed,localSeat?.videoMicLocked,isCameraEnabled,isMicrophoneEnabled,state,localParticipant,ConnectionState.Connected]);
   async function switchCamera(){
     if(pending.current||!canPublish||!isCameraEnabled)return;
     const track=localParticipant.getTrackPublication(Track.Source.Camera)?.track;
@@ -881,6 +889,29 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const canApprove=isHost||membership.state?.roomAdmin||membership.state?.appStaff;
   const canEditCover=isHost||(officialHelp&&membership.state?.appStaff);
   const canModerate=uid=>uid===room.ownerUid?!!membership.state?.appStaff:canApprove;
+  const activeVideoGuest=!audio&&people.find(person=>person.uid!==room.ownerUid&&person.seat>0);
+  const commentsLocked=!audio&&!!self?.videoCommentsLocked;
+  function videoRoomActions(person){
+    if(audio||!canApprove||!person||person.uid===userId||person.uid===room.ownerUid)return [];
+    const uid=person.uid;
+    return [
+      {text:appText(person.videoCommentsLocked?'السماح بالتعليقات':'كتم التعليقات'),onPress:()=>act('videoCommentMute',{uid,locked:!person.videoCommentsLocked})},
+      {text:appText('طرد وحظر من البث'),onPress:()=>Alert.alert(appText('طرد وحظر من البث'),person.name+' · '+appText('سيُمنع من العودة حتى رفع الحظر.'),[
+        {text:appText('إلغاء'),style:'cancel'},{text:appText('طرد وحظر من البث'),style:'destructive',onPress:()=>act('ban',{uid})}
+      ])}
+    ];
+  }
+  function videoGuestActions(person){
+    if(!person||audio||!canApprove)return [];
+    const uid=person.uid;
+    return [
+      {text:appText(person.videoCameraLocked?'السماح بكاميرا الضيف':'إيقاف كاميرا الضيف'),onPress:()=>act('videoGuestControl',{uid,source:'camera',locked:!person.videoCameraLocked})},
+      {text:appText(person.videoMicLocked?'السماح بميكروفون الضيف':'كتم ميكروفون الضيف'),onPress:()=>act('videoGuestControl',{uid,source:'mic',locked:!person.videoMicLocked})},
+      {text:appText('إنهاء اتصال الضيف'),onPress:()=>Alert.alert(appText('إنهاء اتصال الضيف'),appText('سيبقى الضيف في البث كمشاهد.'),[
+        {text:appText('إلغاء'),style:'cancel'},{text:appText('إنهاء اتصال الضيف'),style:'destructive',onPress:()=>act('videoGuestEnd',{uid})}
+      ])}
+    ];
+  }
   const broadcast=broadcastWords(locale);
   const requests=people.filter(p=>p.waiting&&!blocked.includes(p.uid));
   const requested=self?.waiting;
@@ -1112,6 +1143,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         catch(e){Alert.alert(appText('تعذر حذف الرسالة'),uiError(e))}
       }}])});
     if(m.userUid&&!own){
+      const participant=people.find(person=>person.uid===m.userUid);
+      options.push(...videoRoomActions(participant));
       options.push({text:appText('إبلاغ'),onPress:()=>startReport('message',JSON.stringify([room.id,m.userUid,String(m.id)]))});
       options.push({text:appText('حظر المستخدم'),onPress:()=>blockUser(m.userUid)});
     }
@@ -1124,7 +1157,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   },[]);
   async function sendMessage(){
     const text=message.trim();
-    if(!text||!userId||!room?.id||sendingRef.current)return;
+    if(!text||!userId||!room?.id||sendingRef.current||commentsLocked)return;
     if(roomClosedRef.current)return Alert.alert(appText('الغرفة مغلقة'),appText('لا يمكن إرسال رسائل بعد إغلاق الغرفة'));
     if(text.length>500)return Alert.alert(appText('الرسالة طويلة'),appText('الحد الأقصى 500 حرف'));
     sendingRef.current=true;
@@ -1163,7 +1196,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   }
   function goBackFromRoomMenu(){
     if(roomMenu==='terms'||roomMenu==='privacy')setRoomMenu(policyOrigin);
-    else if(roomMenu==='cover'||roomMenu==='themes'||roomMenu==='roomGames'||roomMenu==='bans'||roomMenu==='filter'||roomMenu==='people'||roomMenu==='friends'||roomMenu==='admins')setRoomMenu('settings');
+    else if(roomMenu==='cover'||roomMenu==='themes'||roomMenu==='roomGames'||roomMenu==='bans'||roomMenu==='filter'||roomMenu==='people'||roomMenu==='guest'||roomMenu==='friends'||roomMenu==='admins')setRoomMenu('settings');
     else closeRoomMenu();
   }
   const roomSettings=<Modal visible={roomMenu!==null&&!minimized} transparent animationType="fade" onRequestClose={goBackFromRoomMenu}>
@@ -1173,11 +1206,15 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={closeRoomMenu}/>
       <KeyboardAvoidingView style={S.roomMenuPanel} behavior={Platform.OS==='ios'?'padding':undefined}>
         <View style={S.hostSettingsHeading}>
-          <Text style={S.title}>{roomMenu==='cover'?appText('غلاف البث'):roomMenu==='admins'?appText('أدمن الغرفة'):roomMenu==='friends'?broadcast.invite:roomMenu==='filter'?appText('الكلمات المحظورة'):roomMenu==='people'?appText('المشاركون'):roomMenu==='themes'?appText('ثيمات الغرفة'):appText('إعدادات الغرفة')}</Text>
-          <WindowControl icon={['themes','filter','people','friends','admins'].includes(roomMenu)?'‹':'×'} label={['themes','filter','people','friends','admins'].includes(roomMenu)?appText("رجوع"):appText("إغلاق")} onPress={goBackFromRoomMenu}/>
+          <Text style={S.title}>{roomMenu==='guest'?appText('إدارة الضيف'):roomMenu==='bans'?appText('المحظورون من الغرفة'):roomMenu==='cover'?appText('غلاف البث'):roomMenu==='admins'?appText('أدمن الغرفة'):roomMenu==='friends'?broadcast.invite:roomMenu==='filter'?appText('الكلمات المحظورة'):roomMenu==='people'?appText('المشاركون'):roomMenu==='themes'?appText('ثيمات الغرفة'):appText('إعدادات الغرفة')}</Text>
+          <WindowControl icon={['themes','filter','people','guest','bans','friends','admins'].includes(roomMenu)?'‹':'×'} label={['themes','filter','people','guest','bans','friends','admins'].includes(roomMenu)?appText("رجوع"):appText("إغلاق")} onPress={goBackFromRoomMenu}/>
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.roomMenuItems}>
-          {roomMenu==='bans'&&canApprove?<RoomBans act={membership.act}/>:roomMenu==='roomGames'&&audio&&isHost&&!officialHelp?<RoomGamePicker kind={roomGame} choose={changeGame}/>:roomMenu==='admins'&&canApprove?<RoomAdmins act={membership.act}/>:roomMenu==='friends'&&canApprove?<FriendPicker act={membership.act} locale={locale}/>:roomMenu==='cover'&&canEditCover?<>
+          {roomMenu==='guest'&&!audio&&canApprove?<View>
+            {activeVideoGuest&&<Text style={S.white}>{activeVideoGuest.name}</Text>}
+            {videoGuestActions(activeVideoGuest).map(option=><RoomOption key={option.text} title={option.text} onPress={option.onPress}/>)}
+            {!activeVideoGuest&&<Text style={S.white}>{appText('المشارك غير متاح')}</Text>}
+          </View>:roomMenu==='bans'&&canApprove?<RoomBans act={membership.act}/>:roomMenu==='roomGames'&&audio&&isHost&&!officialHelp?<RoomGamePicker kind={roomGame} choose={changeGame}/>:roomMenu==='admins'&&canApprove?<RoomAdmins act={membership.act}/>:roomMenu==='friends'&&canApprove?<FriendPicker act={membership.act} locale={locale}/>:roomMenu==='cover'&&canEditCover?<>
             <RoomOption title={appText('اختيار غلاف البث')} disabled={roomActionPending} onPress={()=>editRoomCover()}/>
             <RoomOption title={appText('إزالة الغلاف')} disabled={roomActionPending} onPress={()=>editRoomCover(true)}/>
           </>:roomMenu==='filter'&&canApprove?<>
@@ -1189,9 +1226,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
               <Text style={S.white}>{p.name}{p.uid===room.ownerUid?' 👑':''}</Text>
               {membership.state?.platformSupervisor&&p.uid!==userId&&<LiveSupervision uid={p.uid} request={membership.act} newId={Crypto.randomUUID}/>}
               {p.uid!==userId&&<View style={S.row}><Small plain title={appText('إبلاغ')} onPress={()=>startReport('participant',JSON.stringify([room.id,p.uid]))}/>
-                {canModerate(p.uid)&&<><Small plain title={p.muted?appText('إلغاء الكتم'):appText('كتم')} onPress={()=>act(p.muted?'unmute':'mute',{uid:p.uid})}/>
+                {audio&&canModerate(p.uid)&&<><Small plain title={p.muted?appText('إلغاء الكتم'):appText('كتم')} onPress={()=>act(p.muted?'unmute':'mute',{uid:p.uid})}/>
                   {(p.uid===room.ownerUid?p.seat>=0:p.seat>0)&&<Small plain title={appText('إنزال')} onPress={()=>act('demote',{uid:p.uid})}/>}
                   <Small plain title={appText('طرد')} onPress={()=>act('eject',{uid:p.uid})}/></>}
+                {!audio&&p.seat>0&&p.uid!==room.ownerUid&&canApprove&&<Small plain title={appText('إدارة الضيف')} onPress={()=>setRoomMenu('guest')}/>}
+                {videoRoomActions(p).map(option=><Small key={option.text} plain title={option.text} onPress={option.onPress}/>)}
                 {!blocked.includes(p.uid)&&<Small plain title={appText('حظر المستخدم')} onPress={()=>blockUser(p.uid)}/>}</View>}
             </View>)}
           </>:roomMenu==='themes'&&canApprove?<>
@@ -1216,7 +1255,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
             <RoomOption title={appText('المشاركون')+' · '+people.length} onPress={()=>setRoomMenu('people')}/>
             {!isHost&&<RoomOption title={appText('إبلاغ عن البث')} onPress={()=>startReport('room',JSON.stringify([room.id,room.ownerUid]))}/>}
             {!officialHelp&&!isHost&&!blocked.includes(room.ownerUid)&&<RoomOption title={appText('حظر المضيف')} onPress={()=>{closeRoomMenu();void blockUser(room.ownerUid)}}/>}
-            {mediaControls&&<RoomOption title={mediaControls.micOn?appText("كتم الميكروفون"):appText("تشغيل الميكروفون")} disabled={mediaControls.busy||!!self?.muted} onPress={mediaControls.mic}/>}
+            {mediaControls&&<RoomOption title={mediaControls.micOn?appText("كتم الميكروفون"):appText("تشغيل الميكروفون")} disabled={mediaControls.busy||!!self?.muted||!!self?.videoMicLocked} onPress={mediaControls.mic}/>}
             <RoomOption title={speakerMuted?appText("تشغيل سماعة الغرفة"):appText("كتم سماعة الغرفة")} onPress={()=>setSpeakerMuted(value=>!value)}/>
             {SHOW_GREEDY_STAR&&<RoomOption title={locale==='ar'?'لعبة الخضار':appText("Greedy Star")} onPress={()=>{closeRoomMenu();Keyboard.dismiss();setGiftOpen(false);setGamePanel('playing')}}/>}
             <RoomOption title={chatVisible?appText('إخفاء الدردشة'):appText('إظهار الدردشة')} onPress={()=>{setChatVisible(v=>!v);closeRoomMenu()}}/>
@@ -1324,12 +1363,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         </View>
         {!minimized&&!audio&&mediaControls&&<View style={S.cameraActions}>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText(mediaControls.micOn?'كتم الميكروفون':'تشغيل الميكروفون')}
-            disabled={mediaControls.busy||!!self?.muted} style={S.roomMenuTrigger} onPress={mediaControls.mic}>
+            disabled={mediaControls.busy||!!self?.muted||!!self?.videoMicLocked} style={S.roomMenuTrigger} onPress={mediaControls.mic}>
             <Text style={[S.roomControlGlyph,S.onVideo]}>{mediaControls.micOn?'🎙':'🔇'}</Text>
           </TouchableOpacity>
           {mediaControls.cameraOn&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={appText("تبديل الكاميرا")} disabled={mediaControls.busy}
             style={S.roomMenuTrigger} onPress={mediaControls.flip}><Text style={[S.roomControlGlyph,S.onVideo]}>⟲</Text></TouchableOpacity>}
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={mediaControls.cameraOn?appText("إغلاق الكاميرا"):appText("تشغيل الكاميرا")} disabled={mediaControls.busy}
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={mediaControls.cameraOn?appText("إغلاق الكاميرا"):appText("تشغيل الكاميرا")} disabled={mediaControls.busy||!!self?.videoCameraLocked}
             style={S.roomMenuTrigger} onPress={mediaControls.camera}><Text style={[S.roomControlGlyph,S.onVideo]}>{mediaControls.cameraOn?'📹':'📷'}</Text></TouchableOpacity>
         </View>}
       </View>
@@ -1367,7 +1406,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         <Text style={S.gold} numberOfLines={2}>{appText('رسالة مثبّتة')} · {membership.state.pinned.text}</Text>
       </TouchableOpacity>}
     {chatVisible&&membership.state.slow>0&&<Text style={S.tiny}>{appText('مهلة الدردشة')} · {membership.state.slow} {appText('ثانية')}</Text>}
-    {chatVisible&&!keyboardOn&&<ScrollView ref={chatRef} style={[S.chat,tableVisible&&!gameFinished&&{maxHeight:48,flexGrow:0},!audio&&Object.keys(guests).length>0&&{marginEnd:'33%'}]} contentContainerStyle={{padding:7}}><Text style={S.tiny}>{appText("اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.")}</Text>{[...legacyChat,...(membership.state?.chat||[])].filter(m=>!blocked.includes(m.userUid)).map(m=><TouchableOpacity key={m.id} onLongPress={()=>moderateMessage(m)} style={S.bubble}><Text style={S.white}><Text style={{color:GOLD}}>{m.userName||appText('مستخدم')}: </Text>{m.text}</Text></TouchableOpacity>)}</ScrollView>}
+    {chatVisible&&!keyboardOn&&<ScrollView ref={chatRef} style={[S.chat,tableVisible&&!gameFinished&&{maxHeight:48,flexGrow:0},!audio&&Object.keys(guests).length>0&&{marginEnd:'33%'}]} contentContainerStyle={{padding:7}}><Text style={S.tiny}>{appText("اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.")}</Text>{[...(audio?legacyChat:[]),...(membership.state?.chat||[])].filter(m=>!blocked.includes(m.userUid)).map(m=><TouchableOpacity key={m.id} onLongPress={()=>moderateMessage(m)} style={S.bubble}><Text style={S.white}><Text style={{color:GOLD}}>{m.userName||appText('مستخدم')}: </Text>{m.text}</Text></TouchableOpacity>)}</ScrollView>}
     <RoomGiftSheet recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId} allowSelf={allowSelfGift}
         act={membership.act} onSelect={openGifts}/>} visible={giftOpen&&!minimized} recipientReady={recipientReady}
       gifts={GIFTS} allLabel="الكل" translate={appText}
@@ -1381,15 +1420,17 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {!!giftNotice&&<Text accessibilityLiveRegion="polite" style={S.gold}>{giftNotice}</Text>}
     <RoomTermsNotice onRead={openRoomPolicy} obscured={keyboardOn||minimized||pickerVisible||gameVisible}/>
     <View style={[S.roomBottom,!audio&&S.videoChrome]}>
-      {!audio&&!keyboardOn&&<View style={S.roomSeatAction}>{stagePanel()}</View>}
+      {!audio&&!keyboardOn&&!minimized&&<View style={S.roomSeatAction}>
+        {canApprove&&activeVideoGuest?<Small title={appText('إدارة الضيف')} onPress={()=>setRoomMenu('guest')}/>:stagePanel()}
+      </View>}
       <View style={S.roomDock}>
         <View style={S.roomComment}>
-          <TextInput style={S.messageInput} value={message} maxLength={500} onChangeText={setMessage}
-            accessibilityLabel={appText("تعليق الغرفة")} placeholder={appText("اكتب تعليقًا...")} placeholderTextColor={theme.secondary}
+          <TextInput style={S.messageInput} value={message} maxLength={500} onChangeText={setMessage} editable={!commentsLocked}
+            accessibilityLabel={appText("تعليق الغرفة")} placeholder={appText(commentsLocked?"المضيف أوقف تعليقاتك في هذا البث":"اكتب تعليقًا...")} placeholderTextColor={theme.secondary}
             onFocus={()=>setGiftOpen(false)} returnKeyType="send" onSubmitEditing={sendMessage}/>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText("إرسال التعليق")}
-            style={[S.sendButton,(sending||!message.trim())&&{opacity:.5}]}
-            disabled={sending||!message.trim()} onPress={sendMessage}><Text style={S.white}>➤</Text></TouchableOpacity>
+            style={[S.sendButton,(commentsLocked||sending||!message.trim())&&{opacity:.5}]}
+            disabled={commentsLocked||sending||!message.trim()} onPress={sendMessage}><Text style={S.white}>➤</Text></TouchableOpacity>
           {audio&&!isHost&&!onStage&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={requested?appText('إلغاء طلب المايك'):appText('طلب مايك')} accessibilityState={{selected:!!requested}} style={S.joinButton} onPress={()=>act(requested?'cancel':'request')}><Text style={[S.white,requested&&{color:GOLD}]}>{requested?appText('إلغاء الطلب'):appText('طلب مايك')}</Text></TouchableOpacity>}
 
         </View>
