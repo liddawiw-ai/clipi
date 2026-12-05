@@ -13,7 +13,7 @@ import {accountLabels} from './AccountLabels';
 import PkChallenges from './PkChallenges';
 import DirectMessages from './DirectMessages';
 import {defaultNameStyle,nameColors,nameSizes,validNameStyle} from './profile-name-style.mjs';
-import {PkOpponent,PkScore,useActivePk} from './PkStage';
+import {PkCameraOff,PkOpponent,PkScore,PkVideoStage,useActivePk} from './PkStage';
 import AudioRoomGame,{RoomGamePicker} from './AudioRoomGame';
 import WelcomeScreen from './WelcomeScreen';
 import ProfileGames from './ProfileGames';
@@ -594,7 +594,7 @@ function scheduleAudioSession(action){
   audioSessionTasks=task.catch(()=>{});
   return task;
 }
-function RoomMediaSession({room,userId,canPublish,guestMedia,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,people,initialMedia,speakerMuted,onMediaControls,gameSeats}){
+function RoomMediaSession({room,userId,canPublish,guestMedia,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,people,initialMedia,speakerMuted,onMediaControls,gameSeats,pkHost}){
   const {AudioSession,LiveKitRoom}=runtime;
   const [credentials,setCredentials]=useState(()=>initialMedia?.canPublish===canPublish?initialMedia:null);
   const firstToken=useRef(credentials);
@@ -638,11 +638,11 @@ function RoomMediaSession({room,userId,canPublish,guestMedia,audio,blocked,guest
   return <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false}
     onError={()=>setError(appText('تعذر الاتصال بالبث'))}
     onDisconnected={()=>setError(appText('انقطع اتصال البث'))}>
-    <ConnectedMedia gameSeats={gameSeats} onMediaControls={onMediaControls} runtime={runtime} room={room} guestMedia={guestMedia} canPublish={canPublish} audio={audio} blocked={blocked} guests={guests} people={people} lockedSlots={lockedSlots} allMicsLocked={allMicsLocked} onSeat={onSeat} speakerMuted={speakerMuted}/>
+    <ConnectedMedia gameSeats={gameSeats} onMediaControls={onMediaControls} runtime={runtime} room={room} guestMedia={guestMedia} canPublish={canPublish} audio={audio} blocked={blocked} guests={guests} people={people} lockedSlots={lockedSlots} allMicsLocked={allMicsLocked} onSeat={onSeat} speakerMuted={speakerMuted} pkHost={pkHost}/>
   </LiveKitRoom>;
 }
 
-function ConnectedMedia({onMediaControls,room,canPublish,guestMedia,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,people,speakerMuted,gameSeats}){
+function ConnectedMedia({onMediaControls,room,canPublish,guestMedia,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,people,speakerMuted,gameSeats,pkHost}){
   const {VideoTrack,isTrackReference,useConnectionState,useLocalParticipant,useParticipants,useTracks,ConnectionState,Track}=runtime;
   const state=useConnectionState();
   const {localParticipant,isMicrophoneEnabled,isCameraEnabled}=useLocalParticipant();
@@ -659,6 +659,8 @@ function ConnectedMedia({onMediaControls,room,canPublish,guestMedia,audio,blocke
   },[participants,localParticipant,speakerMuted,blocked,Track]);
   const guestCamera=tracks.find(track=>Object.prototype.hasOwnProperty.call(guests,track.participant.identity)&&!blocked.includes(track.participant.identity)&&isTrackReference(track));
   const camera=tracks.find(track=>track.participant.identity===room.ownerUid&&isTrackReference(track));
+  const hostBlocked=blocked.includes(room.ownerUid);
+  const showingHost=!!camera&&!hostBlocked&&(!pkHost||!camera.publication.isMuted);
   const [busy,setBusy]=useState(false);
   const [deviceIssue,setDeviceIssue]=useState('');
   const pending=useRef(false);
@@ -724,10 +726,12 @@ function ConnectedMedia({onMediaControls,room,canPublish,guestMedia,audio,blocke
     return ()=>onMediaControls(null);
   },[onMediaControls,canControl,isMicrophoneEnabled,isCameraEnabled,busy]);
   return <>
-    {!audio&&camera&&!blocked.includes(room.ownerUid)&&<VideoTrack trackRef={camera} style={StyleSheet.absoluteFillObject}/>}
-    {!audio&&guestCamera&&<View pointerEvents="none" style={mediaStyles.guest}><VideoTrack trackRef={guestCamera} style={StyleSheet.absoluteFillObject}/></View>}
+    {!audio&&showingHost&&<VideoTrack trackRef={camera} style={StyleSheet.absoluteFillObject}/>}
+    {!audio&&!pkHost&&guestCamera&&<View pointerEvents="none" style={mediaStyles.guest}><VideoTrack trackRef={guestCamera} style={StyleSheet.absoluteFillObject}/></View>}
     {audio?<RoomMicrophones {...{room,people,participants,lockedSlots,allMicsLocked,onSeat,gameSeats}} micOn={isMicrophoneEnabled} toggleMic={()=>toggle('microphone')}/>:
-      state===ConnectionState.Connected&&!camera&&<Text style={[mediaStyles.status,mediaStyles.videoStatus]}>{appText("كاميرا المضيف مغلقة")}</Text>}
+      state===ConnectionState.Connected&&(pkHost
+        ?!showingHost&&<PkCameraOff name={pkHost.name} avatar={hostBlocked?null:pkHost.avatar}/>
+        :!camera&&<Text style={[mediaStyles.status,mediaStyles.videoStatus]}>{appText("كاميرا المضيف مغلقة")}</Text>)}
     {!!deviceIssue&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{deviceIssue}</Text>}
   </>;
 }
@@ -828,6 +832,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const tableVisible=audio&&!!roomGame&&!minimized&&!keyboardOn;
   const [showGameMics,setShowGameMics]=useState(false);
   const pk=useActivePk(membership.state?.pk);
+  const pkSplit=!!pk&&!audio&&!minimized;
+  const pkVideoHeight=roomHeight?Math.round(roomHeight*.54):250;
   useEffect(()=>{
     const events=membership.state?.giftEvents;
     if(!Array.isArray(events))return;
@@ -1269,7 +1275,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {audio&&(!roomTheme||officialHelp)&&<GoldFrame stage tone="audioRoom"/>}
     {officialHelp&&<Image accessible={false} pointerEvents="none" source={helpCoverImage} resizeMode="contain" style={{position:'absolute',width:'72%',height:'45%',left:'14%',top:'33%'}}/>}
     {roomTheme&&!officialHelp&&<Image pointerEvents="none" resizeMode="cover" style={[StyleSheet.absoluteFillObject,{width:'100%',height:'100%'}]} source={{uri:MEDIA_ENDPOINT+'/themes/'+(['palace','aurora','dunes'].includes(roomTheme)?roomTheme+'.jpg':encodeURIComponent(room.id)+'/'+roomTheme)}}/>}
-    {!audio&&<View style={StyleSheet.absoluteFillObject}><RoomMedia onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} guestMedia={isHost?null:guestMedia} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(videoCanPublish)+String(!!self?.muted)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/></View>}
+    {!audio&&<PkVideoStage split={pkSplit} height={pkVideoHeight}
+      primary={<RoomMedia onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} guestMedia={isHost?null:guestMedia} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(videoCanPublish)+String(!!self?.muted)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}
+        pkHost={pkSplit?{name:displayHostName,avatar:hostPhoto}:null}/>}
+      opponent={pkSplit?<PkOpponent key={pk.id} runtime={loadRoomMediaRuntime()} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted}/>:null}/>}
     <Modal visible={!!(report||messageMenu)&&!minimized} transparent animationType="fade"
       onRequestClose={()=>{setReport(null);setMessageMenu(null)}}>
       <View style={S.roomMenuOverlay}><View style={S.roomMenuPanel}>
@@ -1333,7 +1342,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     </View>
     {tableVisible&&<View style={{flex:gameFinished?0:1,minHeight:0,backgroundColor:'#142747'}}><AudioRoomGame key={roomGame} table={audioTable} uid={userId} owner={room.ownerUid} people={people} act={membership.act} requestMic={requestGameMic} waiting={self?.waiting} renderSeat={gameMic}/></View>}
     {!audio&&isHost&&!officialHelp&&<PkChallenges activePk={pk} uid={userId} invitationId={membership.state?.pkInvitationId} act={membership.act} open={pkOpen&&!minimized} onOpen={()=>setPkOpen(true)} onClose={()=>setPkOpen(false)}/>}
-    {!audio&&pk&&!minimized&&<View style={{height:'32%',backgroundColor:'#142747'}}><PkOpponent runtime={loadRoomMediaRuntime()} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted}/><PkScore pk={pk} roomId={room.id}/></View>}
+    {pkSplit&&!keyboardOn&&<>
+      <View pointerEvents="none" style={{height:Math.max(0,pkVideoHeight-micBottom)}}/>
+      <PkScore pk={pk} roomId={room.id}/>
+    </>}
 
     </View>
     {(!tableVisible||gameFinished)&&<View pointerEvents="none" style={{flex:1}}/>}

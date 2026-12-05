@@ -1,9 +1,22 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {AppState,StyleSheet,View,Text,TouchableOpacity} from 'react-native';
+import {AppState,Image,StyleSheet,View,Text,TouchableOpacity} from 'react-native';
 
 import {ui} from './interface-language.mjs';
 const selective={autoSubscribe:false};
-function OpponentTracks({uid,muted,runtime}){
+export function PkVideoStage({split,height,primary,opponent}){
+ return <View testID={split?'pk-video-stage':undefined} style={split?[styles.stage,{height}]:StyleSheet.absoluteFillObject}>
+  <View testID={split?'pk-primary-pane':undefined} style={styles.pane}>{primary}</View>
+  {split&&<View testID="pk-opponent-pane" style={[styles.pane,styles.divider]}>{opponent}</View>}
+ </View>;
+}
+export function PkCameraOff({name,avatar}){
+ return <View style={styles.cameraOff}>
+  {!!avatar&&<Image accessible={false} source={{uri:avatar}} style={styles.portrait}/>}
+  {!!name&&<Text numberOfLines={1} style={styles.cameraName}>{name}</Text>}
+  <Text style={styles.cameraText}>{ui('كاميرا المضيف مغلقة')}</Text>
+ </View>;
+}
+function OpponentTracks({uid,name,muted,runtime}){
  const {useTracks,Track,isTrackReference,VideoTrack}=runtime;
  const tracks=useTracks([Track.Source.Camera,Track.Source.Microphone],{onlySubscribed:false});
  const publication=source=>tracks.find(t=>t.source===source&&t.participant.identity===uid&&isTrackReference(t));
@@ -17,12 +30,13 @@ function OpponentTracks({uid,muted,runtime}){
   if(!micPub||muted)return;
   micPub.setSubscribed(true);return()=>micPub.setSubscribed(false);
  },[micPub,muted]);
- return camera&&cameraPub.track?<VideoTrack trackRef={camera} style={StyleSheet.absoluteFillObject}/>:<Text style={{color:'#fff',textAlign:'center',padding:20}}>{ui('كاميرا المضيف مغلقة')}</Text>;
+ return camera&&cameraPub.track&&!cameraPub.isMuted?<VideoTrack trackRef={camera} style={StyleSheet.absoluteFillObject}/>:<PkCameraOff name={name}/>;
 }
 export function PkOpponent({pk,request,roomId,session,blocked,speakerMuted,runtime}){
  const {LiveKitRoom}=runtime;
  const [credentials,setCredentials]=useState(null),[failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
  const other=pk.fromRoom===roomId?pk.toUid:pk.fromUid;
+ const name=pk.fromRoom===roomId?pk.secondName:pk.firstName;
  const hidden=blocked.includes(other);
  const retry=()=>{setFailed(false);setCredentials(null);setAttempt(n=>n+1);};
  useEffect(()=>{
@@ -39,7 +53,7 @@ export function PkOpponent({pk,request,roomId,session,blocked,speakerMuted,runti
  },[failed,hidden,attempt]);
  if(hidden||failed||!credentials)return <View style={{flex:1,backgroundColor:'#182d32',justifyContent:'center'}}><Text style={{color:'#fff',textAlign:'center'}}>{hidden?ui('غير متاح'):failed?ui('تعذّر الاتصال'):ui('يتم الاتصال')}</Text>
   {failed&&!hidden&&<TouchableOpacity accessibilityRole="button" onPress={retry}><Text style={{color:'#fff',textAlign:'center',padding:10}}>{ui('إعادة الاتصال')}</Text></TouchableOpacity>}</View>;
- return <View style={{flex:1,overflow:'hidden',backgroundColor:'#182d32'}}><LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} connectOptions={selective} speakerMuted={speakerMuted} onError={()=>setFailed(true)} onDisconnected={()=>setFailed(true)}><OpponentTracks runtime={runtime} uid={credentials.uid} muted={speakerMuted}/></LiveKitRoom></View>;
+ return <View style={styles.pane}><LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} connectOptions={selective} speakerMuted={speakerMuted} onError={()=>setFailed(true)} onDisconnected={()=>setFailed(true)}><OpponentTracks runtime={runtime} uid={credentials.uid} name={name} muted={speakerMuted}/></LiveKitRoom></View>;
 }
 export function useActivePk(pk){
  const [ended,setEnded]=useState(null);
@@ -63,10 +77,19 @@ export function PkScore({pk,roomId}){
  const a=Number(fromLeft?pk.first:pk.second)||0,b=Number(fromLeft?pk.second:pk.first)||0;
  const first=fromLeft?pk.firstName:pk.secondName,second=fromLeft?pk.secondName:pk.firstName;
  const left=a+b?100*a/(a+b):50;
- return <View pointerEvents="none" style={{backgroundColor:'#151d2e',padding:5}}>
+ return <View testID="pk-score" pointerEvents="none" style={{backgroundColor:'#151d2e',padding:5,direction:'ltr'}}>
   <View style={{height:6,backgroundColor:'#dc3459'}}><View style={{width:left+'%',height:6,backgroundColor:'#2587ec'}}/></View>
   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
   <Text numberOfLines={1} style={{flex:1,color:'#8dcaff'}}>{first} · {a}</Text>
   <Text style={{color:'white'}}>PK · {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</Text>
   <Text numberOfLines={1} style={{flex:1,color:'#ff9ca7',textAlign:'right'}}>{b} · {second}</Text></View></View>;
 }
+const styles=StyleSheet.create({
+ stage:{position:'absolute',top:0,left:0,right:0,flexDirection:'row',direction:'ltr',overflow:'hidden'},
+ pane:{flex:1,minWidth:0,overflow:'hidden'},
+ divider:{borderLeftWidth:StyleSheet.hairlineWidth,borderLeftColor:'#ffffff55',backgroundColor:'#182d32'},
+ cameraOff:{...StyleSheet.absoluteFillObject,backgroundColor:'#162636',alignItems:'center',justifyContent:'center',paddingHorizontal:8,gap:6},
+ portrait:{width:48,height:48,borderRadius:24},
+ cameraName:{color:'#fff',fontWeight:'700',textAlign:'center'},
+ cameraText:{color:'#e0eaf6',textAlign:'center',fontSize:12},
+});
