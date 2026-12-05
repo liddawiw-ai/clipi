@@ -1,8 +1,8 @@
-name: Fix the Clipi Play 64 earnings wallet
+name: Publish a Clipi Play 64 update
 on:
   workflow_dispatch: {}
 jobs:
-  wallet_fix:
+  update_play_64:
     type: update
     environment: production
     env:
@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: Fix Play 64 earnings and payout screen rendering
+      message: Restore practice Greedy Star and fix gift sending controls
       upload_sentry_sourcemaps: false
     hooks:
       before_update:

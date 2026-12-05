@@ -68,7 +68,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
   const sending=useRef(false);
   const categories=[allLabel,...new Set(gifts.map(gift=>gift[4]))];
   const insufficient=selected&&Number.isSafeInteger(balance)&&balance<selected[2];
-  const canSend=Boolean(selected && recipientReady && !pending);
+  const canSend=Boolean(selected && !pending);
   const status=pending?translate("جارٍ إرسال الهدية"):feedback||
     (!recipientReady?translate("اختر مستلمًا للهدية"):insufficient?translate("رصيد الماس المشترى غير كافٍ"):'');
   async function send(){

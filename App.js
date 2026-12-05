@@ -78,8 +78,12 @@ const WELCOME=100,OWNER_DEMO=100000000;
 // Hide financial/game/gift simulations in release builds. They remain available for development testing.
 const SHOW_UNRELEASED_DEMOS=__DEV__;
 const DIRECT_ANDROID=Platform.OS==='android'&&Constants.expoConfig?.extra?.internalAndroidApk===true;
-const SHOW_GREEDY_STAR=SHOW_UNRELEASED_DEMOS||DIRECT_ANDROID;
 const PLAY_STORE_TEST=Platform.OS==='android'&&Constants.expoConfig?.extra?.playStore===true;
+const ROOM_WHEEL_PRACTICE=DIRECT_ANDROID||PLAY_STORE_TEST;
+const SHOW_GREEDY_STAR=SHOW_UNRELEASED_DEMOS||ROOM_WHEEL_PRACTICE;
+const roomWheelTitle=(rtl,practice)=>PLAY_STORE_TEST
+  ?(rtl?'كريدي ستار · لعبة الخضار':'Greedy Star · Vegetable Wheel')
+  :rtl?'لعبة الخضار':practice?'Vegetable Wheel':'Greedy Star';
 // Initialize Firestore only when an authenticated feature needs it.
 // ضع Web OAuth Client ID من Firebase/Google Cloud بعد تفعيل Google.
 const GOOGLE_WEB_CLIENT_ID=Constants.expoConfig?.extra?.googleWebClientId||'';
@@ -428,7 +432,7 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
         <View style={S.gameBar}>
           <WindowControl icon="×" label={appText("إغلاق اللعبة")} onPress={onClose}/>
           <View style={S.gameHeading}>
-            <Text style={[S.gameTitle,roomPractice&&S.roomWheelLight]}>{roomPractice?(isRTL()?'لعبة الخضار':'Vegetable Wheel'):appText("Greedy Star")}</Text>
+            <Text style={[S.gameTitle,roomPractice&&S.roomWheelLight]}>{roomPractice?roomWheelTitle(isRTL(),true):appText("Greedy Star")}</Text>
             <Text style={[S.gameMeta,roomPractice&&S.roomWheelLight]} numberOfLines={1}>{roomName} · {label} · {state.remaining}{appText(" ث")}</Text>
           </View>
           {!roomPractice&&onShop&&<Small title={appText("شراء الماس")} onPress={onShop}/>}<Text style={[S.gameBalance,roomPractice&&S.roomWheelLight]}>🎮 {practice?appText("رصيد تجريبي")+' · '+fmt(practicePoints):fmt(diamonds)}</Text>
@@ -993,7 +997,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     if(giftSending.current)return;
     if(roomClosedRef.current){setGiftIssue("الغرفة مغلقة");return}
     if(!recipientReady){
-      setGiftIssue("المستلم غير متاح");
+      setGiftIssue(appText(giftTarget?'المستلم غير متاح':'اختر مستلمًا للهدية'));
       return;
     }
     setGiftIssue('');
@@ -1278,7 +1282,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
             {!officialHelp&&!isHost&&!blocked.includes(room.ownerUid)&&<RoomOption title={appText('حظر المضيف')} onPress={()=>{closeRoomMenu();void blockUser(room.ownerUid)}}/>}
             {mediaControls&&<RoomOption title={mediaControls.micOn?appText("كتم الميكروفون"):appText("تشغيل الميكروفون")} disabled={mediaControls.busy||!!self?.muted||!!self?.videoMicLocked} onPress={mediaControls.mic}/>}
             <RoomOption title={speakerMuted?appText("تشغيل سماعة الغرفة"):appText("كتم سماعة الغرفة")} onPress={()=>setSpeakerMuted(value=>!value)}/>
-            {SHOW_GREEDY_STAR&&<RoomOption title={locale==='ar'?'لعبة الخضار':appText("Greedy Star")} onPress={()=>{closeRoomMenu();Keyboard.dismiss();setGiftOpen(false);setGamePanel('playing')}}/>}
+            {SHOW_GREEDY_STAR&&<RoomOption title={roomWheelTitle(locale==='ar',false)} onPress={()=>{closeRoomMenu();Keyboard.dismiss();setGiftOpen(false);setGamePanel('playing')}}/>}
             <RoomOption title={chatVisible?appText('إخفاء الدردشة'):appText('إظهار الدردشة')} onPress={()=>{setChatVisible(v=>!v);closeRoomMenu()}}/>
             <RoomOption title={appText("تصغير الغرفة")} onPress={()=>{closeRoomMenu();onMinimize()}}/>
             {canApprove&&(audio||requests.length>0)&&<RoomOption title={(stagePanelVisible?appText('إخفاء طلبات المقاعد'):appText('طلبات المقاعد'))+' ('+requests.length+')'} onPress={()=>{closeRoomMenu();setStagePanelVisible(value=>!value)}}/>}
@@ -1498,13 +1502,15 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         <Text accessibilityRole="header" style={S.gameTitle}>{appText("ألعاب")}</Text></View>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText("Greedy Star")} style={S.gameChoice} onPress={()=>setGamePanel('playing')}>
         <Image accessible={false} source={greedyStarCover} resizeMode="cover" style={S.gameCover}/>
-        <Text style={S.gameCaption}>{locale==='ar'?'لعبة الخضار':appText("Greedy Star")}</Text>
+        <Text style={S.gameCaption}>{roomWheelTitle(locale==='ar',false)}</Text>
       </TouchableOpacity>
       {audio&&isHost&&!officialHelp&&<RoomOption title={appText('نوع الغرفة')} onPress={()=>{setGamePanel('closed');setRoomMenu('roomGames')}}/>}
     </View>}
     {gamePanel!==null&&<GlobalGreedyPreview visible={gameVisible} inRoom
       topEdge={(audio?micBottom:Math.max(micBottom,Math.round(roomHeight*.42)))+8}
-      roomName={room.name} practice={DIRECT_ANDROID} diamonds={diamonds} onBet={onBet} onCredit={onCredit} onClose={()=>setGamePanel('closed')}/>}
+      roomName={room.name} practice={ROOM_WHEEL_PRACTICE}
+      diamonds={ROOM_WHEEL_PRACTICE?undefined:diamonds} onBet={ROOM_WHEEL_PRACTICE?undefined:onBet}
+      onCredit={ROOM_WHEEL_PRACTICE?undefined:onCredit} onClose={()=>setGamePanel('closed')}/>}
   </KeyboardAvoidingView>;
 }
 

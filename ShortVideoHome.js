@@ -79,7 +79,6 @@ function Clip({item,isCurrent,onSettled,playback,onHide,liveRooms,onVisitLive,on
   useEffect(()=>{if(!isCurrent)setPaused(false);},[isCurrent]);
   const [visibleVideoHeight,setVisibleVideoHeight]=useState(null);
   const [commentCount,setCommentCount]=useState(null);
-  const [confirmedClip,setConfirmedClip]=useState(null);
   const [balance,setBalance]=useState(null);
   const alive=useRef(true),lock=useRef(false),pending=useRef(null);
   const deleting=useRef(false);
@@ -156,9 +155,14 @@ function Clip({item,isCurrent,onSettled,playback,onHide,liveRooms,onVisitLive,on
   const showing=dialog==='comments';
   const authorName=stats?.authorName||appText('صاحب المقطع');
   async function submit(kind,value,callback){
-    if(lock.current || (kind==='shortGift' && confirmedClip!==item.id))return;
+    if(lock.current)return;
+    if(kind==='shortGift'&&!isCurrent){
+      setMessage(appText('الفيديو غير متاح'));
+      return;
+    }
     lock.current=true;setMessage('');
-    if(pending.current?.kind!==kind||pending.current.value!==value)pending.current={kind,value,nonce:nonce()};
+    if(pending.current?.kind!==kind||pending.current.value!==value||pending.current.clip!==item.id)
+      pending.current={kind,value,clip:item.id,nonce:nonce()};
     try{
       const key=pending.current.nonce;
       const result=await api(kind,{nonce:key,...(kind==='shortGift'?{gift:value}:{body:value})});
@@ -174,12 +178,9 @@ function Clip({item,isCurrent,onSettled,playback,onHide,liveRooms,onVisitLive,on
   useEffect(()=>{
     if(dialog!=='gift')return;
     let current=true;
-    setConfirmedClip(null);
-    api('shortState').then(()=>{
-      if(current)setConfirmedClip(item.id);
-    }).catch(()=>{if(current)setMessage(appText('تعذّر التحقق من المقطع'));});
-    request('/account-number',{op:'wallet'}).then(v=>{
-      if(current)setBalance(v.diamonds);
+    setBalance(null);
+    request('/account-number',{op:Platform.OS==='android'?'walletPocket':'wallet'}).then(v=>{
+      if(current)setBalance(Number.isSafeInteger(v?.diamonds)?v.diamonds:null);
     }).catch(()=>{if(current)setBalance(null);});
     return ()=>{current=false;};
   },[dialog,item.id]);
@@ -225,8 +226,8 @@ function Clip({item,isCurrent,onSettled,playback,onHide,liveRooms,onVisitLive,on
       onCommentAuthor(row.uid,row.name||appText('مستخدم كليبي'),item.id,row.uid===viewer?.uid,row.avatar);
     }:undefined} onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={stats?.owner} viewer={viewer} request={request} count={commentCount}
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
-    {dialog==='gift'&&<RoomGiftSheet visible recipientReady={confirmedClip===item.id} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
-      recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>{setConfirmedClip(null);setDialog('');}}
+    {dialog==='gift'&&<RoomGiftSheet visible recipientReady={isCurrent} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
+      recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>setDialog('')}
       onSend={gift=>submit('shortGift',gift[1],()=>{setDialog('');setMessage(appText('تم إرسال الهدية'));})}>
       <Text style={s.paperLabel}>{message||appText('دعم للمقطع بالماس المشترى. الهدية ما إلها عائد نقدي لصاحب الفيديو.')}</Text>
     </RoomGiftSheet>}
