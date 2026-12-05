@@ -30,7 +30,7 @@ jobs:
           const now = Math.floor(Date.now() / 1000);
           const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
           const body = [encode({alg:'RS256',typ:'JWT'}),encode({
-            iss:service.client_email, scope:'https://www.googleapis.com/auth/firebase.readonly',
+            iss:service.client_email, scope:'https://www.googleapis.com/auth/firebase',
             aud:oauthUrl, iat:now, exp:now+300
           })].join('.');
           const assertion = body + '.' + sign('RSA-SHA256',Buffer.from(body),service.private_key).toString('base64url');
@@ -47,7 +47,12 @@ jobs:
             read('https://firebaseappcheck.googleapis.com/v1beta/projects/108915209910/apps/'+app+'/playIntegrityConfig'),
             read('https://firebase.googleapis.com/v1beta1/projects/clipi-f67c0/androidApps/'+app+'/sha')
           ]);
-          console.log('Play Integrity status:',config.status);
+          const rejection = async response => {
+            if (response.ok) return '';
+            const value = (await response.json().catch(()=>({}))).error;
+            return [value?.status,...(value?.details||[]).map(d=>d.reason)].filter(x=>typeof x==='string'&&/^[A-Z_]+$/.test(x)).join(',');
+          };
+          console.log('Play Integrity status:',config.status,await rejection(config));
           if (config.ok) {
             const value = await config.json();
             console.log('Direct APK recognized setting:',value.appIntegrity?.allowUnrecognizedVersion ?? false);
@@ -55,7 +60,7 @@ jobs:
             const level = value.deviceIntegrity?.minDeviceRecognitionLevel;
             console.log('Minimum device integrity:', /^([A-Z_]+)$/.test(level||'')?level:'Default');
           }
-          console.log('Certificate list status:',certs.status);
+          console.log('Certificate list status:',certs.status,await rejection(certs));
           if (certs.ok) {
             const {certificates=[]} = await certs.json();
             const expected = 'bcfb083d084df0274cfa621fb563d7f1ed9d98553a462a5337c73d1e6cf53a28';
