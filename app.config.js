@@ -2,14 +2,12 @@ const buildProfile = process.env.EAS_BUILD_PROFILE;
 const androidRelease = process.env.EAS_BUILD_PLATFORM !== 'ios' &&
   (buildProfile === 'production' || process.env.CLIPI_DISTRIBUTION === 'store' ||
     /^(walletDirect|facebookDirect)/.test(buildProfile ?? ''));
-// The Facebook SDK embeds these public Android client values in the app.
-const facebookDefaults = require('./config/facebook-android.json');
-const fbId = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID?.trim() || facebookDefaults.appID;
-const fbToken = process.env.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN?.trim() ||
-  (androidRelease ? facebookDefaults.clientToken : '');
+// The client token is supplied by the build environment.
+const fbId = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID?.trim() || '1141915368807928';
+const fbToken = process.env.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN?.trim();
 const facebookConfigured = /^\d+$/.test(fbId) && Boolean(fbToken);
-if (androidRelease && !facebookConfigured) {
-  throw new Error('Facebook client configuration is required for Clipi Android releases.');
+if (androidRelease && process.env.EAS_BUILD === 'true' && !facebookConfigured) {
+  throw new Error('Set EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN in the Clipi build environment.');
 }
 const androidPackage = 'com.walid.clipi';
 const easProjectId = '8b7b92e2-ebd2-48a4-a617-16b83bc83449';

@@ -29,6 +29,8 @@ jobs:
       - name: Validate JSX, Expo config and release guards
         run: npm run test:ci
       - name: Verify Android release profiles
+        env:
+          EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN: 'fixture-android-facebook-client-token'
         run: |
           EAS_BUILD_PROFILE=production npm run test:release
           EAS_BUILD_PROFILE=walletDirect62 npm run test:release
@@ -38,6 +40,7 @@ jobs:
           EAS_BUILD_PLATFORM: android
           EAS_BUILD_PROFILE: facebookDirect63
           CLIPI_DISTRIBUTION: internal
+          EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN: 'fixture-android-facebook-client-token'
           EXPO_NO_GIT_STATUS: 1
         run: |
           npx expo prebuild --platform android --no-install
