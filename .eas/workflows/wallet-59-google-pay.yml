@@ -1,0 +1,32 @@
+name: Android 59 wallet payment display
+on:
+  workflow_dispatch: {}
+jobs:
+  wallet_display:
+    name: Publish Android 59 wallet display
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: internal
+      EAS_BUILD_PROFILE: walletDirect59
+    params:
+      platform: android
+      channel: wallet-direct-59
+      message: Remove direct Visa from Android 59 wallet
+      upload_sentry_sourcemaps: false
+    hooks:
+      before_update:
+        - name: Verify the official APK target
+          run: |
+            node <<'JS'
+            const assert = require('node:assert/strict');
+            const {expo} = require('./app.config.js');
+            assert.equal(expo.extra.eas.projectId, '8b7b92e2-ebd2-48a4-a617-16b83bc83449');
+            assert.equal(expo.updates.requestHeaders['expo-channel-name'], 'wallet-direct-59');
+            assert.equal(expo.android.package, 'com.walid.clipi');
+            assert.equal(expo.android.runtimeVersion.policy, 'nativeVersion');
+            assert.equal(expo.android.versionCode, 59);
+            assert.equal(expo.version, '1.1.0');
+            assert.equal(expo.extra.internalAndroidApk, true);
+            assert.equal(expo.extra.facebookConfigured, false);
+            JS
