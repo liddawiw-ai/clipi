@@ -3,6 +3,13 @@
   "build":{
     "development":{"developmentClient":true,"distribution":"internal"},
     "preview":{"distribution":"internal","android":{"buildType":"apk","channel":"preview"}},
+    "walletDirect59":{
+      "distribution":"internal",
+      "environment":"production",
+      "channel":"wallet-direct-59",
+      "android":{"buildType":"apk","credentialsSource":"remote"},
+      "env":{"CLIPI_DISTRIBUTION":"internal"}
+    },
     "production":{"android":{"buildType":"app-bundle","channel":"production"}}
   },
   "submit":{"production":{"android":{"track":"internal"}}}

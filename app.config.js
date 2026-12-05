@@ -4,8 +4,12 @@ const fbToken = process.env.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN?.trim();
 const facebookConfigured = Boolean(fbId && fbToken);
 const androidPackage = 'com.walid.clipi';
 const easProjectId = '8b7b92e2-ebd2-48a4-a617-16b83bc83449';
-const androidUpdateChannel = process.env.CLIPI_DISTRIBUTION === 'internal' ||
-  ['preview', 'development'].includes(process.env.EAS_BUILD_PROFILE) ? 'preview' : 'production';
+const buildProfile = process.env.EAS_BUILD_PROFILE;
+const isInternalUpdate = process.env.CLIPI_DISTRIBUTION === 'internal' ||
+  ['preview', 'development'].includes(buildProfile);
+const androidUpdateChannel = buildProfile === 'walletDirect59'
+  ? 'wallet-direct-59'
+  : isInternalUpdate ? 'preview' : 'production';
 const playStore = process.env.EAS_BUILD_PROFILE === 'production' ||
   process.env.CLIPI_DISTRIBUTION === 'store';
 const directCheckout = !playStore;

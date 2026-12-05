@@ -13,6 +13,7 @@
     }
   },
   "scripts": {
+    "eas-build-post-install": "if [ \"$EAS_BUILD_PLATFORM\" = android ]; then node scripts/build-android-filters.mjs; fi",
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
