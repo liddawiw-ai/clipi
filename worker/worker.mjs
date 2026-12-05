@@ -327,8 +327,16 @@ export default {
         }
         return result;
       }
+      if(input?.op==='walletPocket'){
+        if(identity.disabled||!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))
+          return json({error:'غير مصرح'},403);
+        const {diamonds,receivedDiamonds,purchases,history}=await readWallet(qAccount,uid,env.CLIPI_OWNER_UID);
+        return json({diamonds,receivedDiamonds,purchases,history:history.map(({receipt,gift,cost,host,sender,room})=>
+          ({receipt,gift,cost,host,sender,room}))});
+      }
       if(['walletManageDevice','walletOverview','walletRead','walletSavePin'].includes(input?.op)){
-        if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)||!await walletAppCheck(request,env))
+        const readOnly=input.op==='walletManageDevice'&&['securityStatus','securityRead'].includes(input.device?.op);
+        if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)||(!readOnly&&!await walletAppCheck(request,env)))
           return json({error:'تعذّر التحقق من نسخة كليبي.'},403);
         if(!env.WALLET_RECOVERY)return json({error:'خدمة حماية المحفظة غير متاحة حالياً.'},503);
         if(JSON.stringify(input).length>3000||

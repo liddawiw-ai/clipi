@@ -87,7 +87,7 @@ export async function fundedSnapshot(env, uid, token,{includeDevice=false}={}) {
     if(!response.ok)throw Error('wallet read unavailable');
     return (await response.json()).fields || {};
   }
-  const wallet=await read(root,['availablePoints','activeWithdrawal','lastWithdrawal','lastPayoutRequestAt',...(includeDevice?['walletDevice.version']:[])]);
+  const wallet=await read(root,['availablePoints','activeWithdrawal','lastWithdrawal','lastPayoutRequestAt',...(includeDevice?['walletDevice.version','walletAccessVersion']:[])]);
   const points=Number(wallet.availablePoints?.integerValue || 0);
   if(!Number.isSafeInteger(points)||points<0)throw Error('invalid wallet balance');
   const id=wallet.activeWithdrawal?.stringValue || wallet.lastWithdrawal?.stringValue;
@@ -98,5 +98,5 @@ export async function fundedSnapshot(env, uid, token,{includeDevice=false}={}) {
   }
   const last=Date.parse(wallet.lastPayoutRequestAt?.timestampValue||'');
   return {availableUsdMinor:points,withdrawal,nextEligibleAt:Number.isFinite(last)?last+15*86400000:null,
-    ...(includeDevice?{deviceVersion:wallet.walletDevice?.mapValue?.fields?.version?.stringValue||null}:{})};
+    ...(includeDevice?{deviceVersion:wallet.walletAccessVersion?.stringValue||wallet.walletDevice?.mapValue?.fields?.version?.stringValue||null}:{})};
 }

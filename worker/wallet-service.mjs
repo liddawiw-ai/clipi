@@ -3,7 +3,7 @@ import {Buffer} from 'node:buffer';
 import {googleAccess} from './pi-login.mjs';
 import {operate,requireGrant,WalletError} from './wallet-device.mjs';
 import {walletFirestore} from './wallet-firestore.mjs';
-import {sendWalletCode} from './wallet-mail.mjs';
+import {phoneWalletSecurity} from './wallet-pin.mjs';
 import {walletDeviceSecret} from './wallet-secret.mjs';
 
 const minute=60_000;
@@ -56,6 +56,8 @@ export class ClipiWalletRecovery {
       const ref=db.collection('earningsWallets').doc(uid);
       const authorize=wallet=>requireGrant(secret,uid,wallet,input.deviceGrant);
       if(input.op==='walletManageDevice'){
+        if(typeof input.device?.op==='string'&&input.device.op.startsWith('security'))
+          return Response.json(await phoneWalletSecurity({db,uid,secret,input:input.device,role}));
         const result=await operate({db,uid,secret,input:input.device,
           checkWalletPin:(ref,pin)=>checkWalletPin(db,ref,pin),
           verifyAccountEmail:async()=>{
@@ -63,8 +65,7 @@ export class ClipiWalletRecovery {
             if(!recent(authTime)||!emailVerified||wallet.availablePoints>0||wallet.pendingPoints>0||
                wallet.activeWithdrawal||wallet.lastWithdrawal)
               throw fail('failed-precondition','أعد تسجيل الدخول ببريد موثّق أو أدخل الرقم السري الحالي للمحفظة.');
-          },
-          sendCode:(email,code)=>sendWalletCode(env,email,code)
+          }
         });
         return Response.json(result);
       }
