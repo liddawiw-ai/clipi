@@ -377,7 +377,7 @@ export default {
         const walletInput=(isOverview||exchanging)?{op:'walletRead',deviceGrant:input.deviceGrant}:input;
         const result=await stub.fetch('https://wallet.internal/',{method:'POST',
           body:JSON.stringify({uid,role,authTime:claims.auth_time,emailVerified:identity.emailVerified===true,attested,input:walletInput})});
-        if(exchanging&&result.ok)return exchangePhoneGiftPoints(qAccount,uid,input.nonce,json);
+        if(exchanging&&result.ok)return exchangePhoneGiftPoints(qAccount,uid,input.nonce,json,input.points);
         if(isOverview&&result.ok)return json(await readWallet(qAccount,uid,env.CLIPI_OWNER_UID));
         const resultBody=await result.json();
         if(result.ok&&input.device?.op==='securityRead'){
