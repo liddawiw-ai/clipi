@@ -42,7 +42,7 @@ export async function hostEarnings(q, uid, input, json, env, identity, mobile=fa
       (!funded?.deviceVersion||!await deviceGrantValid(env.CLIPI_WALLET_DEVICE_KEY,uid,funded.deviceVersion,input.deviceGrant)))
     return json({error:'تحقّق من الجهاز المعتمد للمحفظة.'},403);
   if(funded)delete funded.deviceVersion;
-  else return json({error:'تعذّر تأكيد الرصيد'},503);
+  else if(env.CLIPI_WALLET_DEVICE_KEY)return json({error:'تعذّر تأكيد الرصيد'},503);
   if (input.op === 'linkReceivingContact') {
     const contact=identity.emailVerified && identity.email ? identity.email : identity.phoneNumber;
     if(!contact)return json({error:'يلزم بريد أو هاتف موثّق لربط وسيلة الاستلام'},409);
