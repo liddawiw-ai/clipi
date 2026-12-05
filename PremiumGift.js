@@ -32,7 +32,7 @@ export default function PremiumGift({request,sku,label,onComplete}){
   }
   return <View style={s.panel}>
     <Text style={s.text}>{ui('إهداء امتياز')+' · '+label}</Text>
-    <TextInput accessibilityLabel={ui('معرّف حساب المستلم')} placeholder={ui('معرّف حساب المستلم')} keyboardType="number-pad"
+    <TextInput placeholderTextColor={theme.secondary} accessibilityLabel={ui('معرّف حساب المستلم')} placeholder={ui('معرّف حساب المستلم')} keyboardType="number-pad"
       style={s.field} editable={!busy} value={number} onChangeText={value=>{
         setNumber(normalizeRoomNumber(value).replace(/\D/g,'').slice(0,15));
         setRecipient(null);

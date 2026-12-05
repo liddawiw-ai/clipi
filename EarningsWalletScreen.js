@@ -162,8 +162,9 @@ export default function EarningsWalletScreen({onBack,request,renderWallet}){
   {conversion==='cash'&&<PayoutPicker verifyEmail={()=>auth().currentUser.sendEmailVerification()} request={protectedRequest} call={protectedCall} data={data} reload={load}/>}
   {data&&<View style={S.panel}>
    <Text style={S.heading}>{appText("🔐 الرقم السري للمحفظة")}</Text>
-   {data?.pinConfigured&&<TextInput style={S.input} secureTextEntry keyboardType="number-pad" maxLength={6} value={oldPin} onChangeText={setOldPin} placeholder={appText("الرقم الحالي")}/>}
-   <TextInput style={S.input} secureTextEntry keyboardType="number-pad" maxLength={6} value={pin} onChangeText={setPin} placeholder={appText("الرقم الجديد - 6 أرقام")}/>
+   {data?.pinConfigured&&<><Text style={S.label}>{appText("الرقم السري الحالي للمحفظة")}</Text><TextInput accessibilityLabel={appText("الرقم السري الحالي للمحفظة")} placeholderTextColor={theme.secondary} style={S.input} secureTextEntry keyboardType="number-pad" maxLength={6} value={oldPin} onChangeText={setOldPin} placeholder={appText("الرقم السري الحالي للمحفظة")}/></>}
+   <Text style={S.label}>{appText("رقم سري جديد للمحفظة من 6 أرقام")}</Text>
+   <TextInput accessibilityLabel={appText("رقم سري جديد للمحفظة من 6 أرقام")} placeholderTextColor={theme.secondary} style={S.input} secureTextEntry keyboardType="number-pad" maxLength={6} value={pin} onChangeText={setPin} placeholder={appText("رقم سري جديد للمحفظة من 6 أرقام")}/>
    {btn(data?.pinConfigured?'تغيير الرقم السري':'إنشاء الرقم السري',savePin)}
    <Text style={S.label}>{appText("يستخدم السحب النقاط المتاحة في محفظة الأرباح.")}</Text>
   </View>}

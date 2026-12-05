@@ -14,7 +14,7 @@ function Action({title,onPress,disabled,danger=false}){
     style={[s.button,danger&&s.danger,disabled&&{opacity:.45}]}><Text style={[s.action,danger&&s.dangerText]}>{title}</Text></TouchableOpacity>;
 }
 function Field({label,value,onChangeText,numeric}){
-  return <View style={s.field}><Text style={s.label}>{appText(label)}</Text><TextInput accessibilityLabel={appText(label)}
+  return <View style={s.field}><Text style={s.label}>{appText(label)}</Text><TextInput placeholder={appText(label)} placeholderTextColor="#c8d7e7" accessibilityLabel={appText(label)}
     value={value} onChangeText={onChangeText} maxLength={numeric?12:220} keyboardType={numeric?'number-pad':'default'} style={s.input}/></View>;
 }
 export default function AgencyScreen({request}){

@@ -1233,7 +1233,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
             <RoomOption title={appText('اختيار غلاف البث')} disabled={roomActionPending} onPress={()=>editRoomCover()}/>
             <RoomOption title={appText('إزالة الغلاف')} disabled={roomActionPending} onPress={()=>editRoomCover(true)}/>
           </>:roomMenu==='filter'&&canApprove?<>
-            <TextInput style={[S.input,{width:'100%'}]} multiline maxLength={820} value={filterDraft} onChangeText={setFilterDraft}
+            <TextInput placeholderTextColor={theme.secondary} style={[S.input,{width:'100%'}]} multiline maxLength={820} value={filterDraft} onChangeText={setFilterDraft}
               accessibilityLabel={appText('الكلمات المحظورة')} placeholder={appText('اكتب كل كلمة في سطر')}/>
             <RoomOption title={appText('حفظ')} disabled={roomActionPending} onPress={()=>updateRoomSettings({words:filterDraft.split(/[,،\n]/).map(v=>v.trim()).filter(Boolean)},true)}/>
           </>:roomMenu==='people'?<>
@@ -1289,7 +1289,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
                 disabled={roomActionPending} onPress={()=>{const times=[0,5,15,30];const i=times.indexOf(membership.state?.slow||0);void updateRoomSettings({slow:times[(i+1)%times.length]})}}/>
               {!officialHelp&&<RoomOption title={appText("ثيمات الغرفة")} onPress={()=>{Keyboard.dismiss();setPin('');setRoomMenu('themes')}}/>}
               <RoomOption title={membership.state?.locked?appText('🔓 فتح المايكات'):appText('🔒 قفل المايكات')} disabled={roomActionPending} onPress={()=>updateRoomSettings({locked:!membership.state.locked})}/>
-              {!officialHelp&&<><TextInput style={[S.input,{width:'100%'}]} value={pin} secureTextEntry keyboardType="number-pad" maxLength={4} placeholder={appText("رقم سري من أربع خانات")} onChangeText={value=>setPin(normalizeRoomPin(value))}/>
+              {!officialHelp&&<><TextInput accessibilityLabel={appText("رقم سري من أربع خانات")} placeholderTextColor={theme.secondary} style={[S.input,{width:'100%'}]} value={pin} secureTextEntry keyboardType="number-pad" maxLength={4} placeholder={appText("رقم سري من أربع خانات")} onChangeText={value=>setPin(normalizeRoomPin(value))}/>
               <RoomOption title={appText("حفظ رمز الغرفة")} disabled={roomActionPending} onPress={()=>{
                 if(!/^[0-9]{4}$/.test(pin))return Alert.alert(appText('أدخل أربعة أرقام'));
                 void updateRoomSettings({pin},true)
@@ -1314,7 +1314,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       <Text style={S.title}>{room.name}</Text>
       {membership.pinRequired&&<>
         <Text style={S.gold}>🔒 {appText("أدخل رمز الغرفة")}</Text>
-        <TextInput autoFocus accessibilityLabel={appText("رمز الغرفة")} style={S.input} value={pin} maxLength={4}
+        <TextInput placeholderTextColor={theme.secondary} autoFocus accessibilityLabel={appText("رمز الغرفة")} style={S.input} value={pin} maxLength={4}
           keyboardType="number-pad" secureTextEntry onChangeText={value=>setPin(normalizeRoomPin(value))}
           onSubmitEditing={submitPin} placeholder={appText("رمز الغرفة")}/>
       </>}
@@ -1339,7 +1339,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         <Text accessibilityRole="header" style={S.title}>{report?appText(report.kind==='help'?'اترك طلب مساعدة':'سبب البلاغ'):messageMenu?.title}</Text>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.roomMenuItems}>
           {report?.kind==='help'?<>
-            <TextInput style={S.input} multiline maxLength={400} accessibilityLabel={appText('تفاصيل المشكلة')} placeholder={appText('تفاصيل المشكلة')} value={helpText} onChangeText={setHelpText}/>
+            <TextInput placeholderTextColor={theme.secondary} style={S.input} multiline maxLength={400} accessibilityLabel={appText('تفاصيل المشكلة')} placeholder={appText('تفاصيل المشكلة')} value={helpText} onChangeText={setHelpText}/>
             <RoomOption title={appText('إرسال الطلب')} disabled={!helpText.trim()} onPress={()=>helpText.trim()&&sendReport(helpText.trim())}/>
           </>:report?['إساءة أو تهديد','احتيال أو انتحال','انتهاك الخصوصية','سلامة طفل','محتوى غير مناسب'].map(reason=>
             <RoomOption key={reason} title={reason} onPress={()=>sendReport(reason)}/>)
@@ -1625,10 +1625,10 @@ function EventEditor({tags,request,onCreated,locale}){
   }
   const input={borderWidth:1,borderColor:theme.line,borderRadius:10,padding:8,color:theme.ink};
   return <View><ProgramButton label={appText('جدولة بث')} selected={open} onPress={show}/>
-    {open&&<View style={{gap:6}}><TextInput accessibilityLabel={appText('اسم الغرفة')} placeholder={appText('اسم الغرفة')} style={input} value={name} maxLength={55} onChangeText={setName}/>
+    {open&&<View style={{gap:6}}><TextInput placeholderTextColor={theme.secondary} accessibilityLabel={appText('اسم الغرفة')} placeholder={appText('اسم الغرفة')} style={input} value={name} maxLength={55} onChangeText={setName}/>
       <Text>{appText('التاريخ والوقت المحلي')}</Text>
-      <TextInput accessibilityLabel={appText('التاريخ')} style={input} value={date} onChangeText={setDate} placeholder="YYYY-MM-DD"/>
-      <TextInput accessibilityLabel={appText('الوقت')} style={input} value={time} onChangeText={setTime} placeholder="HH:mm"/>
+      <TextInput placeholderTextColor={theme.secondary} accessibilityLabel={appText('التاريخ')} style={input} value={date} onChangeText={setDate} placeholder="YYYY-MM-DD"/>
+      <TextInput placeholderTextColor={theme.secondary} accessibilityLabel={appText('الوقت')} style={input} value={time} onChangeText={setTime} placeholder="HH:mm"/>
       <View style={{flexDirection:'row'}}>{['audio','video'].map(t=><ProgramButton key={t} label={appText(t==='audio'?'غرفة صوتية':'بث فيديو')} selected={t===type} onPress={()=>setType(t)}/>)}</View>
       <ProgramButton label={appText('حفظ')} onPress={save}/>{!!error&&<Text accessibilityLiveRegion="polite">{error}</Text>}</View>}
   </View>;
@@ -2641,7 +2641,7 @@ export default function App(){
         <Text style={S.white}>{appText(c[1])}</Text>
       </TouchableOpacity>)}
     </View>
-    {payoutCountry==='OTHER'&&<TextInput style={S.input} placeholder={appText("اسم الدولة")} value={payoutOtherCountry} onChangeText={setPayoutOtherCountry}/>}
+    {payoutCountry==='OTHER'&&<TextInput accessibilityLabel={appText("اسم الدولة")} placeholderTextColor={theme.secondary} style={S.input} placeholder={appText("اسم الدولة")} value={payoutOtherCountry} onChangeText={setPayoutOtherCountry}/>}
     <Text style={S.muted}>{appText("البلد المختار: ")}{appText(payoutCountryInfo[1])}{appText(" · العملة المرجعية: ")}{payoutCountryInfo[2]}{appText(" (دون احتساب صرف فعلي)")}</Text>
     <Text style={S.label}>{appText("طريقة الاستلام")}</Text>
     <View style={S.row}>
@@ -2653,21 +2653,21 @@ export default function App(){
       <View style={S.choiceWrap}>{payoutOptions.map(option=><TouchableOpacity key={option} onPress={()=>setPayoutProvider(option)} style={[S.choice,payoutProvider===option&&S.choiceActive]}>
         <Text style={S.white}>{appText(option)}</Text>
       </TouchableOpacity>)}</View>
-      {(payoutProvider.includes('أخرى')||payoutProvider.includes('أخرى -'))&&<TextInput style={S.input} placeholder={appText("اسم المحفظة الأخرى")} value={payoutOtherProvider} onChangeText={setPayoutOtherProvider}/>}
+      {(payoutProvider.includes('أخرى')||payoutProvider.includes('أخرى -'))&&<TextInput accessibilityLabel={appText("اسم المحفظة الأخرى")} placeholderTextColor={theme.secondary} style={S.input} placeholder={appText("اسم المحفظة الأخرى")} value={payoutOtherProvider} onChangeText={setPayoutOtherProvider}/>}
       <Text style={S.label}>{appText("رقم الهاتف المرتبط بالمحفظة (مع رمز الدولة)")}</Text>
-      <TextInput style={S.input} value={payoutAccount} onChangeText={setPayoutAccount} keyboardType="phone-pad" placeholder={appText("مثال: +9627...")}/>
+      <TextInput accessibilityLabel={appText("مثال: +9627...")} placeholderTextColor={theme.secondary} style={S.input} value={payoutAccount} onChangeText={setPayoutAccount} keyboardType="phone-pad" placeholder={appText("مثال: +9627...")}/>
     </>:<>
       <Text style={S.label}>{appText("اسم البنك (أي بنك في الدولة المختارة)")}</Text>
-      <TextInput style={S.input} value={payoutBankName} onChangeText={setPayoutBankName} placeholder={appText("أدخل اسم البنك كما هو رسميًا")}/>
+      <TextInput accessibilityLabel={appText("أدخل اسم البنك كما هو رسميًا")} placeholderTextColor={theme.secondary} style={S.input} value={payoutBankName} onChangeText={setPayoutBankName} placeholder={appText("أدخل اسم البنك كما هو رسميًا")}/>
       <Text style={S.label}>{appText("رقم الحساب / IBAN")}</Text>
-      <TextInput style={S.input} value={payoutAccount} onChangeText={setPayoutAccount} autoCapitalize="characters" placeholder={appText("IBAN أو رقم الحساب")}/>
+      <TextInput accessibilityLabel={appText("IBAN أو رقم الحساب")} placeholderTextColor={theme.secondary} style={S.input} value={payoutAccount} onChangeText={setPayoutAccount} autoCapitalize="characters" placeholder={appText("IBAN أو رقم الحساب")}/>
       <Text style={S.label}>{appText("SWIFT / BIC (اختياري في المعاينة)")}</Text>
-      <TextInput style={S.input} value={payoutSwift} onChangeText={setPayoutSwift} autoCapitalize="characters" placeholder={appText("رمز البنك")}/>
+      <TextInput accessibilityLabel={appText("رمز البنك")} placeholderTextColor={theme.secondary} style={S.input} value={payoutSwift} onChangeText={setPayoutSwift} autoCapitalize="characters" placeholder={appText("رمز البنك")}/>
     </>}
     <Text style={S.label}>{appText("الاسم القانوني للمستفيد")}</Text>
-    <TextInput style={S.input} value={payoutHolder} onChangeText={setPayoutHolder} placeholder={appText("كما هو مسجل بالمحفظة أو البنك")}/>
+    <TextInput accessibilityLabel={appText("كما هو مسجل بالمحفظة أو البنك")} placeholderTextColor={theme.secondary} style={S.input} value={payoutHolder} onChangeText={setPayoutHolder} placeholder={appText("كما هو مسجل بالمحفظة أو البنك")}/>
     <Text style={S.label}>{appText("المبلغ المطلوب بالدولار (تجريبي)")}</Text>
-    <TextInput style={S.input} keyboardType="decimal-pad" value={payoutAmount} onChangeText={setPayoutAmount} placeholder="0.00"/>
+    <TextInput accessibilityLabel="0.00" placeholderTextColor={theme.secondary} style={S.input} keyboardType="decimal-pad" value={payoutAmount} onChangeText={setPayoutAmount} placeholder="0.00"/>
     <Btn title={appText("حفظ مسودة طلب السحب فقط")} onPress={createPayoutDraft}/>
     <Text style={S.muted}>{appText("لا تتاح الموافقة أو التحويل حتى يكون لديك رصيد مستحق تم تأكيده من الخادم، مع التحقق من الهوية والبلد والأهلية ورسوم التحويل.")}</Text>
     {payoutDrafts.length>0&&<Text style={S.title}>{appText("مسودات الطلبات في هذه الجلسة")}</Text>}
@@ -2757,7 +2757,7 @@ export default function App(){
       ]}/>
     </HubScreen>;
   }
-  if(page==='profileEdit')return layout(menu.edit,<>{myProfile}<AccountLinks key={user.uid} uid={user.uid} locale={locale}/><Btn color={ORANGE} title={appText("💼 محفظة النقاط والأرباح")} onPress={()=>go('earningsWallet')}/><Text style={S.label}>{appText("الاسم")}</Text><TextInput style={S.input} value={name} onChangeText={setName}/>
+  if(page==='profileEdit')return layout(menu.edit,<>{myProfile}<AccountLinks key={user.uid} uid={user.uid} locale={locale}/><Btn color={ORANGE} title={appText("💼 محفظة النقاط والأرباح")} onPress={()=>go('earningsWallet')}/><Text style={S.label}>{appText("الاسم")}</Text><TextInput placeholder={appText("الاسم")} accessibilityLabel={appText("الاسم")} placeholderTextColor={theme.secondary} style={S.input} value={name} onChangeText={setName}/>
     <View style={{backgroundColor:'#28163F',padding:12,borderRadius:12}}><Text style={[{textAlign:'center',fontWeight:'800'},nameStyle]}>{name||appText('الاسم')}</Text></View>
     <Text style={S.label}>{appText('لون الاسم')}</Text>
     <View style={S.giftGrid}>{nameColors.map(([color,label])=><TouchableOpacity key={color} accessibilityRole="button"

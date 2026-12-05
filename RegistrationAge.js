@@ -38,7 +38,7 @@ function BirthDateForm({endpoint,finish}){
     <Text accessibilityRole="header" style={s.title}>{ui('تاريخ الميلاد')}</Text>
     <Text style={s.note}>{ui('يجب أن يكون عمرك ١٨ سنة على الأقل لإنشاء حساب كليبي.')}</Text>
     <View style={s.row}>{[['day','اليوم',2,'DD'],['month','الشهر',2,'MM'],['year','السنة',4,'YYYY']].map(([id,label,max,placeholder])=>
-      <View key={id} style={s.part}><Text style={s.label}>{ui(label)}</Text><TextInput accessibilityLabel={ui(label)} placeholder={placeholder}
+      <View key={id} style={s.part}><Text style={s.label}>{ui(label)}</Text><TextInput placeholderTextColor={theme.secondary} accessibilityLabel={ui(label)} placeholder={placeholder}
         value={values[id]} maxLength={max} keyboardType="number-pad" editable={!busy} style={s.input}
         onChangeText={text=>{setValues(prev=>({...prev,[id]:digits(text).replace(/\D/g,'')}));setError('')}}/></View>)}</View>
     {!!error&&<Text accessibilityRole="alert" style={s.error}>{ui(error)}</Text>}

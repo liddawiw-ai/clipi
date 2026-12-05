@@ -45,12 +45,12 @@ export function HelpCenter({request,newId,lang='ar',initialKind=null,initialSubj
    {kind?<View style={s.card}><Text style={s.title}>{t(caseLabels[kind])}</Text>
      {kind==='deletion'?<Text style={s.text}>{t('سيُرسل طلب حذف حسابك وبياناته المرتبطة إلى فريق كليبي للمراجعة.')}</Text>:<>
        {kind==='purchase'&&<Text style={s.text}>{t('لا ترسل كلمة مرور أو معلومات البطاقة.')}</Text>}
-       {kind==='purchase'&&<TextInput style={s.input} accessibilityLabel={t('رقم إيصال العملية')} placeholder={t('رقم إيصال العملية')} value={subject} onChangeText={setSubject} maxLength={128}/>}
+       {kind==='purchase'&&<TextInput placeholderTextColor={theme.secondary} style={s.input} accessibilityLabel={t('رقم إيصال العملية')} placeholder={t('رقم إيصال العملية')} value={subject} onChangeText={setSubject} maxLength={128}/>}
        {(kind==='comment'||kind==='video')&&<>
          {kind==='comment'&&<Text style={s.text} numberOfLines={3}>{reportedComment?.body||t('صورة التعليق')}</Text>}
          <View style={s.row}>{['إساءة أو تهديد','سلامة طفل','محتوى غير مناسب'].map(reason=><TouchableOpacity key={reason} accessibilityRole="button" accessibilityState={{selected:detail===t(reason)}} style={s.button} onPress={()=>setDetail(t(reason))}><Text style={s.action}>{detail===t(reason)?'✓ ':''}{t(reason)}</Text></TouchableOpacity>)}</View>
        </>}
-       <TextInput style={s.input} accessibilityLabel={t('تفاصيل المشكلة')} placeholder={t('تفاصيل المشكلة')} multiline maxLength={400} value={detail} onChangeText={setDetail}/>
+       <TextInput placeholderTextColor={theme.secondary} style={s.input} accessibilityLabel={t('تفاصيل المشكلة')} placeholder={t('تفاصيل المشكلة')} multiline maxLength={400} value={detail} onChangeText={setDetail}/>
      </>}
      {button(kind==='deletion'?appText('تأكيد طلب الحذف'):appText('إرسال الطلب'),submit,busy||(kind!=='deletion'&&!detail.trim()))}
      {button(appText('إلغاء'),()=>choose(null),busy)}
@@ -68,7 +68,7 @@ export function HelpCenter({request,newId,lang='ar',initialKind=null,initialSubj
      {queue&&<><Text selectable style={s.text}>{t('معرّف الحساب')} · {item.uid}</Text>
        {!!item.subject&&<Text selectable style={s.text}>{item.kind==='comment'?formatComment(item.subject):item.subject}</Text>}{!!item.detail&&<Text selectable style={s.text}>{item.detail}</Text>}
        {['help','withdrawal-review'].includes(item.kind)&&<>
-         <TextInput style={s.input} multiline maxLength={800} value={replies[item.id]||''} accessibilityLabel={t('رد الإدارة')} placeholder={t('رد الإدارة')} onChangeText={value=>setReplies(old=>({...old,[item.id]:value}))}/>
+         <TextInput placeholderTextColor={theme.secondary} style={s.input} multiline maxLength={800} value={replies[item.id]||''} accessibilityLabel={t('رد الإدارة')} placeholder={t('رد الإدارة')} onChangeText={value=>setReplies(old=>({...old,[item.id]:value}))}/>
          {button(t('إرسال الرد'),async()=>{if(pending.current)return;pending.current=true;setBusy(true);
            try{await request('caseReply',{id:item.id,body:replies[item.id]});await refresh(true)}
            catch(e){setMessage(uiError(e))}finally{pending.current=false;setBusy(false)}},busy||!replies[item.id]?.trim())}

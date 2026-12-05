@@ -243,7 +243,7 @@ export function Table({kind,uid,name,request,onBack,invitedCode='',guest=false})
         {lobbies.map(t=><Action key={t.code} disabled={busy} onPress={()=>command('tableJoin',{code:t.code})}>{appText('انضم إلى ')+t.host+' · '+t.seats+' / '+(t.capacity||Math.max(...seatsFor(kind)))}</Action>)}
       <Action selected={onlineMenu} onPress={()=>setOnlineMenu(v=>!v)}>{appText('انضم بالرمز')}</Action>
       {onlineMenu&&<>
-        <TextInput value={code} autoCapitalize="characters" autoCorrect={false} maxLength={10} onChangeText={setCode} placeholder={appText("رمز الطاولة")} accessibilityLabel={appText("رمز الطاولة")} style={styles.input}/>
+        <TextInput placeholderTextColor={colors.ink} value={code} autoCapitalize="characters" autoCorrect={false} maxLength={10} onChangeText={setCode} placeholder={appText("رمز الطاولة")} accessibilityLabel={appText("رمز الطاولة")} style={styles.input}/>
         <Action selected disabled={busy||!request||!/^[a-f0-9]{10}$/i.test(code.trim())} onPress={()=>command('tableJoin',{code})}>{appText("انضم إلى الطاولة")}</Action>
 
       </>}
@@ -255,7 +255,7 @@ export function Table({kind,uid,name,request,onBack,invitedCode='',guest=false})
       <Text selectable style={styles.text}>{appText('رمز الطاولة · ')+table.code}</Text>
       <Text style={styles.text}>{names.join('  ·  ')}</Text>
       <Action onPress={shareTable}>{appText('مشاركة رابط الطاولة')}</Action>
-      {shareLink===inviteUrl&&shareLink&&<><TextInput ref={linkInput} accessibilityLabel={appText('رابط الطاولة')} editable={false} selectTextOnFocus value={shareLink} style={styles.input}/>
+      {shareLink===inviteUrl&&shareLink&&<><TextInput placeholder={appText('رابط الطاولة')} placeholderTextColor={colors.ink} ref={linkInput} accessibilityLabel={appText('رابط الطاولة')} editable={false} selectTextOnFocus value={shareLink} style={styles.input}/>
         </>}
       {table.phase==='lobby'&&table.quick?<Text accessibilityLiveRegion="polite" style={styles.text}>{appText('بانتظار لاعبين حقيقيين')} · {names.length}/{table.targetSeats}</Text>:table.phase==='lobby'&&(table.me===0?<Action selected disabled={busy||offline||!seatsFor(kind).includes(names.length)} onPress={()=>command('tableStart')}>{appText("ابدأ الجولة")}</Action>:<Text style={styles.text}>{appText("بانتظار المضيف لبدء الجولة")}</Text>)}</>}
     {!local&&table?.phase==='playing'&&<View style={{padding:10,borderRadius:12,backgroundColor:'#1d2d40',gap:6}}><Text style={styles.heading}>{appText('وقت الدور')} · {seconds}s</Text><View style={{height:6,borderRadius:3,backgroundColor:'#35485e',overflow:'hidden'}}><View style={{height:6,width:(seconds/60*100)+'%',backgroundColor:seconds<=10?'#ec725e':'#e5bd69'}}/></View></View>}

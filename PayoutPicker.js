@@ -103,7 +103,7 @@ export default function PayoutPicker({data,call,reload,request,verifyEmail}){
  {review&&<Text selectable style={S.label}>{appText('مراجعة سحب الأرباح')} · {review.detail} · {review.reply||appText('قيد المراجعة')}</Text>}
  {manual?<View style={{gap:8}}>
    <Text style={S.label}>{appText('يراجع المالك الطلب ويرسل الرد إلى صندوق الوارد. إرسال الطلب لا يحوّل المال.')}</Text>
-   <TextInput accessibilityLabel={appText('مبلغ السحب بالدولار')} keyboardType="decimal-pad" placeholder={appText('المبلغ بالدولار')} value={amount} onChangeText={setAmount} style={S.input}/>
+   <TextInput placeholderTextColor={theme.secondary} accessibilityLabel={appText('مبلغ السحب بالدولار')} keyboardType="decimal-pad" placeholder={appText('المبلغ بالدولار')} value={amount} onChangeText={setAmount} style={S.input}/>
    {action(appText('إرسال طلب مراجعة السحب'),()=>reviewAction(true),busy||!reviewable)}
    {action(appText('تحديث حالة الطلب'),()=>reviewAction(),busy)}
  </View>:<>
@@ -116,7 +116,7 @@ export default function PayoutPicker({data,call,reload,request,verifyEmail}){
  {options.filter(m=>m.type===t).map(m=><TouchableOpacity key={m.id} accessibilityRole="radio" accessibilityState={{selected:method?.id===m.id}} onPress={()=>setMethod(m)} style={S.row}><Text style={S.value}>{method?.id===m.id?'●':'○'}　{m.name}</Text></TouchableOpacity>)}</View>)}
  {method&&action(appText('ربط وسيلة الاستلام'),saveMethod,busy||preference?.method?.product===method.id&&preference?.method?.country===country?.[0])}
  {method&&<TextInput accessibilityLabel={appText("مبلغ السحب بالدولار")} keyboardType="decimal-pad" placeholder={appText("المبلغ بالدولار")} value={amount} onChangeText={setAmount} placeholderTextColor={theme.secondary} style={S.input}/>}
- {(method||data?.activeWithdrawal||data?.lastWithdrawal)&&<TextInput keyboardType="number-pad" secureTextEntry maxLength={6} placeholder={appText("الرقم السري للمحفظة")} placeholderTextColor={theme.secondary} value={pin} onChangeText={setPin} style={S.input}/>}
+ {(method||data?.activeWithdrawal||data?.lastWithdrawal)&&<TextInput accessibilityLabel={appText("الرقم السري للمحفظة")} keyboardType="number-pad" secureTextEntry maxLength={6} placeholder={appText("الرقم السري للمحفظة")} placeholderTextColor={theme.secondary} value={pin} onChangeText={setPin} style={S.input}/>}
  {method&&!data?.activeWithdrawal&&action(appText('طلب سحب'),()=>Alert.alert(appText('تأكيد السحب'),amount+' USD · '+countryName(country)+' · '+method.name,[{text:appText('إلغاء'),style:'cancel'},{text:appText('تأكيد'),onPress:()=>submit()}]),busy||!can||!/^\d{6}$/.test(digits(pin)))}
  {data?.activeWithdrawal&&action(appText('متابعة الطلب الحالي'),()=>submit(),busy||digits(pin).length!==6)}
  {data?.lastWithdrawal&&!data.activeWithdrawal&&action(appText('فتح آخر إيصال'),()=>submit(true),busy||digits(pin).length!==6)}

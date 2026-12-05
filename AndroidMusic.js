@@ -103,7 +103,7 @@ export function MusicPicker({request,selection,onSelect,onClose,getToken,endpoin
     <View style={[s.backdrop,editor&&s.editorBackdrop]}>
       <View style={[s.panel,editor&&s.editorPanel]}>
         <Text accessibilityRole="header" style={s.text}>{ui('مكتبة الأغاني')}</Text>
-        {editor&&<TextInput style={s.input} placeholder={ui('ابحث عن صوت')} accessibilityLabel={ui('ابحث عن صوت')} value={query} onChangeText={setQuery}/>}
+        {editor&&<TextInput placeholderTextColor={theme.secondary} style={s.input} placeholder={ui('ابحث عن صوت')} accessibilityLabel={ui('ابحث عن صوت')} value={query} onChangeText={setQuery}/>}
         {preview&&<MusicPlayback source={musicSource(endpoint,preview)} active/>}
         <ScrollView style={s.list} keyboardShouldPersistTaps="handled">
           <Button disabled={busy} label={ui('إيقاف الموسيقى')} onPress={()=>onSelect(null)}/>
@@ -112,7 +112,7 @@ export function MusicPicker({request,selection,onSelect,onClose,getToken,endpoin
             <Button disabled={busy||!storage} label={ui('إضافة أغنية للمكتبة')} onPress={()=>setAdding(value=>!value)}/>
             {!storage&&<Text style={s.text}>{ui('التخزين غير متاح')}</Text>}
             {adding&&<>
-              <TextInput value={title} onChangeText={setTitle} editable={!busy} maxLength={80} style={s.input}
+              <TextInput placeholderTextColor={theme.secondary} value={title} onChangeText={setTitle} editable={!busy} maxLength={80} style={s.input}
                 placeholder={ui('اسم الأغنية')} accessibilityLabel={ui('اسم الأغنية')}/>
               <Button disabled={busy} label={publicFile?.name||ui('اختر ملفًا صوتيًا')} onPress={choosePublicFile}/>
               <Button disabled={busy||!publicFile||!title.trim()} label={ui('حفظ في مكتبة كليبي')} onPress={addToLibrary}/>

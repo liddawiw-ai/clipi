@@ -29,7 +29,7 @@ export default function AppAdminScreen({request}){
   }
   return <View style={s.card}>
     <Text style={s.label}>{ui('رقم حساب كليبي')}</Text>
-    <TextInput accessibilityLabel={ui('رقم حساب كليبي')} keyboardType="number-pad" maxLength={7}
+    <TextInput placeholder={ui('رقم حساب كليبي')} placeholderTextColor="#c8d7e7" accessibilityLabel={ui('رقم حساب كليبي')} keyboardType="number-pad" maxLength={7}
       editable={!busy} value={number} onChangeText={edit} style={s.input}/>
     <Action label="بحث عن الحساب" disabled={busy||!valid} onPress={()=>submit(false)}/>
     {!!error&&<Text accessibilityRole="alert" style={s.label}>{error}</Text>}

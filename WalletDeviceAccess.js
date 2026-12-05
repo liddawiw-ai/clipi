@@ -77,8 +77,8 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
  const emailLabel=mode==='recover'?'بريد الاسترداد المرتبط بالمحفظة':'البريد الإلكتروني للاسترداد';
  const emailInput=<>
   <Text style={s.label}>{ui(emailLabel)}</Text>
-  <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
-    editable={!busy} keyboardType="email-address" placeholder="name@example.com"
+  <TextInput placeholderTextColor={theme.secondary} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
+    editable={!busy} keyboardType="email-address" placeholder={ui(emailLabel)}
     accessibilityLabel={ui(emailLabel)} style={s.input}/>
  </>;
  function unlock(){
@@ -131,7 +131,7 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
   <Action key={id} label={label} disabled={busy} selected={kind===id} onPress={()=>setKind(id)}/>)}</View>;
  const confirmation=pending&&<View>
   <Text style={s.label}>{ui('رمز التأكيد أُرسل إلى')} · {pending.recoveryEmail}</Text>
-  <TextInput value={code} onChangeText={text=>setCode(digitInput(text))} keyboardType="number-pad" maxLength={8}
+  <TextInput placeholderTextColor={theme.secondary} value={code} onChangeText={text=>setCode(digitInput(text))} keyboardType="number-pad" maxLength={8}
     placeholder={ui('رمز التأكيد')} accessibilityLabel={ui('رمز التأكيد')} style={s.input}/>
   <Action label={pending.purpose==='recover'?'إلغاء المفاتيح القديمة وربط هذا الجهاز':'تأكيد بريد الاسترداد'} disabled={busy||code.length!==8} onPress={confirmEmail}/>
  </View>;
@@ -157,7 +157,7 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
   {mode!=='recover'&&<>
    {status&&!status.bound&&<>
     <Text style={s.label}>{ui('اختر وسيلة فتح المحفظة على جهازك المعتمد.')}</Text>{kinds}
-    {status.pinConfigured&&<TextInput value={pin} onChangeText={text=>setPin(digitInput(text))} keyboardType="number-pad" maxLength={6}
+    {status.pinConfigured&&<TextInput placeholderTextColor={theme.secondary} value={pin} onChangeText={text=>setPin(digitInput(text))} keyboardType="number-pad" maxLength={6}
       secureTextEntry placeholder={ui('الرقم السري الحالي')} accessibilityLabel={ui('الرقم السري الحالي')} style={s.input}/>}
    </>}
    <Action label="فتح المحفظة" disabled={busy||!!(status&&!status.bound&&status.pinConfigured&&pin.length!==6)} onPress={unlock}/>

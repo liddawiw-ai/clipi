@@ -1,5 +1,7 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "الرقم السري الحالي للمحفظة": "Current wallet PIN",
+  "رقم سري جديد للمحفظة من 6 أرقام": "New 6-digit wallet PIN",
   "تغيير مفتاح المحفظة": "Change wallet key",
   "تأكيد المفتاح الجديد": "Confirm new key",
   "بريد استرداد المحفظة": "Wallet recovery email",

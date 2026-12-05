@@ -266,7 +266,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       {photos&&photos.length>1&&<View style={s.row}><Action label="تقديم الصورة" disabled={!editable||index===0} onPress={()=>changeOrder(-1)}/>
         <Action label="تأخير الصورة" disabled={!editable||index===photos.length-1} onPress={()=>changeOrder(1)}/><Action label="إزالة الصورة" disabled={!editable} onPress={removePhoto}/></View>}
       {!photos&&<Action label="إضافة نص متزامن" disabled={!editable||!!cue||cues.length>=80} onPress={()=>{setCue({at:Math.round((player.current?.currentTime||0)*10)/10,text:''});}}/>}
-      {cue&&<><TextInput accessibilityLabel={ui('نص اللقطة')} value={cue.text} style={s.field} maxLength={160} onChangeText={text=>setCue({...cue,text})}/>
+      {cue&&<><TextInput placeholder={ui('نص اللقطة')} placeholderTextColor="#b9c5bf" accessibilityLabel={ui('نص اللقطة')} value={cue.text} style={s.field} maxLength={160} onChangeText={text=>setCue({...cue,text})}/>
         <Action label="تثبيت النص عند هذه اللقطة" disabled={!editable||!cue.text.trim()||cues.length>=80} onPress={()=>{setCues(withCue());setCue(null);}}/><Action label="إلغاء" onPress={()=>setCue(null)}/></>}
       {cues.map(c=><Action key={c.at} label={ui('حذف')+' · '+c.at+'s · '+c.text} disabled={!editable} onPress={()=>setCues(v=>v.filter(x=>x.at!==c.at))}/>)}
       </>}

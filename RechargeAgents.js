@@ -62,9 +62,9 @@ export default function RechargeAgents({request}) {
     ))}
     {directory?.canAdd && !formOpen && <Action label={ui('إضافة وكيل')} onPress={() => setFormOpen(true)}/>}
     {directory?.canAdd && formOpen && <>
-      <TextInput accessibilityLabel={ui('اسم الوكيل')} placeholder={ui('اسم الوكيل')}
+      <TextInput placeholderTextColor={theme.secondary} accessibilityLabel={ui('اسم الوكيل')} placeholder={ui('اسم الوكيل')}
         value={name} onChangeText={setName} maxLength={65} editable={!busy} style={styles.input}/>
-      <TextInput accessibilityLabel={ui('رقم واتساب الدولي للوكيل')} placeholder={ui('رقم واتساب الدولي للوكيل')}
+      <TextInput placeholderTextColor={theme.secondary} accessibilityLabel={ui('رقم واتساب الدولي للوكيل')} placeholder={ui('رقم واتساب الدولي للوكيل')}
         value={phone} onChangeText={setPhone} keyboardType="phone-pad" maxLength={16} editable={!busy} style={styles.input}/>
       <Text style={styles.text}>{ui('أدخل رقم عمل وافق الوكيل على عرضه للمستخدمين.')}</Text>
       <Action label={ui(busy ? 'جارٍ الحفظ…' : 'حفظ الوكيل')} onPress={add} disabled={busy || !valid}/>
