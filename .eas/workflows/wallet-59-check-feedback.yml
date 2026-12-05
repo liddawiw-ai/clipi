@@ -1,4 +1,4 @@
-name: Android 59 wallet unlock
+name: Android 59 input hints
 on:
   workflow_dispatch: {}
 jobs:
@@ -12,7 +12,7 @@ jobs:
     params:
       platform: android
       channel: wallet-direct-59
-      message: Require verified device unlock before loading Android wallet balances
+      message: Make empty fields readable in Android 59
       upload_sentry_sourcemaps: false
     hooks:
       before_update:
