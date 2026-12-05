@@ -48,7 +48,7 @@ export class ClipiWalletRecovery {
     if(!env.PI_FIREBASE_SIGNER_EMAIL||!env.PI_FIREBASE_SIGNER_KEY)
       return Response.json({error:'خدمة حماية المحفظة غير متاحة حالياً.'},{status:503});
     try {
-      const {uid,emailVerified,authTime,role,input}=await request.json();
+      const {uid,emailVerified,authTime,attested,role,input}=await request.json();
       const access=await googleAccess(env,'https://www.googleapis.com/auth/datastore');
       if(!access)throw new Error('Wallet storage unavailable');
       const db=walletFirestore(env.FIREBASE_PROJECT_ID,access),secret=await walletDeviceSecret(env);
@@ -57,7 +57,7 @@ export class ClipiWalletRecovery {
       const authorize=wallet=>requireGrant(secret,uid,wallet,input.deviceGrant);
       if(input.op==='walletManageDevice'){
         if(typeof input.device?.op==='string'&&input.device.op.startsWith('security'))
-          return Response.json(await phoneWalletSecurity({db,uid,secret,input:input.device,role}));
+          return Response.json(await phoneWalletSecurity({db,uid,secret,input:input.device,role,canEnroll:attested||recent(authTime)}));
         const result=await operate({db,uid,secret,input:input.device,
           checkWalletPin:(ref,pin)=>checkWalletPin(db,ref,pin),
           verifyAccountEmail:async()=>{

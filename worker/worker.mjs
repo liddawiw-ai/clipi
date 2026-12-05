@@ -13,6 +13,8 @@ import {entranceFiles,entranceAsset} from '../pi-web/entrance-scenes.mjs';
 import {premiumAccount,premiumAppearance} from './premium.mjs';
 import {verifiedPlayer} from './verified-play.mjs';
 import {hostEarnings} from './host-earnings.mjs';
+import {isAppOwner} from './app-owners.mjs';
+import {readPhoneGiftEarnings} from './phone-gift-earnings.mjs';
 import {walletAppCheck} from './wallet-app-check.mjs';
 import {saveCover,saveHelpCover,coverResponse} from './room-cover.mjs';
 import {liveProgram,tagRoom} from './live-program.mjs';
@@ -336,7 +338,11 @@ export default {
       }
       if(['walletManageDevice','walletOverview','walletRead','walletSavePin'].includes(input?.op)){
         const readOnly=input.op==='walletManageDevice'&&['securityStatus','securityRead'].includes(input.device?.op);
-        if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)||(!readOnly&&!await walletAppCheck(request,env)))
+        if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))
+          return json({error:'غير مصرح'},403);
+        const pinOnly=input.op==='walletManageDevice'&&['securitySetPin','securityUnlockPin'].includes(input.device?.op);
+        const attested=!readOnly&&await walletAppCheck(request,env);
+        if(!readOnly&&!pinOnly&&!attested)
           return json({error:'تعذّر التحقق من نسخة كليبي.'},403);
         if(!env.WALLET_RECOVERY)return json({error:'خدمة حماية المحفظة غير متاحة حالياً.'},503);
         if(JSON.stringify(input).length>3000||
@@ -352,9 +358,14 @@ export default {
         const isOverview=input.op==='walletOverview';
         const walletInput=isOverview?{op:'walletRead',deviceGrant:input.deviceGrant}:input;
         const result=await stub.fetch('https://wallet.internal/',{method:'POST',
-          body:JSON.stringify({uid,role,authTime:claims.auth_time,emailVerified:identity.emailVerified===true,input:walletInput})});
+          body:JSON.stringify({uid,role,authTime:claims.auth_time,emailVerified:identity.emailVerified===true,attested,input:walletInput})});
         if(isOverview&&result.ok)return json(await readWallet(qAccount,uid,env.CLIPI_OWNER_UID));
-        return json(await result.json(),result.status);
+        const resultBody=await result.json();
+        if(result.ok&&input.device?.op==='securityRead'){
+          const owner=await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID);
+          resultBody.giftEarnings=await readPhoneGiftEarnings(qAccount,uid,owner);
+        }
+        return json(resultBody,result.status);
       }
       if(['hostEarnings','saveReceivingMethod','linkReceivingContact','requestWithdrawalReview'].includes(input?.op)){
         if(mobile&&(!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)||!await walletAppCheck(request,env)))

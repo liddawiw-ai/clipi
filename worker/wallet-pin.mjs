@@ -30,7 +30,7 @@ function verifyPin(tx,ref,wallet,pin){
   return count>=5?'locked':'incorrect';
 }
 
-export async function phoneWalletSecurity({db,uid,secret,input,role}){
+export async function phoneWalletSecurity({db,uid,secret,input,role,canEnroll=false}){
   const ref=db.collection('earningsWallets').doc(uid);
   const challengeRef=ref.collection('deviceAccess').doc('pinChallenge');
   const mailRef=ref.collection('deviceAccess').doc('email');
@@ -49,6 +49,7 @@ export async function phoneWalletSecurity({db,uid,secret,input,role}){
     const wallet=(await tx.get(ref)).data()||{};
     if(op==='securitySetPin'){
       if(isProtected(wallet))authorize(wallet);
+      else if(!canEnroll)throw fail('failed-precondition','سجّل الدخول من جديد لتعيين الرقم السري للمحفظة.');
       if(!pinValid(input.pin))throw fail('invalid-argument','أدخل 6 أرقام.');
       if(wallet.pinHash){
         const error=verifyPin(tx,ref,wallet,input.currentPin);

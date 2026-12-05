@@ -21,7 +21,7 @@ function fixture(){
    return value;
   },
  };
- const context={db,uid:'owner',role:'host',secret:'fixture-secret'};
+ const context={db,uid:'owner',role:'host',canEnroll:true,secret:'fixture-secret'};
  return {records,context,act:(input,uid='owner')=>phoneWalletSecurity({...context,uid,input})};
 }
 function device(){
@@ -81,4 +81,13 @@ test('consecutive incorrect PINs get rate-limited',async()=>{
  for(let i=0;i<4;i++)await assert.rejects(unlock('000000'),{code:'permission-denied'});
  await assert.rejects(unlock('000000'),{code:'resource-exhausted'});
  await assert.rejects(unlock('123456'),{code:'resource-exhausted'});
+});
+
+test('first PIN requires current account verification before enrollment',async()=>{
+ const {context}=fixture();
+ const input={op:'securitySetPin',pin:'123456'};
+ await assert.rejects(phoneWalletSecurity({...context,canEnroll:false,input}),{code:'failed-precondition'});
+ const {grant}=await phoneWalletSecurity({...context,input});
+ await assert.rejects(phoneWalletSecurity({...context,canEnroll:false,input:{...input,pin:'456789',grant,currentPin:'000000'}}),{code:'permission-denied'});
+ assert.ok((await phoneWalletSecurity({...context,canEnroll:false,input:{op:'securityUnlockPin',pin:'123456'}})).grant);
 });

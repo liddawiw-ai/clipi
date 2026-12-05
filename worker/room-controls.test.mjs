@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {account,price} from './identity.mjs';
 import {roomStore,roomControls} from './room-controls.mjs';
+import {readPhoneGiftEarnings} from './phone-gift-earnings.mjs';
 
 test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
   const sql=new DatabaseSync(':memory:');
@@ -18,7 +19,11 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     run:()=>({meta:sql.prepare(query).run(...args)}),
     all:()=>({results:sql.prepare(query).all(...args)}),
     first:()=>sql.prepare(query).get(...args)
-  }},query}},batch(statements){return Promise.resolve(statements.map(statement=>statement.all?statement.all():sql.exec(statement.query)))}};
+  }},query}},batch(statements){
+    sql.exec('SAVEPOINT d1_test_batch');
+    try{const results=statements.map(statement=>statement.all?statement.all():sql.exec(statement.query));sql.exec('RELEASE d1_test_batch');return Promise.resolve(results);}
+    catch(error){sql.exec('ROLLBACK TO d1_test_batch; RELEASE d1_test_batch');throw error;}
+  }};
   const visits=new Map(), kicks=[],permissions=[];
   const call=async(user,op,extra={},path='/room-control',room='test',ownerUid='host',type='audio',options={})=>{
     if(!visits.has(user))visits.set(user,crypto.randomUUID());
@@ -27,6 +32,36 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       updateParticipant:async(uid,sources)=>permissions.push({uid,sources}),mediaToken:async canPublish=>({canPublish})});
     return result;
   };
+  await t.test('paid phone gifts allocate 70/14/16 once and snapshot the agency without changing Pi',async t=>{
+    await roomStore(db);
+    sql.exec('SAVEPOINT phone_allocation_fixture');
+    t.after(()=>sql.exec('ROLLBACK TO phone_allocation_fixture; RELEASE phone_allocation_fixture'));
+    const room='phone-earnings-room',host='phone-earnings-host',agent='phone-earnings-agent',sender='phone-earnings-buyer';
+    const act=(uid,op,input={},mobile=true)=>call(uid,op,input,'/room-control',room,host,'audio',{mobile,network:'mainnet'});
+    await act(host,'join');
+    await act(sender,'join');
+    const q=await roomStore(db);
+    const add=await q('INSERT INTO clipi_agency(name,agent) VALUES(?,?) RETURNING id','phone-earnings-agency',agent).first();
+    await q('INSERT INTO clipi_agency_member(uid,agency) VALUES(?,?)',host,add.id).run();
+    const gift={recipient:host,nonce:crypto.randomUUID(),gift:'وردة حمراء',cost:10};
+    assert.equal((await act(sender,'paidGift',gift)).status,409);
+    assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,0);
+    await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)','phone-test-payment',sender,1000,'phone-test-transaction').run();
+    assert.equal((await act(sender,'paidGift',gift)).status,200);
+    assert.equal((await act(sender,'paidGift',gift)).status,200);
+    assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,700);
+    assert.equal((await readPhoneGiftEarnings(q,host,false)).platformUnits,undefined);
+    assert.equal((await readPhoneGiftEarnings(q,agent,false)).agentUnits,140);
+    assert.equal((await readPhoneGiftEarnings(q,'host',true)).platformUnits,160);
+    await q('DELETE FROM clipi_agency_member WHERE uid=?',host).run();
+    assert.equal((await act(sender,'paidGift',{...gift,nonce:crypto.randomUUID()})).status,200);
+    const piGift={...gift,nonce:crypto.randomUUID()};
+    assert.equal((await act(sender,'paidGift',piGift,false)).status,200);
+    assert.equal((await act(sender,'paidGift',piGift,true)).status,200);
+    assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,1400);
+    assert.equal((await readPhoneGiftEarnings(q,agent,false)).agentUnits,140);
+    assert.equal((await readPhoneGiftEarnings(q,'host',true)).platformUnits,460);
+  });
   for(const type of ['audio','video']){
     await t.test(type+' stage request reaches the host and resolves for the viewer',async()=>{
       const act=(uid,op,extra)=>call(uid,op,extra,'/room-control','requests-'+type,'request-host',type);

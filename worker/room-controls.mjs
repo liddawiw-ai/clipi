@@ -19,6 +19,7 @@ import {rechargeAgentSchema} from './recharge-agents.mjs';
 import {shortSchema} from './short-videos.mjs';
 import {walletSchema,paidBalance} from './diamond-wallet.mjs';
 import {diamondGifts} from './diamond-gifts.mjs';
+import {phoneGiftEarningsSchema,phoneGiftEarning} from './phone-gift-earnings.mjs';
 // Room membership is scoped to a browser visit. Seat allocation is one atomic D1 statement.
 import {callWaiting,pendingCallMode} from './video-host-call.mjs';
 import {pkSchema,pkOperation,pkSnapshot} from './pk-challenges.mjs';
@@ -82,6 +83,7 @@ const tables = [
   ...roomHistorySchema,
   ...broadcastAccessSchema,
   ...agencySchema,
+  ...phoneGiftEarningsSchema,
   rechargeAgentSchema,
   ...trialSchema,
   ...moralSupportSchema,
@@ -481,13 +483,18 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       if(!sent)return json({error:'الرصيد غير كافٍ أو المستلم غادر الغرفة'},409);
       return json({moralBalance:sent.balance,receipt:{nonce,recipient,gift,diamonds:cost,moral:true}});
     }
-    // New gifts contribute to cumulative rewards. Existing per-gift credits stay in hostUnits.
-    await q(`INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits) SELECT ?,?,?,?,?,?,?
-      WHERE (${paidBalance})>=?
+    // Both writes use the same eligibility check and commit with a single gift receipt.
+    const eligible=`(${paidBalance})>=?
       AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?)
-      AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?)
-      ON CONFLICT(sender,nonce) DO NOTHING`,
-      user,nonce,room,recipient,gift,cost,0,user,user,cost,room,recipient,cutoff,room,ownerUid,cutoff).run();
+      AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?)`;
+    const eligibilityArgs=[user,user,cost,room,recipient,cutoff,room,ownerUid,cutoff];
+    const debit=q(`INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits) SELECT ?,?,?,?,?,?,0
+      WHERE ${eligible} ON CONFLICT(sender,nonce) DO NOTHING`,
+      user,nonce,room,recipient,gift,cost,...eligibilityArgs);
+    if(mobile){
+      const allocation=phoneGiftEarning(q,{sender:user,nonce,host:recipient,cost},eligible,eligibilityArgs);
+      await env.PI_GIFTS_DB.batch([allocation,debit]);
+    }else await debit.run();
     const sent=await q(`SELECT room,host,gift,cost,nonce,${paidBalance} AS senderDiamonds FROM paid_room_gift WHERE sender=? AND nonce=?`,user,user,user,nonce).first();
     if(sent?.gift!==gift||sent.cost!==cost||sent.room!==room||sent.host!==recipient)return json({error:'Purchased diamonds insufficient or host offline'},409);
     return json({senderDiamonds:sent.senderDiamonds,receipt:{nonce:sent.nonce,recipient:sent.host,gift:sent.gift,diamonds:sent.cost}});
