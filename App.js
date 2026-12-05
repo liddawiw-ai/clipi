@@ -536,8 +536,8 @@ class RoomFailureBoundary extends React.Component {
   }
 }
 
-function supportRequest(op,fields={},appCheckToken){
-  return mediaRequest('/account-number',{...fields,op},undefined,appCheckToken);
+function supportRequest(op,fields={},appCheckToken,signal){
+  return mediaRequest('/account-number',{...fields,op},signal,appCheckToken);
 }
 function audioSlot(person,ownerUid){
   if(!person)return null;
@@ -2514,7 +2514,12 @@ export default function App(){
         }} blocked={blockedUsers} onSelect={openMessages}/>
     </HubScreen>;
   }
-  if(page==='earningsWallet')return <EarningsWalletScreen key={user.uid} request={supportRequest} onBack={back} playStore={PLAY_STORE_TEST}/>;
+  if(page==='earningsWallet')return <View style={S.page}>
+    {header(appText('محفظة الأرباح'))}
+    <RoomFailureBoundary key={user.uid} label={appText('محفظة الأرباح')}>
+      <EarningsWalletScreen request={supportRequest} playStore={PLAY_STORE_TEST}/>
+    </RoomFailureBoundary>
+  </View>;
   if(page==='login'||page==='verify')return <View style={{flex:1,backgroundColor:theme.canvas}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.content}>
     <LoginCover image={require('./assets/clipi-icon.png')}/>{page==='verify'&&languageButton}<View style={{backgroundColor:theme.paper,borderRadius:24,padding:18}}>
     {page==='verify'?<><AuthField label={appText("رمز التحقق SMS")} value={smsCode} onChangeText={setSmsCode}

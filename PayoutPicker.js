@@ -42,12 +42,19 @@ export default function PayoutPicker({data,call,reload,request,verifyEmail}){
    finally{lock.current=false;if(alive.current)setBusy(false)}
  }
  const locale=interfaceLocale();
- const regions=React.useMemo(()=>typeof Intl.DisplayNames==='function'?new Intl.DisplayNames([locale],{type:'region'}):null,[locale]);
+ const regions=React.useMemo(()=>{
+  try{return typeof Intl.DisplayNames==='function'?new Intl.DisplayNames([locale],{type:'region'}):null;}
+  catch{return null}
+ },[locale]);
  const countryName=([code,fallback])=>regions?.of(code)||appText(fallback);
  const points=Math.round(Number(digits(amount))*100);
  const can=Boolean(data?.payoutsEnabled&&data?.canRequest&&method&&/^\d+(\.\d{1,2})?$/.test(digits(amount))&&points>=data.minimumPoints&&points<=data.availablePoints&&method.bands.some(b=>points>=Math.round(b.min*100)&&points<=Math.round(b.max*100)));
- const funded=data||preference?.funded;
  const manual=!data?.payoutsEnabled;
+ // The protected Android wallet response carries point totals; manual withdrawals
+ // get the authoritative USD balance from the separate host earnings response.
+ const funded=manual?preference?.funded:data;
+ const availableUsdMinor=Number.isSafeInteger(funded?.availableUsdMinor)&&funded.availableUsdMinor>=0
+   ?funded.availableUsdMinor:null;
  const review=preference?.review;
  const waiting=review&&(!review.reply||review.created*1000+15*86400000>Date.now());
  const reviewable=!!(preference?.contact||preference?.walletAddress||preference?.method)&&!waiting&&
@@ -97,9 +104,9 @@ export default function PayoutPicker({data,call,reload,request,verifyEmail}){
    finally{lock.current=false;if(alive.current)setBusy(false)}
  },busy)}
  {preference?.canLinkContact&&action(appText('ربط جهة الاستلام بحسابي'),linkContact,busy)}
- {manual&&funded&&<Text style={S.label}>{appText('النقاط المتاحة')} · {funded.availableUsdMinor.toLocaleString(locale)} {appText('نقطة')}</Text>}
+ {manual&&availableUsdMinor!==null&&<Text style={S.label}>{appText('النقاط المتاحة')} · {availableUsdMinor.toLocaleString(locale)} {appText('نقطة')}</Text>}
  {funded?.withdrawal&&<Text style={S.label}>{appText('حالة طلب السحب')} · {appText(({pending:'قيد المعالجة',issued:'صدر رابط الاستلام',canceled:'ملغى'})[funded.withdrawal.state]||'قيد المعالجة')} · ${(funded.withdrawal.points/100).toFixed(2)}</Text>}
- <Text style={S.label}>{appText("الرصيد المتاح للسحب ")}{funded?'$'+(funded.availableUsdMinor/100).toFixed(2):appText('تعذّر تأكيد الرصيد')}</Text>
+ <Text style={S.label}>{appText("الرصيد المتاح للسحب ")}{availableUsdMinor!==null?'$'+(availableUsdMinor/100).toFixed(2):appText(manual&&!preference&&!error?'جارٍ التحقق...':'تعذّر تأكيد الرصيد')}</Text>
  {review&&<Text selectable style={S.label}>{appText('مراجعة سحب الأرباح')} · {review.detail} · {review.reply||appText('قيد المراجعة')}</Text>}
  {manual?<View style={{gap:8}}>
    <Text style={S.label}>{appText('يراجع المالك الطلب ويرسل الرد إلى صندوق الوارد. إرسال الطلب لا يحوّل المال.')}</Text>

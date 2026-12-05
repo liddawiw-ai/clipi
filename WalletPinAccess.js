@@ -30,8 +30,11 @@ export default function WalletPinAccess({uid,security,grant,opened,manage,onUpda
  const active=useRef(true),running=useRef(false);
  useEffect(()=>{
   active.current=true;
-  device?.getKey(uid).then(id=>{if(active.current)setLocal(id);}).catch(()=>{});
-  return ()=>{active.current=false;};
+  let current=true;
+  Promise.resolve().then(()=>device?.getKey?.(uid)).then(id=>{
+   if(current)setLocal(id||null);
+  }).catch(()=>{if(current)setLocal(null);});
+  return ()=>{current=false;active.current=false;};
  },[uid]);
 
  function run(task) {
@@ -101,7 +104,7 @@ export default function WalletPinAccess({uid,security,grant,opened,manage,onUpda
   </>}
   {!security.pinConfigured&&!hasDevice&&<Text style={s.text}>{ui('افتح هذه المحفظة من جهازها المعتمد ثم عيّن رقمًا سريًا.')}</Text>}
   {!!message&&<Text accessibilityRole="alert" style={s.error}>{message}</Text>}
-  <Action label="رجوع" onPress={onBack}/>
+  {onBack&&<Action label="رجوع" onPress={onBack}/>}
  </View>;
 
  return <View style={s.panel}>

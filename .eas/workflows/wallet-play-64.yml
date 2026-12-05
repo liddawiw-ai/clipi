@@ -1,0 +1,31 @@
+name: Fix the Clipi Play 64 earnings wallet
+on:
+  workflow_dispatch: {}
+jobs:
+  wallet_fix:
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+      EAS_BUILD_PROFILE: production
+    params:
+      platform: android
+      channel: production
+      message: Fix Play 64 earnings and payout screen rendering
+      upload_sentry_sourcemaps: false
+    hooks:
+      before_update:
+        - name: Verify compatibility with the installed Play release
+          run: |
+            node <<'JS'
+            const assert = require('node:assert/strict');
+            const {expo} = require('./app.config.js');
+            assert.equal(expo.extra.eas.projectId, '8b7b92e2-ebd2-48a4-a617-16b83bc83449');
+            assert.equal(expo.updates.requestHeaders['expo-channel-name'], 'production');
+            assert.equal(expo.android.package, 'com.walid.clipi');
+            assert.equal(expo.android.runtimeVersion.policy, 'nativeVersion');
+            assert.equal(expo.android.versionCode, 64);
+            assert.equal(expo.version, '1.1.0');
+            assert.equal(expo.extra.playStore, true);
+            assert.equal(expo.extra.facebookConfigured, true);
+            JS

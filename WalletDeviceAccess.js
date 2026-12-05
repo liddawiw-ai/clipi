@@ -59,7 +59,7 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
  },[uid]);
  if(!device||!uid)return <View style={s.panel}>
   <Text style={s.label}>{ui('حماية المحفظة تحتاج نسخة أندرويد تدعم مفتاح الجهاز.')}</Text>
-  <Action label="رجوع" onPress={onBack}/>
+  {onBack&&<Action label="رجوع" onPress={onBack}/>}
  </View>;
  const changeMode=next=>{setMode(next);setPending(null);setEmail('');setCode('');setPin('');setMessage('');};
  function openRecovery(){
@@ -175,7 +175,7 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
   </>}
   {busy&&<Text accessibilityLiveRegion="polite" style={s.label}>{ui('جارٍ التحقق...')}</Text>}
   {!!message&&<Text accessibilityRole="alert" style={s.error}>{message}</Text>}
-  <Action label="رجوع" disabled={busy} onPress={onBack}/>
+  {onBack&&<Action label="رجوع" disabled={busy} onPress={onBack}/>}
  </View>;
 }
 function Action({label,onPress,disabled,selected}){

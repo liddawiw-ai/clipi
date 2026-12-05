@@ -40,6 +40,22 @@ async function walletRequest(request,op,payload){
   throw error;
  }
 }
+async function readPhoneWallet(request, device){
+ const controller=new AbortController();
+ let timer;
+ try{
+  const timeout=new Promise((_,reject)=>{
+   timer=setTimeout(()=>{
+    reject(Object.assign(new Error('Wallet read timed out'),{code:'wallet/network'}));
+    controller.abort();
+   },12_000);
+  });
+  return await Promise.race([
+   timeout,
+   request('walletManageDevice',{device},undefined,controller.signal)
+  ]);
+ }finally{clearTimeout(timer)}
+}
 const money=n=>'$'+((n||0)/100).toFixed(2);
 const monthlyGoals=[{points:1000,valueMinor:2000},{points:2000},{points:3000},{points:4000}];
 const diamondsPerGoalDollar=700;
@@ -49,7 +65,11 @@ function GiftEarnings({data,locale}) {
  const {hostRate,agentRate,pointsPerUsd,hostUnits,agentUnits,manages,affiliated,platformUnits}=data;
  const platformRate=100-hostRate-agentRate;
  const points=units=>(units/100).toLocaleString(locale,{maximumFractionDigits:2});
- const usd=units=>new Intl.NumberFormat(locale,{style:'currency',currency:'USD',maximumFractionDigits:4}).format(units/100/pointsPerUsd);
+ const usd=units=>{
+  const value=units/100/pointsPerUsd;
+  try{return new Intl.NumberFormat(locale,{style:'currency',currency:'USD',maximumFractionDigits:4}).format(value);}
+  catch{return '$'+value.toFixed(4);}
+ };
  const amount=(label,units)=><View style={S.earnRow}>
   <Text style={S.label}>{appText(label)}</Text>
   <Text style={S.giftTotal}>{appText('النقاط')} {points(units)}  ·  {appText('المبلغ')} {usd(units)}</Text>
@@ -78,7 +98,7 @@ function GiftEarnings({data,locale}) {
   </View>
  </>;
 }
-export default function EarningsWalletScreen({onBack,request,playStore=false}){
+export default function EarningsWalletScreen({request,playStore=false}){
  const [grant,setGrant]=useState(null);
  const grantRef=useRef(null);
  const exchangeRef=useRef({nonce:null,inFlight:false});
@@ -94,7 +114,8 @@ export default function EarningsWalletScreen({onBack,request,playStore=false}){
   const epoch=++accountEpoch.current;
   setSecurityError('');
   try{
-   const next=await request('walletManageDevice',{device:{op:'securityStatus'}});
+   const next=await readPhoneWallet(request,{op:'securityStatus'});
+   if(typeof next?.protected!=='boolean')throw new Error('Invalid wallet protection status');
    if(epoch===accountEpoch.current&&auth().currentUser?.uid===uid)setSecurity(next);
   }catch(error){
    if(epoch===accountEpoch.current)setSecurityError(walletErrorMessage(error));
@@ -135,8 +156,10 @@ export default function EarningsWalletScreen({onBack,request,playStore=false}){
   const epoch=++requestEpochRef.current;
   try{
    const next=android
-    ?await request('walletManageDevice',{device:{op:'securityRead',grant:grantRef.current}})
+    ?await readPhoneWallet(request,{op:'securityRead',grant:grantRef.current})
     :(await protectedCall('getEarningsWallet')({})).data;
+   if(!Number.isSafeInteger(next?.availablePoints)||next.availablePoints<0)
+    throw new Error('Invalid wallet balance');
    if(epoch===requestEpochRef.current){setData(next);setBalanceError('');}
   }catch(error){
    if(epoch===requestEpochRef.current){
@@ -173,7 +196,7 @@ export default function EarningsWalletScreen({onBack,request,playStore=false}){
   });
   return ()=>{subscription.remove();grantRef.current=null;lockRef.current=true;requestEpochRef.current+=1;};
  },[clear,loadSecurity]);
- const access=<WalletDeviceAccess key={grant?'settings':'locked'} uid={uid} manage={manage} grant={grant} onUnlock={unlock} onBack={onBack}/>;
+ const access=<WalletDeviceAccess key={grant?'settings':'locked'} uid={uid} manage={manage} grant={grant} onUnlock={unlock}/>;
 
  async function savePin(){
   if(!/^\d{6}$/.test(pin))return Alert.alert(appText('الرقم السري'),appText('أدخل 6 أرقام'));
@@ -219,19 +242,19 @@ export default function EarningsWalletScreen({onBack,request,playStore=false}){
  const quantity=value=>value.toLocaleString(locale);
  const btn=(title,fn,disabled=busy)=><TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={fn} style={S.button}><Text style={S.buttonText}>{appText(title)}</Text></TouchableOpacity>;
  const phoneAccess=security&&<WalletPinAccess uid={uid} security={security} grant={grant}
-   opened={opened} manage={manage} onUpdate={applySecurity} onBack={onBack}/>;
+   opened={opened} manage={manage} onUpdate={applySecurity}/>;
  if(!opened)return <ScrollView style={S.page} contentContainerStyle={S.body}>
   {android?(phoneAccess||<>
    <Text style={S.label}>{securityError||appText('جارٍ التحقق...')}</Text>
    {!!securityError&&btn('إعادة المحاولة',loadSecurity,false)}
-   {btn('❮ رجوع',onBack,false)}
   </>):access}
  </ScrollView>;
  return <ScrollView style={S.page} contentContainerStyle={S.body}>
-  {btn('❮ رجوع',onBack,false)}
   {!!grant&&btn('قفل المحفظة',clear,false)}
   <Text accessibilityRole="header" style={S.heading}>{appText('النقاط والسحب النقدي')}</Text>
-  {android&&data?.giftEarnings&&<GiftEarnings data={data.giftEarnings} locale={locale}/>}
+  {android&&[data?.giftEarnings?.hostRate,data?.giftEarnings?.agentRate,data?.giftEarnings?.hostUnits,data?.giftEarnings?.agentUnits].every(Number.isFinite)&&
+   Number.isFinite(data?.giftEarnings?.pointsPerUsd)&&data.giftEarnings.pointsPerUsd>0&&
+   <GiftEarnings data={data.giftEarnings} locale={locale}/>}
   <View style={S.panel}>
    <Text style={S.section}>{appText(android?'الرصيد المؤكد للسحب':'النقاط المتاحة')}</Text>
    <Text style={S.number}>{data?quantity(data.availablePoints):'…'}{appText(' نقطة')}</Text>
@@ -291,7 +314,7 @@ const S=StyleSheet.create({
  earnRow:{marginVertical:5},giftTotal:{fontSize:18,fontWeight:'800',color:theme.ink},
  tableRow:{flexDirection:'row',borderBottomWidth:1,borderBottomColor:theme.line},
  tableCell:{flex:1,textAlign:'center',paddingVertical:9,paddingHorizontal:2,color:theme.ink},
- page:{flex:1,backgroundColor:theme.canvas},body:{padding:18,paddingTop:45,paddingBottom:35},
+ page:{flex:1,backgroundColor:theme.canvas},body:{padding:18,paddingBottom:35},
  panel:{backgroundColor:theme.paper,padding:18,borderRadius:14,marginVertical:10},
  heading:{fontSize:21,fontWeight:'900',color:theme.ink,marginBottom:12},
  number:{fontSize:28,fontWeight:'900',color:theme.ink,marginBottom:8},
