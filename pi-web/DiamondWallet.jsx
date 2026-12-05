@@ -265,7 +265,8 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
     {paymentPiUid&&<>
       {data?.walletAddress&&<p>{appText('محفظة Pi المرتبطة')} · <bdi dir="ltr">{data.walletAddress.slice(0,6)}…{data.walletAddress.slice(-6)}</bdi></p>}
       <button type="button" disabled={busy||!data||!!unlinkAddress} onClick={linkWallet}>{appText(editingWallet?'تحقق من العنوان الجديد':data?.walletAddress?'تحديث ربط المحفظة':'اربط محفظتي')}</button>
-      <a href="https://wallet.pinet.com" target="_top">{appText('فتح محفظة Pi')}</a>
+      <a href="pi://wallet.pinet.com" target="_top">{appText('فتح محفظة Pi')}</a>
+      <p>{appText('إذا لم تفتح المحفظة، اختر Wallet من الصفحة الرئيسية في Pi Browser.')}</p>
       {data?.walletAddress&&!editingWallet&&!unlinkAddress&&<>
         <button type="button" disabled={busy} onClick={()=>{setWalletDraft('');setWalletChoices([]);setLinkMessage('');setEditingWallet(true)}}>{appText('تغيير عنوان المحفظة')}</button>
         <button type="button" disabled={busy} onClick={()=>{setLinkMessage('');setUnlinkAddress(data.walletAddress)}}>{appText('إلغاء ربط المحفظة')}</button>

@@ -370,6 +370,7 @@ export const english = {
   "تحقق من العنوان الجديد": "Verify the new address",
   "أدخل عنوان محفظة صالحًا": "Enter a valid wallet address",
   "فتح محفظة Pi": "Open Pi Wallet",
+  "إذا لم تفتح المحفظة، اختر Wallet من الصفحة الرئيسية في Pi Browser.": "If the wallet does not open, select Wallet from the Pi Browser home screen.",
   "تغيير عنوان المحفظة": "Change wallet address",
   "إلغاء ربط المحفظة": "Unlink wallet",
   "هل تريد إلغاء ربط هذه المحفظة؟ سيبقى رصيدها فيها ويمكنك ربطها مجددًا.": "Unlink this wallet? Its balance stays in the wallet, and you can link it again.",

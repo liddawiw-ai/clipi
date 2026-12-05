@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import worker from './worker.mjs';
 
@@ -9,6 +10,12 @@ test('the Testnet app can open separately from existing room invitation links', 
   const open=path=>worker.fetch(new Request('https://clipi.test'+path),env);
   assert.equal(await (await open('/clipi')).text(),'/index.html');
   assert.match(await (await open('/room')).text(),/<!doctype html>/i);
+});
+
+test('the Pi Wallet button uses the native PiNet link instead of the web download page',()=>{
+  const wallet=readFileSync(new URL('../pi-web/DiamondWallet.jsx',import.meta.url),'utf8');
+  assert.match(wallet,/<a href="pi:\/\/wallet\.pinet\.com" target="_top">/);
+  assert.doesNotMatch(wallet,/<a href="https:\/\/wallet\.pinet\.com"/);
 });
 
 test('wallet linking uses the verified Pi identity and keeps accounts separate', async t=>{
