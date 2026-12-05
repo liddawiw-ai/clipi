@@ -4,7 +4,7 @@ import React,{useCallback,useEffect,useState,useRef} from 'react';
 import {View,Text,TextInput,TouchableOpacity,ScrollView,Alert,StyleSheet,AppState,Platform} from 'react-native';
 import auth from '@react-native-firebase/auth';
 import functions from '@react-native-firebase/functions';
-import WalletDeviceAccess from './WalletDeviceAccess';
+import WalletDeviceAccess,{walletErrorMessage} from './WalletDeviceAccess';
 import WalletPinAccess from './WalletPinAccess';
 import appCheck from '@react-native-firebase/app-check';
 import PayoutPicker from './PayoutPicker';
@@ -43,6 +43,40 @@ const money=n=>'$'+((n||0)/100).toFixed(2);
 const monthlyGoals=[{points:1000,valueMinor:2000},{points:2000},{points:3000},{points:4000}];
 const diamondsPerGoalDollar=700;
 const goalDiamonds=valueMinor=>Math.floor(valueMinor*diamondsPerGoalDollar/100);
+const phonePointExample=[1000,10000,50000,100000,200000];
+function GiftEarnings({data,locale}) {
+ const {hostRate,agentRate,pointsPerUsd,hostUnits,agentUnits,manages,affiliated,platformUnits}=data;
+ const platformRate=100-hostRate-agentRate;
+ const points=units=>(units/100).toLocaleString(locale,{maximumFractionDigits:2});
+ const usd=units=>new Intl.NumberFormat(locale,{style:'currency',currency:'USD',maximumFractionDigits:4}).format(units/100/pointsPerUsd);
+ const amount=(label,units)=><View style={S.earnRow}>
+  <Text style={S.label}>{appText(label)}</Text>
+  <Text style={S.giftTotal}>{appText('النقاط')} {points(units)}  ·  {appText('المبلغ')} {usd(units)}</Text>
+ </View>;
+ const column=(value,key)=> <Text key={key} style={S.tableCell}>{value}</Text>;
+ return <>
+  <View style={S.panel}>
+   <Text accessibilityRole="header" style={S.section}>{appText('أرباح الهدايا')}</Text>
+   {amount('أرباح المضيف من الهدايا',hostUnits)}
+   {(manages||agentUnits>0)&&amount('نقاط عمولة الوكيل',agentUnits)}
+   {Number.isFinite(platformUnits)&&<Text style={S.label}>{appText('إجمالي حصة التطبيق من الهدايا')} · {points(platformUnits)} 💎</Text>}
+   <Text style={S.label}>{appText('حصة المضيف من هدايا الألماس')} · {hostRate}%</Text>
+   <Text style={S.label}>{appText('حصة الوكيل من هدايا الألماس')} · {agentRate}%</Text>
+   <Text style={S.label}>{appText('تزيد قيمة عمولة الوكيل مع زيادة أرباح الهدايا.')}</Text>
+   <Text style={S.label}>{appText('حصة التطبيق من هدايا الألماس')} · {platformRate}%</Text>
+   {!affiliated&&<Text style={S.label}>{appText('حصة التطبيق مع مضيف مستقل')} · {100-hostRate}%</Text>}
+  </View>
+  <View style={S.panel}>
+   <Text accessibilityRole="header" style={S.section}>{appText('جدول توزيع هدايا الوكالة')}</Text>
+   <View style={S.tableRow}>
+    {['ماس الهدايا','نقاط المضيف','عمولة الوكيل','حصة التطبيق'].map(label=>column(appText(label),label))}
+   </View>
+   {phonePointExample.map(diamonds=><View key={diamonds} style={S.tableRow}>
+    {[diamonds.toLocaleString(locale),points(diamonds*hostRate),points(diamonds*agentRate),points(diamonds*platformRate)].map(column)}
+   </View>)}
+  </View>
+ </>;
+}
 export default function EarningsWalletScreen({onBack,request}){
  const [grant,setGrant]=useState(null);
  const grantRef=useRef(null);
@@ -61,12 +95,20 @@ export default function EarningsWalletScreen({onBack,request}){
    const next=await request('walletManageDevice',{device:{op:'securityStatus'}});
    if(epoch===accountEpoch.current&&auth().currentUser?.uid===uid)setSecurity(next);
   }catch(error){
-   if(epoch===accountEpoch.current)setSecurityError(uiError(error,'تعذّر تأكيد حماية المحفظة.'));
+   if(epoch===accountEpoch.current)setSecurityError(walletErrorMessage(error));
   }
  },[request,uid]);
- const manage=useCallback(async payload=>android
-   ?walletRequest(request,'walletManageDevice',{device:payload})
-   :(await call('manageWalletDevice')(payload)).data,[request]);
+ const manage=useCallback(async payload=>{
+  if(!android)return (await call('manageWalletDevice')(payload)).data;
+  const input={device:payload};
+  if(payload.op==='securityUnlockPin')return request('walletManageDevice',input);
+  try{return await walletRequest(request,'walletManageDevice',input);}
+  catch(error){
+   if(payload.op==='securitySetPin'&&error?.code?.startsWith('wallet/app-check-'))
+    return request('walletManageDevice',input);
+   throw error;
+  }
+ },[request]);
  const clear=useCallback(()=>{
   lockRef.current=true;requestEpochRef.current+=1;grantRef.current=null;
   setGrant(null);setData(null);setBalanceError('');setPin('');setOldPin('');setConversion(null);setBusy(false);
@@ -153,8 +195,9 @@ export default function EarningsWalletScreen({onBack,request}){
   {btn('❮ رجوع',onBack,false)}
   {!!grant&&btn('قفل المحفظة',clear,false)}
   <Text accessibilityRole="header" style={S.heading}>{appText('النقاط والسحب النقدي')}</Text>
+  {android&&data?.giftEarnings&&<GiftEarnings data={data.giftEarnings} locale={locale}/>}
   <View style={S.panel}>
-   <Text style={S.section}>{appText('النقاط المتاحة')}</Text>
+   <Text style={S.section}>{appText(android?'الرصيد المؤكد للسحب':'النقاط المتاحة')}</Text>
    <Text style={S.number}>{data?quantity(data.availablePoints):'…'}{appText(' نقطة')}</Text>
    {data&&<Text style={S.label}>{appText('نقاط معلقة: ')}{quantity(data.pendingPoints||0)}</Text>}
    {!data&&!busy&&<Text style={S.label}>{balanceError||appText('تعذّر تأكيد الرصيد')}</Text>}
@@ -163,7 +206,7 @@ export default function EarningsWalletScreen({onBack,request}){
   <View style={S.panel}>
    <Text accessibilityRole="header" style={S.section}>{appText('تحويل')}</Text>
    <View style={S.options}>
-    {[['diamonds','تحويل إلى ألماس'],['cash','تحويل إلى نقدي']].map(([method,label])=>
+    {(android?[['cash','تحويل إلى نقدي']]:[['diamonds','تحويل إلى ألماس'],['cash','تحويل إلى نقدي']]).map(([method,label])=>
      <TouchableOpacity key={method} accessibilityRole="button" accessibilityState={{selected:conversion===method}}
        style={[S.option,conversion===method&&S.selected]} onPress={()=>setConversion(value=>value===method?null:method)}>
        <Text style={S.buttonText}>{appText(label)}</Text>
@@ -173,9 +216,9 @@ export default function EarningsWalletScreen({onBack,request}){
     <Text accessibilityLiveRegion="polite" style={S.label}>{appText('لكل دولار من قيمة الهدف تحصل على ')}{quantity(diamondsPerGoalDollar)}{appText(' ماسة')}</Text>
     <Text style={S.label}>{appText('تحويل الأهداف إلى ألماس لم يُفعّل بعد.')}</Text>
    </>}
-   {conversion==='cash'&&<Text style={S.label}>{appText('السحب الحالي يعتمد على الرصيد المؤكد. تسوية الأهداف الشهرية لم تُفعّل بعد.')}</Text>}
+   {conversion==='cash'&&<Text style={S.label}>{appText(android?'السحب يعتمد على الرصيد المؤكد للسحب.':'السحب الحالي يعتمد على الرصيد المؤكد. تسوية الأهداف الشهرية لم تُفعّل بعد.')}</Text>}
   </View>
-  {(!data||data.role==='host')&&<View style={S.panel}>
+  {!android&&(!data||data.role==='host')&&<View style={S.panel}>
    <Text accessibilityRole="header" style={S.section}>{appText('أهداف المضيف الشهرية')}</Text>
    <View style={S.options}>{monthlyGoals.map(({points,valueMinor})=><View key={points} style={S.goal}>
     <Text style={S.buttonText}>{quantity(points)}{appText(' نقطة')}</Text>
@@ -201,6 +244,9 @@ export default function EarningsWalletScreen({onBack,request}){
  </ScrollView>
 }
 const S=StyleSheet.create({
+ earnRow:{marginVertical:5},giftTotal:{fontSize:18,fontWeight:'800',color:theme.ink},
+ tableRow:{flexDirection:'row',borderBottomWidth:1,borderBottomColor:theme.line},
+ tableCell:{flex:1,textAlign:'center',paddingVertical:9,paddingHorizontal:2,color:theme.ink},
  page:{flex:1,backgroundColor:theme.canvas},body:{padding:18,paddingTop:45,paddingBottom:35},
  panel:{backgroundColor:theme.paper,padding:18,borderRadius:14,marginVertical:10},
  heading:{fontSize:21,fontWeight:'900',color:theme.ink,marginBottom:12},

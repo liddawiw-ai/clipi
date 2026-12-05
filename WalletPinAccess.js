@@ -1,7 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {requireOptionalNativeModule} from 'expo-modules-core';
-import {ui,uiError} from './interface-language.mjs';
+import {ui} from './interface-language.mjs';
+import {createWalletKey,walletErrorMessage} from './WalletDeviceAccess';
 import {theme} from './ClipiTheme';
 
 const device=requireOptionalNativeModule('ClipiWalletDevice');
@@ -37,7 +38,7 @@ export default function WalletPinAccess({uid,security,grant,opened,manage,onUpda
   if(running.current)return;
   running.current=true;setBusy(true);setMessage('');
   return Promise.resolve().then(task).catch(error=>{
-   if(active.current)setMessage(uiError(error,'تعذّر تأكيد حماية المحفظة.'));
+   if(active.current)setMessage(walletErrorMessage(error));
   }).finally(()=>{
    running.current=false;
    if(active.current)setBusy(false);
@@ -81,7 +82,7 @@ export default function WalletPinAccess({uid,security,grant,opened,manage,onUpda
  }
  function enableDevice() {
   return run(async()=>{
-   const key=await device.createKey(kind);
+   const key=await createWalletKey(kind);
    const {challenge}=await manage({op:'securityEnableStart',grant,kind,keyId:key.id,publicKey:key.publicKey});
    const signature=await device.sign(key.id,challenge);
    const result=await manage({op:'securityEnable',challenge,signature,grant});

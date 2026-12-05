@@ -18,14 +18,14 @@ const errorStages={
  WALLET_KEY_SETUP:['تعذّر إعداد مفتاح المحفظة. جرّب اختيار قفل شاشة الجهاز.','W-KEY-SETUP'],
 };
 
-function walletErrorMessage(error){
+export function walletErrorMessage(error){
  const stage=errorStages[error?.code];
  if(Array.isArray(stage))return ui(stage[0])+' ('+stage[1]+')';
  const message=uiError(error,'تعذّر تأكيد حماية المحفظة.');
  return Number.isInteger(error?.status)&&error.status>=400&&error.status<=599
   ?message+' (W-'+error.status+')':message;
 }
-async function createWalletKey(kind){
+export async function createWalletKey(kind){
  try{return await device.createKey(kind);}
  catch{throw Object.assign(new Error('Wallet key setup failed'),{code:'WALLET_KEY_SETUP'});}
 }
