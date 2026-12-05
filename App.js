@@ -506,16 +506,22 @@ function indexPublicName(name){
 async function mediaRequest(path,body,signal,appCheckToken){
   if(!MEDIA_CONFIGURED)throw new Error(appText('عنوان خدمة البث غير مضبوط'));
   const user=auth().currentUser;
-  if(!user)throw new Error(appText('انتهت جلسة الدخول'));
+  const requireSameAccount=()=>{
+    if(!user||auth().currentUser?.uid!==user.uid)throw new Error(appText('انتهت جلسة الدخول'));
+  };
+  requireSameAccount();
   const idToken=await user.getIdToken();
+  requireSameAccount();
   const response=await fetch(MEDIA_ENDPOINT+communityPath(path,body),{
     method:'POST',signal,
     headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json',
       ...(appCheckToken?{'X-Firebase-AppCheck':appCheckToken}:{})},
     body:JSON.stringify(body?.op?.startsWith('short')?{...body,includePhotos:true}:body),
   });
-  if(!response.ok){const detail=await response.json().catch(()=>({}));throw Object.assign(new Error(appText(detail.error)||appText('تعذّر الاتصال بالخدمة (')+response.status+')'),{status:response.status})}
-  return response.json();
+  const result=await (response.ok?response.json():response.json().catch(()=>({})));
+  requireSameAccount();
+  if(!response.ok)throw Object.assign(new Error(appText(result.error)||appText('تعذّر الاتصال بالخدمة (')+response.status+')'),{status:response.status});
+  return result;
 }
 
 class RoomFailureBoundary extends React.Component {

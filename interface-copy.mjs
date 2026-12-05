@@ -1,5 +1,7 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "محاولات المحفظة كثيرة. حاول بعد دقيقة.": "Too many wallet attempts. Try again in one minute.",
+  "الطلب أكبر من الحجم المسموح": "The request exceeds the size limit.",
   "الرقم السري مقفل مؤقتًا. جرّب بعد 15 دقيقة.": "The wallet PIN is locked. Try again in 15 minutes.",
   "الرقم السري للمحفظة غير صحيح.": "Incorrect wallet PIN.",
   "سجّل الدخول من جديد لتعيين الرقم السري للمحفظة.": "Sign in again to set a wallet PIN.",

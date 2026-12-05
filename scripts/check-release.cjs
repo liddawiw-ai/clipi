@@ -21,7 +21,7 @@ assert(/export default function App\s*\(/.test(source), 'Expo AppEntry needs App
 assert(eas.build.preview.android.buildType==='apk');
 assert(eas.build.production.android.buildType==='app-bundle', 'Play Store production requires AAB');
 const configured=require('../app.config.js').expo;
-assert(configured.android.versionCode===(configured.extra.playStore || process.env.EAS_BUILD_PROFILE === "walletDirect61" ? 61 : process.env.EAS_BUILD_PROFILE === "walletDirect60" ? 60 : configured.extra.internalAndroidApk && process.env.CLIPI_APK_57_OTA === "1" ? 57 : 59), 'Incorrect Android versionCode for distribution');
+assert(configured.android.versionCode===(configured.extra.playStore || process.env.EAS_BUILD_PROFILE === "walletDirect62" ? 62 : process.env.EAS_BUILD_PROFILE === "walletDirect61" ? 61 : process.env.EAS_BUILD_PROFILE === "walletDirect60" ? 60 : configured.extra.internalAndroidApk && process.env.CLIPI_APK_57_OTA === "1" ? 57 : 59), 'Incorrect Android versionCode for distribution');
 if(configured.extra.playStore){
   const native=configured.plugins.find(item=>Array.isArray(item)&&item[0]==='expo-build-properties')[1].android;
   assert(native.compileSdkVersion===36&&native.targetSdkVersion===36,'Google Play requires Android API 36');

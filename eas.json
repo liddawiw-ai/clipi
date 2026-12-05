@@ -21,6 +21,13 @@
       "android":{"buildType":"apk","credentialsSource":"remote"},
       "env":{"CLIPI_DISTRIBUTION":"internal"}
     },
+    "walletDirect62":{
+      "distribution":"internal",
+      "environment":"production",
+      "channel":"wallet-direct-62",
+      "android":{"buildType":"apk","credentialsSource":"remote"},
+      "env":{"CLIPI_DISTRIBUTION":"internal"}
+    },
     "production":{"android":{"buildType":"app-bundle","channel":"production"}}
   },
   "submit":{"production":{"android":{"track":"internal"}}}
