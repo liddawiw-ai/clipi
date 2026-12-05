@@ -7,6 +7,28 @@ import {theme} from './ClipiTheme';
 const device=requireOptionalNativeModule('ClipiWalletDevice');
 const digitInput=text=>text.replace(/[٠-٩]/g,digit=>'٠١٢٣٤٥٦٧٨٩'.indexOf(digit)).replace(/\D/g,'');
 const methods=[['biometric','بصمة الوجه أو الإصبع'],['credential','قفل شاشة الجهاز']];
+const errorStages={
+ 'wallet/app-check-init':['تعذّر تشغيل فحص حماية التطبيق.','W-INIT'],
+ 'wallet/app-check-token':['تعذّر الحصول على تأكيد الحماية من Firebase.','W-TOKEN'],
+ 'wallet/app-check-rejected':['رفض Google Play التحقق من النسخة أو الجهاز.','W-ATTEST'],
+ 'wallet/network':['تعذّر الاتصال بسيرفر المحفظة.','W-NET'],
+ WALLET_AUTH:['تعذّرت مصادقة الجهاز. حاول مرة أخرى.','W-AUTH'],
+ WALLET_KEY:['مفتاح المحفظة غير متاح على هذا الجهاز.','W-KEY'],
+ WALLET_SIGNATURE:['تعذّر تأكيد مفتاح المحفظة.','W-KEY'],
+ WALLET_KEY_SETUP:['تعذّر إعداد مفتاح المحفظة. جرّب اختيار قفل شاشة الجهاز.','W-KEY-SETUP'],
+};
+
+function walletErrorMessage(error){
+ const stage=errorStages[error?.code];
+ if(Array.isArray(stage))return ui(stage[0])+' ('+stage[1]+')';
+ const message=uiError(error,'تعذّر تأكيد حماية المحفظة.');
+ return Number.isInteger(error?.status)&&error.status>=400&&error.status<=599
+  ?message+' (W-'+error.status+')':message;
+}
+async function createWalletKey(kind){
+ try{return await device.createKey(kind);}
+ catch{throw Object.assign(new Error('Wallet key setup failed'),{code:'WALLET_KEY_SETUP'});}
+}
 
 export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
  const [status,setStatus]=useState(null),[local,setLocal]=useState(null);
@@ -19,12 +41,16 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
   if(lock.current)return;
   lock.current=true;setBusy(true);setMessage('');
   try{await task();}
-  catch(error){if(alive.current)setMessage(uiError(error,'تعذّر تأكيد حماية المحفظة.'));}
+  catch(error){if(alive.current)setMessage(walletErrorMessage(error));}
   finally{lock.current=false;if(alive.current)setBusy(false);}
  }
  async function refresh(){
-  const [key,next]=await Promise.all([device.getKey(uid),manage({op:'status'})]);
+  const [key,next]=await Promise.all([
+   device.getKey(uid).catch(()=>{throw Object.assign(new Error('Wallet key unavailable'),{code:'WALLET_KEY'});}),
+   manage({op:'status'}),
+  ]);
   if(alive.current){setStatus(next);setLocal(key);}
+  return next;
  }
  useEffect(()=>{
   alive.current=true;
@@ -36,14 +62,29 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
   <Action label="رجوع" onPress={onBack}/>
  </View>;
  const changeMode=next=>{setMode(next);setPending(null);setEmail('');setCode('');setPin('');setMessage('');};
+ function openRecovery(){
+  return run(async()=>{
+   const next=status||await refresh();
+   if(!alive.current)return;
+   if(!next.recoveryEmail){
+    setMessage(ui('لا يوجد بريد استرداد مؤكّد. افتح المحفظة لإضافة بريدك أول مرة.'));
+    return;
+   }
+   changeMode('recover');
+  });
+ }
  const validEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
- const emailInput=<TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
-   editable={!busy} keyboardType="email-address" placeholder={ui('البريد الإلكتروني للاسترداد')}
-   accessibilityLabel={ui('البريد الإلكتروني للاسترداد')} style={s.input}/>;
+ const emailLabel=mode==='recover'?'بريد الاسترداد المرتبط بالمحفظة':'البريد الإلكتروني للاسترداد';
+ const emailInput=<>
+  <Text style={s.label}>{ui(emailLabel)}</Text>
+  <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
+    editable={!busy} keyboardType="email-address" placeholder="name@example.com"
+    accessibilityLabel={ui(emailLabel)} style={s.input}/>
+ </>;
  function unlock(){
   return run(async()=>{
    if(!status){await refresh();return;}
-   const key=status.bound?null:await device.createKey(kind);
+   const key=status.bound?null:await createWalletKey(kind);
    const id=key?.id||local;
    if(!id)throw Error(ui('المحفظة مرتبطة بجهاز آخر.'));
    const {challenge}=await manage({op:'challenge',publicKey:key?.publicKey});
@@ -57,7 +98,7 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
  }
  function startEmail(purpose){
   return run(async()=>{
-   const key=purpose==='recover'?await device.createKey(kind):null;
+   const key=purpose==='recover'?await createWalletKey(kind):null;
    const result=await manage({op:'sendEmail',purpose,email:email.trim(),publicKey:key?.publicKey,grant});
    if(alive.current){setPending({...result,key,purpose});setCode('');}
   });
@@ -76,7 +117,7 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
  }
  function rotate(){
   return run(async()=>{
-   const key=await device.createKey(kind);
+   const key=await createWalletKey(kind);
    const {challenge}=await manage({op:'rotateStart',publicKey:key.publicKey,grant});
    const signature=await device.sign(key.id,challenge);
    const result=await manage({op:'rotate',challenge,signature,grant});
@@ -119,7 +160,7 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
       secureTextEntry placeholder={ui('الرقم السري الحالي')} accessibilityLabel={ui('الرقم السري الحالي')} style={s.input}/>}
    </>}
    <Action label="فتح المحفظة" disabled={busy||!!(status&&!status.bound&&status.pinConfigured&&pin.length!==6)} onPress={unlock}/>
-   <Action label="استرداد المحفظة" disabled={busy} onPress={()=>changeMode('recover')}/>
+   <Action label="استرداد المحفظة" disabled={busy} onPress={openRecovery}/>
    {status?.bound&&!local&&<Text style={s.label}>{ui('المحفظة مرتبطة بجهاز آخر.')}</Text>}
   </>}
   {mode==='recover'&&<>

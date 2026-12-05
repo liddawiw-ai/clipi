@@ -23,10 +23,21 @@ const call=name=>async payload=>{
 const workerOps={getEarningsWallet:'walletRead',setEarningsWalletPin:'walletSavePin'};
 const android=Platform.OS==='android';
 async function walletRequest(request,op,payload){
- await initializeAttestation();
- const {token}=await appCheck().getToken();
- if(!token)throw Error(appText('تعذّر التحقق من نسخة كليبي.'));
- return request(op,payload,token);
+ try{await initializeAttestation();}
+ catch{throw Object.assign(new Error('App Check initialization failed'),{code:'wallet/app-check-init'});}
+ let token;
+ try{({token}=await appCheck().getToken());}
+ catch(error){
+  const rejected=/app attestation failed|\b403\b|permission.denied/i.test(error?.message||'');
+  throw Object.assign(new Error('App Check token unavailable'),{code:rejected?'wallet/app-check-rejected':'wallet/app-check-token'});
+ }
+ if(!token)throw Object.assign(new Error('App Check token unavailable'),{code:'wallet/app-check-token'});
+ try{return await request(op,payload,token);}
+ catch(error){
+  if(error instanceof TypeError&&!error.status)
+   throw Object.assign(new Error('Wallet network request failed'),{code:'wallet/network'});
+  throw error;
+ }
 }
 const money=n=>'$'+((n||0)/100).toFixed(2);
 const monthlyGoals=[{points:1000,valueMinor:2000},{points:2000},{points:3000},{points:4000}];

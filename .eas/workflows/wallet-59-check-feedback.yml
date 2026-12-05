@@ -1,9 +1,9 @@
-name: Android 59 wallet payment display
+name: Android 59 wallet protection feedback
 on:
   workflow_dispatch: {}
 jobs:
   wallet_display:
-    name: Publish Android 59 wallet display
+    name: Publish Android 59 wallet protection feedback
     type: update
     environment: production
     env:
@@ -12,7 +12,7 @@ jobs:
     params:
       platform: android
       channel: wallet-direct-59
-      message: Remove direct Visa from Android 59 wallet
+      message: Clarify Android wallet verification and recovery setup
       upload_sentry_sourcemaps: false
     hooks:
       before_update:
