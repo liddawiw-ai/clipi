@@ -116,7 +116,7 @@ async function operate({db,uid,input,secret,checkWalletPin,verifyAccountEmail,se
  if(input.op==='sendEmail'){
   const purpose=input.purpose;
   if(!['verify','recover'].includes(purpose))throw invalid();
-  const requested=purpose==='verify'?emailAddress(input.email):null;
+  const requested=emailAddress(input.email);
   const publicKey=purpose==='recover'?input.publicKey:null;
   if(publicKey!==null)validateKey(publicKey);
   const code=String(randomInt(0,100_000_000)).padStart(8,'0');
@@ -125,8 +125,8 @@ async function operate({db,uid,input,secret,checkWalletPin,verifyAccountEmail,se
    const wallet=(await tx.get(ref)).data()||{},previous=(await tx.get(mailRef)).data();
    if(!wallet.walletDevice)throw deny();
    if(purpose==='verify')requireGrant(secret,uid,wallet,input.grant);
-   const destination=requested||wallet.walletRecoveryEmail;
-   if(!destination)throw deny();
+   if(purpose==='recover'&&!same(requested,wallet.walletRecoveryEmail))throw deny();
+   const destination=purpose==='verify'?requested:wallet.walletRecoveryEmail;
    const windowStarted=previous?.windowStarted>now-60*minute?previous.windowStarted:now;
    const sends=windowStarted===previous?.windowStarted?previous.sends||0:0;
    if(previous?.sentAt>now-minute||sends>=5)throw new HttpsError('resource-exhausted','انتظر قبل طلب رمز جديد.');

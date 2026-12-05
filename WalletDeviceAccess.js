@@ -35,12 +35,17 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
   <Text style={s.label}>{ui('حماية المحفظة تحتاج نسخة أندرويد تدعم مفتاح الجهاز.')}</Text>
   <Action label="رجوع" onPress={onBack}/>
  </View>;
- const changeMode=next=>{setMode(next);setPending(null);setCode('');setPin('');setMessage('');};
+ const changeMode=next=>{setMode(next);setPending(null);setEmail('');setCode('');setPin('');setMessage('');};
+ const validEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+ const emailInput=<TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
+   editable={!busy} keyboardType="email-address" placeholder={ui('البريد الإلكتروني للاسترداد')}
+   accessibilityLabel={ui('البريد الإلكتروني للاسترداد')} style={s.input}/>;
  function unlock(){
   return run(async()=>{
+   if(!status){await refresh();return;}
    const key=status.bound?null:await device.createKey(kind);
    const id=key?.id||local;
-   if(!id)return;
+   if(!id)throw Error(ui('المحفظة مرتبطة بجهاز آخر.'));
    const {challenge}=await manage({op:'challenge',publicKey:key?.publicKey});
    try{
     const signature=await device.sign(id,challenge);
@@ -53,7 +58,7 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
  function startEmail(purpose){
   return run(async()=>{
    const key=purpose==='recover'?await device.createKey(kind):null;
-   const result=await manage({op:'sendEmail',purpose,email:purpose==='verify'?email.trim():undefined,publicKey:key?.publicKey,grant});
+   const result=await manage({op:'sendEmail',purpose,email:email.trim(),publicKey:key?.publicKey,grant});
    if(alive.current){setPending({...result,key,purpose});setCode('');}
   });
  }
@@ -93,9 +98,8 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
   <Text accessibilityRole="header" style={s.heading}>{ui('بريد استرداد المحفظة')}</Text>
   {status?.recoveryEmail&&<Text style={s.label}>{status.recoveryEmail}</Text>}
   {mode==='email'?pending?confirmation:<>
-    <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
-      keyboardType="email-address" placeholder={ui('البريد الإلكتروني للاسترداد')} accessibilityLabel={ui('البريد الإلكتروني للاسترداد')} style={s.input}/>
-    <Action label="إرسال رمز التأكيد" disabled={busy||!email.includes('@')} onPress={()=>startEmail('verify')}/>
+    {emailInput}
+    <Action label="إرسال رمز التأكيد" disabled={busy||!validEmail} onPress={()=>startEmail('verify')}/>
    </>:<Action label={status?.recoveryEmail?'تغيير بريد الاسترداد':'إضافة بريد استرداد'} disabled={busy} onPress={()=>changeMode('email')}/>}
   {mode==='email'&&<Action label="إلغاء" disabled={busy} onPress={()=>changeMode('unlock')}/>}
   {mode==='rotate'?<>
@@ -108,21 +112,23 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
 
  return <View style={s.panel}>
   <Text accessibilityRole="header" style={s.heading}>{ui('محفظة Clipi محمية')}</Text>
-  {!status&&<Action label="إعادة التحقق" disabled={busy} onPress={()=>run(refresh)}/>}
-  {status&&mode!=='recover'&&<>
-   {!status.bound&&<>
+  {mode!=='recover'&&<>
+   {status&&!status.bound&&<>
     <Text style={s.label}>{ui('اختر وسيلة فتح المحفظة على جهازك المعتمد.')}</Text>{kinds}
     {status.pinConfigured&&<TextInput value={pin} onChangeText={text=>setPin(digitInput(text))} keyboardType="number-pad" maxLength={6}
       secureTextEntry placeholder={ui('الرقم السري الحالي')} accessibilityLabel={ui('الرقم السري الحالي')} style={s.input}/>}
    </>}
-   {(!status.bound||local)&&<Action label={status.bound?'فتح المحفظة بأمان':'ربط المحفظة بهذا الجهاز'}
-      disabled={busy||(!status.bound&&status.pinConfigured&&pin.length!==6)} onPress={unlock}/>}
-   {status.bound&&!local&&<Text style={s.label}>{ui('المحفظة مرتبطة بجهاز آخر.')}</Text>}
-   {status.bound&&status.recoveryEmail&&<Action label="استرداد المحفظة بالبريد الإلكتروني" disabled={busy} onPress={()=>changeMode('recover')}/>}
+   <Action label="فتح المحفظة" disabled={busy||!!(status&&!status.bound&&status.pinConfigured&&pin.length!==6)} onPress={unlock}/>
+   <Action label="استرداد المحفظة" disabled={busy} onPress={()=>changeMode('recover')}/>
+   {status?.bound&&!local&&<Text style={s.label}>{ui('المحفظة مرتبطة بجهاز آخر.')}</Text>}
   </>}
   {mode==='recover'&&<>
    <Text style={s.label}>{ui('استرداد المحفظة يلغي صلاحية جميع المفاتيح القديمة.')}</Text>
-   {pending?confirmation:<>{kinds}<Action label="إرسال رمز التأكيد" disabled={busy} onPress={()=>startEmail('recover')}/></>}
+   {pending?confirmation:<>
+    {emailInput}
+    {kinds}
+    <Action label="إرسال رمز التأكيد" disabled={busy||!validEmail} onPress={()=>startEmail('recover')}/>
+   </>}
    <Action label="إلغاء" disabled={busy} onPress={()=>changeMode('unlock')}/>
   </>}
   {busy&&<Text accessibilityLiveRegion="polite" style={s.label}>{ui('جارٍ التحقق...')}</Text>}

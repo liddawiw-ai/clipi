@@ -23,6 +23,8 @@ export const english = {
   "تعذّر إرسال رمز المحفظة.": "Could not send the wallet code.",
   "اربط المحفظة بعد التحقق من الرقم السري الحالي.": "Verify the current wallet PIN before linking the wallet.",
   "فتح المحفظة": "Open wallet",
+  "قفل المحفظة": "Lock wallet",
+  "استرداد المحفظة": "Recover wallet",
   "تحويل": "Convert",
   "تحويل إلى ألماس": "Convert to diamonds",
   "تحويل إلى نقدي": "Convert to cash",

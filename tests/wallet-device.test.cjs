@@ -60,7 +60,11 @@ test('verified mailbox enables single-use device recovery and invalidates previo
 
  const mailKey='wallet/email';
  f.records.set(mailKey,{...f.records.get(mailKey),sentAt:0});
- const recovery=await f.act({op:'sendEmail',purpose:'recover',publicKey:newDevice.publicKey,email:'attacker@example.com'});
+ const recover=email=>f.act({op:'sendEmail',purpose:'recover',publicKey:newDevice.publicKey,email});
+ await assert.rejects(recover('attacker@example.com'),/الجهاز المعتمد/);
+ assert.equal(f.sent.length,1);
+ const recovery=await recover('OWNER@example.com');
+ assert.equal(f.sent.length,2);
  assert.equal(f.sent.at(-1).address,'owner@example.com');
  const request={purpose:'recover',challenge:recovery.challenge,code:f.sent.at(-1).code,signature:newDevice.sign(recovery.challenge)};
  await assert.rejects(confirm({...request,code:'wrong'}));
