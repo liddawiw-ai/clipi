@@ -1,9 +1,9 @@
-name: Android 59 wallet protection feedback
+name: Android 59 wallet unlock
 on:
   workflow_dispatch: {}
 jobs:
   wallet_display:
-    name: Publish Android 59 wallet protection feedback
+    name: Publish Android 59 wallet unlock
     type: update
     environment: production
     env:
@@ -12,7 +12,7 @@ jobs:
     params:
       platform: android
       channel: wallet-direct-59
-      message: Clarify Android wallet verification and recovery setup
+      message: Require verified device unlock before loading Android wallet balances
       upload_sentry_sourcemaps: false
     hooks:
       before_update:

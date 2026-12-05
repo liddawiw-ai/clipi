@@ -81,8 +81,8 @@ assert(source.includes('إغلاق الغرفة للجميع')&&source.includes(
 assert(source.includes("membership.act('paidGift'")&&source.includes('receipt?.nonce!==nonce'),'Gift sends must wait for the matching ledger receipt');
 assert(!source.includes("هدايا تجريبية محلية")&&!source.includes('onSendGift={'),'A room must not send simulated gifts');
 assert(source.includes('receipt.recipient!==recipientUid')&&source.includes('recipientPicker={<GiftRecipients')&&source.includes('recipientUid=giftTarget||selectedPerson?.uid'),'Confirm the chosen room participant or default recipient');
-assert(!source.includes('funded.rewardPi')&&!source.includes('funded.progress'),'The phone wallet must omit the Pi reward and its gift target');
-assert(source.includes('funded.receivedDiamonds'),'The phone wallet must still show received gift diamonds');
+assert(!/(?:balance|funded)\??\.(?:rewardPi|progress)/.test(source),'The phone wallet must omit the Pi reward and its gift target');
+assert(source.includes('balance.receivedDiamonds'),'The phone wallet must still show received gift diamonds');
 const policyContent=fs.readFileSync('policy-content.json','utf8');
 assert(!/Pi (incentive reward|reward|payout)|مكافأة|مكافآت/.test(policyContent),'Phone policies must omit the Pi reward');
 assert(source.includes('closingByHostRef.current=true')&&source.includes('if(closingByHostRef.current){exitRoomOnce();return;}'),'Host must not receive remote-closure alert for own action');

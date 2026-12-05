@@ -20,7 +20,7 @@ const call=name=>async payload=>{
  await initializeAttestation();
  return functions().httpsCallable(name)(payload);
 };
-const workerOps={getEarningsWallet:'walletRead',setEarningsWalletPin:'walletSavePin'};
+const workerOps={getEarningsWallet:'walletRead',getWalletOverview:'walletOverview',setEarningsWalletPin:'walletSavePin'};
 const android=Platform.OS==='android';
 async function walletRequest(request,op,payload){
  try{await initializeAttestation();}
@@ -49,7 +49,7 @@ export default function EarningsWalletScreen({onBack,request,renderWallet}){
  const lockRef=useRef(true);
  const requestEpochRef=useRef(0);
  const [data,setData]=useState(null),[pin,setPin]=useState(''),[oldPin,setOldPin]=useState(''),[busy,setBusy]=useState(false);
- const [conversion,setConversion]=useState(null);
+ const [conversion,setConversion]=useState(null),[balanceError,setBalanceError]=useState('');
  const uid=auth().currentUser?.uid;
  const isOverview=!!renderWallet;
  const manage=useCallback(async payload=>android
@@ -57,7 +57,7 @@ export default function EarningsWalletScreen({onBack,request,renderWallet}){
    :(await call('manageWalletDevice')(payload)).data,[request]);
  const clear=useCallback(()=>{
   lockRef.current=true;requestEpochRef.current+=1;grantRef.current=null;
-  setGrant(null);setData(null);setPin('');setOldPin('');setConversion(null);setBusy(false);
+  setGrant(null);setData(null);setBalanceError('');setPin('');setOldPin('');setConversion(null);setBusy(false);
  },[]);
  const protectedCall=useCallback(name=>async payload=>{
   if(!grantRef.current)throw Error('محفظة Clipi محمية');
@@ -66,7 +66,7 @@ export default function EarningsWalletScreen({onBack,request,renderWallet}){
    if(android&&workerOps[name])return {data:await walletRequest(request,workerOps[name],input)};
    return await call(name)(input);
   }catch(error){
-   if((error.code==='functions/permission-denied'||error.status===403)&&name==='getEarningsWallet')clear();
+   if((error.code==='functions/permission-denied'||error.status===403)&&['getEarningsWallet','getWalletOverview'].includes(name))clear();
    throw error;
   }
  },[clear,request]);
@@ -77,16 +77,27 @@ export default function EarningsWalletScreen({onBack,request,renderWallet}){
  },[request]);
  const load=useCallback(async()=>{
   setBusy(true);
-  const epoch=requestEpochRef.current;
-  try{const r=await protectedCall('getEarningsWallet')({});if(epoch===requestEpochRef.current&&!lockRef.current)setData(r.data);}
-  catch{if(epoch===requestEpochRef.current&&!lockRef.current)setData(null);}
-  finally{if(epoch===requestEpochRef.current)setBusy(false);}
- },[protectedCall]);
+  const epoch=++requestEpochRef.current;
+  try{
+   const result=await protectedCall(isOverview?'getWalletOverview':'getEarningsWallet')({});
+   if(epoch===requestEpochRef.current&&!lockRef.current){setData(result.data);setBalanceError('');}
+  }catch(error){
+   if(epoch===requestEpochRef.current&&!lockRef.current){
+    setData(null);setBalanceError(uiError(error,'تعذّر تأكيد الرصيد'));
+   }
+  }finally{if(epoch===requestEpochRef.current)setBusy(false);}
+ },[isOverview,protectedCall]);
  function unlock(next){
   if(!next||AppState.currentState==='background'||auth().currentUser?.uid!==uid)return;
   grantRef.current=next;lockRef.current=false;setGrant(next);
  }
- useEffect(()=>{if(grant&&!isOverview)void load();},[grant,isOverview,load]);
+ useEffect(()=>{
+  if(!grant)return;
+  void load();
+  if(!isOverview)return;
+  const timer=setInterval(load,15_000);
+  return ()=>clearInterval(timer);
+ },[grant,isOverview,load]);
  useEffect(()=>{
   if(!grant)return;
   const timer=setTimeout(clear,295_000);
@@ -109,7 +120,7 @@ export default function EarningsWalletScreen({onBack,request,renderWallet}){
  const btn=(title,fn,disabled=busy)=><TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={fn} style={S.button}><Text style={S.buttonText}>{appText(title)}</Text></TouchableOpacity>;
  const lockButton=btn('قفل المحفظة',clear,false);
  if(!grant)return <ScrollView style={S.page} contentContainerStyle={S.body}>{access}</ScrollView>;
- if(renderWallet)return renderWallet(lockButton,access);
+ if(renderWallet)return renderWallet(lockButton,access,data,balanceError,load);
  return <ScrollView style={S.page} contentContainerStyle={S.body}>
   {btn('❮ رجوع',onBack,false)}
   {lockButton}

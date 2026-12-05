@@ -32,7 +32,7 @@ async function createWalletKey(kind){
 
 export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
  const [status,setStatus]=useState(null),[local,setLocal]=useState(null);
- const [mode,setMode]=useState('unlock'),[kind,setKind]=useState('biometric');
+ const [mode,setMode]=useState('unlock'),[kind,setKind]=useState('credential');
  const [email,setEmail]=useState(''),[code,setCode]=useState(''),[pin,setPin]=useState('');
  const [pending,setPending]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const lock=useRef(false),alive=useRef(true);
@@ -50,7 +50,7 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
    manage({op:'status'}),
   ]);
   if(alive.current){setStatus(next);setLocal(key);}
-  return next;
+  return {status:next,local:key};
  }
  useEffect(()=>{
   alive.current=true;
@@ -64,7 +64,7 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
  const changeMode=next=>{setMode(next);setPending(null);setEmail('');setCode('');setPin('');setMessage('');};
  function openRecovery(){
   return run(async()=>{
-   const next=status||await refresh();
+   const next=status||(await refresh()).status;
    if(!alive.current)return;
    if(!next.recoveryEmail){
     setMessage(ui('لا يوجد بريد استرداد مؤكّد. افتح المحفظة لإضافة بريدك أول مرة.'));
@@ -83,9 +83,10 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
  </>;
  function unlock(){
   return run(async()=>{
-   if(!status){await refresh();return;}
-   const key=status.bound?null:await createWalletKey(kind);
-   const id=key?.id||local;
+   const current=status?{status,local}:await refresh();
+   if(!current.status.bound&&current.status.pinConfigured&&pin.length!==6)return;
+   const key=current.status.bound?null:await createWalletKey(kind);
+   const id=key?.id||current.local;
    if(!id)throw Error(ui('المحفظة مرتبطة بجهاز آخر.'));
    const {challenge}=await manage({op:'challenge',publicKey:key?.publicKey});
    try{
