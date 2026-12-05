@@ -1,0 +1,35 @@
+name: Restore Clipi Facebook build configuration
+on:
+  push:
+    branches: [release/android-63-facebook]
+permissions:
+  contents: read
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore the existing Android Facebook client configuration to EAS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          CLIPI_FB_CLIENT_TOKEN: ${{ secrets.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN || vars.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN" || { echo "Expo build authorization is missing"; exit 1; }
+          if npx --yes eas-cli@27.11.0 env:exec production 'test -n "$EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN"' >/dev/null 2>&1; then
+            echo "The project already has Facebook client configuration"
+            exit 0
+          fi
+          test -n "$CLIPI_FB_CLIENT_TOKEN" || { echo "Existing Facebook client configuration is missing in GitHub"; exit 1; }
+          if ! npx --yes eas-cli@27.11.0 env:create --scope project --environment production --name EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN --type string --visibility sensitive --non-interactive --value "$CLIPI_FB_CLIENT_TOKEN" >/dev/null 2>&1; then
+            echo "Could not add the project Facebook configuration in EAS"
+            exit 1
+          fi
+          npx --yes eas-cli@27.11.0 env:exec production 'test -n "$EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN"' >/dev/null 2>&1
+          echo "Verified production Facebook client configuration"

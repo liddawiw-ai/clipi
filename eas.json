@@ -28,6 +28,13 @@
       "android":{"buildType":"apk","credentialsSource":"remote"},
       "env":{"CLIPI_DISTRIBUTION":"internal"}
     },
+    "facebookDirect63":{
+      "distribution":"internal",
+      "environment":"production",
+      "channel":"facebook-direct-63",
+      "android":{"buildType":"apk","credentialsSource":"remote"},
+      "env":{"CLIPI_DISTRIBUTION":"internal"}
+    },
     "production":{"android":{"buildType":"app-bundle","channel":"production"}}
   },
   "submit":{"production":{"android":{"track":"internal"}}}
