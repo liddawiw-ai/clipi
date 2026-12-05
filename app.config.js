@@ -11,7 +11,7 @@ const directWallet60 = buildProfile === 'walletDirect60';
 const androidUpdateChannel = directWallet60 ? 'wallet-direct-60' : buildProfile === 'walletDirect59'
   ? 'wallet-direct-59'
   : isInternalUpdate ? 'preview' : 'production';
-const playStore = process.env.EAS_BUILD_PROFILE === 'production' ||
+const playStore = buildProfile === 'production' ||
   process.env.CLIPI_DISTRIBUTION === 'store';
 const directCheckout = !playStore;
 const internalAndroidApk = directCheckout &&
@@ -72,7 +72,7 @@ module.exports = {
     },
     android: {
       package: androidPackage,
-      versionCode: directWallet60 ? 60 : apk57Ota ? 57 : 59,
+      versionCode: playStore || directWallet60 ? 60 : apk57Ota ? 57 : 59,
       runtimeVersion: {policy: 'nativeVersion'},
       googleServicesFile: './google-services.json',
       permissions: ['CAMERA', 'RECORD_AUDIO'],
