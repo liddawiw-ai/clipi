@@ -13,6 +13,8 @@ import {entranceFiles,entranceAsset} from '../pi-web/entrance-scenes.mjs';
 import {premiumAccount,premiumAppearance} from './premium.mjs';
 import {verifiedPlayer} from './verified-play.mjs';
 import {hostEarnings} from './host-earnings.mjs';
+import {walletAppCheck} from './wallet-app-check.mjs';
+export {ClipiWalletRecovery} from './wallet-service.mjs';
 import {saveCover,saveHelpCover,coverResponse} from './room-cover.mjs';
 import {liveProgram,tagRoom} from './live-program.mjs';
 import {deviceInstall} from './device-install.mjs';
@@ -326,8 +328,28 @@ export default {
         }
         return result;
       }
-      if(['hostEarnings','saveReceivingMethod','linkReceivingContact','requestWithdrawalReview'].includes(input?.op))
+      if(['walletManageDevice','walletRead','walletSavePin'].includes(input?.op)){
+        if(!mobile||!await walletAppCheck(request,env))return json({error:'تعذّر التحقق من نسخة كليبي.'},403);
+        if(!env.WALLET_RECOVERY)return json({error:'خدمة حماية المحفظة غير متاحة حالياً.'},503);
+        if(JSON.stringify(input).length>3000||
+           (input.op==='walletManageDevice'&&(!input.device||typeof input.device!=='object'||Array.isArray(input.device))))
+          return json({error:'طلب محفظة غير صالح.'},400);
+        const claims=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(
+          token.split('.')[1].replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))));
+        if(identity.disabled||!Number.isSafeInteger(claims.auth_time)||
+           (identity.validSince&&claims.auth_time<Number(identity.validSince)))
+          return json({error:'انتهت جلسة الدخول.'},401);
+        const role=claims.clipiOwner===true?'owner':claims.clipiAgent===true?'agent':'host';
+        const stub=env.WALLET_RECOVERY.get(env.WALLET_RECOVERY.idFromName(uid));
+        const result=await stub.fetch('https://wallet.internal/',{method:'POST',
+          body:JSON.stringify({uid,role,authTime:claims.auth_time,emailVerified:identity.emailVerified===true,input})});
+        return json(await result.json(),result.status);
+      }
+      if(['hostEarnings','saveReceivingMethod','linkReceivingContact','requestWithdrawalReview'].includes(input?.op)){
+        if(mobile&&env.CLIPI_WALLET_DEVICE_KEY&&!await walletAppCheck(request,env))
+          return json({error:'تعذّر التحقق من نسخة كليبي.'},403);
         return hostEarnings(qAccount,uid,input,json,env,identity,mobile);
+      }
       if(input?.op==='piPurchaseHistory'&&env.PI_GIFTS_NETWORK==='mainnet'){
         const page=input.page??0;
         if(!Number.isSafeInteger(page)||page<0||page>1000000)return json({error:'طلب غير صالح'},400);

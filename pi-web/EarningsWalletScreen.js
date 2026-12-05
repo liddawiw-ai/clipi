@@ -20,7 +20,7 @@ function PiEarnings({request,onBack}){
     <Text>{ui('التقدّم نحو المكافأة التالية')} · {data?.progress??'…'} / 10,000 💎</Text>
     <Text>{ui('محفظة Pi المرتبطة')} · {data?.walletAddress?data.walletAddress.slice(0,8)+'…'+data.walletAddress.slice(-8):ui('المحفظة غير مرتبطة')}</Text>
     <TouchableOpacity disabled={busy} onPress={reload} style={button}><Text>{ui('تحديث المحفظة')}</Text></TouchableOpacity>
-    <TouchableOpacity accessibilityRole="button" onPress={()=>setShow(v=>!v)} style={button}><Text>{ui('سحب الأرباح')} · Pi</Text></TouchableOpacity>
+    <TouchableOpacity accessibilityRole="button" onPress={()=>setShow(v=>!v)} style={button}><Text>{ui('استلام المكافأة')} · Pi</Text></TouchableOpacity>
     {show&&<View style={{gap:8}}><Text>{ui('التحويل إلى محفظة Pi غير متاح حاليًا. المكافآت المعروضة محتسبة داخل كليبي وليست رصيدًا مؤكدًا للسحب.')}</Text></View>}
     {!!error&&<Text accessibilityLiveRegion="polite">{error}</Text>}
   </ScrollView>;
