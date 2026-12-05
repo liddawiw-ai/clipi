@@ -2,6 +2,17 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "إدارة الضيف": "Manage guest",
+  "إيقاف كاميرا الضيف": "Turn off guest camera",
+  "السماح بكاميرا الضيف": "Allow guest camera",
+  "كتم ميكروفون الضيف": "Mute guest microphone",
+  "السماح بميكروفون الضيف": "Allow guest microphone",
+  "إنهاء اتصال الضيف": "End guest call",
+  "سيبقى الضيف في البث كمشاهد.": "The guest will stay in the live as a viewer.",
+  "كتم التعليقات": "Mute comments",
+  "السماح بالتعليقات": "Allow comments",
+  "طرد وحظر من البث": "Remove and ban from live",
+  "المضيف أوقف تعليقاتك في هذا البث": "The host muted your comments in this live.",
   "قص الفيديو": "Trim video",
   "رفع وتعديل فيديو": "Upload and edit video",
   "جارٍ قراءة الفيديو…": "Reading video…",

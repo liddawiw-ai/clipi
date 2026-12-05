@@ -19,11 +19,12 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     all:()=>({results:sql.prepare(query).all(...args)}),
     first:()=>sql.prepare(query).get(...args)
   }},query}},batch(statements){return Promise.resolve(statements.map(statement=>statement.all?statement.all():sql.exec(statement.query)))}};
-  const visits=new Map(), kicks=[];
+  const visits=new Map(), kicks=[],permissions=[];
   const call=async(user,op,extra={},path='/room-control',room='test',ownerUid='host',type='audio',options={})=>{
     if(!visits.has(user))visits.set(user,crypto.randomUUID());
     const result=await roomControls({env:{PI_GIFTS_DB:db,LIVEKIT_API_SECRET:'fixture',CLIPI_OWNER_UID:'host',PI_GIFTS_NETWORK:options.network},mobile:options.mobile,room,user,ownerUid,host:user===ownerUid,type,path,
-      input:{name:user,op,session:visits.get(user),...extra},json:(body,status=200)=>({status,...body}),disconnect:async uid=>kicks.push(uid),mediaToken:async canPublish=>({canPublish})});
+      input:{name:user,op,session:visits.get(user),...extra},json:(body,status=200)=>({status,...body}),disconnect:async uid=>kicks.push(uid),
+      updateParticipant:async(uid,sources)=>permissions.push({uid,sources}),mediaToken:async canPublish=>({canPublish})});
     return result;
   };
   for(const type of ['audio','video']){
@@ -43,6 +44,42 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       }
     });
   }
+  await t.test('video guest controls and comment restrictions work across clients; bans survive rejoin until lifted',async()=>{
+    const owner='moderation-owner',guest='moderation-guest',other='moderation-viewer',room='moderation-video';
+    const act=(uid,op,extra={},path='/room-control')=>call(uid,op,extra,path,room,owner,'video',{mobile:uid===guest,network:'mainnet'});
+    await act(owner,'join');await act(guest,'join');await act(other,'join');
+    await act(guest,'request',{callMode:'video'});await act(owner,'approve',{uid:guest});
+    assert.equal((await act(other,'videoGuestControl',{uid:guest,source:'camera',locked:true})).status,403);
+    assert.equal((await act(owner,'videoGuestControl',{uid:guest,source:'other',locked:true})).status,400);
+    assert.equal((await act(owner,'videoGuestControl',{uid:guest,source:'camera',locked:true})).status,200);
+    assert.deepEqual(permissions.at(-1),{uid:guest,sources:['MICROPHONE']});
+    assert.equal((await act(owner,'videoGuestControl',{uid:guest,source:'mic',locked:true})).status,200);
+    assert.deepEqual(permissions.at(-1),{uid:guest,sources:[]});
+    assert.equal((await act(guest,'poll',{},'/token')).cameraAllowed,false);
+    assert.equal((await act(guest,'poll',{},'/token')).micAllowed,false);
+    await act(owner,'videoGuestControl',{uid:guest,source:'camera',locked:false});
+    assert.deepEqual(permissions.at(-1),{uid:guest,sources:['CAMERA']});
+    await act(owner,'videoGuestEnd',{uid:guest});
+    assert.equal((await act(guest,'poll',{},'/token')).publisher,false);
+    assert.equal((await act(guest,'poll')).people.find(p=>p.uid===guest).seat,0);
+    await act(owner,'videoCommentMute',{uid:guest,locked:true});
+    assert.equal((await act(guest,'message',{text:'muted'})).status,403);
+    assert.equal((await act(other,'message',{text:'visible'})).status,200);
+    await act(owner,'videoCommentMute',{uid:guest,locked:false});
+    assert.equal((await act(guest,'message',{text:'unmuted'})).status,200);
+    await act(owner,'ban',{uid:guest});
+    assert.equal(kicks.at(-1),guest);
+    assert.equal((await act(guest,'poll')).status,403);
+    assert.equal((await act(guest,'poll',{},'/token')).status,403);
+    assert.equal((await act(guest,'join',{session:crypto.randomUUID()})).status,403);
+    assert.deepEqual((await act(owner,'roomBans')).bans.map(({uid})=>uid),[guest]);
+    assert.equal((await act(other,'liftRoomBan',{uid:guest})).status,403);
+    assert.deepEqual((await act(owner,'liftRoomBan',{uid:guest})).bans,[]);
+    assert.equal((await act(guest,'join')).status,200);
+    await call(owner,'join',{},'/room-control','mod-audio',owner,'audio');
+    await call(guest,'join',{},'/room-control','mod-audio',owner,'audio');
+    assert.equal((await call(owner,'videoCommentMute',{uid:guest},'/room-control','mod-audio',owner,'audio')).status,403);
+  });
   await t.test('a free audio seat grants the mic immediately and stepping down returns listener access',async()=>{
     const act=(uid,op,extra)=>call(uid,op,extra,'/room-control','quick-seats','seat-owner');
     assert.equal((await act('seat-owner','join')).media.canPublish,true);

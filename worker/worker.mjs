@@ -46,14 +46,16 @@ function base64url(bytes) {
   return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
 
-async function removeParticipant(env,room,identity,actor){
+async function manageParticipant(env,room,identity,actor,permission){
   const now=Math.floor(Date.now()/1000);
   const admin=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:actor,nbf:now-5,exp:now+30,video:{roomAdmin:true,room}});
   const origin=new URL(env.LIVEKIT_URL.replace('wss:','https:')).origin;
-  const result=await fetch(origin+'/twirp/livekit.RoomService/RemoveParticipant',{method:'POST',headers:{Authorization:'Bearer '+admin,'Content-Type':'application/json'},
-    body:JSON.stringify({room,identity}),signal:AbortSignal.timeout(8000)});
-  if(!result.ok&&result.status!==404)throw Error('Removal failed');
+  const result=await fetch(origin+'/twirp/livekit.RoomService/'+(permission?'UpdateParticipant':'RemoveParticipant'),{method:'POST',headers:{Authorization:'Bearer '+admin,'Content-Type':'application/json'},
+    body:JSON.stringify({room,identity,...(permission?{permission}:{})}),signal:AbortSignal.timeout(8000)});
+  if(!result.ok&&result.status!==404)throw Error('Participant change failed');
 }
+
+const removeParticipant=(env,room,identity,actor)=>manageParticipant(env,room,identity,actor);
 
 function json(data, status = 200) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -493,10 +495,11 @@ export default {
       const enhanced = env.PI_GIFTS_NETWORK==='mainnet' && Boolean(input.session);
       const liveRoom = enhanced ? 'clipi:web:'+roomId : 'clipi-'+roomId;
       const now = Math.floor(Date.now()/1000);
-      async function mediaToken(publisher,micAllowed=true){
+      async function mediaToken(publisher,micAllowed=true,cameraAllowed=true){
         const video={roomJoin:true,room:liveRoom,canSubscribe:true,canPublish:publisher,canPublishData:false};
         if(publisher){
-          video.canPublishSources=type==='audio'?['microphone']:(micAllowed?['microphone','camera']:['camera']);
+          video.canPublishSources=type==='audio'?['microphone']:[...(micAllowed?['microphone']:[]),...(cameraAllowed?['camera']:[])];
+          if(!video.canPublishSources.length)video.canPublish=false;
           if(enhanced&&host&&micAllowed)video.canPublishSources.push('screen_share_audio');
         }
         const token=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:claims.sub,nbf:now-5,exp:now+120,video});
@@ -523,7 +526,10 @@ export default {
       let admission;
       if (env.PI_GIFTS_NETWORK==='mainnet' && (path==='/token'||path==='/room-control')){
         const disconnect=identity=>removeParticipant(env,liveRoom,identity,claims.sub);
-        admission=await roomControls({env,input,mobile,accountChecked:true,room:roomId,user:claims.sub,host,ownerUid:fields.ownerUid?.stringValue,type,path,json,disconnect,mediaToken,roomTitle:fields.name?.stringValue||''});
+        const updateParticipant=(identity,sources)=>manageParticipant(env,liveRoom,identity,claims.sub,{
+          canSubscribe:true,canPublish:sources.length>0,canPublishData:false,canPublishSources:sources
+        });
+        admission=await roomControls({env,input,mobile,accountChecked:true,room:roomId,user:claims.sub,host,ownerUid:fields.ownerUid?.stringValue,type,path,json,disconnect,updateParticipant,mediaToken,roomTitle:fields.name?.stringValue||''});
         if(admission instanceof Response)return admission;
       }
       if (path !== '/token') {
@@ -556,7 +562,7 @@ export default {
         ? typeof visit === 'string' && /^[a-f0-9-]{36}$/.test(visit) && grant === await approvalKey(visit)
         : typeof grant === 'string' && !grant.startsWith('w:');
       const publisher = admission?.publisher ?? (host || approved);
-      return json(await mediaToken(publisher,admission?.micAllowed!==false));
+      return json(await mediaToken(publisher,admission?.micAllowed!==false,admission?.cameraAllowed!==false));
     } catch {
       return json({ error: 'Media service temporarily unavailable' }, 502);
     }
