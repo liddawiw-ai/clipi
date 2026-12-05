@@ -15,7 +15,7 @@ import {premiumAccount,premiumAppearance} from './premium.mjs';
 import {verifiedPlayer} from './verified-play.mjs';
 import {hostEarnings} from './host-earnings.mjs';
 import {isAppOwner} from './app-owners.mjs';
-import {readPhoneGiftEarnings} from './phone-gift-earnings.mjs';
+import {exchangePhoneGiftPoints,readPhoneGiftEarnings} from './phone-gift-earnings.mjs';
 import {walletAppCheck} from './wallet-app-check.mjs';
 import {saveCover,saveHelpCover,coverResponse} from './room-cover.mjs';
 import {liveProgram,tagRoom} from './live-program.mjs';
@@ -348,7 +348,7 @@ export default {
         return json({diamonds,receivedDiamonds,purchases,history:history.map(({receipt,gift,cost,host,sender,room})=>
           ({receipt,gift,cost,host,sender,room}))});
       }
-      if(['walletManageDevice','walletOverview','walletRead','walletSavePin'].includes(input?.op)){
+      if(['walletManageDevice','walletOverview','walletRead','walletSavePin','walletExchangePoints'].includes(input?.op)){
         const readOnly=input.op==='walletManageDevice'&&['securityStatus','securityRead'].includes(input.device?.op);
         if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))
           return json({error:'غير مصرح'},403);
@@ -373,9 +373,11 @@ export default {
         const role=claims.clipiOwner===true?'owner':claims.clipiAgent===true?'agent':'host';
         const stub=env.WALLET_RECOVERY.get(env.WALLET_RECOVERY.idFromName(uid));
         const isOverview=input.op==='walletOverview';
-        const walletInput=isOverview?{op:'walletRead',deviceGrant:input.deviceGrant}:input;
+        const exchanging=input.op==='walletExchangePoints';
+        const walletInput=(isOverview||exchanging)?{op:'walletRead',deviceGrant:input.deviceGrant}:input;
         const result=await stub.fetch('https://wallet.internal/',{method:'POST',
           body:JSON.stringify({uid,role,authTime:claims.auth_time,emailVerified:identity.emailVerified===true,attested,input:walletInput})});
+        if(exchanging&&result.ok)return exchangePhoneGiftPoints(qAccount,uid,input.nonce,json);
         if(isOverview&&result.ok)return json(await readWallet(qAccount,uid,env.CLIPI_OWNER_UID));
         const resultBody=await result.json();
         if(result.ok&&input.device?.op==='securityRead'){

@@ -3,14 +3,14 @@ import {invitationInbox} from './broadcast-access.mjs';
 import {reserveBroadcast} from './room-history.mjs';
 import {supportCase} from './support-case.mjs';
 import {piGifts} from './pi-gifts.mjs';
-import {readWallet} from './diamond-wallet.mjs';
+import {nativeGameBalance,readWallet} from './diamond-wallet.mjs';
 import {dailyLoginReward,interactiveBalance} from './moral-support.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {account,price} from './identity.mjs';
 import {roomStore,roomControls} from './room-controls.mjs';
-import {readPhoneGiftEarnings} from './phone-gift-earnings.mjs';
+import {exchangePhoneGiftPoints,readPhoneGiftEarnings} from './phone-gift-earnings.mjs';
 
 test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
   const sql=new DatabaseSync(':memory:');
@@ -61,6 +61,28 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,1400);
     assert.equal((await readPhoneGiftEarnings(q,agent,false)).agentUnits,140);
     assert.equal((await readPhoneGiftEarnings(q,'host',true)).platformUnits,460);
+  });
+  await t.test('phone point exchange debits and credits exactly once without creating a paid purchase',async t=>{
+    const q=await roomStore(db);
+    sql.exec('SAVEPOINT phone_exchange_fixture');
+    t.after(()=>sql.exec('ROLLBACK TO phone_exchange_fixture; RELEASE phone_exchange_fixture'));
+    const uid='exchange-host',sender='exchange-sender';
+    const reply=(body,status=200)=>({status,...body});
+    const run=nonce=>exchangePhoneGiftPoints(q,uid,nonce,reply);
+    assert.equal((await run('invalid')).status,400);
+    assert.equal((await run(crypto.randomUUID())).status,409);
+    await q('INSERT INTO paid_room_gift VALUES(?,?,?,?,?,?,?)',sender,'exchange-gift','test',uid,'fixture',1928,0).run();
+    await q('INSERT INTO phone_gift_earnings VALUES(?,?,?,?,?,?,?,?)',sender,'exchange-gift',uid,null,1928,134960,0,57840).run();
+    const nonce=crypto.randomUUID();
+    const results=await Promise.all([run(nonce),run(nonce),run(crypto.randomUUID())]);
+    assert.deepEqual(results.map(r=>r.status),[200,200,409]);
+    assert.deepEqual(results[0],{status:200,diamonds:1000,points:1000,nonce});
+    assert.equal((await readPhoneGiftEarnings(q,uid,false)).exchangeAvailableUnits,34960);
+    const wallet=await readWallet(q,uid,null);
+    assert.equal(wallet.diamonds,1000);
+    assert.equal(wallet.purchases.length,0);
+    assert.equal((await q('SELECT '+nativeGameBalance+' AS diamonds',uid,uid).first()).diamonds,0);
+    assert.equal((await exchangePhoneGiftPoints(q,'someone-else',nonce,reply)).status,409);
   });
   for(const type of ['audio','video']){
     await t.test(type+' stage request reaches the host and resolves for the viewer',async()=>{
