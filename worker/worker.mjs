@@ -327,7 +327,7 @@ export default {
         }
         return result;
       }
-      if(['walletManageDevice','walletRead','walletSavePin'].includes(input?.op)){
+      if(['walletManageDevice','walletOverview','walletRead','walletSavePin'].includes(input?.op)){
         if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)||!await walletAppCheck(request,env))
           return json({error:'تعذّر التحقق من نسخة كليبي.'},403);
         if(!env.WALLET_RECOVERY)return json({error:'خدمة حماية المحفظة غير متاحة حالياً.'},503);
@@ -341,8 +341,11 @@ export default {
           return json({error:'انتهت جلسة الدخول.'},401);
         const role=claims.clipiOwner===true?'owner':claims.clipiAgent===true?'agent':'host';
         const stub=env.WALLET_RECOVERY.get(env.WALLET_RECOVERY.idFromName(uid));
+        const isOverview=input.op==='walletOverview';
+        const walletInput=isOverview?{op:'walletRead',deviceGrant:input.deviceGrant}:input;
         const result=await stub.fetch('https://wallet.internal/',{method:'POST',
-          body:JSON.stringify({uid,role,authTime:claims.auth_time,emailVerified:identity.emailVerified===true,input})});
+          body:JSON.stringify({uid,role,authTime:claims.auth_time,emailVerified:identity.emailVerified===true,input:walletInput})});
+        if(isOverview&&result.ok)return json(await readWallet(qAccount,uid,env.CLIPI_OWNER_UID));
         return json(await result.json(),result.status);
       }
       if(['hostEarnings','saveReceivingMethod','linkReceivingContact','requestWithdrawalReview'].includes(input?.op)){

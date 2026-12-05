@@ -45,8 +45,7 @@ export class ClipiWalletRecovery {
   constructor(_state,env) {this.env=env;}
   async fetch(request) {
     const env=this.env;
-    if(!env.CLIPI_WALLET_MAIL_FROM||!env.CLIPI_WALLET_MAIL_KEY||
-       !env.PI_FIREBASE_SIGNER_EMAIL||!env.PI_FIREBASE_SIGNER_KEY)
+    if(!env.PI_FIREBASE_SIGNER_EMAIL||!env.PI_FIREBASE_SIGNER_KEY)
       return Response.json({error:'خدمة حماية المحفظة غير متاحة حالياً.'},{status:503});
     try {
       const {uid,emailVerified,authTime,role,input}=await request.json();
