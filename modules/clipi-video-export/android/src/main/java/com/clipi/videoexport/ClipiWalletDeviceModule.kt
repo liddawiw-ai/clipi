@@ -62,45 +62,90 @@ class ClipiWalletDeviceModule : Module() {
       check(prefs().edit().putString("active." + uid, id).commit())
       if (old != null && old != id) {
         runCatching { store().deleteEntry(alias(old)) }
-        prefs().edit().remove("kind." + old).apply()
+        prefs().edit().remove("kind." + old).remove("failures." + old).remove("disabled." + old).apply()
       }
     }
 
     AsyncFunction("sign") { id: String, challenge: String, promise: Promise ->
-      try {
-        val activity = appContext.currentActivity as? FragmentActivity ?: error("Wallet authentication unavailable")
-        val signature = Signature.getInstance("SHA256withECDSA")
-        val entry = store().getEntry(alias(id), null) as KeyStore.PrivateKeyEntry
-        signature.initSign(entry.privateKey)
-        val biometric = prefs().getString("kind." + id, null) == "biometric"
-        val allowed = if (biometric) BiometricManager.Authenticators.BIOMETRIC_STRONG else BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        activity.runOnUiThread {
-          runCatching {
-            val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
-              object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationError(code: Int, message: CharSequence) {
-                  promise.reject("WALLET_AUTH", message.toString(), null)
-                }
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                  try {
-                    val confirmed = requireNotNull(result.cryptoObject?.signature)
-                    confirmed.update(challenge.toByteArray(Charsets.UTF_8))
-                    promise.resolve(encoded(confirmed.sign()))
-                  } catch (error: Exception) {
-                    promise.reject("WALLET_SIGNATURE", "Wallet signature failed", error)
-                  }
-                }
-              })
-            val info = BiometricPrompt.PromptInfo.Builder()
-              .setTitle("Clipi Wallet")
-              .setAllowedAuthenticators(allowed)
-            if (biometric) info.setNegativeButtonText("إلغاء")
-            prompt.authenticate(info.build(), BiometricPrompt.CryptoObject(signature))
-          }.onFailure { promise.reject("WALLET_AUTH", "Wallet authentication unavailable", it) }
-        }
-      } catch (error: Exception) {
-        promise.reject("WALLET_KEY", "Wallet key unavailable", error)
+      authenticate(id, challenge, false, promise)
+    }
+
+    AsyncFunction("signWithWalletLimit") { id: String, challenge: String, promise: Promise ->
+      authenticate(id, challenge, true, promise)
+    }
+  }
+
+  private fun authenticate(id: String, challenge: String, enforceLimit: Boolean, promise: Promise) {
+    try {
+      val preferences = prefs()
+      val disabled = "disabled." + id
+      val failures = "failures." + id
+      if (preferences.getBoolean(disabled, false)) {
+        promise.reject("WALLET_DEVICE_LOCKOUT", "Wallet device authentication disabled", null)
+        return
       }
+      val activity = appContext.currentActivity as? FragmentActivity ?: error("Wallet authentication unavailable")
+      val signature = Signature.getInstance("SHA256withECDSA")
+      val entry = store().getEntry(alias(id), null) as KeyStore.PrivateKeyEntry
+      signature.initSign(entry.privateKey)
+      val biometric = preferences.getString("kind." + id, null) == "biometric"
+      val allowed = if (biometric) BiometricManager.Authenticators.BIOMETRIC_STRONG else BiometricManager.Authenticators.DEVICE_CREDENTIAL
+      activity.runOnUiThread {
+        runCatching {
+          lateinit var prompt: BiometricPrompt
+          var finished = false
+          fun disableDevice() {
+            finished = true
+            val persisted = preferences.edit().putBoolean(disabled, true).commit()
+            if (!persisted) runCatching { store().deleteEntry(alias(id)) }
+            promise.reject("WALLET_DEVICE_LOCKOUT", "Wallet device authentication disabled", null)
+            prompt.cancelAuthentication()
+          }
+          prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
+            object : BiometricPrompt.AuthenticationCallback() {
+              override fun onAuthenticationFailed() {
+                if (!enforceLimit || !biometric || finished) return
+                val failed = preferences.getInt(failures, 0) + 1
+                if (failed >= 3) {
+                  disableDevice()
+                } else if (!preferences.edit().putInt(failures, failed).commit()) {
+                  disableDevice()
+                }
+              }
+
+              override fun onAuthenticationError(code: Int, message: CharSequence) {
+                if (finished) return
+                if (enforceLimit && (code == BiometricPrompt.ERROR_LOCKOUT || code == BiometricPrompt.ERROR_LOCKOUT_PERMANENT)) {
+                  disableDevice()
+                  return
+                }
+                finished = true
+                promise.reject("WALLET_AUTH", "Wallet device authentication stopped", null)
+              }
+
+              override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                if (finished) return
+                finished = true
+                try {
+                  val confirmed = requireNotNull(result.cryptoObject?.signature)
+                  confirmed.update(challenge.toByteArray(Charsets.UTF_8))
+                  val proof = confirmed.sign()
+                  if (enforceLimit) check(preferences.edit().remove(failures).commit())
+                  promise.resolve(encoded(proof))
+                } catch (error: Exception) {
+                  promise.reject("WALLET_SIGNATURE", "Wallet signature failed", error)
+                }
+              }
+            })
+          val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Clipi Wallet")
+            .setAllowedAuthenticators(allowed)
+          if (biometric) info.setNegativeButtonText("إلغاء")
+          prompt.authenticate(info.build(), BiometricPrompt.CryptoObject(signature))
+        }.onFailure { promise.reject("WALLET_AUTH", "Wallet authentication unavailable", it) }
+      }
+    } catch (error: Exception) {
+      promise.reject("WALLET_KEY", "Wallet key unavailable", error)
     }
   }
 }

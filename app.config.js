@@ -7,7 +7,8 @@ const easProjectId = '8b7b92e2-ebd2-48a4-a617-16b83bc83449';
 const buildProfile = process.env.EAS_BUILD_PROFILE;
 const isInternalUpdate = process.env.CLIPI_DISTRIBUTION === 'internal' ||
   ['preview', 'development'].includes(buildProfile);
-const androidUpdateChannel = buildProfile === 'walletDirect59'
+const directWallet60 = buildProfile === 'walletDirect60';
+const androidUpdateChannel = directWallet60 ? 'wallet-direct-60' : buildProfile === 'walletDirect59'
   ? 'wallet-direct-59'
   : isInternalUpdate ? 'preview' : 'production';
 const playStore = process.env.EAS_BUILD_PROFILE === 'production' ||
@@ -71,7 +72,7 @@ module.exports = {
     },
     android: {
       package: androidPackage,
-      versionCode: apk57Ota ? 57 : 59,
+      versionCode: directWallet60 ? 60 : apk57Ota ? 57 : 59,
       runtimeVersion: {policy: 'nativeVersion'},
       googleServicesFile: './google-services.json',
       permissions: ['CAMERA', 'RECORD_AUDIO'],

@@ -1,0 +1,136 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
+import {requireOptionalNativeModule} from 'expo-modules-core';
+import {ui,uiError} from './interface-language.mjs';
+import {theme} from './ClipiTheme';
+
+const device=requireOptionalNativeModule('ClipiWalletDevice');
+const digits=value=>value.replace(/[٠-٩]/g,digit=>'٠١٢٣٤٥٦٧٨٩'.indexOf(digit)).replace(/\D/g,'');
+const six=value=>/^\d{6}$/.test(value);
+
+function Action({label,onPress,disabled,selected}) {
+ return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
+  accessibilityState={{disabled,selected}} style={[s.button,selected&&s.selected,disabled&&s.disabled]}>
+  <Text style={s.text}>{ui(label)}</Text>
+ </Pressable>;
+}
+function PinField({label,value,onChange,busy}) {
+ return <View style={s.field}>
+  <Text style={s.text}>{ui(label)}</Text>
+  <TextInput accessibilityLabel={ui(label)} placeholder={ui(label)} placeholderTextColor={theme.secondary}
+   keyboardType="number-pad" secureTextEntry autoCorrect={false} editable={!busy} maxLength={6}
+   value={value} onChangeText={x=>onChange(digits(x))} style={s.input}/>
+ </View>;
+}
+export default function WalletPinAccess({uid,security,grant,opened,manage,onUpdate,onBack}) {
+ const [local,setLocal]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const [pinMode,setPinMode]=useState(false),[editingPin,setEditingPin]=useState(false);
+ const [kind,setKind]=useState('credential'),[pin,setPin]=useState(''),[confirm,setConfirm]=useState(''),[current,setCurrent]=useState('');
+ const active=useRef(true),running=useRef(false);
+ useEffect(()=>{
+  active.current=true;
+  device?.getKey(uid).then(id=>{if(active.current)setLocal(id);}).catch(()=>{});
+  return ()=>{active.current=false;};
+ },[uid]);
+
+ function run(task) {
+  if(running.current)return;
+  running.current=true;setBusy(true);setMessage('');
+  return Promise.resolve().then(task).catch(error=>{
+   if(active.current)setMessage(uiError(error,'تعذّر تأكيد حماية المحفظة.'));
+  }).finally(()=>{
+   running.current=false;
+   if(active.current)setBusy(false);
+  });
+ }
+ function apply(result,keepOpen=true) {
+  if(!active.current)return;
+  setPin('');setConfirm('');setCurrent('');setEditingPin(false);
+  onUpdate(result,keepOpen);
+ }
+ const hasDevice=Boolean(security.bound&&local&&(!security.keyId||security.keyId===local));
+ const showPin=!hasDevice||pinMode;
+ function unlockDevice() {
+  return run(async()=>{
+   const {challenge}=await manage({op:'securityDeviceStart',keyId:local});
+   let signature;
+   try{
+    signature=await (security.pinConfigured?device.signWithWalletLimit(local,challenge):device.sign(local,challenge));
+   }catch(error){
+    if(error?.code==='WALLET_DEVICE_LOCKOUT'&&security.pinConfigured){
+     setPinMode(true);
+     setMessage(ui('توقّف فتح المحفظة بالجهاز. أدخل رقم المحفظة السري.'));
+     try{apply(await manage({op:'securityDeviceLock',challenge}),false);}catch{}
+     return;
+    }
+    if(error?.code==='WALLET_KEY'&&security.pinConfigured)setPinMode(true);
+    throw error;
+   }
+   apply(await manage({op:'securityDeviceUnlock',challenge,signature}));
+  });
+ }
+ function unlockPin(){
+  return run(async()=>{
+   const result=await manage({op:'securityUnlockPin',pin});
+   setPinMode(false);
+   apply(result);
+  });
+ }
+ function savePin() {
+  return run(async()=>apply(await manage({op:'securitySetPin',pin,currentPin:current,grant})));
+ }
+ function enableDevice() {
+  return run(async()=>{
+   const key=await device.createKey(kind);
+   const {challenge}=await manage({op:'securityEnableStart',grant,kind,keyId:key.id,publicKey:key.publicKey});
+   const signature=await device.sign(key.id,challenge);
+   const result=await manage({op:'securityEnable',challenge,signature,grant});
+   await device.activateKey(uid,key.id);
+   if(active.current)setLocal(key.id);
+   apply(result);
+  });
+ }
+ if(!opened)return <View style={s.panel}>
+  <Text accessibilityRole="header" style={s.title}>{ui('فتح محفظة الأرباح')}</Text>
+  {hasDevice&&!pinMode&&<Action label={security.kind==='biometric'?'فتح بالبصمة':'فتح بقفل شاشة الجهاز'} disabled={busy} onPress={unlockDevice}/>}
+  {security.pinConfigured&&hasDevice&&!pinMode&&<Action label="استخدام الرقم السري للمحفظة" disabled={busy} onPress={()=>setPinMode(true)}/>}
+  {security.pinConfigured&&showPin&&<>
+   <PinField label="الرقم السري للمحفظة" value={pin} onChange={setPin} busy={busy}/>
+   <Action label="فتح المحفظة" disabled={busy||!six(pin)} onPress={unlockPin}/>
+  </>}
+  {!security.pinConfigured&&!hasDevice&&<Text style={s.text}>{ui('افتح هذه المحفظة من جهازها المعتمد ثم عيّن رقمًا سريًا.')}</Text>}
+  {!!message&&<Text accessibilityRole="alert" style={s.error}>{message}</Text>}
+  <Action label="رجوع" onPress={onBack}/>
+ </View>;
+
+ return <View style={s.panel}>
+  <Text accessibilityRole="header" style={s.title}>{ui('حماية محفظة الأرباح')}</Text>
+  {!editingPin
+   ?<Action label={security.pinConfigured?'تغيير الرقم السري':'تعيين رقم سري للمحفظة'} disabled={busy} onPress={()=>{setMessage('');setEditingPin(true);}}/>
+   :<>
+    {security.pinConfigured&&<PinField label="الرقم السري الحالي للمحفظة" value={current} onChange={setCurrent} busy={busy}/>}
+    <PinField label="رقم سري جديد للمحفظة من 6 أرقام" value={pin} onChange={setPin} busy={busy}/>
+    <PinField label="أعد كتابة الرقم السري للمحفظة" value={confirm} onChange={setConfirm} busy={busy}/>
+    <Action label="حفظ الرقم السري" disabled={busy||!six(pin)||pin!==confirm||Boolean(security.pinConfigured&&!six(current))} onPress={savePin}/>
+    <Action label="إلغاء" disabled={busy} onPress={()=>{setEditingPin(false);setPin('');setConfirm('');setCurrent('');}}/>
+   </>}
+  {security.pinConfigured&&!editingPin&&device&&<>
+   {security.bound&&<Text style={s.text}>{ui(security.kind==='biometric'?'البصمة مفعّلة':'فتح المحفظة بقفل الجهاز مفعّل')}</Text>}
+   <View style={s.methods}>
+    <Action label="بصمة الوجه أو الإصبع" selected={kind==='biometric'} disabled={busy} onPress={()=>setKind('biometric')}/>
+    <Action label="قفل شاشة الجهاز" selected={kind==='credential'} disabled={busy} onPress={()=>setKind('credential')}/>
+   </View>
+   <Action label={security.bound?'تغيير طريقة فتح المحفظة':'تفعيل طريقة فتح المحفظة'} disabled={busy||!grant} onPress={enableDevice}/>
+  </>}
+  {!!message&&<Text accessibilityRole="alert" style={s.error}>{message}</Text>}
+ </View>;
+}
+
+const s=StyleSheet.create({
+ panel:{backgroundColor:theme.paper,borderRadius:14,padding:18,gap:10,marginVertical:9},
+ title:{fontSize:19,fontWeight:'900',color:theme.ink},text:{color:theme.ink,lineHeight:23},
+ field:{gap:5},input:{padding:12,borderWidth:1,borderColor:theme.line,borderRadius:10,color:theme.ink},
+ button:{backgroundColor:theme.canvas,borderColor:theme.line,borderWidth:1,borderRadius:9,padding:10},
+ selected:{backgroundColor:theme.mint},disabled:{opacity:.5},methods:{flexDirection:'row',flexWrap:'wrap',gap:8},
+ error:{color:theme.danger,lineHeight:23}
+});

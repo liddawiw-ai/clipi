@@ -5,6 +5,7 @@ import {View,Text,TextInput,TouchableOpacity,ScrollView,Alert,StyleSheet,AppStat
 import auth from '@react-native-firebase/auth';
 import functions from '@react-native-firebase/functions';
 import WalletDeviceAccess from './WalletDeviceAccess';
+import WalletPinAccess from './WalletPinAccess';
 import appCheck from '@react-native-firebase/app-check';
 import PayoutPicker from './PayoutPicker';
 let attestation;
@@ -20,7 +21,6 @@ const call=name=>async payload=>{
  await initializeAttestation();
  return functions().httpsCallable(name)(payload);
 };
-const workerOps={getEarningsWallet:'walletRead',getWalletOverview:'walletOverview',setEarningsWalletPin:'walletSavePin'};
 const android=Platform.OS==='android';
 async function walletRequest(request,op,payload){
  try{await initializeAttestation();}
@@ -43,7 +43,7 @@ const money=n=>'$'+((n||0)/100).toFixed(2);
 const monthlyGoals=[{points:1000,valueMinor:2000},{points:2000},{points:3000},{points:4000}];
 const diamondsPerGoalDollar=700;
 const goalDiamonds=valueMinor=>Math.floor(valueMinor*diamondsPerGoalDollar/100);
-export default function EarningsWalletScreen({onBack,request,renderWallet}){
+export default function EarningsWalletScreen({onBack,request}){
  const [grant,setGrant]=useState(null);
  const grantRef=useRef(null);
  const lockRef=useRef(true);
@@ -51,7 +51,19 @@ export default function EarningsWalletScreen({onBack,request,renderWallet}){
  const [data,setData]=useState(null),[pin,setPin]=useState(''),[oldPin,setOldPin]=useState(''),[busy,setBusy]=useState(false);
  const [conversion,setConversion]=useState(null),[balanceError,setBalanceError]=useState('');
  const uid=auth().currentUser?.uid;
- const isOverview=!!renderWallet;
+ const [security,setSecurity]=useState(null),[securityError,setSecurityError]=useState('');
+ const opened=android?Boolean(security&&(!security.protected||grant)):Boolean(grant);
+ const accountEpoch=useRef(0);
+ const loadSecurity=useCallback(async()=>{
+  const epoch=++accountEpoch.current;
+  setSecurityError('');
+  try{
+   const next=await request('walletManageDevice',{device:{op:'securityStatus'}});
+   if(epoch===accountEpoch.current&&auth().currentUser?.uid===uid)setSecurity(next);
+  }catch(error){
+   if(epoch===accountEpoch.current)setSecurityError(uiError(error,'تعذّر تأكيد حماية المحفظة.'));
+  }
+ },[request,uid]);
  const manage=useCallback(async payload=>android
    ?walletRequest(request,'walletManageDevice',{device:payload})
    :(await call('manageWalletDevice')(payload)).data,[request]);
@@ -63,10 +75,9 @@ export default function EarningsWalletScreen({onBack,request,renderWallet}){
   if(!grantRef.current)throw Error('محفظة Clipi محمية');
   const input={...payload,deviceGrant:grantRef.current};
   try{
-   if(android&&workerOps[name])return {data:await walletRequest(request,workerOps[name],input)};
    return await call(name)(input);
   }catch(error){
-   if((error.code==='functions/permission-denied'||error.status===403)&&['getEarningsWallet','getWalletOverview'].includes(name))clear();
+   if(error.code==='functions/permission-denied'&&name==='getEarningsWallet')clear();
    throw error;
   }
  },[clear,request]);
@@ -79,34 +90,45 @@ export default function EarningsWalletScreen({onBack,request,renderWallet}){
   setBusy(true);
   const epoch=++requestEpochRef.current;
   try{
-   const result=await protectedCall(isOverview?'getWalletOverview':'getEarningsWallet')({});
-   if(epoch===requestEpochRef.current&&!lockRef.current){setData(result.data);setBalanceError('');}
+   const next=android
+    ?await request('walletManageDevice',{device:{op:'securityRead',grant:grantRef.current}})
+    :(await protectedCall('getEarningsWallet')({})).data;
+   if(epoch===requestEpochRef.current){setData(next);setBalanceError('');}
   }catch(error){
-   if(epoch===requestEpochRef.current&&!lockRef.current){
-    setData(null);setBalanceError(uiError(error,'تعذّر تأكيد الرصيد'));
+   if(epoch===requestEpochRef.current){
+    if(android&&error.status===403){clear();setSecurity(null);void loadSecurity();}
+    else{setData(null);setBalanceError(uiError(error,'تعذّر تأكيد الرصيد'));}
    }
   }finally{if(epoch===requestEpochRef.current)setBusy(false);}
- },[isOverview,protectedCall]);
+ },[request,protectedCall,clear,loadSecurity]);
  function unlock(next){
   if(!next||AppState.currentState==='background'||auth().currentUser?.uid!==uid)return;
   grantRef.current=next;lockRef.current=false;setGrant(next);
  }
+ function applySecurity(result,keepOpen){
+  if(auth().currentUser?.uid!==uid)return;
+  accountEpoch.current+=1;
+  if(result.status)setSecurity(result.status);
+  if(keepOpen&&result.grant)unlock(result.grant);
+  else if(!keepOpen)clear();
+ }
  useEffect(()=>{
-  if(!grant)return;
-  void load();
-  if(!isOverview)return;
-  const timer=setInterval(load,15_000);
-  return ()=>clearInterval(timer);
- },[grant,isOverview,load]);
+  if(android)void loadSecurity();
+  return ()=>{accountEpoch.current+=1;};
+ },[loadSecurity]);
+ useEffect(()=>{if(opened)void load();},[opened,grant,load]);
  useEffect(()=>{
   if(!grant)return;
   const timer=setTimeout(clear,295_000);
   return ()=>clearTimeout(timer);
  },[clear,grant]);
  useEffect(()=>{
-  const subscription=AppState.addEventListener('change',state=>{if(state==='background')clear();});
+  const subscription=AppState.addEventListener('change',state=>{
+   if(state==='background'){if(android)accountEpoch.current+=1;clear();}
+   if(android&&state==='active')void loadSecurity();
+  });
   return ()=>{subscription.remove();grantRef.current=null;lockRef.current=true;requestEpochRef.current+=1;};
- },[clear]);
+ },[clear,loadSecurity]);
  const access=<WalletDeviceAccess key={grant?'settings':'locked'} uid={uid} manage={manage} grant={grant} onUnlock={unlock} onBack={onBack}/>;
 
  async function savePin(){
@@ -118,18 +140,24 @@ export default function EarningsWalletScreen({onBack,request,renderWallet}){
  const locale=interfaceLocale();
  const quantity=value=>value.toLocaleString(locale);
  const btn=(title,fn,disabled=busy)=><TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={fn} style={S.button}><Text style={S.buttonText}>{appText(title)}</Text></TouchableOpacity>;
- const lockButton=btn('قفل المحفظة',clear,false);
- if(!grant)return <ScrollView style={S.page} contentContainerStyle={S.body}>{access}</ScrollView>;
- if(renderWallet)return renderWallet(lockButton,access,data,balanceError,load);
+ const phoneAccess=security&&<WalletPinAccess uid={uid} security={security} grant={grant}
+   opened={opened} manage={manage} onUpdate={applySecurity} onBack={onBack}/>;
+ if(!opened)return <ScrollView style={S.page} contentContainerStyle={S.body}>
+  {android?(phoneAccess||<>
+   <Text style={S.label}>{securityError||appText('جارٍ التحقق...')}</Text>
+   {!!securityError&&btn('إعادة المحاولة',loadSecurity,false)}
+   {btn('❮ رجوع',onBack,false)}
+  </>):access}
+ </ScrollView>;
  return <ScrollView style={S.page} contentContainerStyle={S.body}>
   {btn('❮ رجوع',onBack,false)}
-  {lockButton}
+  {!!grant&&btn('قفل المحفظة',clear,false)}
   <Text accessibilityRole="header" style={S.heading}>{appText('النقاط والسحب النقدي')}</Text>
   <View style={S.panel}>
    <Text style={S.section}>{appText('النقاط المتاحة')}</Text>
    <Text style={S.number}>{data?quantity(data.availablePoints):'…'}{appText(' نقطة')}</Text>
    {data&&<Text style={S.label}>{appText('نقاط معلقة: ')}{quantity(data.pendingPoints||0)}</Text>}
-   {!data&&!busy&&<Text style={S.label}>{appText('تعذّر تأكيد الرصيد')}</Text>}
+   {!data&&!busy&&<Text style={S.label}>{balanceError||appText('تعذّر تأكيد الرصيد')}</Text>}
    {btn('تحديث المحفظة',load)}
   </View>
   <View style={S.panel}>
@@ -159,8 +187,9 @@ export default function EarningsWalletScreen({onBack,request,renderWallet}){
    <Text style={S.label}>{appText('يُحتسب أعلى هدف مكتمل خلال الشهر.')}</Text>
    <Text style={S.label}>{appText('عند إغلاق الشهر برصيد من ٥٠٠ إلى ٩٩٩ نقطة، يكون خيار الهدف الأول ١٠ دولارات أو ترحيل التقدّم إلى الشهر التالي.')}</Text>
   </View>}
-  {conversion==='cash'&&<PayoutPicker verifyEmail={()=>auth().currentUser.sendEmailVerification()} request={protectedRequest} call={protectedCall} data={data} reload={load}/>}
-  {data&&<View style={S.panel}>
+  {conversion==='cash'&&(!android||grant)&&<PayoutPicker verifyEmail={()=>auth().currentUser.sendEmailVerification()} request={protectedRequest} call={protectedCall} data={data} reload={load}/>}
+  {conversion==='cash'&&android&&!grant&&<Text style={S.label}>{appText('عيّن رقمًا سريًا للمحفظة قبل طلب السحب.')}</Text>}
+  {!android&&data&&<View style={S.panel}>
    <Text style={S.heading}>{appText("🔐 الرقم السري للمحفظة")}</Text>
    {data?.pinConfigured&&<><Text style={S.label}>{appText("الرقم السري الحالي للمحفظة")}</Text><TextInput accessibilityLabel={appText("الرقم السري الحالي للمحفظة")} placeholderTextColor={theme.secondary} style={S.input} secureTextEntry keyboardType="number-pad" maxLength={6} value={oldPin} onChangeText={setOldPin} placeholder={appText("الرقم السري الحالي للمحفظة")}/></>}
    <Text style={S.label}>{appText("رقم سري جديد للمحفظة من 6 أرقام")}</Text>
@@ -168,7 +197,7 @@ export default function EarningsWalletScreen({onBack,request,renderWallet}){
    {btn(data?.pinConfigured?'تغيير الرقم السري':'إنشاء الرقم السري',savePin)}
    <Text style={S.label}>{appText("يستخدم السحب النقاط المتاحة في محفظة الأرباح.")}</Text>
   </View>}
-  {access}
+  {android?phoneAccess:access}
  </ScrollView>
 }
 const S=StyleSheet.create({

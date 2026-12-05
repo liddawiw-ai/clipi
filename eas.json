@@ -10,6 +10,10 @@
       "android":{"buildType":"apk","credentialsSource":"remote"},
       "env":{"CLIPI_DISTRIBUTION":"internal"}
     },
+    "walletDirect60":{
+      "distribution":"internal","environment":"production","channel":"wallet-direct-60",
+      "android":{"buildType":"apk","credentialsSource":"remote"},"env":{"CLIPI_DISTRIBUTION":"internal"}
+    },
     "production":{"android":{"buildType":"app-bundle","channel":"production"}}
   },
   "submit":{"production":{"android":{"track":"internal"}}}

@@ -1714,14 +1714,14 @@ export default function App(){
   const [walletRequest,setWalletRequest]=useState(0);
   const funded=giftWallet?.uid===user?.uid?giftWallet?.data:null;
   useEffect(()=>{
-    if(Platform.OS==='android'||!user?.uid||!['wallet','profile'].includes(page))return;
+    if(!user?.uid||!['wallet','profile'].includes(page))return;
     let active=true,timer;
     let readVersion=0;
     async function refresh(){
       const version=++readVersion;
       clearTimeout(timer);
       try{
-        const data=await mediaRequest('/account-number',{op:'wallet'});
+        const data=await mediaRequest('/account-number',{op:Platform.OS==='android'?'walletPocket':'wallet'});
         if(active&&version===readVersion&&auth().currentUser?.uid===user.uid){
           setGiftWallet({uid:user.uid,data});setGiftWalletError('');
         }
@@ -1730,7 +1730,7 @@ export default function App(){
     }
     setGiftWalletError('');
     void refresh();
-    if(page==='wallet')void mediaRequest('/account-number',{op:'externalOrders',order:checkoutOrder.current}).catch(()=>{}).then(()=>{if(active)void refresh()});
+    if(page==='wallet'&&Platform.OS!=='android')void mediaRequest('/account-number',{op:'externalOrders',order:checkoutOrder.current}).catch(()=>{}).then(()=>{if(active)void refresh()});
     return ()=>{active=false;clearTimeout(timer)};
   },[user?.uid,page,walletRequest]);
   const [identity,setIdentity]=useState(null),[numberError,setNumberError]=useState('');
@@ -2597,23 +2597,20 @@ export default function App(){
   }
   if(page==='create')return <RoomStudio hostField={hostField} name={roomName} setName={setRoomName} kind={roomType} setKind={setRoomType} onStart={()=>createRoom(roomType,roomName)} onClose={back} busy={busy} copy={{close:"رجوع",title:appText("إنشاء غرفة"),name:"اسم الغرفة",mode:"نوع الغرفة",audio:"🎙 صوت",video:"📹 فيديو",start:"فتح الغرفة",note:appText("الغرفة عامة للمستخدمين المسجلين.")}}/>;
   if(page==='wallet'){
-   const renderWallet=(lockButton,securitySettings,balance,error,refresh)=>layout(appText('محفظة كليبي'),<>
-    {lockButton}
+   const renderWallet=(balance,error,refresh)=>layout(appText('محفظة كليبي'),<>
     {SHOW_UNRELEASED_DEMOS&&<TrialWallet key={user.uid} request={mediaRequest} nonce={Crypto.randomUUID} gifts={GIFTS} Game={GlobalGreedyPreview}/>}
     <BalanceCard icon="💎" tone="sky" label={appText("الماس المشترى")} value={balance?fmt(balance.diamonds):'…'} action="شراء الماس" onPress={()=>go('diamondShop')}/>
     <Text style={S.white}>{appText("إجمالي ماس الهدايا المستلم · ")}{balance?fmt(balance.receivedDiamonds):'…'} 💎</Text>
     {error&&<Text accessibilityLiveRegion="polite" style={S.white}>{error}</Text>}
     <Small title={appText("تحديث الرصيد")} onPress={refresh}/>
     <BalanceCard icon="↗" tone="mint" label={appText("محفظة الأرباح")} value={appText("النقاط والسحب النقدي")} action="فتح المحفظة" onPress={()=>go('earningsWallet')}/>
-    {securitySettings}
     <Small title={appText("مشكلة في عملية شراء")} onPress={()=>go('help')}/>
     <Text style={S.title}>{appText("سجل شحن الماس")}</Text>
     {balance?.purchases?.map(p=><Text selectable key={p.payment} style={S.white}>{fmt(p.diamonds)} 💎 · {p.payment}{p.reversed?appText(' · ماس مسترد ')+fmt(p.reversed):''}</Text>)}
     <Text style={S.title}>{appText("إيصالات الهدايا")}</Text>
     {balance?.history?.map((gift,i)=><Text selectable key={gift.receipt?gift.sender+gift.receipt:i} style={S.white}>{gift.host===user.uid?appText('واردة'):appText('مرسلة')} · {gift.gift} · {fmt(gift.cost)} 💎 · {gift.room}{'\n'}{gift.receipt}</Text>)}
    </>);
-   if(Platform.OS!=='android')return renderWallet(undefined,undefined,funded,giftWalletError,()=>setWalletRequest(v=>v+1));
-   return <EarningsWalletScreen key={user.uid} request={supportRequest} onBack={back} renderWallet={renderWallet}/>;
+   return renderWallet(funded,giftWalletError,()=>setWalletRequest(v=>v+1));
   }
   if(page==='earnings')return layout(appText('أرباح المضيف'),<><Btn title={appText("💼 فتح محفظة النقاط")} onPress={()=>go('earningsWallet')}/>
     <View style={S.card}>
