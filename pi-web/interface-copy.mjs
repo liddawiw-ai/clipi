@@ -1523,6 +1523,7 @@ export const english = {
   "ملغاة": "Cancelled",
   "سجلاتي": "My records",
   "سحب الأرباح": "Withdraw earnings",
+  "استلام المكافأة": "Claim reward",
   "سمك": "Fish",
   "سيظهر اسم حساب البريد ورقمه وفيديوهاته. يمكنك فتح ملف Pi الأصلي من الإعدادات للوصول إلى رصيده وبياناته السابقة.": "You will see the email account’s name, ID and videos. Open your original Pi profile in Settings to access its balance and earlier data.",
   "شحن": "Top up",
