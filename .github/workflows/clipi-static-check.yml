@@ -6,6 +6,7 @@ on:
       - feature/clipi-step-by-step-release
       - feature/clipi-stage7-build-fix
       - release/clipi-mvp-beta
+      - "release/android-*"
   pull_request:
   workflow_dispatch:
 permissions:
@@ -17,20 +18,28 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Install JavaScript dependencies (no native scripts)
-        run: npm install --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Validate JSX, Expo config and release guards
         run: npm run test:ci
+      - name: Verify both Android distribution profiles
+        run: |
+          EAS_BUILD_PROFILE=production npm run test:release
+          EAS_BUILD_PROFILE=walletDirect62 npm run test:release
   firestore-rules-emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up Java 21 for Firestore emulator
         uses: actions/setup-java@v4
         with:
@@ -41,6 +50,6 @@ jobs:
         with:
           node-version: '22'
       - name: Install JS testing dependencies
-        run: npm install --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Test rules in isolated Firebase emulator
         run: npm run test:firestore:emulator
