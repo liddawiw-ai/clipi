@@ -327,7 +327,7 @@ export default {
         return result;
       }
       if(['hostEarnings','saveReceivingMethod','linkReceivingContact','requestWithdrawalReview'].includes(input?.op))
-        return hostEarnings(qAccount,uid,input,json,env,identity);
+        return hostEarnings(qAccount,uid,input,json,env,identity,mobile);
       if(input?.op==='piPurchaseHistory'&&env.PI_GIFTS_NETWORK==='mainnet'){
         const page=input.page??0;
         if(!Number.isSafeInteger(page)||page<0||page>1000000)return json({error:'طلب غير صالح'},400);
