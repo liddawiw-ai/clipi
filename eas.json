@@ -33,7 +33,11 @@
       "environment":"production",
       "channel":"facebook-direct-63",
       "android":{"buildType":"apk","credentialsSource":"remote"},
-      "env":{"CLIPI_DISTRIBUTION":"internal"}
+      "env":{
+        "CLIPI_DISTRIBUTION":"internal",
+        "EXPO_PUBLIC_FACEBOOK_APP_ID":"1141915368807928",
+        "EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN":"d1bba349e535918c1acdb998d25876ae"
+      }
     },
     "production":{"android":{"buildType":"app-bundle","channel":"production"}}
   },
