@@ -14,7 +14,6 @@ import {premiumAccount,premiumAppearance} from './premium.mjs';
 import {verifiedPlayer} from './verified-play.mjs';
 import {hostEarnings} from './host-earnings.mjs';
 import {walletAppCheck} from './wallet-app-check.mjs';
-export {ClipiWalletRecovery} from './wallet-service.mjs';
 import {saveCover,saveHelpCover,coverResponse} from './room-cover.mjs';
 import {liveProgram,tagRoom} from './live-program.mjs';
 import {deviceInstall} from './device-install.mjs';

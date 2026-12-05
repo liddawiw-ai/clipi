@@ -1,6 +1,6 @@
 # Deploy this Worker with --config wrangler.mainnet.toml.
 name = "clipi-mainnet"
-main = "worker/worker.mjs"
+main = "worker/mainnet.mjs"
 compatibility_date = "2025-10-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
