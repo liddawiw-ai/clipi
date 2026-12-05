@@ -1,5 +1,6 @@
 'use strict';
 const payouts=require('./cashPayout');
+const walletDevice=require('./wallet-device');
 const {onCall,HttpsError}=require('firebase-functions/v2/https');
 const {initializeApp}=require('firebase-admin/app');
 const {getAuth}=require('firebase-admin/auth');
@@ -310,10 +311,38 @@ async function checkWalletPin(ref,pin){
  if(!verified)throw new HttpsError('permission-denied','Wallet PIN incorrect');
 }
 
-exports.getEarningsWallet=onCall({enforceAppCheck:true,maxInstances:10,secrets:['TREMENDOUS_API_KEY']},async request=>{
+const WALLET_DEVICE_KEY='CLIPI_WALLET_DEVICE_KEY';
+const WALLET_MAIL_KEY='CLIPI_WALLET_MAIL_KEY';
+const authorizeWallet=(request,uid,data)=>walletDevice.requireGrant(process.env[WALLET_DEVICE_KEY],uid,data,request.data?.deviceGrant);
+exports.manageWalletDevice=onCall({enforceAppCheck:true,maxInstances:5,secrets:[WALLET_DEVICE_KEY,WALLET_MAIL_KEY]},async request=>{
+ const uid=requireUser(request);
+ return walletDevice.operate({db,uid,input:request.data||{},secret:process.env[WALLET_DEVICE_KEY],checkWalletPin,
+  verifyAccountEmail:async()=>{
+   recentLogin(request);
+   const ref=db.collection('earningsWallets').doc(uid);
+   const wallet=(await ref.get()).data()||{};
+   if(request.auth.token.email_verified!==true||wallet.availablePoints>0||wallet.pendingPoints>0||wallet.activeWithdrawal||wallet.lastWithdrawal)
+    throw new HttpsError('failed-precondition','اربط المحفظة بعد التحقق من الرقم السري الحالي.');
+  },
+  sendCode:async(email,code)=>{
+   const from=process.env.CLIPI_WALLET_MAIL_FROM;
+   const key=process.env[WALLET_MAIL_KEY];
+   if(!from||!key)throw new HttpsError('unavailable','خدمة بريد المحفظة غير متاحة حالياً.');
+   const response=await fetch('https://api.resend.com/emails',{
+    method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+    body:JSON.stringify({from,to:[email],subject:'Clipi Wallet · رمز تأكيد المحفظة',
+     text:'رمز المحفظة: '+code+'\nالرمز صالح لمدة 10 دقائق. لا تشاركه مع أي شخص. إذا لم تطلبه، تجاهل هذه الرسالة.'}),
+    signal:AbortSignal.timeout(8000)
+   }).catch(()=>null);
+   if(!response?.ok)throw new HttpsError('unavailable','تعذّر إرسال رمز المحفظة.');
+  }});
+});
+
+exports.getEarningsWallet=onCall({enforceAppCheck:true,maxInstances:10,secrets:['TREMENDOUS_API_KEY',WALLET_DEVICE_KEY]},async request=>{
  const uid=requireUser(request),role=await roleFor(uid);
  const doc=await db.collection('earningsWallets').doc(uid).get();
  const data=doc.data()||{};
+ authorizeWallet(request,uid,data);
  // Unfunded balances are never inferred from gift totals or local diamonds.
  const available=Number.isSafeInteger(data.availablePoints)&&data.availablePoints>=0?data.availablePoints:0;
  const pending=Number.isSafeInteger(data.pendingPoints)&&data.pendingPoints>=0?data.pendingPoints:0;
@@ -332,10 +361,11 @@ exports.getEarningsWallet=onCall({enforceAppCheck:true,maxInstances:10,secrets:[
   canRequest:available>=POINTS_MIN&&waitMs===0,
   payoutProcessingBusinessDays:5,payoutsEnabled:Boolean(process.env.TREMENDOUS_API_KEY)};
 });
-exports.setEarningsWalletPin=onCall({enforceAppCheck:true,maxInstances:5},async request=>{
+exports.setEarningsWalletPin=onCall({enforceAppCheck:true,maxInstances:5,secrets:[WALLET_DEVICE_KEY]},async request=>{
  const uid=requireUser(request),{pin,currentPin}=request.data||{};
  if(!validatePin(pin))throw new HttpsError('invalid-argument','PIN must contain exactly 6 digits');
  const ref=db.collection('earningsWallets').doc(uid),snap=await ref.get(),data=snap.data()||{};
+ authorizeWallet(request,uid,data);
  if(data.pinHash){
   await checkWalletPin(ref,currentPin);
  }else recentLogin(request);
@@ -343,17 +373,19 @@ exports.setEarningsWalletPin=onCall({enforceAppCheck:true,maxInstances:5},async 
  // Initial PIN set must not silently replace another concurrent PIN.
  await db.runTransaction(async tx=>{
   const current=await tx.get(ref);
+  authorizeWallet(request,uid,current.data());
   if((current.get('pinHash')||null)!==(data.pinHash||null))
    throw new HttpsError('aborted','Wallet PIN changed; retry');
   tx.set(ref,{pinSalt:salt,pinHash,pinUpdatedAt:FieldValue.serverTimestamp()},{merge:true});
  });
  return {ok:true};
 });
-exports.previewEarningsWithdrawal=onCall({enforceAppCheck:true,maxInstances:5},async request=>{
+exports.previewEarningsWithdrawal=onCall({enforceAppCheck:true,maxInstances:5,secrets:[WALLET_DEVICE_KEY]},async request=>{
  const uid=requireUser(request),{pin,method}=request.data||{};
  if(!['cash','diamonds'].includes(method)||!validatePin(pin))
   throw new HttpsError('invalid-argument','Invalid method or wallet PIN');
  const doc=await db.collection('earningsWallets').doc(uid).get(),d=doc.data()||{};
+ authorizeWallet(request,uid,d);
  await checkWalletPin(db.collection('earningsWallets').doc(uid),pin);
  const points=Number.isSafeInteger(d.availablePoints)&&d.availablePoints>=0?d.availablePoints:0;
  const last=d.lastPayoutRequestAt?.toMillis?.()||0;
@@ -363,14 +395,18 @@ exports.previewEarningsWithdrawal=onCall({enforceAppCheck:true,maxInstances:5},a
   method,processingBusinessDays:5,executable:false,
   reason:'Preview only; no verified financial ledger or payout provider deployed'};
 });
-const payoutOptions={enforceAppCheck:true,maxInstances:5,secrets:['TREMENDOUS_API_KEY']};
+const payoutOptions={enforceAppCheck:true,maxInstances:5,secrets:['TREMENDOUS_API_KEY',WALLET_DEVICE_KEY]};
 exports.getPayoutMethods=onCall(payoutOptions,async request=>{
  requireUser(request);return {methods:await payouts.methods(request.data?.country)};
 });
-exports.requestCashPayout=onCall(payoutOptions,async request=>
- payouts.execute({db,uid:requireUser(request),input:request.data||{},checkWalletPin,validatePin}));
+exports.requestCashPayout=onCall(payoutOptions,async request=>{
+ const uid=requireUser(request);
+ return payouts.execute({db,uid,input:request.data||{},checkWalletPin,validatePin,
+  authorize:data=>authorizeWallet(request,uid,data)});
+});
 exports.getFinancialAvailability=onCall(payoutOptions,async request=>{
  const uid=requireUser(request),w=(await db.collection('earningsWallets').doc(uid).get()).data()||{};
+ authorizeWallet(request,uid,w);
  return {payoutsEnabled:Boolean(process.env.TREMENDOUS_API_KEY),withdrawableBalanceMinor:w.availablePoints||0,currency:'USD'};
 });
 // Stage 14: never run monetary or withdrawable Greedy Star rounds on this backend.

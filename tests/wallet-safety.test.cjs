@@ -30,7 +30,7 @@ test('redemption minimum and payout gates remain safe',()=>{
  assert.match(backend,/POINTS_MIN=2000/);
  assert.match(backend,/canRequest:available>=POINTS_MIN&&waitMs===0/);
  assert.match(backend,/requireUser\(request\)/);
- assert.match(backend,/secrets:\['TREMENDOUS_API_KEY'\]/);
+ assert.match(backend,/secrets:\['TREMENDOUS_API_KEY',WALLET_DEVICE_KEY\]/);
  assert.match(backend,/executable:false/);
 });
 
@@ -72,7 +72,8 @@ test('luck gifts allocate the same support regardless of outcome',()=>{
 });
 
 test('biometric wallet locks on background and ignores stale requests',()=>{
- assert.match(wallet,/LocalAuthentication\.authenticateAsync\(/);
+ assert.match(wallet,/deviceGrant/);
+ assert.match(require('node:fs').readFileSync('WalletDeviceAccess.js','utf8'),/device\.sign\(/);
  assert.match(wallet,/requestEpochRef\.current\+=1/);
  assert.match(wallet,/epoch===requestEpochRef\.current/);
  assert.match(wallet,/state==='background'/);

@@ -37,9 +37,9 @@ for (const required of ['react', 'react-native', '@react-native-firebase/auth', 
 const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 const walletImports=earningsWallet.program.body.filter(x=>x.type==='ImportDeclaration').map(x=>x.source.value);
 for(const name of walletImports){if(name.startsWith('.')||name.startsWith('node:'))continue;assert.ok(pkg.dependencies[name]||pkg.devDependencies?.[name], 'Undeclared wallet dependency: '+name)}
-assert.ok(walletImports.includes('expo-local-authentication'),'Wallet biometric dependency missing');
+assert.ok(walletImports.includes('./WalletDeviceAccess'),'Wallet device authentication dependency missing');
 assert.ok(walletImports.includes('@react-native-firebase/functions'),'Wallet functions dependency missing');
-assert.ok(fs.readFileSync('EarningsWalletScreen.js','utf8').includes('authenticateAsync'),'Wallet authentication gate missing');
+assert.ok(fs.readFileSync('WalletDeviceAccess.js','utf8').includes('device.sign('),'Wallet challenge-signing gate missing');
 assert.ok(fs.readFileSync('App.js','utf8').includes("page==='earningsWallet'"),'Wallet navigation missing');
 const dependencies = {...pkg.dependencies, ...pkg.devDependencies};
 const mediaLoader = app.program.body.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'loadRoomMediaRuntime');

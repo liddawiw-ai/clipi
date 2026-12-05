@@ -28,11 +28,14 @@ async function methods(country){
 function eligible(method,points){
  return Number.isSafeInteger(points)&&points>=MIN&&method?.bands?.some(b=>points>=Math.round(b.min*100)&&points<=Math.round(b.max*100));
 }
-async function execute({db,uid,input,checkWalletPin,validatePin}){
+async function execute({db,uid,input,checkWalletPin,validatePin,authorize}){
  const ref=db.collection('earningsWallets').doc(uid);
+ const wallet=(await ref.get()).data()||{};
+ authorize(wallet);
  if(!validatePin(input.pin))throw new HttpsError('invalid-argument','أدخل الرقم السري للمحفظة');
  await checkWalletPin(ref,input.pin);
  const existing=(await ref.get()).data()||{};
+ authorize(existing);
  const orders=ref.collection('withdrawals');
  if(input.receipt){
   if(!existing.lastWithdrawal)return {state:'empty'};
@@ -46,6 +49,7 @@ async function execute({db,uid,input,checkWalletPin,validatePin}){
   const proposed=randomUUID();
   id=await db.runTransaction(async tx=>{
    const snap=await tx.get(ref),w=snap.data()||{};
+   authorize(w);
    if(w.activeWithdrawal)return w.activeWithdrawal;
    if(!Number.isSafeInteger(w.availablePoints)||w.availablePoints<input.points||
       (w.lastPayoutRequestAt?.toMillis?.()||0)+INTERVAL>Date.now())throw new HttpsError('failed-precondition','تحقّق من الرصيد المتاح وموعد السحب التالي.');
@@ -54,6 +58,7 @@ async function execute({db,uid,input,checkWalletPin,validatePin}){
    return proposed;
   });
  }
+ authorize((await ref.get()).data());
  const orderRef=orders.doc(id),order=(await orderRef.get()).data();
  if(order.state!=='pending')return {state:order.state,url:order.link||null};
  let response=await provider('/orders/'+id);

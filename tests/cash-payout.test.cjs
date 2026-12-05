@@ -32,7 +32,7 @@ test('withdrawals reserve funded points once and recover the original request',a
   const o=orders.get(url.split('/').pop());
   return o?Response.json({order:{...o,status:pending?'PENDING':'EXECUTED',rewards:[{delivery:{link:'https://www.tremendous.com/rewards/test'}}]}}):Response.json({},{status:404});
  };
- const request=(extra={})=>payouts.execute({db,uid:'u',input:{pin:'123456',country:'US',product:'bank',points:2000,...extra},validatePin:v=>v==='123456',checkWalletPin:async()=>{}});
+ const request=(extra={})=>payouts.execute({db,uid:'u',input:{pin:'123456',country:'US',product:'bank',points:2000,...extra},validatePin:v=>v==='123456',checkWalletPin:async()=>{},authorize:()=>{}});
  try{
   assert.deepEqual(await payouts.methods('JO'),[]);
   await assert.rejects(request({points:1900}));

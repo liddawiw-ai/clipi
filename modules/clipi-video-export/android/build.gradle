@@ -15,5 +15,6 @@ android {
 }
 
 dependencies {
+  implementation 'androidx.biometric:biometric:1.2.0-alpha04'
   implementation 'androidx.media3:media3-transformer:1.4.0'
 }

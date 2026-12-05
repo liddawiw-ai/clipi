@@ -49,14 +49,14 @@ assert(source.includes("setRooms([]);setRoomError('')"), 'Room-list stale error 
 const walletScreen=fs.readFileSync('EarningsWalletScreen.js','utf8');
 const backend=fs.readFileSync('functions/index.js','utf8');
 const legacyStore=fs.readFileSync('components/Store.js','utf8');
-assert(walletScreen.includes('LocalAuthentication.authenticateAsync('),'Wallet biometric authentication missing');
+assert(walletScreen.includes('deviceGrant')&&fs.readFileSync('WalletDeviceAccess.js','utf8').includes('device.sign('),'Wallet device authentication missing');
 assert(walletScreen.includes('requestEpochRef.current+=1'),'Wallet stale-request protection missing');
 assert(walletScreen.includes("state==='background'"),'Wallet background lock missing');
 assert(backend.includes(String.raw`/^\d{6}$/`),'Server PIN must accept exactly six numeric digits');
 assert(!backend.includes(String.raw`/^\\d{6}$/`),'Server PIN incorrectly matches literal backslash');
 assert(backend.includes('PIN_MAX_FAILURES=5')&&backend.includes('PIN_LOCK_MS='),'PIN lockout missing');
 assert(backend.includes('minConversionPoints:2000')&&backend.includes('POINTS_MIN=2000'),'Wallet minimum must be 2000 points');
-assert(backend.includes("secrets:['TREMENDOUS_API_KEY']") && backend.includes('payouts.execute('),'Withdrawals require the server payout provider');
+assert(backend.includes("secrets:['TREMENDOUS_API_KEY',WALLET_DEVICE_KEY]") && backend.includes('payouts.execute('),'Withdrawals require the server payout provider and wallet device proof');
 assert(!source.includes("'الطاووس الملكي',30000,'peacock'"),'Unrequested peacock gift must be removed');
 const tray=fs.readFileSync('RoomControls.js','utf8');
 assert(tray.includes('gifts.filter(')&&tray.includes('setCategory(item)'),'Gift categories missing');

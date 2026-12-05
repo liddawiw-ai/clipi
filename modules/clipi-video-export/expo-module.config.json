@@ -1,4 +1,12 @@
 {
-  "platforms": ["android"],
-  "android": { "modules": ["com.clipi.videoexport.ClipiVideoExportModule", "com.clipi.videoexport.ClipiCameraEffectsModule"] }
+  "platforms": [
+    "android"
+  ],
+  "android": {
+    "modules": [
+      "com.clipi.videoexport.ClipiVideoExportModule",
+      "com.clipi.videoexport.ClipiCameraEffectsModule",
+      "com.clipi.videoexport.ClipiWalletDeviceModule"
+    ]
+  }
 }
