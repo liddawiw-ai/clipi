@@ -2577,7 +2577,7 @@ export default function App(){
     <Text style={S.white}>{appText("إجمالي ماس الهدايا المستلم · ")}{funded?fmt(funded.receivedDiamonds):'…'} 💎</Text>
     {giftWalletError&&<Text accessibilityLiveRegion="polite" style={S.white}>{giftWalletError}</Text>}
     <Small title={appText("تحديث الرصيد")} onPress={()=>setWalletRequest(v=>v+1)}/>
-    <BalanceCard icon="↗" tone="mint" label={appText("محفظة الأرباح")} value="النقاط والسحب النقدي" action="سحب الأرباح" onPress={()=>go('earningsWallet')}/>
+    <BalanceCard icon="↗" tone="mint" label={appText("محفظة الأرباح")} value={appText("النقاط والسحب النقدي")} action="فتح المحفظة" onPress={()=>go('earningsWallet')}/>
     <Small title={appText("مشكلة في عملية شراء")} onPress={()=>go('help')}/>
     <Text style={S.title}>{appText("سجل شحن الماس")}</Text>
     {funded?.purchases?.map(p=><Text selectable key={p.payment} style={S.white}>{fmt(p.diamonds)} 💎 · {p.payment}{p.reversed?appText(' · ماس مسترد ')+fmt(p.reversed):''}</Text>)}

@@ -1,5 +1,14 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "فتح المحفظة": "Open wallet",
+  "تحويل": "Convert",
+  "تحويل إلى ألماس": "Convert to diamonds",
+  "تحويل إلى نقدي": "Convert to cash",
+  "أهداف المضيف الشهرية": "Monthly host goals",
+  "يُحتسب أعلى هدف مكتمل خلال الشهر.": "The highest completed goal counts for the month.",
+  "عند إغلاق الشهر برصيد من ٥٠٠ إلى ٩٩٩ نقطة، يكون خيار الهدف الأول ١٠ دولارات أو ترحيل التقدّم إلى الشهر التالي.": "At month-end, 500–999 points qualify for the first goal’s $10 early option or carryover into the next month.",
+  "تحويل الألماس ينتظر اعتماد سعر التحويل.": "Diamond conversion is pending approval of the conversion rate.",
+  "السحب الحالي يعتمد على الرصيد المؤكد. تسوية الأهداف الشهرية لم تُفعّل بعد.": "Current withdrawals use verified balance. Monthly goal settlement is pending.",
   "إدارة الضيف": "Manage guest",
   "إيقاف كاميرا الضيف": "Turn off guest camera",
   "السماح بكاميرا الضيف": "Allow guest camera",
