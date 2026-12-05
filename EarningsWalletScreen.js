@@ -1,27 +1,37 @@
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
 import React,{useCallback,useEffect,useState,useRef} from 'react';
-import {View,Text,TextInput,TouchableOpacity,ScrollView,Alert,StyleSheet,AppState} from 'react-native';
+import {View,Text,TextInput,TouchableOpacity,ScrollView,Alert,StyleSheet,AppState,Platform} from 'react-native';
 import auth from '@react-native-firebase/auth';
 import functions from '@react-native-firebase/functions';
 import WalletDeviceAccess from './WalletDeviceAccess';
 import appCheck from '@react-native-firebase/app-check';
 import PayoutPicker from './PayoutPicker';
 let attestation;
-const call=name=>async payload=>{
+async function initializeAttestation(){
  if(!attestation){
   const client=appCheck(),provider=client.newReactNativeFirebaseAppCheckProvider();
   provider.configure({android:{provider:'playIntegrity'},apple:{provider:'appAttestWithDeviceCheckFallback'}});
   attestation=client.initializeAppCheck({provider,isTokenAutoRefreshEnabled:true}).catch(e=>{attestation=null;throw e});
  }
- await attestation;
+ return attestation;
+}
+const call=name=>async payload=>{
+ await initializeAttestation();
  return functions().httpsCallable(name)(payload);
 };
+const workerOps={getEarningsWallet:'walletRead',setEarningsWalletPin:'walletSavePin'};
+const android=Platform.OS==='android';
+async function walletRequest(request,op,payload){
+ await initializeAttestation();
+ const {token}=await appCheck().getToken();
+ if(!token)throw Error(appText('تعذّر التحقق من نسخة كليبي.'));
+ return request(op,payload,token);
+}
 const money=n=>'$'+((n||0)/100).toFixed(2);
 const monthlyGoals=[{points:1000,valueMinor:2000},{points:2000},{points:3000},{points:4000}];
 const diamondsPerGoalDollar=700;
 const goalDiamonds=valueMinor=>Math.floor(valueMinor*diamondsPerGoalDollar/100);
-const manage=async payload=>(await call('manageWalletDevice')(payload)).data;
 export default function EarningsWalletScreen({onBack,request,renderWallet}){
  const [grant,setGrant]=useState(null);
  const grantRef=useRef(null);
@@ -31,18 +41,28 @@ export default function EarningsWalletScreen({onBack,request,renderWallet}){
  const [conversion,setConversion]=useState(null);
  const uid=auth().currentUser?.uid;
  const isOverview=!!renderWallet;
+ const manage=useCallback(async payload=>android
+   ?walletRequest(request,'walletManageDevice',{device:payload})
+   :(await call('manageWalletDevice')(payload)).data,[request]);
  const clear=useCallback(()=>{
   lockRef.current=true;requestEpochRef.current+=1;grantRef.current=null;
   setGrant(null);setData(null);setPin('');setOldPin('');setConversion(null);setBusy(false);
  },[]);
  const protectedCall=useCallback(name=>async payload=>{
   if(!grantRef.current)throw Error('محفظة Clipi محمية');
-  try{return await call(name)({...payload,deviceGrant:grantRef.current});}
-  catch(error){if(error.code==='functions/permission-denied'&&name==='getEarningsWallet')clear();throw error;}
- },[clear]);
+  const input={...payload,deviceGrant:grantRef.current};
+  try{
+   if(android&&workerOps[name])return {data:await walletRequest(request,workerOps[name],input)};
+   return await call(name)(input);
+  }catch(error){
+   if((error.code==='functions/permission-denied'||error.status===403)&&name==='getEarningsWallet')clear();
+   throw error;
+  }
+ },[clear,request]);
  const protectedRequest=useCallback((op,payload={})=>{
   if(!grantRef.current)throw Error('محفظة Clipi محمية');
-  return request(op,{...payload,deviceGrant:grantRef.current});
+  const input={...payload,deviceGrant:grantRef.current};
+  return android?walletRequest(request,op,input):request(op,input);
  },[request]);
  const load=useCallback(async()=>{
   setBusy(true);

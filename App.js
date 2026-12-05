@@ -503,14 +503,15 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
 function indexPublicName(name){
   if(name)void mediaRequest('/account-number',{op:'shortIndexProfile',name}).catch(()=>{});
 }
-async function mediaRequest(path,body,signal){
+async function mediaRequest(path,body,signal,appCheckToken){
   if(!MEDIA_CONFIGURED)throw new Error(appText('عنوان خدمة البث غير مضبوط'));
   const user=auth().currentUser;
   if(!user)throw new Error(appText('انتهت جلسة الدخول'));
   const idToken=await user.getIdToken();
   const response=await fetch(MEDIA_ENDPOINT+communityPath(path,body),{
     method:'POST',signal,
-    headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json'},
+    headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json',
+      ...(appCheckToken?{'X-Firebase-AppCheck':appCheckToken}:{})},
     body:JSON.stringify(body?.op?.startsWith('short')?{...body,includePhotos:true}:body),
   });
   if(!response.ok){const detail=await response.json().catch(()=>({}));throw Object.assign(new Error(appText(detail.error)||appText('تعذّر الاتصال بالخدمة (')+response.status+')'),{status:response.status})}
@@ -529,8 +530,8 @@ class RoomFailureBoundary extends React.Component {
   }
 }
 
-function supportRequest(op,fields={}){
-  return mediaRequest('/account-number',{...fields,op});
+function supportRequest(op,fields={},appCheckToken){
+  return mediaRequest('/account-number',{...fields,op},undefined,appCheckToken);
 }
 function audioSlot(person,ownerUid){
   if(!person)return null;
