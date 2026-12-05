@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: Restore practice Greedy Star and fix gift sending controls
+      message: Open dedicated payout and selectable point-exchange screens
       upload_sentry_sourcemaps: false
     hooks:
       before_update:

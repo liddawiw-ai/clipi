@@ -23,7 +23,7 @@ const call=name=>async payload=>{
  return functions().httpsCallable(name)(payload);
 };
 const android=Platform.OS==='android';
-async function walletRequest(request,op,payload){
+async function walletRequest(request,op,payload,signal){
  try{await initializeAttestation();}
  catch{throw Object.assign(new Error('App Check initialization failed'),{code:'wallet/app-check-init'});}
  let token;
@@ -33,14 +33,14 @@ async function walletRequest(request,op,payload){
   throw Object.assign(new Error('App Check token unavailable'),{code:rejected?'wallet/app-check-rejected':'wallet/app-check-token'});
  }
  if(!token)throw Object.assign(new Error('App Check token unavailable'),{code:'wallet/app-check-token'});
- try{return await request(op,payload,token);}
+ try{return await request(op,payload,token,signal);}
  catch(error){
   if(error instanceof TypeError&&!error.status)
    throw Object.assign(new Error('Wallet network request failed'),{code:'wallet/network'});
   throw error;
  }
 }
-async function readPhoneWallet(request, device){
+async function readWalletWithDeadline(read){
  const controller=new AbortController();
  let timer;
  try{
@@ -52,10 +52,12 @@ async function readPhoneWallet(request, device){
   });
   return await Promise.race([
    timeout,
-   request('walletManageDevice',{device},undefined,controller.signal)
+   read(controller.signal)
   ]);
  }finally{clearTimeout(timer)}
 }
+const readPhoneWallet=(request,device)=>readWalletWithDeadline(
+ signal=>request('walletManageDevice',{device},undefined,signal));
 const money=n=>'$'+((n||0)/100).toFixed(2);
 const monthlyGoals=[{points:1000,valueMinor:2000},{points:2000},{points:3000},{points:4000}];
 const diamondsPerGoalDollar=700;
@@ -101,11 +103,12 @@ function GiftEarnings({data,locale}) {
 export default function EarningsWalletScreen({request,playStore=false}){
  const [grant,setGrant]=useState(null);
  const grantRef=useRef(null);
- const exchangeRef=useRef({nonce:null,inFlight:false});
+ const exchangeRef=useRef({nonce:null,points:null,inFlight:false});
  const lockRef=useRef(true);
  const requestEpochRef=useRef(0);
  const [data,setData]=useState(null),[pin,setPin]=useState(''),[oldPin,setOldPin]=useState(''),[busy,setBusy]=useState(false);
  const [conversion,setConversion]=useState(null),[balanceError,setBalanceError]=useState('');
+ const [exchangeInput,setExchangeInput]=useState('1000'),[exchangeError,setExchangeError]=useState('');
  const uid=auth().currentUser?.uid;
  const [security,setSecurity]=useState(null),[securityError,setSecurityError]=useState('');
  const opened=android?Boolean(security&&(!security.protected||grant)):Boolean(grant);
@@ -149,7 +152,8 @@ export default function EarningsWalletScreen({request,playStore=false}){
  const protectedRequest=useCallback((op,payload={})=>{
   if(!grantRef.current)throw Error('محفظة Clipi محمية');
   const input={...payload,deviceGrant:grantRef.current};
-  return android?walletRequest(request,op,input):request(op,input);
+  const invoke=signal=>android?walletRequest(request,op,input,signal):request(op,input,undefined,signal);
+  return op==='hostEarnings'?readWalletWithDeadline(invoke):invoke();
  },[request]);
  const load=useCallback(async()=>{
   setBusy(true);
@@ -206,24 +210,42 @@ export default function EarningsWalletScreen({request,playStore=false}){
  }
  const exchangePolicy=data?.giftEarnings;
  const exchangeAvailable=Number.isSafeInteger(exchangePolicy?.exchangeAvailableUnits)&&exchangePolicy.exchangeDiamonds===1000;
- const canExchange=exchangeAvailable&&exchangePolicy.exchangeAvailableUnits>=100_000&&Boolean(grant);
- async function exchangePoints(){
+ const exchangePointsRequested=Number(exchangeInput);
+ const validExchange=/^\d+$/.test(exchangeInput)&&Number.isSafeInteger(exchangePointsRequested*100)&&
+  exchangePointsRequested>=1000&&exchangePointsRequested%1000===0;
+ const enoughPoints=exchangeAvailable&&validExchange&&exchangePolicy.exchangeAvailableUnits>=exchangePointsRequested*100;
+ const supportedAmount=exchangePointsRequested===1000||exchangePolicy?.exchangeSupportsMultiples===true;
+ const retryExchange=Boolean(exchangeRef.current.nonce&&exchangeRef.current.points===exchangePointsRequested);
+ const canExchange=(retryExchange||(enoughPoints&&supportedAmount))&&Boolean(grant)&&!busy;
+ function openExchange(){
+  const operation=exchangeRef.current;
+  setExchangeInput(String(operation.points??1000));
+  setExchangeError('');
+  setConversion('exchange');
+ }
+ async function exchangePoints(points){
   const operation=exchangeRef.current;
   if(operation.inFlight||!grantRef.current||auth().currentUser?.uid!==uid||AppState.currentState!=='active')return;
+  if(operation.nonce&&operation.points!==points)return;
   operation.inFlight=true;
+  operation.points=points;
   operation.nonce??=randomUUID();
   const epoch=requestEpochRef.current;
+  setExchangeError('');
   setBusy(true);
   try{
-   await protectedRequest('walletExchangePoints',{nonce:operation.nonce});
+   const receipt=await protectedRequest('walletExchangePoints',{nonce:operation.nonce,points});
+   if(receipt?.nonce!==operation.nonce||receipt.points!==points||receipt.diamonds!==points)
+    throw new Error('Unexpected points exchange receipt');
    operation.nonce=null;
+   operation.points=null;
    if(epoch!==requestEpochRef.current)return;
-   Alert.alert(appText('تم'),appText('تم إضافة ١٠٠٠ ماسة إلى رصيدك.'));
+   Alert.alert(appText('تم التبديل'), quantity(points)+' '+appText('ماسة أُضيفت إلى رصيدك.'));
    await load();
   }catch(error){
-   if(error.status===409)operation.nonce=null;
+   if([400,403,409].includes(error.status)){operation.nonce=null;operation.points=null;}
    if(epoch===requestEpochRef.current){
-    Alert.alert(appText('خطأ'),uiError(error,'تعذّر تبديل النقاط. أعد المحاولة.'));
+    setExchangeError(walletErrorMessage(error));
     if(error.status===409)await load();
    }
   }finally{
@@ -232,10 +254,12 @@ export default function EarningsWalletScreen({request,playStore=false}){
   }
  }
  function confirmExchange(){
-  Alert.alert(appText('تبديل النقاط إلى ألماس'),
-   appText('سيتم خصم ١٠٠٠ نقطة من أرباح الهدايا وإضافة ١٠٠٠ ماسة إلى رصيدك.'),[
+  if(!canExchange)return;
+  const points=exchangePointsRequested;
+  Alert.alert(appText('تأكيد التبديل'),
+   quantity(points)+' '+appText('نقطة')+' → '+quantity(points)+' '+appText('ماسة'),[
     {text:appText('إلغاء'),style:'cancel'},
-    {text:appText('تأكيد التبديل'),onPress:exchangePoints}
+    {text:appText('تحويل'),onPress:()=>exchangePoints(points)}
    ]);
  }
  const locale=interfaceLocale();
@@ -249,6 +273,41 @@ export default function EarningsWalletScreen({request,playStore=false}){
    {!!securityError&&btn('إعادة المحاولة',loadSecurity,false)}
   </>):access}
  </ScrollView>;
+ const actionPage=(title,body)=><View style={S.page}>
+  <View style={S.actionHeader}>
+   {btn('رجوع إلى المحفظة',()=>setConversion(null),false)}
+   <Text accessibilityRole="header" style={S.section}>{appText(title)}</Text>
+  </View>
+  <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.body}>{body}</ScrollView>
+ </View>;
+ if(conversion==='exchange'&&playStore)return actionPage('تبديل النقاط إلى ألماس',<>
+  <View style={S.panel}>
+   <Text style={S.label}>{appText('كل ١٠٠٠ نقطة هدايا = ١٠٠٠ ماسة')}</Text>
+   <Text style={S.label}>{appText('نقاط الهدايا المتاحة للتبديل: ')}{exchangeAvailable?quantity(exchangePolicy.exchangeAvailableUnits/100):'…'}</Text>
+   <Text style={S.label}>{appText('عدد النقاط')}</Text>
+   <TextInput accessibilityLabel={appText('عدد النقاط')} style={S.input} keyboardType="number-pad"
+    placeholder={appText('أدخل عدد النقاط')} placeholderTextColor={theme.secondary}
+    value={exchangeInput} maxLength={16} editable={!busy&&!exchangeRef.current.nonce}
+    onChangeText={value=>setExchangeInput(value.replace(/[٠-٩۰-۹]/g,digit=>
+     String(digit.charCodeAt(0)-(digit<'۰'?0x660:0x6f0))).replace(/[\s,٬]/g,''))}/>
+   {validExchange&&<Text style={S.number}>{quantity(exchangePointsRequested)} {appText('ماسة')}</Text>}
+   {!validExchange&&<Text style={S.label}>{appText('أدخل عدد نقاط من مضاعفات ١٠٠٠.')}</Text>}
+   {exchangeAvailable&&validExchange&&!enoughPoints&&!retryExchange&&<Text style={S.label}>{appText('رصيد نقاط الهدايا غير كافٍ لهذا التبديل.')}</Text>}
+   {exchangeAvailable&&validExchange&&enoughPoints&&!supportedAmount&&!retryExchange&&<Text style={S.label}>{appText('تبديل أكثر من ١٠٠٠ نقطة غير متاح حاليًا.')}</Text>}
+   {!exchangeAvailable&&<Text style={S.label}>{busy?appText('جارٍ التحقق...'):balanceError||appText('تعذّر تأكيد الرصيد')}</Text>}
+   {!grant&&<Text style={S.label}>{appText('عيّن رقمًا سريًا وافتح المحفظة لتبديل النقاط.')}</Text>}
+   {!!exchangeError&&<Text accessibilityRole="alert" style={S.label}>{exchangeError}</Text>}
+   {btn('تحويل',confirmExchange,!canExchange)}
+   {!exchangeAvailable&&!busy&&btn('إعادة المحاولة',load,false)}
+  </View>
+  {!grant&&phoneAccess}
+ </>);
+ if(conversion==='cash')return actionPage('سحب الأرباح',android&&!grant?
+  <View style={S.panel}>
+   <Text style={S.label}>{appText('عيّن رقمًا سريًا للمحفظة قبل طلب السحب.')}</Text>
+   {phoneAccess}
+  </View>:
+  <PayoutPicker verifyEmail={()=>auth().currentUser.sendEmailVerification()} request={protectedRequest} call={protectedCall} data={data} reload={load}/>);
  return <ScrollView style={S.page} contentContainerStyle={S.body}>
   {!!grant&&btn('قفل المحفظة',clear,false)}
   <Text accessibilityRole="header" style={S.heading}>{appText('النقاط والسحب النقدي')}</Text>
@@ -265,7 +324,7 @@ export default function EarningsWalletScreen({request,playStore=false}){
   <View style={S.panel}>
    <Text accessibilityRole="header" style={S.section}>{appText('تحويل')}</Text>
    <View style={S.options}>
-    {(android?[['cash','تحويل إلى نقدي']]:[['diamonds','تحويل إلى ألماس'],['cash','تحويل إلى نقدي']]).map(([method,label])=>
+    {(android?[['cash','سحب الأرباح']]:[['diamonds','تحويل إلى ألماس'],['cash','سحب الأرباح']]).map(([method,label])=>
      <TouchableOpacity key={method} accessibilityRole="button" accessibilityState={{selected:conversion===method}}
        style={[S.option,conversion===method&&S.selected]} onPress={()=>setConversion(value=>value===method?null:method)}>
        <Text style={S.buttonText}>{appText(label)}</Text>
@@ -275,15 +334,7 @@ export default function EarningsWalletScreen({request,playStore=false}){
     <Text accessibilityLiveRegion="polite" style={S.label}>{appText('لكل دولار من قيمة الهدف تحصل على ')}{quantity(diamondsPerGoalDollar)}{appText(' ماسة')}</Text>
     <Text style={S.label}>{appText('تحويل الأهداف إلى ألماس لم يُفعّل بعد.')}</Text>
    </>}
-   {playStore&&<View style={S.panel}>
-    <Text style={S.section}>{appText('تبديل النقاط إلى ألماس')}</Text>
-    <Text style={S.label}>{appText('كل ١٠٠٠ نقطة هدايا = ١٠٠٠ ماسة')}</Text>
-    {exchangeAvailable&&<Text style={S.label}>{appText('نقاط الهدايا المتاحة للتبديل: ')}{quantity(exchangePolicy.exchangeAvailableUnits/100)}</Text>}
-    {exchangeAvailable&&!grant&&<Text style={S.label}>{appText('عيّن رقمًا سريًا وافتح المحفظة لتبديل النقاط.')}</Text>}
-    {data&&!exchangeAvailable&&<Text style={S.label}>{appText('تبديل النقاط غير متاح حاليًا.')}</Text>}
-    {btn('تبديل ١٠٠٠ نقطة',confirmExchange,busy||!canExchange)}
-   </View>}
-   {conversion==='cash'&&<Text style={S.label}>{appText(android?'السحب يعتمد على الرصيد المؤكد للسحب.':'السحب الحالي يعتمد على الرصيد المؤكد. تسوية الأهداف الشهرية لم تُفعّل بعد.')}</Text>}
+   {playStore&&btn('تبديل النقاط إلى ألماس',openExchange,false)}
   </View>
   {!android&&(!data||data.role==='host')&&<View style={S.panel}>
    <Text accessibilityRole="header" style={S.section}>{appText('أهداف المضيف الشهرية')}</Text>
@@ -297,8 +348,6 @@ export default function EarningsWalletScreen({request,playStore=false}){
    <Text style={S.label}>{appText('يُحتسب أعلى هدف مكتمل خلال الشهر.')}</Text>
    <Text style={S.label}>{appText('عند إغلاق الشهر برصيد من ٥٠٠ إلى ٩٩٩ نقطة، يكون خيار الهدف الأول ١٠ دولارات أو ترحيل التقدّم إلى الشهر التالي.')}</Text>
   </View>}
-  {conversion==='cash'&&(!android||grant)&&<PayoutPicker verifyEmail={()=>auth().currentUser.sendEmailVerification()} request={protectedRequest} call={protectedCall} data={data} reload={load}/>}
-  {conversion==='cash'&&android&&!grant&&<Text style={S.label}>{appText('عيّن رقمًا سريًا للمحفظة قبل طلب السحب.')}</Text>}
   {!android&&data&&<View style={S.panel}>
    <Text style={S.heading}>{appText("🔐 الرقم السري للمحفظة")}</Text>
    {data?.pinConfigured&&<><Text style={S.label}>{appText("الرقم السري الحالي للمحفظة")}</Text><TextInput accessibilityLabel={appText("الرقم السري الحالي للمحفظة")} placeholderTextColor={theme.secondary} style={S.input} secureTextEntry keyboardType="number-pad" maxLength={6} value={oldPin} onChangeText={setOldPin} placeholder={appText("الرقم السري الحالي للمحفظة")}/></>}
@@ -311,6 +360,7 @@ export default function EarningsWalletScreen({request,playStore=false}){
  </ScrollView>
 }
 const S=StyleSheet.create({
+ actionHeader:{paddingHorizontal:18,paddingBottom:10,backgroundColor:theme.canvas,gap:10},
  earnRow:{marginVertical:5},giftTotal:{fontSize:18,fontWeight:'800',color:theme.ink},
  tableRow:{flexDirection:'row',borderBottomWidth:1,borderBottomColor:theme.line},
  tableCell:{flex:1,textAlign:'center',paddingVertical:9,paddingHorizontal:2,color:theme.ink},
