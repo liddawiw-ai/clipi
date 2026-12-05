@@ -1,4 +1,18 @@
 import {googleAccess} from './pi-login.mjs';
+import {walletDeviceSecret} from './wallet-secret.mjs';
+
+async function deviceGrantValid(secret,uid,version,grant){
+  if(!secret||typeof grant!=='string'||grant.length>700||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(grant))return false;
+  const decode=value=>Uint8Array.from(atob(value.replaceAll('-','+').replaceAll('_','/')),x=>x.charCodeAt(0));
+  try{
+    const [payload,signature]=grant.split('.');
+    const text=new TextEncoder();
+    const key=await crypto.subtle.importKey('raw',text.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+    if(!await crypto.subtle.verify('HMAC',key,decode(signature),text.encode(payload)))return false;
+    const [account,epoch,expiry]=JSON.parse(new TextDecoder().decode(decode(payload)));
+    return account===uid&&epoch===version&&Number.isSafeInteger(expiry)&&expiry>Date.now();
+  }catch{return false;}
+}
 
 // Receiving preferences contain a provider product identifier, never payout credentials.
 export const earningsPreferences = 'CREATE TABLE IF NOT EXISTS host_receiving_method(uid TEXT PRIMARY KEY, country TEXT NOT NULL, product TEXT NOT NULL, label TEXT NOT NULL)';
@@ -15,7 +29,21 @@ export async function requestWithdrawalReview(q,uid,points,funded,destination){
   const saved=await q("SELECT detail FROM support_case WHERE uid=? AND kind='withdrawal-review' ORDER BY rowid DESC LIMIT 1",uid).first();
   return saved?.detail===detail;
 }
-export async function hostEarnings(q, uid, input, json, env, identity) {
+export async function hostEarnings(q, uid, input, json, env, identity, mobile=false) {
+  let funded=null;
+  if(env.PI_FIREBASE_SIGNER_EMAIL&&env.PI_FIREBASE_SIGNER_KEY){
+    try{
+      const token=await googleAccess(env,'https://www.googleapis.com/auth/datastore');
+      if(token)funded=await fundedSnapshot(env,uid,token,{includeDevice:true});
+    }catch{ /* An unavailable ledger has no displayable balance. */ }
+  }
+  if(mobile){
+    if(!funded)return json({error:'تعذّر تأكيد الرصيد'},503);
+    const secret=await walletDeviceSecret(env);
+    if(!funded.deviceVersion||!await deviceGrantValid(secret,uid,funded.deviceVersion,input.deviceGrant))
+      return json({error:'تحقّق من الجهاز المعتمد للمحفظة.'},403);
+  }
+  if(funded)delete funded.deviceVersion;
   if (input.op === 'linkReceivingContact') {
     const contact=identity.emailVerified && identity.email ? identity.email : identity.phoneNumber;
     if(!contact)return json({error:'يلزم بريد أو هاتف موثّق لربط وسيلة الاستلام'},409);
@@ -34,13 +62,6 @@ export async function hostEarnings(q, uid, input, json, env, identity) {
   const statement = await q('SELECT COALESCE(SUM(host_points2),0) AS units FROM clipi_agency_statement WHERE host=?', uid).first();
   const contact=await q('SELECT contact FROM host_receiving_contact WHERE uid=?',uid).first();
   const pi=await q('SELECT address FROM host_pi_wallet WHERE uid=?',uid).first();
-  let funded=null;
-  if(env.PI_FIREBASE_SIGNER_EMAIL&&env.PI_FIREBASE_SIGNER_KEY){
-    try{
-      const token=await googleAccess(env,'https://www.googleapis.com/auth/datastore');
-      if(token)funded=await fundedSnapshot(env,uid,token);
-    }catch{ /* An unavailable ledger has no displayable balance. */ }
-  }
   if(input.op==='requestWithdrawalReview'){
     const destination=pi?.address?'Pi · '+pi.address.slice(0,6)+'…'+pi.address.slice(-6):contact?.contact||method?.label;
     if(!await requestWithdrawalReview(q,uid,input.points,funded,destination))
@@ -56,7 +77,7 @@ export async function hostEarnings(q, uid, input, json, env, identity) {
 }
 
 // Read the same settled balance used by the payout service. Request only fields displayed to this account.
-export async function fundedSnapshot(env, uid, token) {
+export async function fundedSnapshot(env, uid, token,{includeDevice=false}={}) {
   const root='https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(env.FIREBASE_PROJECT_ID || 'clipi-f67c0')+'/databases/(default)/documents/earningsWallets/'+encodeURIComponent(uid);
   async function read(url, fields) {
     const query=new URL(url);
@@ -66,7 +87,7 @@ export async function fundedSnapshot(env, uid, token) {
     if(!response.ok)throw Error('wallet read unavailable');
     return (await response.json()).fields || {};
   }
-  const wallet=await read(root,['availablePoints','activeWithdrawal','lastWithdrawal','lastPayoutRequestAt']);
+  const wallet=await read(root,['availablePoints','activeWithdrawal','lastWithdrawal','lastPayoutRequestAt',...(includeDevice?['walletDevice.version']:[])]);
   const points=Number(wallet.availablePoints?.integerValue || 0);
   if(!Number.isSafeInteger(points)||points<0)throw Error('invalid wallet balance');
   const id=wallet.activeWithdrawal?.stringValue || wallet.lastWithdrawal?.stringValue;
@@ -76,5 +97,6 @@ export async function fundedSnapshot(env, uid, token) {
     if(order.state)withdrawal={id,state:order.state.stringValue,points:Number(order.points?.integerValue || 0)};
   }
   const last=Date.parse(wallet.lastPayoutRequestAt?.timestampValue||'');
-  return {availableUsdMinor:points,withdrawal,nextEligibleAt:Number.isFinite(last)?last+15*86400000:null};
+  return {availableUsdMinor:points,withdrawal,nextEligibleAt:Number.isFinite(last)?last+15*86400000:null,
+    ...(includeDevice?{deviceVersion:wallet.walletDevice?.mapValue?.fields?.version?.stringValue||null}:{})};
 }

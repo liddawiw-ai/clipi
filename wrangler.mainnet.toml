@@ -2,11 +2,14 @@
 name = "clipi-mainnet"
 main = "worker/worker.mjs"
 compatibility_date = "2025-10-01"
+compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 keep_vars = true
 
 [vars]
 FIREBASE_PROJECT_ID = "clipi-f67c0"
+CLIPI_APP_CHECK_PROJECT_NUMBER = "108915209910"
+CLIPI_ANDROID_APP_CHECK_ID = "1:108915209910:android:2826e33aea61dd223fd817"
 PI_GIFTS_NETWORK = "mainnet"
 CLIPI_WEB_ENTRY = "room"
 
@@ -27,9 +30,17 @@ database_id = "43dfb59b-6af5-4742-85f4-a3d4f983d422"
 name = "CLIP_MEDIA"
 class_name = "ClipiVideo"
 
+[[durable_objects.bindings]]
+name = "WALLET_RECOVERY"
+class_name = "ClipiWalletRecovery"
+
 [[migrations]]
 tag = "clipi-media-v1"
 new_sqlite_classes = ["ClipiVideo"]
+
+[[migrations]]
+tag = "clipi-wallet-recovery-v1"
+new_sqlite_classes = ["ClipiWalletRecovery"]
 
 [previews]
 
