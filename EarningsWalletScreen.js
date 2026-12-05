@@ -2,6 +2,7 @@ import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
 import React,{useCallback,useEffect,useState,useRef} from 'react';
 import {View,Text,TextInput,TouchableOpacity,ScrollView,Alert,StyleSheet,AppState,Platform} from 'react-native';
+import {randomUUID} from 'expo-crypto';
 import auth from '@react-native-firebase/auth';
 import functions from '@react-native-firebase/functions';
 import WalletDeviceAccess,{walletErrorMessage} from './WalletDeviceAccess';
@@ -77,9 +78,10 @@ function GiftEarnings({data,locale}) {
   </View>
  </>;
 }
-export default function EarningsWalletScreen({onBack,request}){
+export default function EarningsWalletScreen({onBack,request,playStore=false}){
  const [grant,setGrant]=useState(null);
  const grantRef=useRef(null);
+ const exchangeRef=useRef({nonce:null,inFlight:false});
  const lockRef=useRef(true);
  const requestEpochRef=useRef(0);
  const [data,setData]=useState(null),[pin,setPin]=useState(''),[oldPin,setOldPin]=useState(''),[busy,setBusy]=useState(false);
@@ -179,6 +181,40 @@ export default function EarningsWalletScreen({onBack,request}){
   try{await protectedCall('setEarningsWalletPin')({pin,currentPin:oldPin});setPin('');setOldPin('');Alert.alert(appText('تم'),appText('تم حفظ الرقم السري'));await load()}
   catch(e){Alert.alert(appText('خطأ'),uiError(e))}finally{setBusy(false)}
  }
+ const exchangePolicy=data?.giftEarnings;
+ const exchangeAvailable=Number.isSafeInteger(exchangePolicy?.exchangeAvailableUnits)&&exchangePolicy.exchangeDiamonds===1000;
+ const canExchange=exchangeAvailable&&exchangePolicy.exchangeAvailableUnits>=100_000&&Boolean(grant);
+ async function exchangePoints(){
+  const operation=exchangeRef.current;
+  if(operation.inFlight||!grantRef.current||auth().currentUser?.uid!==uid||AppState.currentState!=='active')return;
+  operation.inFlight=true;
+  operation.nonce??=randomUUID();
+  const epoch=requestEpochRef.current;
+  setBusy(true);
+  try{
+   await protectedRequest('walletExchangePoints',{nonce:operation.nonce});
+   operation.nonce=null;
+   if(epoch!==requestEpochRef.current)return;
+   Alert.alert(appText('تم'),appText('تم إضافة ١٠٠٠ ماسة إلى رصيدك.'));
+   await load();
+  }catch(error){
+   if(error.status===409)operation.nonce=null;
+   if(epoch===requestEpochRef.current){
+    Alert.alert(appText('خطأ'),uiError(error,'تعذّر تبديل النقاط. أعد المحاولة.'));
+    if(error.status===409)await load();
+   }
+  }finally{
+   operation.inFlight=false;
+   if(epoch===requestEpochRef.current)setBusy(false);
+  }
+ }
+ function confirmExchange(){
+  Alert.alert(appText('تبديل النقاط إلى ألماس'),
+   appText('سيتم خصم ١٠٠٠ نقطة من أرباح الهدايا وإضافة ١٠٠٠ ماسة إلى رصيدك.'),[
+    {text:appText('إلغاء'),style:'cancel'},
+    {text:appText('تأكيد التبديل'),onPress:exchangePoints}
+   ]);
+ }
  const locale=interfaceLocale();
  const quantity=value=>value.toLocaleString(locale);
  const btn=(title,fn,disabled=busy)=><TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={fn} style={S.button}><Text style={S.buttonText}>{appText(title)}</Text></TouchableOpacity>;
@@ -216,6 +252,14 @@ export default function EarningsWalletScreen({onBack,request}){
     <Text accessibilityLiveRegion="polite" style={S.label}>{appText('لكل دولار من قيمة الهدف تحصل على ')}{quantity(diamondsPerGoalDollar)}{appText(' ماسة')}</Text>
     <Text style={S.label}>{appText('تحويل الأهداف إلى ألماس لم يُفعّل بعد.')}</Text>
    </>}
+   {playStore&&<View style={S.panel}>
+    <Text style={S.section}>{appText('تبديل النقاط إلى ألماس')}</Text>
+    <Text style={S.label}>{appText('كل ١٠٠٠ نقطة هدايا = ١٠٠٠ ماسة')}</Text>
+    {exchangeAvailable&&<Text style={S.label}>{appText('نقاط الهدايا المتاحة للتبديل: ')}{quantity(exchangePolicy.exchangeAvailableUnits/100)}</Text>}
+    {exchangeAvailable&&!grant&&<Text style={S.label}>{appText('عيّن رقمًا سريًا وافتح المحفظة لتبديل النقاط.')}</Text>}
+    {data&&!exchangeAvailable&&<Text style={S.label}>{appText('تبديل النقاط غير متاح حاليًا.')}</Text>}
+    {btn('تبديل ١٠٠٠ نقطة',confirmExchange,busy||!canExchange)}
+   </View>}
    {conversion==='cash'&&<Text style={S.label}>{appText(android?'السحب يعتمد على الرصيد المؤكد للسحب.':'السحب الحالي يعتمد على الرصيد المؤكد. تسوية الأهداف الشهرية لم تُفعّل بعد.')}</Text>}
   </View>
   {!android&&(!data||data.role==='host')&&<View style={S.panel}>
