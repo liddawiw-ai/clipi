@@ -1,3 +1,4 @@
+import {boundedRequestText,RequestBodyTooLarge} from './http-safety.mjs';
 import {dailyLoginReward,interactiveBalance,moralSupportBalance} from './moral-support.mjs';
 import {directMessages} from './direct-messages.mjs';
 import {androidMusicId,musicId,musicList,musicObject,putAndroidMusic,putMusic,serveAndroidMusic} from './music-library.mjs';
@@ -185,12 +186,23 @@ export default {
     if(registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music||androidMusic)&&request.method==='PUT')){
       const token=(request.headers.get('Authorization')||'').match(/^Bearer ([^ ]{1,8192})$/)?.[1];
       if(!token)return json({error:'سجل الدخول'},401);
-      const check=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+firebaseWebApiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:token})});
+      let input=null;
+      if(!registration&&!(shortFile||music||androidMusic)){
+        try{
+          input=JSON.parse(await boundedRequestText(request,1_048_576));
+          if(!input||typeof input!=='object'||Array.isArray(input))return json({error:'طلب غير صالح'},400);
+        }catch(error){
+          return error instanceof RequestBodyTooLarge
+            ?json({error:'الطلب أكبر من الحجم المسموح'},413):json({error:'طلب غير صالح'},400);
+        }
+      }
+      const check=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+firebaseWebApiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:token}),signal:AbortSignal.timeout(8000)});
       if(!check.ok)return json({error:'تعذّر التحقق من الحساب'},check.status===400?401:502);
       const identity=(await check.json()).users?.[0];
       const uid=identity?.localId;
       if(!uid)return json({error:'سجل الدخول'},401);
-      const input=registration?await readRegistrationInput(request):(shortFile||music||androidMusic)?null:await request.json().catch(()=>null);
+      if(identity.disabled)return json({error:'انتهت جلسة الدخول.'},401);
+      if(registration)input=await readRegistrationInput(request);
       if(mobile&&communityPath(path,input)!==requestedPath)return json({error:'غير مصرح'},403);
       // Android 48 sends these video and social operations to the original account endpoint.
       // Preserve Firebase verification, age admission and suspension checks; never extend payment access.
@@ -330,7 +342,7 @@ export default {
         return result;
       }
       if(input?.op==='walletPocket'){
-        if(identity.disabled||!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))
+        if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))
           return json({error:'غير مصرح'},403);
         const {diamonds,receivedDiamonds,purchases,history}=await readWallet(qAccount,uid,env.CLIPI_OWNER_UID);
         return json({diamonds,receivedDiamonds,purchases,history:history.map(({receipt,gift,cost,host,sender,room})=>
@@ -340,19 +352,24 @@ export default {
         const readOnly=input.op==='walletManageDevice'&&['securityStatus','securityRead'].includes(input.device?.op);
         if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))
           return json({error:'غير مصرح'},403);
-        const pinOnly=input.op==='walletManageDevice'&&['securitySetPin','securityUnlockPin'].includes(input.device?.op);
-        const attested=!readOnly&&await walletAppCheck(request,env);
-        if(!readOnly&&!pinOnly&&!attested)
-          return json({error:'تعذّر التحقق من نسخة كليبي.'},403);
         if(!env.WALLET_RECOVERY)return json({error:'خدمة حماية المحفظة غير متاحة حالياً.'},503);
         if(JSON.stringify(input).length>3000||
            (input.op==='walletManageDevice'&&(!input.device||typeof input.device!=='object'||Array.isArray(input.device))))
           return json({error:'طلب محفظة غير صالح.'},400);
         const claims=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(
           token.split('.')[1].replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))));
-        if(identity.disabled||!Number.isSafeInteger(claims.auth_time)||
+        if(!Number.isSafeInteger(claims.auth_time)||
            (identity.validSince&&claims.auth_time<Number(identity.validSince)))
           return json({error:'انتهت جلسة الدخول.'},401);
+        if(!readOnly&&input.op!=='walletRead'&&input.op!=='walletOverview'&&env.WALLET_WRITE_RATE){
+          const {success}=await env.WALLET_WRITE_RATE.limit({key:uid});
+          if(!success)return Response.json({error:'محاولات المحفظة كثيرة. حاول بعد دقيقة.'},
+            {status:429,headers:{'Retry-After':'60','Cache-Control':'no-store'}});
+        }
+        const pinOnly=input.op==='walletManageDevice'&&['securitySetPin','securityUnlockPin'].includes(input.device?.op);
+        const attested=!readOnly&&await walletAppCheck(request,env);
+        if(!readOnly&&!pinOnly&&!attested)
+          return json({error:'تعذّر التحقق من نسخة كليبي.'},403);
         const role=claims.clipiOwner===true?'owner':claims.clipiAgent===true?'agent':'host';
         const stub=env.WALLET_RECOVERY.get(env.WALLET_RECOVERY.idFromName(uid));
         const isOverview=input.op==='walletOverview';
@@ -455,12 +472,12 @@ export default {
 
     let roomId, uid, visit, input;
     try {
-      const body = await request.text();
-      if (body.length > (path==='/room-control'?625000:4096)) return json({ error: 'Request too large' }, 413);
-      input=JSON.parse(body);
+      const maxBytes=path==='/room-control'?625000:4096;
+      input=JSON.parse(await boundedRequestText(request,maxBytes));
       ({ roomId, uid, visit } = input);
-    } catch {
-      return json({ error: 'Invalid request' }, 400);
+    } catch(error) {
+      return error instanceof RequestBodyTooLarge
+        ?json({ error: 'Request too large' }, 413):json({ error: 'Invalid request' }, 400);
     }
     if(mobile&&communityPath(path,input)!==requestedPath)return json({error:'غير مصرح'},403);
     if (typeof roomId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(roomId)) {

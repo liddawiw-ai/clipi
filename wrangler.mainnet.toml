@@ -42,6 +42,11 @@ new_sqlite_classes = ["ClipiVideo"]
 tag = "clipi-wallet-recovery-v1"
 new_sqlite_classes = ["ClipiWalletRecovery"]
 
+[[ratelimits]]
+name = "WALLET_WRITE_RATE"
+namespace_id = "6102741"
+simple = { limit = 30, period = 60 }
+
 [previews]
 
 # The production account manages the optional SHORT_VIDEOS upload bucket.

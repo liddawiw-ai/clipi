@@ -1,3 +1,4 @@
+import {boundedRequestText,RequestBodyTooLarge} from './http-safety.mjs';
 import {roomStore} from './room-controls.mjs';
 const multipliers=[1,2,5,10,20,50,100];
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -120,7 +121,7 @@ export async function externalPayment(request,env){
    let mismatch=0;
    for(let i=0;i<secret.length;i++)mismatch|=header.charCodeAt(i+7)^secret.charCodeAt(i);
    if(mismatch)return json({},401);
-   const e=(await request.json()).event;
+   const e=JSON.parse(await boundedRequestText(request,262144))?.event;
    if(!e||e.environment!=='PRODUCTION'||!['NON_RENEWING_PURCHASE','CANCELLATION'].includes(e.type))return json({ok:true});
    const expected={PLAY_STORE:env.RC_ANDROID_APP_ID,APP_STORE:env.RC_APPLE_APP_ID}[e.store];
    if(!expected||e.app_id!==expected)return json({},403);
@@ -135,7 +136,9 @@ export async function externalPayment(request,env){
    else await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?) ON CONFLICT(payment) DO NOTHING',id,account.uid,diamonds,id).run();
    return json({ok:true});
   }
-  const input=await request.json(),{id,paymentId,token}=input;
+  const input=JSON.parse(await boundedRequestText(request,8192));
+  if(!input||typeof input!=='object'||Array.isArray(input))return json({},400);
+  const {id,paymentId,token}=input;
   if(!uuid.test(id))return json({},400);
   const q=await store(env),o=await q("SELECT * FROM native_checkout WHERE id=? AND method='pi'",id).first();
   if(!o)return json({},404);
@@ -161,5 +164,9 @@ export async function externalPayment(request,env){
   if(!/^[a-f0-9]{64}$/i.test(txid||''))return json({},400);
   if(!await settlePi(q,env,o,p,txid))return json({},409);
   return json({ok:true,diamonds:o.diamonds});
- }catch(e){return json({error:e.status?e.message:'تعذّر تأكيد الدفعة. أعد المحاولة.'},e.status||503)}
+ }catch(e){
+  if(e instanceof RequestBodyTooLarge)return json({},413);
+  if(e instanceof SyntaxError)return json({},400);
+  return json({error:e.status?e.message:'تعذّر تأكيد الدفعة. أعد المحاولة.'},e.status||503);
+ }
 }

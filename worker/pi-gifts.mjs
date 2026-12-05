@@ -1,3 +1,4 @@
+import {boundedRequestText,RequestBodyTooLarge} from './http-safety.mjs';
 import {linkStore,linkedEmail} from './pi-account-link.mjs';
 import {validPack} from './diamond-wallet.mjs';
 import {roomStore} from './room-controls.mjs';
@@ -68,11 +69,14 @@ export async function piGifts(request, env, json) {
     if (!['approve', 'complete','restore','recordCancellation'].includes(action) || request.method !== 'POST') {
       return json({ error: 'Not found' }, 404);
     }
-    const body = await request.text();
-    if (body.length > 8192) return json({ error: 'Request too large' }, 413);
     let input;
-    try { input = JSON.parse(body); } catch { return json({ error: 'Invalid request' }, 400); }
-    const { paymentId, accessToken, roomId } = input ?? {};
+    try { input = JSON.parse(await boundedRequestText(request,8192)); }
+    catch(error){
+      return error instanceof RequestBodyTooLarge
+        ?json({error:'Request too large'},413):json({error:'Invalid request'},400);
+    }
+    if(!input||typeof input!=='object'||Array.isArray(input))return json({error:'Invalid request'},400);
+    const { paymentId, accessToken, roomId } = input;
     let txid=input?.txid;
     const packRequest=mainnet&&input.kind==='diamond_pack';
     if(!packRequest&&action==='approve')return json({error:'Gifts require purchased diamonds'},409);
