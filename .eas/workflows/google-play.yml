@@ -1,0 +1,19 @@
+name: Build Clipi for Google Play
+on:
+  workflow_dispatch: {}
+jobs:
+  verify_facebook:
+    environment: production
+    steps:
+      - name: Verify Facebook Android build configuration
+        run: |
+          if [ -z "${EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN:-}" ]; then
+            echo "Missing EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN in the production environment."
+            exit 1
+          fi
+  build_android:
+    needs: [verify_facebook]
+    type: build
+    params:
+      platform: android
+      profile: production
