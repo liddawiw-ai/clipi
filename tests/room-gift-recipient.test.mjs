@@ -19,8 +19,16 @@ test('an explicit recipient cannot silently change to another user', () => {
   assert.equal(roomGiftRecipient([guest, host], context), null);
 });
 
-test('only the existing PK host mode permits selecting oneself', () => {
+test('self-support is available only when the caller is the host and permits it', () => {
   const context = {ownerUid:'host',userId:'host',targetUid:'host'};
   assert.equal(roomGiftRecipient(people, context), null);
   assert.equal(roomGiftRecipient(people, {...context, allowSelf:true}), host);
+});
+
+test('an ordinary host can deliberately gift themselves without becoming the default recipient', () => {
+  const context = {ownerUid:'host',userId:'host',allowSelf:true,defaultToSelf:false};
+  assert.equal(roomGiftRecipient(people, context), guest);
+  assert.equal(roomGiftRecipient([host], context), null);
+  assert.equal(roomGiftRecipient([host], {...context,targetUid:'host'}), host);
+  assert.equal(roomGiftRecipient(people, {...context,defaultToSelf:true}), host);
 });

@@ -280,7 +280,7 @@ export default function EarningsWalletScreen({request,playStore=false}){
   </View>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.body}>{body}</ScrollView>
  </View>;
- if(conversion==='exchange'&&playStore)return actionPage('تبديل النقاط إلى ألماس',<>
+ if(conversion==='exchange'&&playStore)return actionPage('تبديل النقاط بالألماس',<>
   <View style={S.panel}>
    <Text style={S.label}>{appText('كل ١٠٠٠ نقطة هدايا = ١٠٠٠ ماسة')}</Text>
    <Text style={S.label}>{appText('نقاط الهدايا المتاحة للتبديل: ')}{exchangeAvailable?quantity(exchangePolicy.exchangeAvailableUnits/100):'…'}</Text>
@@ -334,7 +334,7 @@ export default function EarningsWalletScreen({request,playStore=false}){
     <Text accessibilityLiveRegion="polite" style={S.label}>{appText('لكل دولار من قيمة الهدف تحصل على ')}{quantity(diamondsPerGoalDollar)}{appText(' ماسة')}</Text>
     <Text style={S.label}>{appText('تحويل الأهداف إلى ألماس لم يُفعّل بعد.')}</Text>
    </>}
-   {playStore&&btn('تبديل النقاط إلى ألماس',openExchange,false)}
+   {playStore&&btn('تبديل النقاط بالألماس',openExchange,false)}
   </View>
   {!android&&(!data||data.role==='host')&&<View style={S.panel}>
    <Text accessibilityRole="header" style={S.section}>{appText('أهداف المضيف الشهرية')}</Text>

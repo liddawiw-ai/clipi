@@ -18,7 +18,7 @@ export function RoomOption({title, onPress, disabled}) {
   </TouchableOpacity>;
 }
 
-function GiftRecipientChoice({person,selected,own,onSelect,request}) {
+function GiftRecipientChoice({person,selected,own,selfLabel,onSelect,request}) {
   const [photo,setPhoto]=useState(null);
   useEffect(()=>{
     if(person.avatar||own)return;
@@ -29,14 +29,15 @@ function GiftRecipientChoice({person,selected,own,onSelect,request}) {
     return ()=>{active=false};
   },[person.uid,person.avatar,own,request]);
   const portrait=person.avatar||photo;
-  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={person.name}
+  const label=selfLabel||person.name;
+  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label}
     aria-pressed={selected} accessibilityState={{selected,disabled:own}} disabled={own} onPress={()=>onSelect(person.uid)}
     style={s.recipientChoice}>
     <View style={[s.recipientRing,selected&&s.selectedRecipient]}>
       {portrait?.startsWith('data:image/')?<Image accessible={false} source={{uri:portrait}} style={s.recipientPhoto}/>:
         <Text style={s.recipientInitial}>{portrait||Array.from(person.name||'👤')[0]}</Text>}
     </View>
-    <Text numberOfLines={1} style={[s.recipientName,selected&&s.chosenName]}>{person.name}</Text>
+    <Text numberOfLines={1} style={[s.recipientName,selected&&s.chosenName]}>{label}</Text>
   </TouchableOpacity>;
 }
 
@@ -48,6 +49,7 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
     data={people} extraData={target} initialNumToRender={6} maxToRenderPerBatch={5} windowSize={3}
     keyExtractor={person=>person.uid} renderItem={({item})=>
       <GiftRecipientChoice person={item} selected={item.uid===target} own={item.uid===userId&&!allowSelf}
+        selfLabel={allowSelf&&item.uid===userId?appText('نفسي'):undefined}
         request={request} onSelect={onSelect}/>}/>;
 }
 

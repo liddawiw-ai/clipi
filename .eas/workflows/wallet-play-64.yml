@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: Open dedicated payout and selectable point-exchange screens
+      message: Rename diamond exchange and allow hosts to gift themselves
       upload_sentry_sourcemaps: false
     hooks:
       before_update:

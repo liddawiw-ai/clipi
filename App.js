@@ -973,7 +973,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     }catch(error){Alert.alert(appText("الغرفة"),uiError(error))}
     finally{roomActionLock.current=false;setRoomActionPending(false)}
   }
-  const allowSelfGift=isHost&&!!pk;
+  const allowSelfGift=isHost;
   function openGifts(uid){
     if(giftSending.current)return;
     Keyboard.dismiss();
@@ -985,7 +985,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const giftPeople=people.filter(person=>!blocked.includes(person.uid))
     .map(person=>person.uid===userId?{...person,avatar}:person)
     .sort((a,b)=>Number(b.uid===room.ownerUid)-Number(a.uid===room.ownerUid));
-  const selectedPerson=roomGiftRecipient(giftPeople,{ownerUid:room.ownerUid,userId,targetUid:giftTarget,allowSelf:allowSelfGift});
+  const selectedPerson=roomGiftRecipient(giftPeople,{ownerUid:room.ownerUid,userId,targetUid:giftTarget,allowSelf:allowSelfGift,defaultToSelf:!!pk});
   const recipientUid=giftTarget||selectedPerson?.uid;
   const recipientReady=giftOpen&&!minimized&&!!selectedPerson&&(recipientUid!==userId||allowSelfGift);
   useEffect(()=>{
