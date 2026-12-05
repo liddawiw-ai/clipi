@@ -13,10 +13,11 @@
     }
   },
   "scripts": {
-    "eas-build-post-install": "if [ \"$EAS_BUILD_PLATFORM\" = android ]; then node scripts/build-android-filters.mjs; fi",
+    "eas-build-post-install": "if [ \"$EAS_BUILD_PLATFORM\" = android ]; then node scripts/check-android-facebook.cjs generated && node scripts/build-android-filters.mjs; fi",
+    "eas-build-on-success": "node scripts/check-android-facebook.cjs archive",
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "check": "expo install --check",
     "test:release": "node scripts/check-release.cjs",
     "test:syntax": "node scripts/check-syntax.cjs",

@@ -22,6 +22,11 @@ assert(eas.build.preview.android.buildType==='apk');
 assert(eas.build.production.android.buildType==='app-bundle', 'Play Store production requires AAB');
 const configured=require('../app.config.js').expo;
 assert(configured.android.versionCode===(process.env.EAS_BUILD_PROFILE === "facebookDirect63" ? 63 : configured.extra.playStore || process.env.EAS_BUILD_PROFILE === "walletDirect62" ? 62 : process.env.EAS_BUILD_PROFILE === "walletDirect61" ? 61 : process.env.EAS_BUILD_PROFILE === "walletDirect60" ? 60 : configured.extra.internalAndroidApk && process.env.CLIPI_APK_57_OTA === "1" ? 57 : 59), 'Incorrect Android versionCode for distribution');
+if(['production', 'walletDirect62', 'facebookDirect63'].includes(process.env.EAS_BUILD_PROFILE)){
+  assert(configured.extra.facebookConfigured===true, 'Android release must enable Facebook login');
+  assert(configured.plugins.some(plugin=>Array.isArray(plugin)&&plugin[0]==='react-native-fbsdk-next'),
+    'The Android release must include the native Facebook plugin');
+}
 if(configured.extra.playStore){
   const native=configured.plugins.find(item=>Array.isArray(item)&&item[0]==='expo-build-properties')[1].android;
   assert(native.compileSdkVersion===36&&native.targetSdkVersion===36,'Google Play requires Android API 36');

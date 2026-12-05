@@ -1,16 +1,21 @@
-// Native Facebook plugin configuration must match the values visible to App.js.
-const fbId = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID?.trim() || '1141915368807928';
-const fbToken = process.env.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN?.trim();
-const facebookConfigured = Boolean(fbId && fbToken);
+const buildProfile = process.env.EAS_BUILD_PROFILE;
+const androidRelease = process.env.EAS_BUILD_PLATFORM !== 'ios' &&
+  (buildProfile === 'production' || process.env.CLIPI_DISTRIBUTION === 'store' ||
+    /^(walletDirect|facebookDirect)/.test(buildProfile ?? ''));
+// The Facebook SDK embeds these public Android client values in the app.
+const facebookDefaults = require('./config/facebook-android.json');
+const fbId = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID?.trim() || facebookDefaults.appID;
+const fbToken = process.env.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN?.trim() ||
+  (androidRelease ? facebookDefaults.clientToken : '');
+const facebookConfigured = /^\d+$/.test(fbId) && Boolean(fbToken);
+if (androidRelease && !facebookConfigured) {
+  throw new Error('Facebook client configuration is required for Clipi Android releases.');
+}
 const androidPackage = 'com.walid.clipi';
 const easProjectId = '8b7b92e2-ebd2-48a4-a617-16b83bc83449';
-const buildProfile = process.env.EAS_BUILD_PROFILE;
 const isInternalUpdate = process.env.CLIPI_DISTRIBUTION === 'internal' ||
   ['preview', 'development'].includes(buildProfile);
 const directFacebook63 = buildProfile === 'facebookDirect63';
-if (directFacebook63 && process.env.EAS_BUILD === 'true' && !facebookConfigured) {
-  throw new Error('Facebook client configuration is required for this Android release.');
-}
 const directWallet62 = buildProfile === 'walletDirect62';
 const directWallet61 = buildProfile === 'walletDirect61';
 const directWallet60 = buildProfile === 'walletDirect60';
