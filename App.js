@@ -156,6 +156,14 @@ async function facebookCredential(){
   }
 }
 
+function AuthField({label,placeholder=label,...input}){
+  return <View style={{marginBottom:6}}>
+    <Text style={[S.label,{color:theme.ink,textAlign:isRTL()?'right':'left'}]}>{label}</Text>
+    <TextInput {...input} accessibilityLabel={label} placeholder={placeholder}
+      placeholderTextColor={theme.secondary} style={[S.input,{backgroundColor:theme.canvas}]}/>
+  </View>;
+}
+
 function AccountLinks({uid,locale}){
   const [form,setForm]=useState('');
   const [email,setEmail]=useState('');
@@ -226,8 +234,11 @@ function AccountLinks({uid,locale}){
     {button(providers.has('password')?t('البريد مرتبط','Email linked')+' · '+current.email:t('ربط البريد','Link email'),()=>toggle('email'),providers.has('password'))}
     {providers.has('password')&&!current.emailVerified&&button(t('إعادة إرسال رابط التأكيد','Resend verification email'),()=>run(verifyEmail))}
     {form==='email'&&<View>
-      <TextInput style={S.input} editable={!busy} placeholder={t('البريد الإلكتروني','Email address')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} value={email} onChangeText={setEmail}/>
-      <TextInput style={S.input} editable={!busy} placeholder={t('كلمة مرور للبريد في كليبي','Password for email sign-in to Clipi')} secureTextEntry value={password} onChangeText={setPassword}/>
+      <AuthField label={t('البريد الإلكتروني','Email address')} editable={!busy} keyboardType="email-address"
+        autoCapitalize="none" autoCorrect={false} autoComplete="email" value={email} onChangeText={setEmail}/>
+      <AuthField label={t('كلمة مرور كليبي الجديدة','New Clipi password')} placeholder={t('كلمة المرور','Password')}
+        editable={!busy} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password"
+        value={password} onChangeText={setPassword}/>
       {button(t('تأكيد ربط البريد','Confirm email linking'),()=>run(linkEmail),!email.trim()||!password)}
     </View>}
     {button(providers.has('facebook.com')?'Facebook linked':'Link Facebook',()=>run(async()=>{
@@ -237,8 +248,11 @@ function AccountLinks({uid,locale}){
     }),providers.has('facebook.com'))}
     {button(providers.has('phone')?t('الهاتف مرتبط','Phone linked')+' · '+current.phoneNumber:t('ربط رقم الهاتف','Link phone number'),()=>toggle('phone'),providers.has('phone'))}
     {form==='phone'&&<View>
-      <TextInput style={S.input} placeholder="+962…" editable={!busy&&!verification} keyboardType="phone-pad" value={phone} onChangeText={setPhone}/>
-      {verification?<><TextInput style={S.input} placeholder={t('رمز التحقق','Verification code')} keyboardType="number-pad" editable={!busy} value={code} onChangeText={setCode} maxLength={6}/>
+      <AuthField label={t('رقم الهاتف مع رمز الدولة','Phone number with country code')}
+        placeholder={t('رقم الهاتف (+962…)','Phone number (+962…)')} editable={!busy&&!verification}
+        keyboardType="phone-pad" autoComplete="tel" value={phone} onChangeText={setPhone}/>
+      {verification?<><AuthField label={t('رمز التحقق','Verification code')} keyboardType="number-pad"
+        autoComplete="sms-otp" editable={!busy} value={code} onChangeText={setCode} maxLength={6}/>
         {button(t('تأكيد رقم الهاتف','Confirm phone number'),()=>run(()=>link(auth.PhoneAuthProvider.credential(verification,code))),!/^\d{6}$/.test(code))}
         {button(t('تغيير الرقم أو إعادة المحاولة','Change number or retry'),()=>{setVerification(null);setCode('');setMessage('')})}</>:
         button(t('إرسال رمز التحقق','Send verification code'),()=>run(beginPhone),!phone.trim())}
@@ -2496,19 +2510,29 @@ export default function App(){
   if(page==='earningsWallet')return <EarningsWalletScreen request={supportRequest} onBack={back}/>;
   if(page==='login'||page==='verify')return <View style={{flex:1,backgroundColor:theme.canvas}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.content}>
     <LoginCover image={require('./assets/clipi-icon.png')}/>{page==='verify'&&languageButton}<View style={{backgroundColor:theme.paper,borderRadius:24,padding:18}}>
-    {page==='verify'?<><Text style={S.label}>{appText("رمز التحقق SMS")}</Text><TextInput style={S.input} value={smsCode} onChangeText={setSmsCode} keyboardType="number-pad" maxLength={6} placeholder={appText("ستة أرقام")}/><Btn title={busy?appText('جارٍ التحقق...'):appText('تأكيد الرمز')} disabled={busy} onPress={verifySms}/><Btn title={appText("تغيير رقم الهاتف")} color={theme.sea} onPress={()=>go('login')}/></>:
+    {page==='verify'?<><AuthField label={appText("رمز التحقق SMS")} value={smsCode} onChangeText={setSmsCode}
+      keyboardType="number-pad" autoComplete="sms-otp" maxLength={6} placeholder={appText("ستة أرقام")} editable={!busy}/>
+      <Btn title={busy?appText('جارٍ التحقق...'):appText('تأكيد الرمز')} disabled={busy} onPress={verifySms}/>
+      <Btn title={appText("تغيير رقم الهاتف")} color={theme.sea} onPress={()=>go('login')}/></>:
     <>
       <Btn title={loginMethod==='email'?appText('استخدام رقم الهاتف'):appText('استخدام البريد الإلكتروني')} color={theme.sea} disabled={busy}
         onPress={()=>{setLoginMethod(loginMethod==='email'?'phone':'email');setPassword('');setAuthError('');}}/>
       {loginMethod==='email'?<>
         <Text style={S.label}>{emailMode==='signup'?appText('إنشاء حساب بالبريد'):emailMode==='reset'?appText('استعادة كلمة المرور'):appText('الدخول بالبريد الإلكتروني')}</Text>
-        {emailMode==='signup'&&<TextInput style={S.input} value={name} onChangeText={setName} placeholder={appText("اسم المستخدم")} maxLength={35} editable={!busy}/>}
-        <TextInput style={S.input} value={email} onChangeText={setEmail} placeholder={appText("البريد الإلكتروني")}
+        {emailMode==='signup'&&<AuthField label={appText("اسم المستخدم")} value={name} onChangeText={setName} maxLength={35} editable={!busy}/>}
+        <AuthField label={appText("البريد الإلكتروني")} value={email} onChangeText={setEmail}
           keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" editable={!busy}/>
-        {emailMode!=='reset'&&<TextInput style={S.input} value={password} onChangeText={setPassword}
-          placeholder={appText("كلمة المرور")} secureTextEntry autoCapitalize="none" autoCorrect={false}
+        {emailMode!=='reset'&&<AuthField label={appText("كلمة المرور")} value={password} onChangeText={setPassword}
+          secureTextEntry autoCapitalize="none" autoCorrect={false}
           autoComplete={emailMode==='signup'?'new-password':'current-password'} editable={!busy}/>}
-      </>:<><Text style={S.label}>{appText("الاسم")}</Text><TextInput style={S.input} value={name} onChangeText={setName} placeholder={appText("اسم المستخدم")}/><Text style={S.label}>{appText("الدولة")}</Text><Btn title={appText(COUNTRIES[country][0])+' '+COUNTRIES[country][1]} color={theme.sea} onPress={()=>setCountriesOpen(v=>!v)}/>{countriesOpen&&COUNTRIES.map((c,i)=><Btn key={i} title={appText(c[0])+' '+c[1]} color={theme.sea} onPress={()=>{setCountry(i);setCountriesOpen(false)}}/>)}<Text style={S.label}>{appText("الهاتف")}</Text><TextInput style={S.input} value={phone} onChangeText={setPhone} placeholder={appText("رقم الهاتف")} keyboardType="phone-pad"/></>}
+      </>:<>
+        <AuthField label={appText("اسم المستخدم")} value={name} onChangeText={setName} editable={!busy}/>
+        <Text style={S.label}>{appText("الدولة")}</Text>
+        <Btn title={appText(COUNTRIES[country][0])+' '+COUNTRIES[country][1]} color={theme.sea} onPress={()=>setCountriesOpen(v=>!v)}/>
+        {countriesOpen&&COUNTRIES.map((c,i)=><Btn key={i} title={appText(c[0])+' '+c[1]} color={theme.sea} onPress={()=>{setCountry(i);setCountriesOpen(false)}}/>)}
+        <AuthField label={appText("رقم الهاتف")} value={phone} onChangeText={setPhone} keyboardType="phone-pad"
+          autoComplete="tel-national" editable={!busy}/>
+      </>}
       {languageButton}
       <Btn title={accepted?appText('☑ أوافق على الشروط'):appText('☐ أوافق على الشروط')} color={theme.sea} onPress={()=>setAccepted(v=>!v)}/><View style={S.row}><Small title={appText("شروط الخدمة")} onPress={()=>setPolicy('terms')}/><Small title={appText("سياسة الخصوصية")} onPress={()=>setPolicy('privacy')}/></View>
       {loginMethod==='email'?<>
