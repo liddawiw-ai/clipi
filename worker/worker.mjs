@@ -6,6 +6,7 @@ import {nativeCommunityIdentity} from './verified-play.mjs';
 import {admitted,admitBirthDate,ageError,readRegistrationInput} from './registration.mjs';
 import {checkBirthDate} from '../pi-web/registration-age.mjs';
 import {communityPath} from './community-path.mjs';
+import {ownerDiamondRecharge} from './owner-diamond-recharge.mjs';
 import {rechargeAgentAccount} from './recharge-agents.mjs';
 import {standardNumber} from './identity.mjs';
 import {supervisorAccount,hasLimit,limitedComment,limitedLive} from './supervisors.mjs';
@@ -237,6 +238,10 @@ export default {
         return directMessages(qAccount,uid,input,json);
       if(input?.op==='musicList'&&env.PI_GIFTS_NETWORK==='mainnet')return musicList(qAccount,uid,env,json);
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA);
+      if (['ownerDiamondLookup','ownerDiamondRecharge','ownerDiamondHistory'].includes(input?.op)) {
+        if (!mobile || !nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)) return json({error:'غير مصرح'},403);
+        return ownerDiamondRecharge(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+      }
       if (['rechargeAgentList','rechargeAgentAdd'].includes(input?.op)) {
         if (!mobile || !nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)) return json({error:'غير مصرح'},403);
         return rechargeAgentAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);

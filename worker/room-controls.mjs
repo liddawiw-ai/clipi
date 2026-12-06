@@ -15,6 +15,7 @@ import {appOwnerSchema,isAppOwner} from './app-owners.mjs';
 import {tableSchema} from './profile-tables.mjs';
 import {trialSchema} from './trial-diamonds.mjs';
 import {agencySchema} from './agencies.mjs';
+import {ownerDiamondRechargeSchema} from './owner-diamond-recharge.mjs';
 import {rechargeAgentSchema} from './recharge-agents.mjs';
 import {shortSchema} from './short-videos.mjs';
 import {walletSchema,paidBalance} from './diamond-wallet.mjs';
@@ -78,6 +79,7 @@ const tables = [
   'CREATE TABLE IF NOT EXISTS room_host(room TEXT PRIMARY KEY,uid TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS room_lock(room TEXT,slot INTEGER,PRIMARY KEY(room,slot))',
   ...walletSchema,
+  ...ownerDiamondRechargeSchema,
   ...audioGameSchema,
   `CREATE TRIGGER IF NOT EXISTS pk_stamp_paid_gift AFTER INSERT ON paid_room_gift BEGIN INSERT OR IGNORE INTO pk_gift_clock(sender,nonce,stamp) VALUES(NEW.sender,NEW.nonce,unixepoch()); END`,
   ...roomHistorySchema,

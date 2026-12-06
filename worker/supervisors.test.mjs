@@ -38,6 +38,14 @@ test('Pi and mobile supervisor assignment, scoped actions, auditable decisions a
   assert.equal((await mutate(second,true)).ok,true);
   assert.equal((await account(mod,'supervisorAccess')).supervise,true);
   assert.equal((await account(mod,'supervisorRoster')).status,403);
+  const recharge={number:'1000001',uid:mod,diamonds:670,nonce:crypto.randomUUID()};
+  assert.equal((await account(mod,'ownerDiamondRecharge',recharge)).status,403);
+  assert.equal((await account(owner,'ownerDiamondRecharge',recharge)).status,403);
+  assert.equal((await account(second,'ownerDiamondLookup',recharge)).account.uid,mod);
+  assert.equal((await account(second,'ownerDiamondRecharge',recharge)).receipt.diamonds,670);
+  assert.equal((await account(second,'ownerDiamondRecharge',recharge)).status,200);
+  assert.equal((await account(mod,'walletPocket')).diamonds,670);
+  assert.equal((await account(second,'ownerDiamondHistory')).recharges.length,1);
   assert.equal((await mutate(mod,false)).status,403);
   const clip=crypto.randomUUID(),id=crypto.randomUUID();
   q('INSERT INTO short_clip VALUES(?,?,?,?)',clip,host,'Test clip','test/key').run();
