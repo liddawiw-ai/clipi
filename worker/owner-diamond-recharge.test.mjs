@@ -47,6 +47,21 @@ test('owner recharge binds the confirmed account and credits the live wallet onc
     assert.equal(q('SELECT count(*) AS n FROM diamond_purchase').first().n,1);
     assert.equal((await call('owner','ownerDiamondHistory')).data.recharges.length,1);
     assert.equal((await call('second-owner','ownerDiamondHistory')).data.recharges.length,0);
+    const debit={...input,diamonds:1800,nonce:crypto.randomUUID()};
+    assert.equal((await call('viewer','ownerDiamondDeduct',debit)).status,403);
+    assert.equal((await call('owner','ownerDiamondDeduct',{...debit,number:'2345678'})).status,409);
+    assert.equal((await call('owner','ownerDiamondDeduct',{...debit,diamonds:0})).status,400);
+    assert.equal((await call('owner','ownerDiamondDeductionLookup',input)).data.account.balance,3000);
+    const debits=await Promise.all([call('owner','ownerDiamondDeduct',debit),call('owner','ownerDiamondDeduct',debit),
+      call('owner','ownerDiamondDeduct',{...debit,nonce:crypto.randomUUID()})]);
+    assert.deepEqual(debits.map(r=>r.status),[200,200,409]);
+    assert.deepEqual(debits[0],debits[1]);
+    assert.equal(debits[0].data.balance,1200);
+    assert.equal((await call('owner','ownerDiamondDeduct',{...debit,diamonds:1})).status,409);
+    assert.equal((await call('owner','ownerDiamondDeductionHistory')).data.recharges.length,1);
+    assert.equal(q('SELECT '+diamondBalance(false)+' AS diamonds','host','host').first().diamonds,0);
+    assert.equal(q('SELECT diamonds FROM diamond_purchase').first().diamonds,3000);
+    assert.equal((await call('owner','ownerDiamondDeduct',{...debit,diamonds:1200,nonce:crypto.randomUUID()})).data.balance,0);
   }finally{db.close()}
 });
 

@@ -18,6 +18,10 @@ export const walletSchema=[
   'CREATE TABLE IF NOT EXISTS diamond_purchase(payment TEXT PRIMARY KEY,uid TEXT NOT NULL,diamonds INTEGER NOT NULL,txid TEXT UNIQUE NOT NULL)',
   'CREATE TABLE IF NOT EXISTS paid_room_gift(sender TEXT,nonce TEXT,room TEXT NOT NULL,host TEXT NOT NULL,gift TEXT NOT NULL,cost INTEGER NOT NULL,hostUnits INTEGER NOT NULL,PRIMARY KEY(sender,nonce))',
   'CREATE TABLE IF NOT EXISTS native_purchase_reversal(payment TEXT PRIMARY KEY,diamonds INTEGER NOT NULL CHECK(diamonds>=0))',
+  `CREATE TABLE IF NOT EXISTS owner_diamond_deduction(
+    actor TEXT NOT NULL, nonce TEXT PRIMARY KEY NOT NULL, uid TEXT NOT NULL, number TEXT NOT NULL,
+    diamonds INTEGER NOT NULL CHECK(diamonds>0), created INTEGER NOT NULL DEFAULT(unixepoch()))`,
+  'CREATE INDEX IF NOT EXISTS owner_diamond_deduction_uid ON owner_diamond_deduction(uid)',
   'CREATE INDEX IF NOT EXISTS diamond_purchase_user ON diamond_purchase(uid)',
   'CREATE INDEX IF NOT EXISTS paid_room_gift_host ON paid_room_gift(host)',
   `CREATE TRIGGER IF NOT EXISTS announce_paid_gift AFTER INSERT ON paid_room_gift BEGIN INSERT INTO room_chat(room,uid,name,text) VALUES(NEW.room,NEW.sender,(SELECT name FROM room_member WHERE room=NEW.room AND uid=NEW.sender),'🎁 '||NEW.gift||' · '||NEW.cost||' 💎 → '||(SELECT name FROM room_member WHERE room=NEW.room AND uid=NEW.host)); END`
@@ -120,6 +124,7 @@ export function diamondBalance(mobile, storeOnly = false) {
     - (SELECT COALESCE(SUM(cost),0) FROM (
       SELECT g.sender,g.cost FROM paid_room_gift g WHERE (${giftWalletScope})='${scope}'
       UNION ALL SELECT c.uid,c.cost FROM game_cosmetic_purchase c WHERE (${cosmeticScope})='${scope}'
+      ${mobile?'UNION ALL SELECT uid,diamonds FROM owner_diamond_deduction':''}
     ) WHERE sender=?)`;
 }
 export const paidBalance=diamondBalance(false);

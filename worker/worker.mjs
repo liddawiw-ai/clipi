@@ -261,7 +261,7 @@ export default {
         if(!mobile)return json({error:'غير مصرح'},403);
         return phoneTrialGrant(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       }
-      if (['ownerDiamondLookup','ownerDiamondRecharge','ownerDiamondHistory'].includes(input?.op)) {
+      if (['ownerDiamondLookup','ownerDiamondRecharge','ownerDiamondHistory','ownerDiamondDeductionLookup','ownerDiamondDeduct','ownerDiamondDeductionHistory'].includes(input?.op)) {
         if (!mobile || !nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)) return json({error:'غير مصرح'},403);
         return ownerDiamondRecharge(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       }
