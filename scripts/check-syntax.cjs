@@ -19,6 +19,8 @@ function checkJavaScript(filename, options = {}) {
 const app = checkJavaScript('App.js', {jsx: true});
 checkJavaScript("storeBilling.js");
 checkJavaScript("DiamondShop.js",{jsx:true});
+checkJavaScript('MyAgencyScreen.js', {jsx: true});
+checkJavaScript('AgencyBroadcastDetails.js', {jsx: true});
 checkJavaScript("PayoutPicker.js",{jsx:true});
 checkJavaScript("functions/cashPayout.js");
 checkJavaScript("ClipiCollection.js", {jsx: true});

@@ -106,4 +106,7 @@ assert(source.includes('setPayoutDrafts([]);setPayoutAccount(\'\');setPayoutHold
 assert(source.includes('setSpent(0);setReceived(0);setSupportLog([]);'),'Account switch must clear local support history');
 assert(source.includes('setBalance({welcome:WELCOME,purchased:0,owner:0});'),'Account switch must reset local demo diamonds');
 assert(source.includes("activeRoom?.id&&user?.uid&&<View"),'Room must not render without an active room and signed-in user');
+assert(source.includes("label:appText('وكالتي'),onPress:()=>go('myAgency')")&&
+  source.includes("<MyAgencyScreen key={user.uid} request={supportRequest}/>"),
+  'The Android profile must link to My Agency');
 console.log('Clipi release guards passed (static assertions only).');

@@ -19,6 +19,7 @@ import WelcomeScreen from './WelcomeScreen';
 import ProfileGames from './ProfileGames';
 import TrialWallet from './TrialWallet';
 import AgencyScreen from './AgencyScreen';
+import MyAgencyScreen from './MyAgencyScreen';
 import {RoomEntrance,useRoomEntrances} from './RoomEntrance';
 import {ShortVideoHome,ShortUpload} from './ShortVideoHome';
 import ProfileShorts from './ProfileShorts';
@@ -2812,6 +2813,9 @@ export default function App(){
     <ProfileShorts header={<AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>} playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid}/>
   </HubScreen>;
   if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:back}} dock={nav()}><ProfileGames key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
+  if(page==='myAgency')return <HubScreen title={appText('وكالتي')} action={{label:menu.back,onPress:back}} dock={nav()}>
+    <MyAgencyScreen key={user.uid} request={supportRequest}/>
+  </HubScreen>;
   if(page==='agencies'||(page==='liveHostAgencies'&&canOpenOwnerAgencies)){
     const index=page==='agencies';
     function openOwnerAgency(destination){
@@ -2839,6 +2843,7 @@ export default function App(){
         ...(DIRECT_ANDROID&&supervision?.rechargeAgent?[{icon:'💎',label:appText(supervision.manage?'شحن الألماس للزبائن':'شحن الألماس'),onPress:()=>go('rechargeAgentTransfer')}]:[]),
         {icon:'◷',label:appText('سجل المشاهدة'),onPress:()=>go('watchHistory')},
         {icon:'♧',label:menu.agencies,onPress:()=>go('agencies')},
+        {icon:'♧',label:appText('وكالتي'),onPress:()=>go('myAgency')},
         {icon:'◇',label:menu.wallet,onPress:()=>go('wallet')},
         {icon:'♛',label:appText('العضوية الملكية'),onPress:()=>go('vipBenefits')},
         {icon:'✧',label:appText('خدمات كليبي'),onPress:()=>go('premiumBenefits')},

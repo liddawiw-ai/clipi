@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: Share trial diamonds between the vegetable wheel and trial gifts
+      message: Add My Agency to Android profiles
       upload_sentry_sourcemaps: false
     hooks:
       before_update:
