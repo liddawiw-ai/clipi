@@ -1,3 +1,4 @@
+import {startVideoPreview} from './video-broadcast-startup.mjs';
 import {ClipiSearch,ActivityList} from './DiscoveryScreens';
 import {stopShortPlayback} from './short-playback.mjs';
 import {communityPath} from './community-path.mjs';
@@ -47,7 +48,7 @@ import {choosePhoto} from './photo';
 import {Image} from 'react-native';
 import {useRoomSession} from './useRoomSession';
 import React,{useEffect,useRef,useState,useSyncExternalStore} from 'react';
-import {View,Text,TextInput,TouchableOpacity,ScrollView,StyleSheet,Alert,Animated,BackHandler,Keyboard,KeyboardAvoidingView,Platform,SafeAreaView,StatusBar,Dimensions,useWindowDimensions,Easing,Share,Modal,InteractionManager,Linking} from 'react-native';
+import {View,Text,TextInput,TouchableOpacity,ScrollView,StyleSheet,Alert,Animated,BackHandler,Keyboard,KeyboardAvoidingView,Platform,SafeAreaView,StatusBar,Dimensions,useWindowDimensions,Easing,Share,Modal,InteractionManager,Linking,PermissionsAndroid} from 'react-native';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 import {SafeAreaProvider, SafeAreaView as InsetsView} from 'react-native-safe-area-context';
@@ -62,8 +63,8 @@ function loadRoomMediaRuntime(){
   if(!roomMediaRuntime){
     const livekit=require('@livekit/react-native');
     livekit.registerGlobals();
-    const {AudioPresets,ConnectionState,Track}=require('livekit-client');
-    roomMediaRuntime={...livekit,ConnectionState,Track,voiceRoomOptions:{publishDefaults:{audioPreset:AudioPresets.speech,red:true}}};
+    const {AudioPresets,ConnectionState,Track,createLocalVideoTrack}=require('livekit-client');
+    roomMediaRuntime={...livekit,ConnectionState,Track,createLocalVideoTrack,voiceRoomOptions:{publishDefaults:{audioPreset:AudioPresets.speech,red:true}}};
   }
   return roomMediaRuntime;
 }
@@ -657,16 +658,31 @@ function RoomMicrophones({room,people=[],participants=[],lockedSlots=[],allMicsL
   return <>{renderMic(0)}<View style={S.seatGrid}>{Array.from({length:AUDIO_GUEST_SEATS},(_,i)=>renderMic(i+1))}</View></>;
 }
 
+async function androidVideoPermissions(){
+  const {CAMERA,RECORD_AUDIO}=PermissionsAndroid.PERMISSIONS;
+  const result=await PermissionsAndroid.requestMultiple([CAMERA,RECORD_AUDIO]);
+  const granted=PermissionsAndroid.RESULTS.GRANTED;
+  return {camera:result[CAMERA]===granted,mic:result[RECORD_AUDIO]===granted};
+}
+
+function BroadcastPreview({startup}){
+  const track=useSyncExternalStore(startup.subscribe,startup.getSnapshot);
+  if(!track)return null;
+  const {VideoView}=loadRoomMediaRuntime();
+  return <VideoView videoTrack={track} style={StyleSheet.absoluteFillObject}/>;
+}
+
 function OpeningRoomStage({room,onBack,error}){
   const audio=room.type==='audio';
     return <View testID="room-opening-stage" style={[S.room,{backgroundColor:audio?theme.canvas:theme.ink}]}>
       {audio&&<GoldFrame stage tone="audioRoom"/>}
+      {room.startup&&<BroadcastPreview startup={room.startup}/>}
       <View style={S.roomTopRow}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText('رجوع')} style={S.roomMenuTrigger} onPress={onBack}><Text style={[S.roomControlGlyph,!audio&&S.onVideo]}>✕</Text></TouchableOpacity>
         <Text numberOfLines={1} style={[S.roomName,!audio&&S.onVideo]}>{room.name}</Text>
       </View>
       {audio&&<RoomMicrophones room={room}/>}
-      {!!error&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{error}</Text>}
+      {(error||room.startup)&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{error||appText('جارٍ الاتصال بالبث…')}</Text>}
     </View>;
 }
 
@@ -678,7 +694,7 @@ function RoomMedia(props){
   useEffect(()=>{
     if(!MEDIA_CONFIGURED)return;
     let mounted=true,startedAudio=null;
-    const task=InteractionManager.runAfterInteractions(()=>{
+    const start=()=>{
       void scheduleAudioSession(async()=>{
         if(!mounted)return;
         const media=loadRoomMediaRuntime();
@@ -695,10 +711,12 @@ function RoomMedia(props){
         await startedAudio.startAudioSession();
         if(mounted)setRuntime(media);
       }).catch(()=>{if(mounted)setError(appText('تعذر بدء جلسة الصوت'));});
-    });
+    };
+    const task=audio||Platform.OS!=='android'?InteractionManager.runAfterInteractions(start):null;
+    if(!task)start();
     return()=>{
       mounted=false;
-      task.cancel();
+      task?.cancel();
       if(startedAudio)void scheduleAudioSession(()=>startedAudio.stopAudioSession());
     };
   },[attempt,audio]);
@@ -706,10 +724,12 @@ function RoomMedia(props){
   if(!MEDIA_CONFIGURED)return <Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{appText("عنوان خدمة البث غير مضبوط")}</Text>;
   if(error)return <>{seats}<View style={mediaStyles.notice}><Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{error}</Text>
     <Small title={appText("إعادة الاتصال")} onPress={()=>{setError('');setAttempt(value=>value+1)}}/></View></>;
-  if(!runtime)return seats;
-  return <RoomFailureBoundary label={appText("الصوت والفيديو")}>
-    <RoomMediaSession key={String(props.canPublish)+':'+String(props.mediaRevision)} {...props} runtime={runtime}/>
-  </RoomFailureBoundary>;
+  return <>
+    {props.canPublish&&props.room.startup&&<BroadcastPreview startup={props.room.startup}/>}
+    {runtime?<RoomFailureBoundary label={appText("الصوت والفيديو")}>
+      <RoomMediaSession key={String(props.canPublish)+':'+String(props.mediaRevision)} {...props} runtime={runtime}/>
+    </RoomFailureBoundary>:seats}
+  </>;
 }
 
 // Seat changes replace the LiveKit connection while preserving the native audio route.
@@ -790,6 +810,35 @@ function ConnectedMedia({onMediaControls,room,canPublish,guestMedia,audio,blocke
     pending.current=true;
     setBusy(true);
     let active=true;
+    const startup=room.startup;
+    if(startup){
+      const startMic=async()=>{
+        if(!micAllowed)return;
+        if(!(await startup.permissions).mic)throw Error('Microphone permission denied');
+        if(active)await localParticipant.setMicrophoneEnabled(true);
+      };
+      const startCamera=async()=>{
+        if(!cameraAllowed){startup.close();return;}
+        if(!(await startup.permissions).camera)throw Error('Camera permission denied');
+        await startup.ready;
+        if(!active)return;
+        const preview=startup.getSnapshot();
+        if(!preview){await localParticipant.setCameraEnabled(true,{facingMode:'user'});return;}
+        try{
+          await localParticipant.publishTrack(preview,{source:Track.Source.Camera});
+          startup.close({published:true});
+        }catch(error){
+          startup.close();
+          throw error;
+        }
+      };
+      void Promise.allSettled([startMic(),startCamera()]).then(results=>{
+        pending.current=false;
+        setBusy(false);
+        if(active&&results.some(result=>result.status==='rejected'))setDeviceIssue(appText('تحقق من أذونات الكاميرا والميكروفون.'));
+      });
+      return()=>{active=false;};
+    }
     (async()=>{
       let failed=false;
       try{if(micAllowed&&(!guestMedia||guestMedia.mic))await localParticipant.setMicrophoneEnabled(true);}
@@ -804,7 +853,7 @@ function ConnectedMedia({onMediaControls,room,canPublish,guestMedia,audio,blocke
       setBusy(false);
     });
     return()=>{active=false;};
-  },[canPublish,state,audio,localParticipant,guestMedia,micAllowed,cameraAllowed]);
+  },[canPublish,state,audio,localParticipant,guestMedia,micAllowed,cameraAllowed,room.startup,Track]);
   async function toggle(source, enabled){
     if(state!==ConnectionState.Connected||pending.current||(source==='camera'?!cameraAllowed:!micAllowed))return;
     pending.current=true;
@@ -853,7 +902,7 @@ function ConnectedMedia({onMediaControls,room,canPublish,guestMedia,audio,blocke
     {!audio&&showingHost&&<VideoTrack trackRef={camera} style={StyleSheet.absoluteFillObject}/>}
     {!audio&&!pkHost&&guestCamera&&<View pointerEvents="none" style={mediaStyles.guest}><VideoTrack trackRef={guestCamera} style={StyleSheet.absoluteFillObject}/></View>}
     {audio?<RoomMicrophones {...{room,people,participants,lockedSlots,allMicsLocked,onSeat,gameSeats}} micOn={isMicrophoneEnabled} toggleMic={()=>toggle('microphone')}/>:
-      state===ConnectionState.Connected&&(pkHost
+      state===ConnectionState.Connected&&(!room.startup||!busy)&&(pkHost
         ?!showingHost&&<PkCameraOff name={pkHost.name} avatar={hostBlocked?null:pkHost.avatar}/>
         :!camera&&<Text style={[mediaStyles.status,mediaStyles.videoStatus]}>{appText("كاميرا المضيف مغلقة")}</Text>)}
     {!!deviceIssue&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{deviceIssue}</Text>}
@@ -871,6 +920,7 @@ const mediaStyles=StyleSheet.create({
 const RoomHeader=Platform.OS==='ios'?SafeAreaView:View;
 
 function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHostProfile,userId,username,avatar,equipped,diamonds,onBet,onCredit,onExit,onMinimize,onWallet,onShop,minimized}){
+  useEffect(()=>()=>room.startup?.close(),[room.startup]);
   const [gamePanel,setGamePanel]=useState(null);
   const [micBottom,setMicBottom]=useState(0);
   const [roomHeight,setRoomHeight]=useState(0);
@@ -1958,7 +2008,10 @@ export default function App(){
   const creatingRoom=useRef(null);
   const [openingRoom,setOpeningRoom]=useState(null);
   function leaveOpeningRoom(){
-    if(creatingRoom.current)creatingRoom.current.cancelled=true;
+    if(creatingRoom.current){
+      creatingRoom.current.cancelled=true;
+      creatingRoom.current.startup?.close();
+    }
     setOpeningRoom(null);
   }
   const [discoveryFilter,setDiscoveryFilter]=useState('all');
@@ -2433,6 +2486,12 @@ export default function App(){
     const host=(broadcastName.trim()||name?.trim()||user.displayName?.trim()||'Clipi').slice(0,35);
     const label=(title.trim()||host).slice(0,55);
     const opening={name:label,type:kind,cancelled:false};
+    if(Platform.OS==='android'&&kind==='video'&&!activeRoom&&MEDIA_CONFIGURED){
+      opening.startup=startVideoPreview(androidVideoPermissions,
+        ()=>loadRoomMediaRuntime().createLocalVideoTrack({facingMode:'user'}),
+        ()=>!opening.cancelled&&auth().currentUser?.uid===user.uid);
+    }
+    let entered=false;
     creatingRoom.current=opening;setOpeningRoom(opening);setBusy(true);
     try{
       await supportRequest('supervisorStart');
@@ -2451,7 +2510,8 @@ export default function App(){
       }
       setOpeningRoom(null);
       setInviteRoomId(inviteAll?room.id:null);setInviteAll(false);setBroadcastName('');
-      enterRoom({...room,initialGame:kind==='audio'?draftGame:null});setDraftGame(null);
+      enterRoom({...room,startup:opening.startup,initialGame:kind==='audio'?draftGame:null});
+      entered=true;setDraftGame(null);
       const notice=message=>setActiveRoom(current=>current?.id===room.id?{...current,entryNotice:message}:current);
       void assignDraftCover(room.id).catch(()=>notice(appText('تعذّر حفظ غلاف البث')));
       if(!previous){
@@ -2460,7 +2520,10 @@ export default function App(){
       }
     }catch(e){
       if(!opening.cancelled&&auth().currentUser?.uid===user.uid)setOpeningRoom({...opening,error:uiError(e)});
-    }finally{creatingRoom.current=null;setBusy(false)}
+    }finally{
+      if(!entered)opening.startup?.close();
+      creatingRoom.current=null;setBusy(false);
+    }
   }
   function openHostProfile(uid,hostName,photo){
     setRoomProfileUid(uid);setMini(true);

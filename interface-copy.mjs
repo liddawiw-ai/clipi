@@ -162,6 +162,7 @@ export const english = {
   "السماح بكاميرا الضيف": "Allow guest camera",
   "كتم ميكروفون الضيف": "Mute guest microphone",
   "السماح بميكروفون الضيف": "Allow guest microphone",
+  "جارٍ الاتصال بالبث…": "Connecting to the live stream…",
   "إنهاء تحدي PK": "End PK challenge",
   "إنهاء اتصال الضيف": "End guest call",
   "سيبقى الضيف في البث كمشاهد.": "The guest will stay in the live as a viewer.",
