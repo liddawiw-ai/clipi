@@ -1,3 +1,5 @@
+import {enforceAccountSuspension} from './account-suspension';
+import AccountModeration from './AccountModeration';
 import AndroidAppUpdate,{getAndroidUpdates} from './AndroidAppUpdate';
 import {startVideoPreview} from './video-broadcast-startup.mjs';
 import {ClipiSearch,ActivityList} from './DiscoveryScreens';
@@ -611,6 +613,7 @@ async function mediaRequest(path,body,signal,appCheckToken){
   });
   const result=await (response.ok?response.json():response.json().catch(()=>({})));
   requireSameAccount();
+  if(!response.ok)enforceAccountSuspension(result,user);
   if(!response.ok)throw Object.assign(new Error(appText(result.error)||appText('تعذّر الاتصال بالخدمة (')+response.status+')'),{status:response.status});
   return result;
 }
@@ -2930,8 +2933,15 @@ export default function App(){
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
   </HubScreen>;
   if(page==='gifts')return layout(appText('الهدايا'),<><Text style={S.muted}>{appText("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><View style={S.giftGrid}>{GIFTS.map((g,i)=><View key={i} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{g[1]}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View><Btn title={appText("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
+  const canModerateAccounts=Platform.OS==='android'&&!!(supervision?.manage||supervision?.supervise);
+  if(canModerateAccounts&&(page==='accountModeration'||(page==='profileModeration'&&shortAuthor)))
+    return <HubScreen title={appText('إدارة حسابات كليبي')} action={{label:menu.back,onPress:back}} dock={nav()}>
+      <AccountModeration key={page==='profileModeration'?shortAuthor.uid:'directory'} target={page==='profileModeration'?shortAuthor:null}
+        request={supportRequest} newId={Crypto.randomUUID}/>
+    </HubScreen>;
   if(page==='shortAuthor' && shortAuthor)return <HubScreen scrollable={false} title={shortAuthor.name} action={{label:appText('رجوع'),onPress:backFromPerson}} dock={nav()}>
-    <ProfileShorts header={<AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>} playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid}/>
+    <ProfileShorts header={<><AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>
+      {canModerateAccounts&&shortAuthor.uid!==user.uid&&<HubRows items={[{label:appText('إدارة الحساب'),onPress:()=>go('profileModeration')}]}/>}</>} playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid}/>
   </HubScreen>;
   if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:back}} dock={nav()}><ProfileGames key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
   if(page==='myAgency')return <HubScreen title={appText('وكالتي')} action={{label:menu.back,onPress:back}} dock={nav()}>
@@ -2992,6 +3002,7 @@ export default function App(){
       mode={page==='ownerDiamondDeduct'?'deduct':page==='ownerTrialRecharge'?'trial':'owner'} allowFundingChoice={ANDROID_TRIAL_DIAMONDS&&page!=='ownerDiamondDeduct'}
       request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
   if(page==='supervisors'&&(supervision?.manage||supervision?.supervise))return <HubScreen title={appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')} action={{label:menu.back,onPress:()=>go('accountSettings')}} dock={nav()}>
+    {canModerateAccounts&&<HubRows items={[{label:appText('إدارة حسابات كليبي'),onPress:()=>go('accountModeration')}]}/>}
     {supervision.manage&&<HubRows items={[
       {label:appText(ANDROID_TRIAL_DIAMONDS?'شحن ألماس حقيقي':'شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')},
       ...(ANDROID_TRIAL_DIAMONDS?[{label:appText('منح ألماس تجريبي'),onPress:()=>go('ownerTrialRecharge')},
@@ -3011,6 +3022,7 @@ export default function App(){
 
       <HubRows items={[
         ...(supervision?.manage||supervision?.supervise?[{label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')+(supervision.unread?' · '+supervision.unread:''),onPress:()=>go('supervisors')}]:[]),
+        ...(canModerateAccounts?[{label:appText('إدارة حسابات كليبي'),onPress:()=>go('accountModeration')}]:[]),
         ...(supervision?.failed?[{label:appText('تحديث صلاحيات الحساب'),onPress:retryAccess}]:[]),
         {label:menu.edit,onPress:()=>{
           const uid=user.uid;nameStyleChanged.current=false;setNameStyle(defaultNameStyle);go('profileEdit');

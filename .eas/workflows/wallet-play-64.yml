@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: Speed up live video and gifts and keep wheel results visible
+      message: Add direct platform account moderation
       upload_sentry_sourcemaps: false
     hooks:
       before_update:

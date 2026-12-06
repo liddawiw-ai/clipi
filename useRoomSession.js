@@ -1,3 +1,4 @@
+import {enforceAccountSuspension} from './account-suspension';
 import {communityPath} from './community-path.mjs';
 import {uiError,ui as appText} from './interface-language.mjs';
 import {equippedEntrance,incomingEntries} from './entranceStyles.mjs';
@@ -19,7 +20,8 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
   tableRevision.current=state?.audioTable?.rev??0;
   async function act(op,extra={}){
     const index=++sequence.current;
-    const token=await auth().currentUser?.getIdToken();
+    const user=auth().currentUser;
+    const token=await user?.getIdToken();
     const gift=op==='paidGift'||op==='phoneTrialGift';
     const controller=gift?new AbortController():null;
     const timer=controller&&setTimeout(()=>controller.abort(),15000);
@@ -29,6 +31,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
       data=await response.json();
     }finally{if(timer)clearTimeout(timer)}
     if(!response.ok){
+      enforceAccountSuspension(data,user);
       if(alive.current){
         if(data.pinRequired)setPinRequired(true);
         if(op==='poll'&&[403,404].includes(response.status)){current.current.onExit(appText(data.error));return}
