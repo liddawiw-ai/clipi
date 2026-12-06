@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: Show a dedicated self-gift action for room hosts
+      message: Add owner-only diamond recharge for Clipi mobile accounts
       upload_sentry_sourcemaps: false
     hooks:
       before_update:
