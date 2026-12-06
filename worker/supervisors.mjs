@@ -9,6 +9,11 @@ export const supervisorSchema=[
   'CREATE TABLE IF NOT EXISTS platform_supervisor(uid TEXT PRIMARY KEY, assigned_by TEXT NOT NULL, assigned_at INTEGER NOT NULL)',
   `CREATE TABLE IF NOT EXISTS supervisor_event(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,token TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,
     reason TEXT NOT NULL,case_id TEXT,room TEXT,visit TEXT,expires INTEGER,created INTEGER NOT NULL DEFAULT(unixepoch()),UNIQUE(actor,token))`,
+  `CREATE TRIGGER IF NOT EXISTS supervisor_account_freeze AFTER INSERT ON supervisor_event WHEN NEW.action='accountFreeze' BEGIN
+    INSERT INTO account_freeze(target,expires,event_id) VALUES(NEW.target,NEW.expires,NEW.id)
+    ON CONFLICT(target) DO UPDATE SET expires=excluded.expires,event_id=excluded.event_id; END`,
+  `CREATE TRIGGER IF NOT EXISTS supervisor_account_thaw AFTER INSERT ON supervisor_event WHEN NEW.action='accountThaw' BEGIN
+    DELETE FROM account_freeze WHERE target=NEW.target; END`,
   'CREATE INDEX IF NOT EXISTS supervisor_limits ON supervisor_event(target,action,expires) WHERE expires IS NOT NULL',
   'CREATE TABLE IF NOT EXISTS supervisor_notice_seen(uid TEXT PRIMARY KEY,last_id INTEGER NOT NULL)',
   `CREATE TRIGGER IF NOT EXISTS supervisor_assign AFTER INSERT ON supervisor_event WHEN NEW.action='assign' BEGIN
@@ -59,6 +64,39 @@ export async function supervisorAccount(q,actor,owner,input,json){
   const access=await supervisorAccess(q,actor,owner);
   if(input.op==='supervisorAccess')return json(access);
   if(!access.manage&&!access.supervise)return reject(json);
+  if(['supervisorAccountState','supervisorAccountAction'].includes(input.op)){
+    const {uid,number}=input;
+    if(uid!==undefined?(typeof uid!=='string'||!uid||uid.length>128):typeof number!=='string'||!/^\d{3,15}$/.test(number))return invalid(json);
+    const person=await q(`SELECT n.uid,n.number,p.name, f.event_id AS freezeId,f.expires,(SELECT actor FROM supervisor_event WHERE id=f.event_id) AS freezer,
+      EXISTS(SELECT 1 FROM case_action c WHERE c.target=n.uid AND c.action='suspend' AND c.lifted_by IS NULL) AS reportSuspended
+      FROM public_numbers n LEFT JOIN short_profile p ON p.uid=n.uid LEFT JOIN account_freeze f
+      ON f.target=n.uid AND (f.expires IS NULL OR f.expires>unixepoch())
+      WHERE ${uid===undefined?'n.number=?':'n.uid=?'} ORDER BY n.cost,n.number LIMIT 1`,uid??number).first();
+    if(!person)return json({error:'الحساب غير موجود'},404);
+    const accountOwner=await isAppOwner(q,person.uid,owner);
+    const protectedSupervisor=!access.manage&&await roomRemovalProtected(q,person.uid,owner);
+    const canAct=!accountOwner&&!protectedSupervisor&&person.uid!==actor&&(access.manage||!person.freezeId||person.freezer===actor);
+    delete person.freezer;
+    if(input.op==='supervisorAccountState')return json({person,canAct});
+    if(!canAct)return reject(json);
+    const {action,token,hours}=input;
+    const reason=reasonOf(input),freeze=action==='accountFreeze';
+    if(uid===undefined||!validToken(token)||!reason||reason.length>400||
+      (freeze?![24,168,720,null].includes(hours):action!=='accountThaw'))return invalid(json);
+    const duration=freeze?(hours??0):0;
+    await q(`INSERT INTO supervisor_event(actor,token,action,target,reason,expires)
+      SELECT ?,?,?,n.uid,?,CASE WHEN ?>0 THEN unixepoch()+?*3600 END FROM public_numbers n
+      WHERE n.number=? AND n.uid=? AND n.uid<>? AND n.uid<>coalesce(?,char(0))
+        AND NOT EXISTS(SELECT 1 FROM clipi_app_owner o WHERE o.uid=n.uid)
+        AND (${ownerGate} OR (${roleGate} AND NOT EXISTS(SELECT 1 FROM platform_supervisor s WHERE s.uid=n.uid)))
+        AND (NOT EXISTS(SELECT 1 FROM account_freeze f JOIN supervisor_event e ON e.id=f.event_id
+          WHERE f.target=n.uid AND (f.expires IS NULL OR f.expires>unixepoch()) AND e.actor<>?) OR ${ownerGate})
+        AND (?='accountFreeze' OR EXISTS(SELECT 1 FROM account_freeze f WHERE f.target=n.uid))
+      ON CONFLICT(actor,token) DO NOTHING`,actor,token,action,reason,duration,duration,person.number,uid,actor,owner??null,actor,owner??null,actor,actor,actor,actor,owner??null,actor,action).run();
+    const event=await q('SELECT id FROM supervisor_event WHERE actor=? AND token=? AND target=? AND action=? AND reason=? AND COALESCE(expires-created,0)=?',
+      actor,token,uid,action,reason,duration*3600).first();
+    return event?json({ok:true,eventId:event.id}):conflict(json);
+  }
   if(input.op==='supervisorQueue'){
     const cases=await q(`SELECT c.id,c.kind,c.detail,c.created,e.target,e.clip,e.excerpt,e.media,
       EXISTS(SELECT 1 FROM case_action a WHERE a.case_id=c.id AND a.action='hide') AS hidden,

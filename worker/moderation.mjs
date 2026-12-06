@@ -1,6 +1,7 @@
 import {isAppOwner} from './app-owners.mjs';
 
 export const moderationSchema=[
+  'CREATE TABLE IF NOT EXISTS account_freeze(target TEXT PRIMARY KEY,expires INTEGER,event_id INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS case_evidence(case_id TEXT PRIMARY KEY, target TEXT NOT NULL, clip TEXT, nonce TEXT, excerpt TEXT, media TEXT)',
   `CREATE TABLE IF NOT EXISTS case_action(case_id TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, clip TEXT, nonce TEXT,
     actor TEXT NOT NULL, created INTEGER NOT NULL, lifted_by TEXT, sessions_synced INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(case_id,action))`,
@@ -9,8 +10,14 @@ export const moderationSchema=[
 ];
 export const suspendedMessage='حسابك موقوف بقرار من إدارة كليبي';
 export const suspensionResponse=json=>json({code:'ACCOUNT_SUSPENDED',error:suspendedMessage},403);
+export async function suspendedAccounts(q,...uids){
+  const placeholders=uids.map(()=>'?').join(',');
+  const {results}=await q(`SELECT target FROM case_action WHERE action='suspend' AND lifted_by IS NULL AND target IN (${placeholders})
+    UNION SELECT target FROM account_freeze WHERE (expires IS NULL OR expires>unixepoch()) AND target IN (${placeholders})`,...uids,...uids).all();
+  return results.map(row=>row.target);
+}
 export async function isSuspended(q,uid){
-  return !!await q("SELECT 1 FROM case_action WHERE action='suspend' AND target=? AND lifted_by IS NULL LIMIT 1",uid).first();
+  return (await suspendedAccounts(q,uid)).length>0;
 }
 
 const roomKinds=new Set(['room','message','participant']);

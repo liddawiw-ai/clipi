@@ -52,6 +52,33 @@ test('Pi and mobile supervisor assignment, scoped actions, auditable decisions a
   assert.equal((await mutate(second,true)).ok,true);
   assert.equal((await account(mod,'supervisorAccess')).supervise,true);
   assert.equal((await account(mod,'supervisorRoster')).status,403);
+  const moderated='test-managed-account';
+  q("INSERT INTO public_numbers VALUES('1000003',?,0)",moderated).run();
+  const {supervisorAccount}=await import('./supervisors.mjs');
+  const {isSuspended}=await import('./moderation.mjs');
+  const action=(who,uid,fields)=>supervisorAccount(q,who,owner,{uid,op:'supervisorAccountAction',
+    action:'accountFreeze',hours:24,reason:'Recorded policy violation',token:crypto.randomUUID(),...fields},
+    (body,status=200)=>({body,status}));
+  assert.equal((await account(mod,'supervisorAccountState',{number:'1000003'})).person.uid,moderated);
+  assert.equal((await action(reporter,moderated)).status,403);
+  assert.equal((await action(mod,second)).status,403);
+  assert.equal((await action(second,moderated,{hours:2})).status,400);
+  const tokenForFreeze=crypto.randomUUID();
+  const frozen=await action(mod,moderated,{token:tokenForFreeze});
+  assert.equal(frozen.status,200);
+  assert.deepEqual(await action(mod,moderated,{token:tokenForFreeze}),frozen);
+  assert.equal(await isSuspended(q,moderated),true);
+  assert.equal((await action(second,moderated,{hours:null})).status,200);
+  assert.equal((await action(mod,moderated,{action:'accountThaw'})).status,403);
+  assert.equal((await action(second,moderated,{action:'accountThaw'})).status,200);
+  assert.equal(await isSuspended(q,moderated),false);
+  for(const hours of [168,720]){
+    assert.equal((await action(second,moderated,{hours})).status,200);
+    const freeze=await q('SELECT expires,event_id FROM account_freeze WHERE target=?',moderated).first();
+    assert.equal((await q('SELECT expires-created AS seconds FROM supervisor_event WHERE id=?',freeze.event_id).first()).seconds,hours*3600);
+    await q('UPDATE account_freeze SET expires=unixepoch()-1 WHERE target=?',moderated).run();
+    assert.equal(await isSuspended(q,moderated),false);
+  }
   const recharge={number:'1000001',uid:mod,diamonds:670,nonce:crypto.randomUUID()};
   assert.equal((await account(mod,'ownerDiamondRecharge',recharge)).status,403);
   assert.equal((await account(owner,'ownerDiamondRecharge',recharge)).status,403);

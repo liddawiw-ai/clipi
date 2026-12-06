@@ -14,7 +14,7 @@ import {hasRechargeAgentAccess,rechargeAgentAccess} from './recharge-agent-acces
 import {rechargeAgentAccount} from './recharge-agents.mjs';
 import {standardNumber} from './identity.mjs';
 import {supervisorAccount,hasLimit,limitedComment,limitedLive,protectedRoomParticipant,roomRemovalProtected} from './supervisors.mjs';
-import {isSuspended,suspensionResponse} from './moderation.mjs';
+import {isSuspended,suspendedAccounts,suspensionResponse} from './moderation.mjs';
 import {entranceFiles,entranceAsset} from '../pi-web/entrance-scenes.mjs';
 import {premiumAccount,premiumAppearance} from './premium.mjs';
 import {verifiedPlayer} from './verified-play.mjs';
@@ -238,6 +238,24 @@ export default {
         const standard=await standardNumber(qAccount,uid);
         const selected=await qAccount('SELECT number FROM selected_number WHERE uid=?',uid).first();
         return json({...await result.json(),number:selected?.number||standard?.number,rechargeAgent:await hasRechargeAgentAccess(qAccount,uid)});
+      }
+      if(['supervisorAccountState','supervisorAccountAction'].includes(input?.op)){
+        if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))return json({error:'غير مصرح'},403);
+        const result=await supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+        if(result.ok&&input.action==='accountFreeze'){
+          const {eventId}=await result.clone().json();
+          const current=await qAccount('SELECT target FROM account_freeze WHERE target=? AND event_id=? AND (expires IS NULL OR expires>unixepoch())',input.uid,eventId).first();
+          if(current){
+            const sessions=await qAccount('SELECT room FROM room_member WHERE uid=? AND seen>=unixepoch()-90',current.target).all();
+            const terminate=Promise.allSettled([
+              revokeAccountSessions(env,current.target),
+              ...sessions.results.map(({room})=>removeParticipant(env,'clipi:web:'+room,current.target,uid)),
+            ]);
+            const closed=await terminate;
+            return json({ok:true,eventId,sessionsSynced:closed.every(item=>item.status==='fulfilled')});
+          }
+        }
+        return result;
       }
       if(typeof input?.op==='string'&&input.op.startsWith('supervisor'))return supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       if(input?.op==='shortComment'&&await hasLimit(qAccount,uid,'limitComment'))return json({error:limitedComment},403);
@@ -577,9 +595,9 @@ export default {
           if(identity?.localId!==claims.sub)return json({error:'سجل الدخول'},401);
           if(!await admitted(q,claims.sub,identity.createdAt))return ageError('AGE_REQUIRED',json);
         }
-        const blocked=await q("SELECT DISTINCT target FROM case_action WHERE action='suspend' AND lifted_by IS NULL AND target IN (?,?)",claims.sub,fields?.ownerUid?.stringValue||'').all();
-        if(blocked.results.some(row=>row.target===claims.sub))return suspensionResponse(json);
-        if(blocked.results.length)return json({error:'انتهى البث'},404);
+        const blocked=await suspendedAccounts(q,claims.sub,fields?.ownerUid?.stringValue||'');
+        if(blocked.includes(claims.sub))return suspensionResponse(json);
+        if(blocked.length)return json({error:'انتهى البث'},404);
       }
       const type = fields?.type?.stringValue;
       const status = fields?.status?.stringValue;
