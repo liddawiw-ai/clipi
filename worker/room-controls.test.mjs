@@ -390,10 +390,25 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.equal((await act(right,'poll')).supportBalance,90);
     assert.equal((await act(viewer,'poll')).supportBalance,80);
     for(const host of [left,right])assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,0);
+    const paid=giftTo(right);
+    await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)',
+      'owner-recharge:pk-dual-paid',viewer,25,'pk-dual-paid').run();
+    assert.equal((await act(right,'paidGift',giftTo(right))).status,403);
+    const paidReceipt=await act(viewer,'paidGift',paid);
+    assert.equal(paidReceipt.status,200);
+    assert.deepEqual(await act(viewer,'paidGift',paid),paidReceipt);
+    const balances=await act(viewer,'poll',{dualGifts:true});
+    assert.equal(balances.supportBalance,80);
+    assert.equal(balances.paidSupportBalance,15);
+    assert.equal(balances.paidGiftEvents.filter(event=>event.nonce===paid.nonce).length,1);
+    assert.equal(balances.giftEvents.some(event=>event.nonce===paid.nonce),false);
+    assert.equal((await act(viewer,'poll')).paidGiftEvents,undefined);
+    assert.equal((await readPhoneGiftEarnings(q,right,false)).hostUnits,700);
+    await expectScores(10,30);
     assert.equal((await act(right,'pkEnd',{id:challenge.id})).status,200);
-    await expectScores(10,20);
     assert.equal((await act(right,'phoneTrialGift',giftTo(right))).status,409);
     const rematch=(await act(left,'pkInvite',{targetRoom:'trial-pk-right'})).challenge;
+    await q('UPDATE pk_gift_clock SET stamp=0 WHERE nonce=?',paid.nonce).run();
     assert.equal((await act(right,'pkAccept',{id:rematch.id})).status,200);
     await expectScores(0,0);
   });
