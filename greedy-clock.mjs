@@ -7,7 +7,7 @@ export function createRoundClock(readMonotonic = () => performance.now(), fallba
       const start = readMonotonic();
       const server = await fetchTime();
       const end = readMonotonic();
-      if (Number.isSafeInteger(server) && server > 0 && end - start < 2000) {
+      if (Number.isSafeInteger(server) && server > 0 && end - start < (offset === null ? 10000 : 2000)) {
         offset = server - (start + end) / 2;
       }
     },

@@ -6,7 +6,7 @@ import {AppState} from 'react-native';
 import auth from '@react-native-firebase/auth';
 import {randomUUID} from 'expo-crypto';
 
-export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,initialGame,minimized,trialGifts=false){
+export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,initialGame,minimized,trialGifts=false,fastVideoJoin=false){
   const [session]=useState(()=>randomUUID());
   const [state,setState]=useState(null),[error,setError]=useState(''),[pinRequired,setPinRequired]=useState(false);
   const current=useRef({onEntry,onExit,username,equipped,avatar});
@@ -25,7 +25,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     const timer=controller&&setTimeout(()=>controller.abort(),15000);
     let response,data;
     try{
-      response=await fetch('https://clipi-mainnet.liddawiw.workers.dev'+communityPath('/room-control',{op}),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,roomId,session,trialGifts,dualGifts:trialGifts,...extra}),signal:controller?.signal});
+      response=await fetch('https://clipi-mainnet.liddawiw.workers.dev'+communityPath('/room-control',{op}),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,roomId,session,trialGifts,dualGifts:trialGifts,quickGifts:trialGifts,...extra}),signal:controller?.signal});
       data=await response.json();
     }finally{if(timer)clearTimeout(timer)}
     if(!response.ok){
@@ -59,7 +59,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     if(!alive.current||!data.people||index<lastApplied.current)return data;
     lastApplied.current=index;
     const {known:next,arrivals}=incomingEntries(known.current,data.people,auth().currentUser?.uid);
-    known.current=next;
+    if(!data.bootstrap)known.current=next;
     if(data.pk?.state==='finished')endedPkIds.current.add(data.pk.id);
     const snapshot=endedPkIds.current.has(data.pk?.id)?{...data,pk:null}:data;
     setState(previous=>(previous?.audioTable?.rev??0)>(data.audioTable?.rev??0)
@@ -75,7 +75,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     joinLock.current=true;
     setJoining(true);
     try{
-      await act('join',{pin,initialGame,avatar:current.current.avatar,name:current.current.username,frame:!!current.current.equipped.frame,ride:equippedEntrance(current.current.equipped)});
+      await act('join',{pin,initialGame,fastVideoJoin,avatar:current.current.avatar,name:current.current.username,frame:!!current.current.equipped.frame,ride:equippedEntrance(current.current.equipped)});
     }catch(error){if(alive.current)setError(uiError(error))}
     finally{joinLock.current=false;if(alive.current)setJoining(false)}
   }
@@ -92,7 +92,8 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
       try{await act('poll')}catch(e){if(!stopped)setError(uiError(e))}
       if(!stopped)timer=setTimeout(poll,3500);
     }
-    timer=setTimeout(poll,3500);
+    if(state.bootstrap)void poll();
+    else timer=setTimeout(poll,3500);
     return()=>{stopped=true;clearTimeout(timer)};
   },[roomId,joined]);
   const table=state?.audioTable;

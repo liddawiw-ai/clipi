@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: facebook-direct-63
-      message: Add an owner action to deduct real diamonds
+      message: Speed up live video and gifts and keep wheel results visible
       upload_sentry_sourcemaps: false
     hooks:
       before_update:
