@@ -6,7 +6,7 @@ import {AppState} from 'react-native';
 import auth from '@react-native-firebase/auth';
 import {randomUUID} from 'expo-crypto';
 
-export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,initialGame,minimized){
+export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,initialGame,minimized,trialGifts=false){
   const [session]=useState(()=>randomUUID());
   const [state,setState]=useState(null),[error,setError]=useState(''),[pinRequired,setPinRequired]=useState(false);
   const current=useRef({onEntry,onExit,username,equipped,avatar});
@@ -18,11 +18,12 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
   async function act(op,extra={}){
     const index=++sequence.current;
     const token=await auth().currentUser?.getIdToken();
-    const controller=op==='paidGift'?new AbortController():null;
+    const gift=op==='paidGift'||op==='phoneTrialGift';
+    const controller=gift?new AbortController():null;
     const timer=controller&&setTimeout(()=>controller.abort(),15000);
     let response,data;
     try{
-      response=await fetch('https://clipi-mainnet.liddawiw.workers.dev'+communityPath('/room-control',{op}),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,roomId,session,...extra}),signal:controller?.signal});
+      response=await fetch('https://clipi-mainnet.liddawiw.workers.dev'+communityPath('/room-control',{op}),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,roomId,session,trialGifts,...extra}),signal:controller?.signal});
       data=await response.json();
     }finally{if(timer)clearTimeout(timer)}
     if(!response.ok){
@@ -32,13 +33,13 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
       }
       throw Object.assign(Error(appText(data.error)||appText('تعذّر الاتصال بالغرفة')),{status:response.status});
     }
-    const diamonds=data.senderDiamonds??data.supportBalance;
+    const diamonds=trialGifts&&data.trialGifts!==true&&data.receipt?.trial!==true?null:data.senderDiamonds??data.supportBalance;
     if(alive.current&&index>lastBalanceResponse.current&&Number.isSafeInteger(diamonds)){
       lastBalanceResponse.current=index;
       setSupportBalance(diamonds);
     }
     if(['giftRecipient','hostCard','roomAdmins','setRoomAdmin','inviteChoices','inviteFriends','inviteAtStart'].includes(op))return data;
-    if(op==='paidGift')return data.receipt;
+    if(gift)return data.receipt;
     if(op==='ludoSync'||(op==='audioMove'&&extra.tableOnly&&data.audioTable&&!data.people)){
       if(alive.current&&data.audioTable)setState(previous=>
         previous&&data.audioTable.rev>(previous.audioTable?.rev??0)?{...previous,audioTable:data.audioTable}:previous);

@@ -60,8 +60,8 @@ function loadRoomMediaRuntime(){
   if(!roomMediaRuntime){
     const livekit=require('@livekit/react-native');
     livekit.registerGlobals();
-    const {ConnectionState,Track}=require('livekit-client');
-    roomMediaRuntime={...livekit,ConnectionState,Track};
+    const {AudioPresets,ConnectionState,Track}=require('livekit-client');
+    roomMediaRuntime={...livekit,ConnectionState,Track,voiceRoomOptions:{publishDefaults:{audioPreset:AudioPresets.speech,red:true}}};
   }
   return roomMediaRuntime;
 }
@@ -81,8 +81,8 @@ const WELCOME=100,OWNER_DEMO=100000000;
 const SHOW_UNRELEASED_DEMOS=__DEV__;
 const DIRECT_ANDROID=Platform.OS==='android'&&Constants.expoConfig?.extra?.internalAndroidApk===true;
 const PLAY_STORE_TEST=Platform.OS==='android'&&Constants.expoConfig?.extra?.playStore===true;
-const ROOM_WHEEL_PRACTICE=DIRECT_ANDROID||PLAY_STORE_TEST;
-const SHOW_GREEDY_STAR=SHOW_UNRELEASED_DEMOS||ROOM_WHEEL_PRACTICE;
+const ANDROID_TRIAL_DIAMONDS=DIRECT_ANDROID||PLAY_STORE_TEST;
+const SHOW_GREEDY_STAR=SHOW_UNRELEASED_DEMOS||ANDROID_TRIAL_DIAMONDS;
 const roomWheelTitle=(rtl,practice)=>PLAY_STORE_TEST
   ?(rtl?'كريدي ستار · لعبة الخضار':'Greedy Star · Vegetable Wheel')
   :rtl?'لعبة الخضار':practice?'Vegetable Wheel':'Greedy Star';
@@ -278,8 +278,7 @@ function WindowControl({label,icon,onPress,style}){
   </TouchableOpacity>;
 }
 
-/* Global visual preview: UTC clock drives identical rounds in every room.
-   No server bets, balances, or cash rewards. Production requires authoritative backend. */
+// Shared wheel timing. Wallet-funded rounds get their balance and result from the server.
 const GLOBAL_BET_MS=30000;
 const GLOBAL_SPIN_MS=6000;
 const GLOBAL_ROUND_MS=GLOBAL_BET_MS+GLOBAL_SPIN_MS+4000;
@@ -302,9 +301,9 @@ function RoomWheelFood({index,size}){
         transform:[{translateX:(1.5-index%4)*size},{translateY:(.5-Math.floor(index/4))*size}]}}/>
   </View>;
 }
-function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRestoreRoom,roomName,diamonds,onBet,onCredit,practice=false}){
-  const roomPractice=inRoom&&practice;
-  const foods=roomPractice?roomWheelFoods:FOOD;
+function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRestoreRoom,roomName,diamonds,onBet,onCredit,practice=false,walletWheel=false}){
+  const roomWheel=inRoom&&(practice||walletWheel);
+  const foods=roomWheel?roomWheelFoods:FOOD;
   const clock=useRef(null);
   if (!clock.current) clock.current=createRoundClock();
   const roundClock=clock.current;
@@ -323,9 +322,14 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
   creditRef.current=practice?changePracticeBalance:onCredit;
   const [amount,setAmount]=useState(10);
   const [roundHistory,setRoundHistory]=useState([]);
+  const [walletRound,setWalletRound]=useState(null);
+  const [wheelIssue,setWheelIssue]=useState('');
+  const wheelSession=useRef(null);
+  const walletBetRetry=useRef(null);
   const lastRound=useRef(globalRoundAt(roundClock.now()).round);
   useEffect(()=>{
     if(!visible){
+      if(walletWheel)return;
       const bet=roundBets.current;
       if(bet.round===null||bet.settled)return;
       const resultAt=bet.round*GLOBAL_ROUND_MS+GLOBAL_BET_MS+GLOBAL_SPIN_MS;
@@ -335,9 +339,9 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
     setNow(roundClock.now());
     const tick=setInterval(()=>setNow(roundClock.now()),200);
     return ()=>clearInterval(tick);
-  },[visible,roundClock]);
+  },[visible,roundClock,walletWheel]);
   useEffect(()=>{
-    if(!visible)return;
+    if(!visible||walletWheel)return;
     const controller=new AbortController();
     async function sample(){
       try{
@@ -352,19 +356,60 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
     sample();
     const interval=setInterval(sample,30000);
     return ()=>{controller.abort();clearInterval(interval)};
-  },[visible,roundClock]);
+  },[visible,roundClock,walletWheel]);
+  useEffect(()=>{
+    if(!visible||!walletWheel)return;
+    const controller=new AbortController();
+    wheelSession.current=controller;
+    setWalletRound(null);
+    setWheelIssue('');
+    let timer;
+    async function sync(){
+      let retry=true,delay=6000;
+      try{
+        await roundClock.sync(async()=>{
+          const next=await supportRequest('phoneWheelState',{},undefined,controller.signal);
+          if(!controller.signal.aborted){
+            setWalletRound(current=>!current||next.now>=current.now?next:current);
+            setWheelIssue('');
+          }
+          return next.now;
+        });
+        if(!controller.signal.aborted){
+          const estimated=roundClock.now();
+          setNow(estimated);
+          const {elapsed}=globalRoundAt(estimated);
+          const boundary=elapsed<GLOBAL_BET_MS?GLOBAL_BET_MS:GLOBAL_ROUND_MS;
+          delay=Math.max(300,Math.min(delay,boundary-elapsed+100));
+        }
+      }catch(error){
+        if(!controller.signal.aborted)setWheelIssue(uiError(error));
+        retry=error.status!==403;
+      }finally{
+        if(retry&&!controller.signal.aborted)timer=setTimeout(sync,delay);
+      }
+    }
+    void sync();
+    return()=>{controller.abort();clearTimeout(timer);};
+  },[visible,walletWheel,roundClock]);
   const state=globalRoundAt(now);
-  const chosen=selection.round===state.round?selection.stakes:{};
+  const chosen=walletWheel?Object.fromEntries((walletRound?.bets??[]).filter(bet=>bet.round===state.round)
+    .map(bet=>[bet.sector,bet.stake])):selection.round===state.round?selection.stakes:{};
+  const canBet=state.betting&&(!walletWheel||walletRound?.round===state.round&&!wheelIssue);
   function outcomeFor(round){
     const {winner}=globalRoundAt(round*GLOBAL_ROUND_MS);
     const bets=roundBets.current;
     const stakes=bets.round===round?bets.stakes:{};
-    return roomPractice?selectRoomWheelResult(winner,stakes,roomWheelPrizeBudget):
+    return roomWheel?selectRoomWheelResult(winner,stakes,roomWheelPrizeBudget):
       {winner,payout:roomWheelPayout(stakes[winner]||0,foods[winner][2])};
   }
-  const result=state.betting?null:outcomeFor(state.round);
+  const officialOutcome=walletRound?.outcomes.find(outcome=>outcome.round===state.round);
+  const result=state.betting?null:walletWheel
+    ?(officialOutcome?.winner>=0?officialOutcome:null):outcomeFor(state.round);
   const winner=result?.winner??null;
+  const payout=walletWheel&&winner!==null?roomWheelPayout(chosen[winner]||0,foods[winner][2]):0;
   function settle(current){
+    if(walletWheel)return;
     const bets=roundBets.current;
     if(bets.round===null||bets.settled||current.round<bets.round||
       (current.round===bets.round&&current.phase!=='result'))return;
@@ -373,6 +418,7 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
     if(payout>0)creditRef.current(payout);
   }
   useEffect(()=>{
+    if(walletWheel)return;
     settle(state);
     if(state.round!==lastRound.current){
       const previousRound=state.round-1;
@@ -380,13 +426,31 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
       if(previous.winner!==null)setRoundHistory(h=>[{round:previousRound,winner:previous.winner},...h].slice(0,8));
       lastRound.current=state.round;
     }
-  },[state.round,state.phase]);
+  },[state.round,state.phase,walletWheel]);
   useEffect(()=>()=>settle(globalRoundAt(roundClock.now())),[]);
   const placingTrialBet=useRef(false);
   const choose=async i=>{
-    if(placingTrialBet.current)return;
+    if(placingTrialBet.current||!canBet)return;
     const current=globalRoundAt(roundClock.now());
     if(!current.betting||current.round!==state.round)return;
+    if(walletWheel){
+      const signal=wheelSession.current?.signal;
+      if(!signal||signal.aborted)return;
+      const key=[current.round,i,amount].join(':');
+      if(walletBetRetry.current?.key!==key)walletBetRetry.current={key,nonce:Crypto.randomUUID()};
+      const {nonce}=walletBetRetry.current;
+      placingTrialBet.current=true;
+      try{
+        const next=await supportRequest('phoneWheelBet',{round:current.round,sector:i,stake:amount,nonce},undefined,signal);
+        if(next.receipt?.nonce!==nonce)throw Error(appText('تعذّر تأكيد الرهنة.'));
+        walletBetRetry.current=null;
+        if(!signal.aborted)setWalletRound(previous=>!previous||next.now>=previous.now?next:previous);
+      }catch(error){
+        if(error.status&&error.status<500)walletBetRetry.current=null;
+        if(!signal.aborted)Alert.alert(appText('لعبة الخضار'),uiError(error));
+      }finally{placingTrialBet.current=false;}
+      return;
+    }
     settle(current);
     if(roundBets.current.round!==current.round)roundBets.current={round:current.round,stakes:{},settled:false};
     const {stakes}=roundBets.current;
@@ -420,58 +484,60 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
     return()=>animation.stop();
   },[visible,state.round,state.phase,rotation,roundClock,winner,landingAngle]);
   const sheetHeight=inRoom ? height-topEdge : Math.round(height*.52);
-  const size=Math.min(width-28,roomPractice?306:250,Math.max(142,sheetHeight-(roomPractice?176:155)));
+  const size=Math.min(width-28,roomWheel?306:250,Math.max(142,sheetHeight-(roomWheel?176:155)));
   const foodSize=size*.225,radius=size*.374,mid=size/2,centerSize=size*.34;
   const spinAngle=rotation.interpolate({inputRange:[0,2160],outputRange:['0deg','2160deg']});
   const angle=state.phase==='spinning'?spinAngle:state.phase==='result'?landingAngle+'deg':'0deg';
   const label=state.phase==='betting'?'المراهنة':state.phase==='spinning'?'الدوران':'الجولة التالية';
-  const resultLabel=winner===null
+  const resultLabel=walletWheel&&!officialOutcome
+    ? appText('بانتظار نتيجة الجولة')
+    : winner===null
     ? (isRTL()?'الجولة بلا فائز':'No winner this round')
-    : appText('الفائز: ')+appText(foods[winner][1])+' ×'+foods[winner][2];
+    : appText('الفائز: ')+appText(foods[winner][1])+' ×'+foods[winner][2]+(payout?' · +'+fmt(payout)+' 💎':'');
   if(!visible)return null;
-  const panel=<View testID="greedy-panel" style={[S.gameSheet,roomPractice&&S.roomWheelPanel,inRoom ? [S.roomGameLayer,{top:topEdge}] : {height:sheetHeight}]} accessibilityViewIsModal={!inRoom}>
+  const panel=<View testID="greedy-panel" style={[S.gameSheet,roomWheel&&S.roomWheelPanel,inRoom ? [S.roomGameLayer,{top:topEdge}] : {height:sheetHeight}]} accessibilityViewIsModal={!inRoom}>
         <View style={S.sheetHandle}/>
         <View style={S.gameBar}>
           <WindowControl icon="×" label={appText("إغلاق اللعبة")} onPress={onClose}/>
           <View style={S.gameHeading}>
-            <Text style={[S.gameTitle,roomPractice&&S.roomWheelLight]}>{roomPractice?roomWheelTitle(isRTL(),true):appText("Greedy Star")}</Text>
-            <Text style={[S.gameMeta,roomPractice&&S.roomWheelLight]} numberOfLines={1}>{roomName} · {label} · {state.remaining}{appText(" ث")}</Text>
+            <Text style={[S.gameTitle,roomWheel&&S.roomWheelLight]}>{roomWheel?roomWheelTitle(isRTL(),true):appText("Greedy Star")}</Text>
+            <Text style={[S.gameMeta,roomWheel&&S.roomWheelLight]} numberOfLines={1}>{roomName} · {label} · {state.remaining}{appText(" ث")}</Text>
           </View>
-          {!roomPractice&&onShop&&<Small title={appText("شراء الماس")} onPress={onShop}/>}<Text style={[S.gameBalance,roomPractice&&S.roomWheelLight]}>🎮 {practice?appText("رصيد تجريبي")+' · '+fmt(practicePoints):fmt(diamonds)}</Text>
+          {!roomWheel&&onShop&&<Small title={appText("شراء الماس")} onPress={onShop}/>}<Text style={[S.gameBalance,roomWheel&&S.roomWheelLight]}>{walletWheel?'💎':'🎮'} {walletWheel?(walletRound?appText('ألماس تجريبي')+' · '+fmt(walletRound.diamonds):'—'):practice?appText("رصيد تجريبي")+' · '+fmt(practicePoints):fmt(diamonds)}</Text>
         </View>
         <ScrollView style={S.gameScroller} contentContainerStyle={S.gameWheelContent}>
           <View style={[S.starWheel,{width:size,height:size,direction:'ltr'}]}>
-            {!roomPractice&&<View style={[S.starWheelRing,{width:size*.75,height:size*.75,left:size*.125,top:size*.125,borderRadius:size*.375}]}/>}
-            <Animated.View style={[StyleSheet.absoluteFillObject,roomPractice&&[S.roomWheelRim,{borderRadius:mid}],{transform:[{rotate:angle}]}]}>
-            {roomPractice&&foods.map((food,i)=><View key={food[0]} pointerEvents="none" style={[StyleSheet.absoluteFillObject,S.roomWheelSector,{transform:[{rotate:wheelSectorAngle(i,foods.length)+'deg'}]}]}>
+            {!roomWheel&&<View style={[S.starWheelRing,{width:size*.75,height:size*.75,left:size*.125,top:size*.125,borderRadius:size*.375}]}/>}
+            <Animated.View style={[StyleSheet.absoluteFillObject,roomWheel&&[S.roomWheelRim,{borderRadius:mid}],{transform:[{rotate:angle}]}]}>
+            {roomWheel&&foods.map((food,i)=><View key={food[0]} pointerEvents="none" style={[StyleSheet.absoluteFillObject,S.roomWheelSector,{transform:[{rotate:wheelSectorAngle(i,foods.length)+'deg'}]}]}>
               <View style={{width:0,height:0,borderTopWidth:mid,borderLeftWidth:size*.21,borderRightWidth:size*.21,borderLeftColor:'transparent',borderRightColor:'transparent',borderTopColor:state.phase==='result'&&winner===i||state.betting&&chosen[i]?'#FFC269':i%2?'#F6D49D':'#FFE9BF'}}/>
             </View>)}
             {foods.map((food,i)=>{
               const position=(wheelSectorAngle(i,foods.length)-90)*Math.PI/180;
               const stake=chosen[i]||0;
               return <View key={i} pointerEvents="box-none" style={[StyleSheet.absoluteFillObject,S.roomWheelCenterContent]}>
-              <TouchableOpacity testID={roomPractice?'room-wheel-food-'+i:undefined} accessibilityRole="button"
-                accessibilityLabel={appText(food[1])+' ×'+food[2]+(stake?' · '+fmt(stake):'')} disabled={!state.betting} onPress={()=>choose(i)}
+              <TouchableOpacity testID={roomWheel?'room-wheel-food-'+i:undefined} accessibilityRole="button"
+                accessibilityLabel={appText(food[1])+' ×'+food[2]+(stake?' · '+fmt(stake):'')} disabled={!canBet} onPress={()=>choose(i)}
                 style={[S.starFood,{position:'relative',width:foodSize,height:foodSize,borderRadius:foodSize/2,
                   transform:[{translateX:Math.cos(position)*radius},{translateY:Math.sin(position)*radius}]},
-                  roomPractice?S.roomWheelFood:(state.phase==='result'&&winner===i||Boolean(stake))&&S.starFoodLit]}>
-                {roomPractice?<RoomWheelFood index={i} size={foodSize*.52}/>:<Text style={S.gameFood}>{food[0]}</Text>}
-                <Text style={S.starFoodLabel}>{roomPractice?'×'+food[2]:stake?fmt(stake)+' 💎':'×'+food[2]}</Text>
-                {roomPractice&&stake>0&&<Text testID={'room-wheel-stake-'+i} adjustsFontSizeToFit numberOfLines={1} style={S.roomWheelStake}>{fmt(stake)}</Text>}
+                  roomWheel?S.roomWheelFood:(state.phase==='result'&&winner===i||Boolean(stake))&&S.starFoodLit]}>
+                {roomWheel?<RoomWheelFood index={i} size={foodSize*.52}/>:<Text style={S.gameFood}>{food[0]}</Text>}
+                <Text style={S.starFoodLabel}>{roomWheel?'×'+food[2]:stake?fmt(stake)+' 💎':'×'+food[2]}</Text>
+                {roomWheel&&stake>0&&<Text testID={'room-wheel-stake-'+i} adjustsFontSizeToFit numberOfLines={1} style={S.roomWheelStake}>{fmt(stake)}</Text>}
               </TouchableOpacity>
               </View>;
             })}
             </Animated.View>
-            {roomPractice&&<View pointerEvents="none" style={[StyleSheet.absoluteFillObject,S.roomWheelOutline,{borderRadius:mid}]}/>}
-            <View pointerEvents="none" style={[S.starCenter,roomPractice&&S.roomWheelCenter,{width:centerSize,height:centerSize,borderRadius:centerSize/2,
+            {roomWheel&&<View pointerEvents="none" style={[StyleSheet.absoluteFillObject,S.roomWheelOutline,{borderRadius:mid}]}/>}
+            <View pointerEvents="none" style={[S.starCenter,roomWheel&&S.roomWheelCenter,{width:centerSize,height:centerSize,borderRadius:centerSize/2,
               left:mid-centerSize/2,top:mid-centerSize/2}]}>
               <Text style={S.gameClock}>{state.phase==='result'?(winner===null?'—':foods[winner][0]):state.remaining+appText(' ث')}</Text>
             </View>
-            {(roomPractice||state.phase!=='betting')&&<View pointerEvents="none" style={S.roomWheelPointerAnchor}>
-              <Text style={[S.gamePointer,{position:'relative'},roomPractice&&S.roomWheelLight]}>▼</Text>
+            {(roomWheel||state.phase!=='betting')&&<View pointerEvents="none" style={S.roomWheelPointerAnchor}>
+              <Text style={[S.gamePointer,{position:'relative'},roomWheel&&S.roomWheelLight]}>▼</Text>
             </View>}
           </View>
-          {roomPractice?<View style={[S.roomWheelStand,{width:size*.78}]}>
+          {roomWheel?<View style={[S.roomWheelStand,{width:size*.78}]}>
             <View style={S.roomWheelLegs}>
               <View style={[S.roomWheelLeg,{transform:[{rotate:'23deg'}]}]}/>
               <View style={[S.roomWheelLeg,{transform:[{rotate:'-23deg'}]}]}/>
@@ -480,17 +546,19 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
           </View>:roundHistory.map(h=><Text key={h.round} style={S.gameHistory}>#{h.round} · {appText(foods[h.winner][1])}</Text>)}
         </ScrollView>
         <View style={S.gameFooter}>
-          <Text style={[S.gameMeta,roomPractice&&S.roomWheelLight]} accessibilityLiveRegion="polite">
-            {state.phase==='result'?resultLabel:state.betting&&roomPractice?
-              (isRTL()?'اختر المبلغ واضغط على الصنف · رصيد تجريبي':'Select an amount and tap a food · practice balance'):
+          {!!wheelIssue&&<Text style={S.roomWheelLight} accessibilityRole="alert">{wheelIssue}</Text>}
+          <Text style={[S.gameMeta,roomWheel&&S.roomWheelLight]} accessibilityLiveRegion="polite">
+            {state.phase==='result'?resultLabel:state.betting&&roomWheel?
+              (walletWheel?appText('اختر المبلغ واضغط على الصنف للعب بالألماس التجريبي.'):
+                isRTL()?'اختر المبلغ واضغط على الصنف · رصيد تجريبي':'Select an amount and tap a food · practice balance'):
               state.betting?appText('اختر حتى 6 خانات · ألماس تجريبي'):appText('العجلة تدور · المراهنة مغلقة')}
           </Text>
           <View style={S.gameAmounts}>{[10,100,500,1000,10000].map(n=>
-            <TouchableOpacity key={n} accessibilityRole="button" accessibilityState={{disabled:!state.betting,selected:amount===n}}
-              disabled={!state.betting} onPress={()=>setAmount(n)} style={[S.gameAmount,amount===n&&S.gameAmountSelected]}>
+            <TouchableOpacity key={n} accessibilityRole="button" accessibilityState={{disabled:!canBet,selected:amount===n}}
+              disabled={!canBet} onPress={()=>setAmount(n)} style={[S.gameAmount,amount===n&&S.gameAmountSelected]}>
               <Text style={S.gameAmountText} adjustsFontSizeToFit numberOfLines={1}>{fmt(n)}</Text>
             </TouchableOpacity>)}</View>
-          {roomPractice&&!!roundHistory.length&&<View style={S.roomWheelHistory}>
+          {roomWheel&&!walletWheel&&!!roundHistory.length&&<View style={S.roomWheelHistory}>
               <Text style={S.roomWheelLight}>{isRTL()?'آخر الجولات':'Recent rounds'}</Text>
               {roundHistory.map(h=><RoomWheelFood key={h.round} index={h.winner} size={23}/>)}
             </View>}
@@ -602,19 +670,47 @@ function OpeningRoomStage({room,onBack,error}){
 
 function RoomMedia(props){
   const [runtime,setRuntime]=useState(null);
-  const [loadError,setLoadError]=useState(false);
+  const [error,setError]=useState('');
+  const [attempt,setAttempt]=useState(0);
+  const {audio}=props;
   useEffect(()=>{
-    const task=InteractionManager.runAfterInteractions(()=>{try{setRuntime(loadRoomMediaRuntime());}
-    catch(error){console.warn('Room media initialization failed',error);setLoadError(true);}});
-    return ()=>task.cancel();
-  },[]);
-  if(loadError)return <Text style={[mediaStyles.status,!props.audio&&mediaStyles.videoStatus]}>{appText("تعذر تشغيل الصوت والفيديو على هذا الجهاز")}</Text>;
-  if(!runtime)return props.audio?<RoomMicrophones {...props}/>:null;
-  return <RoomFailureBoundary label={appText("الصوت والفيديو")}><RoomMediaSession {...props} runtime={runtime}/></RoomFailureBoundary>;
+    if(!MEDIA_CONFIGURED)return;
+    let mounted=true,startedAudio=null;
+    const task=InteractionManager.runAfterInteractions(()=>{
+      void scheduleAudioSession(async()=>{
+        if(!mounted)return;
+        const media=loadRoomMediaRuntime();
+        if(Platform.OS==='android'){
+          const outputs=['bluetooth','headset','speaker'];
+          if(!audio)outputs.push('earpiece');
+          await media.AudioSession.configureAudio({android:{
+            preferredOutputList:outputs,
+            audioTypeOptions:{...media.AndroidAudioTypePresets.communication,forceHandleAudioRouting:audio}
+          }});
+        }
+        if(!mounted)return;
+        startedAudio=media.AudioSession;
+        await startedAudio.startAudioSession();
+        if(mounted)setRuntime(media);
+      }).catch(()=>{if(mounted)setError(appText('تعذر بدء جلسة الصوت'));});
+    });
+    return()=>{
+      mounted=false;
+      task.cancel();
+      if(startedAudio)void scheduleAudioSession(()=>startedAudio.stopAudioSession());
+    };
+  },[attempt,audio]);
+  const seats=audio?<RoomMicrophones {...props}/>:null;
+  if(!MEDIA_CONFIGURED)return <Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{appText("عنوان خدمة البث غير مضبوط")}</Text>;
+  if(error)return <>{seats}<View style={mediaStyles.notice}><Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{error}</Text>
+    <Small title={appText("إعادة الاتصال")} onPress={()=>{setError('');setAttempt(value=>value+1)}}/></View></>;
+  if(!runtime)return seats;
+  return <RoomFailureBoundary label={appText("الصوت والفيديو")}>
+    <RoomMediaSession key={String(props.canPublish)+':'+String(props.mediaRevision)} {...props} runtime={runtime}/>
+  </RoomFailureBoundary>;
 }
 
-// A seat change remounts LiveKit with new publish rights. Finish stopping the
-// previous native audio session before starting the next one.
+// Seat changes replace the LiveKit connection while preserving the native audio route.
 let audioSessionTasks=Promise.resolve();
 function scheduleAudioSession(action){
   const task=audioSessionTasks.then(action);
@@ -622,20 +718,11 @@ function scheduleAudioSession(action){
   return task;
 }
 function RoomMediaSession({room,userId,canPublish,guestMedia,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,people,initialMedia,speakerMuted,onMediaControls,gameSeats,pkHost}){
-  const {AudioSession,LiveKitRoom}=runtime;
+  const {LiveKitRoom,voiceRoomOptions}=runtime;
   const [credentials,setCredentials]=useState(()=>initialMedia?.canPublish===canPublish?initialMedia:null);
   const firstToken=useRef(credentials);
   const [error,setError]=useState('');
   const [attempt,setAttempt]=useState(0);
-  const [audioReady,setAudioReady]=useState(false);
-  useEffect(()=>{
-    if(!MEDIA_CONFIGURED)return;
-    let mounted=true;
-    setAudioReady(false);
-    const start=scheduleAudioSession(()=>AudioSession.startAudioSession());
-    void start.then(()=>{if(mounted)setAudioReady(true)},()=>{if(mounted)setError(appText('تعذر بدء جلسة الصوت'))});
-    return()=>{mounted=false;void scheduleAudioSession(()=>AudioSession.stopAudioSession());};
-  },[attempt]);
   useEffect(()=>{
     if(!MEDIA_CONFIGURED)return;
     if(firstToken.current&&attempt===0){firstToken.current=null;return}
@@ -659,10 +746,10 @@ function RoomMediaSession({room,userId,canPublish,guestMedia,audio,blocked,guest
   useEffect(()=>{setError('');},[canPublish]);
 
   const seats=audio?<RoomMicrophones {...{room,people,lockedSlots,allMicsLocked,onSeat,gameSeats}}/>:null;
-  if(!MEDIA_CONFIGURED)return <Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{appText("عنوان خدمة البث غير مضبوط")}</Text>;
   if(error)return <>{seats}<View style={mediaStyles.notice}><Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{appText(error)}</Text><Small title={appText("إعادة الاتصال")} onPress={()=>{setCredentials(null);setError('');setAttempt(v=>v+1)}}/></View></>;
-  if(!audioReady||!credentials||credentials.canPublish!==canPublish)return seats;
+  if(!credentials||credentials.canPublish!==canPublish)return seats;
   return <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false}
+    options={audio&&Platform.OS==='android'?voiceRoomOptions:undefined}
     onError={()=>setError(appText('تعذر الاتصال بالبث'))}
     onDisconnected={()=>setError(appText('انقطع اتصال البث'))}>
     <ConnectedMedia gameSeats={gameSeats} onMediaControls={onMediaControls} runtime={runtime} room={room} guestMedia={guestMedia} canPublish={canPublish} audio={audio} blocked={blocked} guests={guests} people={people} lockedSlots={lockedSlots} allMicsLocked={allMicsLocked} onSeat={onSeat} speakerMuted={speakerMuted} pkHost={pkHost}/>
@@ -861,7 +948,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const fx=effects[0];
   function finishGift(){setEffects(queue=>queue.slice(1))}
   const entrance=useRoomEntrances(minimized,blocked);
-  const membership=useRoomSession(room.id,isHost?(room.ownerName||username):username,equipped,entrance.add,reason=>{if(closingByHostRef.current){exitRoomOnce();return;}if(exitHandledRef.current)return;Alert.alert(appText('الغرفة'),uiError(reason));exitRoomOnce()},avatar,isHost?room.initialGame:null,minimized);
+  const membership=useRoomSession(room.id,isHost?(room.ownerName||username):username,equipped,entrance.add,reason=>{if(closingByHostRef.current){exitRoomOnce();return;}if(exitHandledRef.current)return;Alert.alert(appText('الغرفة'),uiError(reason));exitRoomOnce()},avatar,isHost?room.initialGame:null,minimized,ANDROID_TRIAL_DIAMONDS);
   const audioTable=membership.state?.audioTable,roomGame=audioTable?.kind;
   const gameFinished=audioTable?.game?.winner!=null;
   const tableVisible=audio&&!!roomGame&&!minimized&&!keyboardOn;
@@ -975,7 +1062,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     }catch(error){Alert.alert(appText("الغرفة"),uiError(error))}
     finally{roomActionLock.current=false;setRoomActionPending(false)}
   }
-  const allowSelfGift=isHost;
+  const allowSelfGift=!ANDROID_TRIAL_DIAMONDS&&isHost;
   function selectGiftRecipient(uid){
     if(giftSending.current)return;
     setGiftIssue('');
@@ -1013,8 +1100,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     try{
       if(paidNonce.current?.key!==key)paidNonce.current={key,nonce:Crypto.randomUUID()};
       const nonce=paidNonce.current.nonce;
-      const receipt=await membership.act('paidGift',{recipient:recipientUid,nonce,gift:gift[1],cost:gift[2]});
-      if(receipt?.nonce!==nonce||receipt.recipient!==recipientUid||receipt.diamonds!==gift[2]||receipt.gift!==gift[1]){
+      const receipt=ANDROID_TRIAL_DIAMONDS
+        ?await membership.act('phoneTrialGift',{recipient:recipientUid,nonce,gift:gift[1],cost:gift[2]})
+        :await membership.act('paidGift',{recipient:recipientUid,nonce,gift:gift[1],cost:gift[2]});
+      if(receipt?.nonce!==nonce||(ANDROID_TRIAL_DIAMONDS&&receipt.trial!==true)||receipt.recipient!==recipientUid||receipt.diamonds!==gift[2]||receipt.gift!==gift[1]){
         throw Error(appText("تعذّر تأكيد الهدية. أعد المحاولة."));
       }
       paidNonce.current=null;
@@ -1347,7 +1436,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {officialHelp&&<Image accessible={false} pointerEvents="none" source={helpCoverImage} resizeMode="contain" style={{position:'absolute',width:'72%',height:'45%',left:'14%',top:'33%'}}/>}
     {roomTheme&&!officialHelp&&<Image pointerEvents="none" resizeMode="cover" style={[StyleSheet.absoluteFillObject,{width:'100%',height:'100%'}]} source={{uri:MEDIA_ENDPOINT+'/themes/'+(['palace','aurora','dunes'].includes(roomTheme)?roomTheme+'.jpg':encodeURIComponent(room.id)+'/'+roomTheme)}}/>}
     {!audio&&<PkVideoStage split={pkSplit} height={pkVideoHeight}
-      primary={<RoomMedia onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} guestMedia={isHost?null:guestMedia} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(videoCanPublish)+String(!!self?.muted)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}
+      primary={<RoomMedia onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} guestMedia={isHost?null:guestMedia} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} mediaRevision={!!self?.muted} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}
         pkHost={pkSplit?{name:displayHostName,avatar:hostPhoto}:null}/>}
       opponent={pkSplit?<PkOpponent key={pk.id} runtime={loadRoomMediaRuntime()} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted}/>:null}/>}
     <Modal visible={!!(report||messageMenu)&&!minimized} transparent animationType="fade"
@@ -1409,7 +1498,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           locale={locale} act={membership.act} lastGiftId={lastGiftId}
           onProfile={()=>onHostProfile(room.ownerUid,hostSummary.profileName||room.ownerName||room.host,hostPhoto)}/>}
     </RoomHeader>
-    {audio&&<RoomMedia gameSeats={roomGame&&!gameFinished?{players:audioTable.players,show:showGameMics,toggle:()=>setShowGameMics(value=>!value)}:null} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(audioCanPublish)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/>}
+    {audio&&<RoomMedia gameSeats={roomGame&&!gameFinished?{players:audioTable.players,show:showGameMics,toggle:()=>setShowGameMics(value=>!value)}:null} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/>}
     </View>
     {tableVisible&&<View style={{flex:gameFinished?0:1,minHeight:0,backgroundColor:'#142747'}}><AudioRoomGame key={roomGame} table={audioTable} uid={userId} owner={room.ownerUid} people={people} act={membership.act} requestMic={requestGameMic} waiting={self?.waiting} renderSeat={gameMic}/></View>}
     {!audio&&isHost&&!officialHelp&&<PkChallenges activePk={pk} uid={userId} invitationId={membership.state?.pkInvitationId} act={membership.act} open={pkOpen&&!minimized} onOpen={()=>setPkOpen(true)} onClose={()=>setPkOpen(false)}/>}
@@ -1442,12 +1531,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     <RoomGiftSheet recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId} allowSelf={allowSelfGift}
         act={membership.act} onSelect={selectGiftRecipient}/>} visible={giftOpen&&!minimized} recipientReady={recipientReady}
       gifts={GIFTS} allLabel="الكل" translate={appText}
-      copy={{title:appText("صندوق الهدايا"),close:"إغلاق",balance:"الماس المشترى",wallet:"المحفظة",shop:"شراء الماس",send:"إرسال"}}
+      copy={{title:appText("صندوق الهدايا"),close:"إغلاق",balance:ANDROID_TRIAL_DIAMONDS?'ألماس تجريبي':'الماس المشترى',wallet:"المحفظة",shop:"شراء الماس",send:"إرسال"}}
       recipient={recipientUid===userId?appText("نفسي"):selectedPerson?.name||appText("اختر مستلمًا للهدية")}
       feedback={giftIssue||(giftTarget&&!selectedPerson?appText("المستلم غير متاح"):'')}
       balance={paidBalance}
       onWallet={()=>{setGiftOpen(false);onWallet()}}
-      onShop={()=>{setGiftOpen(false);onShop()}}
+      onShop={ANDROID_TRIAL_DIAMONDS?undefined:()=>{setGiftOpen(false);onShop()}}
       onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}/>
     {!!giftNotice&&<Text accessibilityLiveRegion="polite" style={S.gold}>{giftNotice}</Text>}
     <RoomTermsNotice onRead={openRoomPolicy} obscured={keyboardOn||minimized||pickerVisible||gameVisible}/>
@@ -1515,9 +1604,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     </View>}
     {gamePanel!==null&&<GlobalGreedyPreview visible={gameVisible} inRoom
       topEdge={(audio?micBottom:Math.max(micBottom,Math.round(roomHeight*.42)))+8}
-      roomName={room.name} practice={ROOM_WHEEL_PRACTICE}
-      diamonds={ROOM_WHEEL_PRACTICE?undefined:diamonds} onBet={ROOM_WHEEL_PRACTICE?undefined:onBet}
-      onCredit={ROOM_WHEEL_PRACTICE?undefined:onCredit} onClose={()=>setGamePanel('closed')}/>}
+      roomName={room.name} walletWheel={ANDROID_TRIAL_DIAMONDS}
+      diamonds={ANDROID_TRIAL_DIAMONDS?undefined:diamonds}
+      onBet={ANDROID_TRIAL_DIAMONDS?undefined:onBet}
+      onCredit={ANDROID_TRIAL_DIAMONDS?undefined:onCredit} onClose={()=>setGamePanel('closed')}/>}
   </KeyboardAvoidingView>;
 }
 
@@ -1743,7 +1833,7 @@ export default function App(){
       const version=++readVersion;
       clearTimeout(timer);
       try{
-        const data=await mediaRequest('/account-number',{op:Platform.OS==='android'?'walletPocket':'wallet'});
+        const data=await mediaRequest('/account-number',{op:Platform.OS==='android'?'walletPocket':'wallet',trialDiamonds:ANDROID_TRIAL_DIAMONDS});
         if(active&&version===readVersion&&auth().currentUser?.uid===user.uid){
           setGiftWallet({uid:user.uid,data});setGiftWalletError('');
         }
@@ -2626,6 +2716,10 @@ export default function App(){
   if(page==='wallet'){
    const renderWallet=(balance,error,refresh)=>layout(appText('محفظة كليبي'),<>
     {SHOW_UNRELEASED_DEMOS&&<TrialWallet key={user.uid} request={mediaRequest} nonce={Crypto.randomUUID} gifts={GIFTS} Game={GlobalGreedyPreview}/>}
+    {ANDROID_TRIAL_DIAMONDS&&<>
+      <BalanceCard icon="◇" tone="mint" label={appText('ألماس تجريبي')} value={Number.isSafeInteger(balance?.trialDiamonds)?fmt(balance.trialDiamonds):'…'}/>
+      <Text style={S.white}>{appText('الدعم التجريبي المستلم')} · {Number.isSafeInteger(balance?.trialReceived)?fmt(balance.trialReceived):'…'} 💎</Text>
+    </>}
     <BalanceCard icon="💎" tone="sky" label={appText("الماس المشترى")} value={balance?fmt(balance.diamonds):'…'} action="شراء الماس" onPress={()=>go('diamondShop')}/>
     <Text style={S.white}>{appText("إجمالي ماس الهدايا المستلم · ")}{balance?fmt(balance.receivedDiamonds):'…'} 💎</Text>
     {error&&<Text accessibilityLiveRegion="polite" style={S.white}>{error}</Text>}
@@ -2767,8 +2861,8 @@ export default function App(){
   if(page==='rechargeAgentTransfer'&&DIRECT_ANDROID&&supervision?.rechargeAgent)
     return <HubScreen title={appText('شحن الألماس')} action={{label:menu.back,onPress:back}} dock={nav()}>
       <OwnerDiamondRecharge key={user.uid} mode="agent" request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
-  if(page==='ownerDiamondRecharge'&&supervision?.manage)return <HubScreen title={appText('شحن الألماس')}
-    action={{label:menu.back,onPress:back}} dock={nav()}><OwnerDiamondRecharge key={user.uid} request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
+  if(page==='ownerDiamondRecharge'&&supervision?.manage)return <HubScreen title={appText(ANDROID_TRIAL_DIAMONDS?'منح ألماس تجريبي':'شحن الألماس')}
+    action={{label:menu.back,onPress:back}} dock={nav()}><OwnerDiamondRecharge key={user.uid} mode={ANDROID_TRIAL_DIAMONDS?'trial':'owner'} request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
   if(page==='supervisors'&&(supervision?.manage||supervision?.supervise))return <HubScreen title={appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')} action={{label:menu.back,onPress:()=>go('accountSettings')}} dock={nav()}>
     {supervision.manage&&<HubRows items={[{label:appText('شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')}]}/>}
     <Supervisors key={user.uid} request={supportRequest} manage={supervision.manage} newId={Crypto.randomUUID} preview={clip=><Small title={appText('فتح الفيديو')} onPress={()=>Linking.openURL(MEDIA_ENDPOINT+'/shorts/media/'+encodeURIComponent(clip))}/>}/>

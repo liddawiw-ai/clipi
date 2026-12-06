@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: facebook-direct-63
-      message: Clarify that the current gift shares apply during the trial period
+      message: Share trial diamonds between the vegetable wheel and trial gifts
       upload_sentry_sourcemaps: false
     hooks:
       before_update:

@@ -1,5 +1,15 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "بانتظار نتيجة الجولة": "Waiting for the result",
+  "تعذّر تأكيد الرهنة.": "Could not confirm the bet.",
+  "اختر المبلغ واضغط على الصنف للعب بالألماس التجريبي.": "Choose an amount and tap a food to play with trial diamonds.",
+  "ألماس تجريبي": "Trial diamonds",
+  "الدعم التجريبي المستلم": "Trial support received",
+  "منح ألماس تجريبي": "Grant trial diamonds",
+  "تأكيد منح الألماس التجريبي": "Confirm trial diamond grant",
+  "تم منح الألماس التجريبي": "Trial diamonds granted",
+  "الألماس التجريبي غير كافٍ أو المستلم غير متاح.": "Insufficient trial diamonds or the recipient is unavailable.",
+  "تعذّر تسجيل الرهنة. تحقق من الرصيد ووقت الجولة وحدّ الخانات.": "Could not place the bet. Check your balance, the round timer, and the sector limit.",
   "محاولات المحفظة كثيرة. حاول بعد دقيقة.": "Too many wallet attempts. Try again in one minute.",
   "الطلب أكبر من الحجم المسموح": "The request exceeds the size limit.",
   "الرقم السري مقفل مؤقتًا. جرّب بعد 15 دقيقة.": "The wallet PIN is locked. Try again in 15 minutes.",

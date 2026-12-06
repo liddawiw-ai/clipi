@@ -23,6 +23,8 @@ const paymentMethods={bank:'تحويل بنكي',cliq:'كليك'};
 const rechargeModes={
   owner:{history:'ownerDiamondHistory',lookup:'ownerDiamondLookup',submit:'ownerDiamondRecharge',
     action:'شحن الألماس',confirm:'تأكيد شحن الألماس',success:'تم شحن الألماس'},
+  trial:{history:'phoneTrialGrantHistory',lookup:'ownerDiamondLookup',submit:'phoneTrialGrant',
+    action:'منح ألماس تجريبي',confirm:'تأكيد منح الألماس التجريبي',success:'تم منح الألماس التجريبي'},
   agent:{history:'rechargeAgentTransfers',lookup:'rechargeAgentRecipient',submit:'rechargeAgentTransfer',
     action:'تحويل الألماس',confirm:'تأكيد تحويل الألماس',success:'تم تحويل الألماس'},
   stock:{history:'rechargeAgentAllocations',submit:'rechargeAgentAllocate',
