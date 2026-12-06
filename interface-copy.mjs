@@ -430,6 +430,7 @@ export const english = {
   "تحتاج الهدية إلى مضيف أو متحدث آخر على المايك.": "A gift needs another host or speaker on a microphone.",
   "المستلم غير متاح": "Recipient unavailable",
   "وكالات البث المباشر": "Live streaming agencies",
+  "إنشاء وكالة بث مباشر": "Create a live streaming agency",
   "وكلاء شحن الألماس": "Diamond recharge agents",
   "معرّف حساب وكيل الشحن": "Recharge agent account ID",
   "تعيين وكيل شحن": "Appoint recharge agent",

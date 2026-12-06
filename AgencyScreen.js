@@ -17,7 +17,7 @@ function Field({label,value,onChangeText,numeric}){
   return <View style={s.field}><Text style={s.label}>{appText(label)}</Text><TextInput placeholder={appText(label)} placeholderTextColor="#c8d7e7" accessibilityLabel={appText(label)}
     value={value} onChangeText={onChangeText} maxLength={numeric?12:220} keyboardType={numeric?'number-pad':'default'} style={s.input}/></View>;
 }
-export default function AgencyScreen({request}){
+export default function AgencyScreen({request,ownerActions}){
   const [id,setId]=useState(null),[month,setMonth]=useState(thisMonth);
   const [data,setData]=useState(null),[issue,setIssue]=useState(''),[notice,setNotice]=useState('');
   const [creating,setCreating]=useState(false),[editing,setEditing]=useState(false),[busy,setBusy]=useState(false);
@@ -65,6 +65,8 @@ export default function AgencyScreen({request}){
     }catch{setNotice(appText('رقم الوكالة ')+id);}
   }
   const agency=data?.agency,totals=data?.totals;
+  if(ownerActions&&data?.canCreate&&!id)return ownerActions;
+
   return <View style={s.panel}>
     {issue?<View><Text accessibilityRole="alert" style={s.error}>{appText(issue)}</Text><Action title={appText("إعادة المحاولة")} onPress={refresh}/></View>:null}
     {!data&&!issue?<Text style={s.label}>{appText("جارٍ تحميل الوكالات…")}</Text>:null}
@@ -85,11 +87,11 @@ export default function AgencyScreen({request}){
       {data.myRequest?.status==='approved'&&data.agencies.some(a=>a.id===data.myRequest.agency_id)&&
         <Action title={appText('إدارة وكالتي')} onPress={()=>go(data.myRequest.agency_id)}/>}
       {(data.pendingRequests||data.myRequest?.status==='pending')&&<Action title={appText('تحديث الطلبات')} disabled={busy} onPress={refresh}/>}
-      {(data.canCreate||data.canRequest)&&<Action title={creating?appText('إلغاء'):appText('إنشاء وكالة')} disabled={busy} onPress={()=>{setCreating(!creating);setForm({});}}/>}
+      {(data.canCreate||data.canRequest)&&<Action title={creating?appText('إلغاء'):appText(data.canCreate?'إنشاء وكالة بث مباشر':'إنشاء وكالة')} disabled={busy} onPress={()=>{setCreating(!creating);setForm({});}}/>}
       {creating&&(data.canCreate||data.canRequest)&&<><Field label={labels.name} value={form.name||''} onChangeText={v=>update('name',v)}/>
         {data.canCreate?<Field label="رقم حساب الوكيل (اختياري)" numeric value={form.agentNumber||''} onChangeText={v=>update('agentNumber',v)}/>:
           <Text style={s.label}>{appText('يراجع مالك التطبيق طلبك قبل تفعيل الوكالة.')}</Text>}
-        <Action title={appText(data.canCreate?'إنشاء الوكالة':'إرسال الطلب')} disabled={busy||!form.name?.trim()||form.name.trim().length>65}
+        <Action title={appText(data.canCreate?'إنشاء وكالة بث مباشر':'إرسال الطلب')} disabled={busy||!form.name?.trim()||form.name.trim().length>65}
           onPress={()=>data.canCreate?mutate('agencyCreate',form):submitApplication()}/></>}
       {data.agencies.map(a=><Action key={a.id} title={a.name+' · '+a.members+appText(' أعضاء')} onPress={()=>go(a.id)}/>)}
       {!data.agencies.length&&<Text style={s.label}>{appText("ما في وكالات مسجّلة حاليًا")}</Text>}

@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: Group live agencies and diamond recharge agents in the owner dashboard
+      message: Show both agency types using the confirmed owner role
       upload_sentry_sourcemaps: false
     hooks:
       before_update:

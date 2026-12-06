@@ -1729,6 +1729,9 @@ export default function App(){
   },[]);
   const [user,setUser]=useState(null);
   const {access:supervision,retry:retryAccess}=useSupervisorAccess(user?.uid,page,supportRequest);
+  const [verifiedAgencyOwner,setVerifiedAgencyOwner]=useState(null);
+  const canOpenOwnerAgencies=Boolean(user?.uid&&(supervision?.manage||verifiedAgencyOwner===user.uid));
+
   const [giftWallet,setGiftWallet]=useState(null),[giftWalletError,setGiftWalletError]=useState('');
   const [walletRequest,setWalletRequest]=useState(0);
   const funded=giftWallet?.uid===user?.uid?giftWallet?.data:null;
@@ -2715,18 +2718,22 @@ export default function App(){
     <ProfileShorts header={<AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>} playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid}/>
   </HubScreen>;
   if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:back}} dock={nav()}><ProfileGames key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
-  if(page==='agencies'&&supervision?.manage)return <HubScreen title={menu.agencies}
-    action={{label:menu.back,onPress:back}} dock={nav()}>
-    <HubRows items={[
-      {label:appText('وكالات البث المباشر'),onPress:()=>go('liveHostAgencies')},
-      {label:appText('وكلاء شحن الألماس'),onPress:()=>go('rechargeAgentAccess')},
-    ]}/>
-  </HubScreen>;
-  if(page==='agencies'||page==='liveHostAgencies'&&supervision?.manage)
-    return <HubScreen title={page==='liveHostAgencies'?appText('وكالات البث المباشر'):menu.agencies}
+  if(page==='agencies'||(page==='liveHostAgencies'&&canOpenOwnerAgencies)){
+    const index=page==='agencies';
+    function openOwnerAgency(destination){
+      setVerifiedAgencyOwner(user.uid);
+      go(destination);
+    }
+    return <HubScreen title={index?menu.agencies:appText('وكالات البث المباشر')}
       action={{label:menu.back,onPress:back}} dock={nav()}>
-      <AgencyScreen key={user.uid} request={mediaRequest}/>
+      <AgencyScreen key={user.uid+page} request={mediaRequest} ownerActions={index?(
+        <HubRows items={[
+          {label:appText('وكالات البث المباشر'),onPress:()=>openOwnerAgency('liveHostAgencies')},
+          {label:appText('وكلاء شحن الألماس'),onPress:()=>openOwnerAgency('rechargeAgentAccess')},
+        ]}/>
+      ):null}/>
     </HubScreen>;
+  }
   if(page==='profile'||page==='appAdmins')return <HubScreen scrollable={false} title={menu.account}
     backAction={itinerary.current.index>0?{label:menu.back,onPress:back}:null} action={{label:menu.settings,onPress:()=>go('accountSettings')}} dock={nav()}>
     <ProfileShorts playerProps={shortPlayerProps} key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} header={<AccountHub onPhoto={pickAccountPhoto} photoLabel={appText("اختيار صورة من الاستوديو")} name={name||user?.displayName||'مستخدم'} avatar={avatar} number={visibleNumber?.number||supervision?.number}
@@ -2753,7 +2760,7 @@ export default function App(){
       shortcuts={[{icon:'＋',label:appText("إنشاء غرفة"),onPress:()=>go('create')},{icon:'◇',label:appText("المحفظة"),onPress:()=>go('wallet')}]}
       settings={[{label:appText("استعراض الغرف"),onPress:()=>go('rooms')},{label:appText("الإعدادات"),onPress:()=>go('accountSettings')}]}/>
   </HubScreen>;
-  if(page==='rechargeAgentAccess'&&supervision?.manage)return <HubScreen title={appText('وكلاء شحن الألماس')}
+  if(page==='rechargeAgentAccess'&&canOpenOwnerAgencies)return <HubScreen title={appText('وكلاء شحن الألماس')}
     action={{label:menu.back,onPress:back}} dock={nav()}><RechargeAgentAccess key={user.uid} request={supportRequest}
       accountActions={account=><OwnerDiamondRecharge key={account.uid} assignedAccount={account} mode="stock"
         request={supportRequest} newId={Crypto.randomUUID}/>} /></HubScreen>;
