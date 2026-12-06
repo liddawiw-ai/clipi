@@ -2824,6 +2824,7 @@ export default function App(){
     }
     return <HubScreen title={index?menu.agencies:appText('وكالات البث المباشر')}
       action={{label:menu.back,onPress:back}} dock={nav()}>
+      {index&&<HubRows items={[{label:appText('وكالتي'),onPress:()=>go('myAgency')}]}/>}
       <AgencyScreen key={user.uid+page} request={mediaRequest} ownerActions={index?(
         <HubRows items={[
           {label:appText('وكالات البث المباشر'),onPress:()=>openOwnerAgency('liveHostAgencies')},
@@ -2843,7 +2844,6 @@ export default function App(){
         ...(DIRECT_ANDROID&&supervision?.rechargeAgent?[{icon:'💎',label:appText(supervision.manage?'شحن الألماس للزبائن':'شحن الألماس'),onPress:()=>go('rechargeAgentTransfer')}]:[]),
         {icon:'◷',label:appText('سجل المشاهدة'),onPress:()=>go('watchHistory')},
         {icon:'♧',label:menu.agencies,onPress:()=>go('agencies')},
-        {icon:'♧',label:appText('وكالتي'),onPress:()=>go('myAgency')},
         {icon:'◇',label:menu.wallet,onPress:()=>go('wallet')},
         {icon:'♛',label:appText('العضوية الملكية'),onPress:()=>go('vipBenefits')},
         {icon:'✧',label:appText('خدمات كليبي'),onPress:()=>go('premiumBenefits')},

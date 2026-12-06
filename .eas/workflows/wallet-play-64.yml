@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: Add My Agency to Android profiles
+      message: Move My Agency into Agencies
       upload_sentry_sourcemaps: false
     hooks:
       before_update:
