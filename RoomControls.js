@@ -1,3 +1,4 @@
+import DiamondFundingChoice from './DiamondFundingChoice';
 import {ui as appText} from './interface-language.mjs';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
@@ -59,17 +60,17 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
   </>;
 }
 
-export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, children}) {
+export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, children}) {
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
     <View style={s.overlay}>
       <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={onClose}/>
       {visible&&<GiftPanel recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
-        recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} feedback={feedback} onClose={onClose} onSend={onSend}>{children}</GiftPanel>}
+        recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} feedback={feedback} onClose={onClose} onSend={onSend} funding={funding}>{children}</GiftPanel>}
     </View>
   </Modal>;
 }
 
-function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, children}) {
+function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, children}) {
   const [category,setCategory]=useState(allLabel);
   const [selected,setSelected]=useState(null);
   const [pending,setPending]=useState(false);
@@ -78,7 +79,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
   const insufficient=selected&&Number.isSafeInteger(balance)&&balance<selected[2];
   const canSend=Boolean(selected && !pending);
   const status=pending?translate("جارٍ إرسال الهدية"):feedback||
-    (!recipientReady?translate("اختر مستلمًا للهدية"):insufficient?translate("رصيد الماس المشترى غير كافٍ"):'');
+    (!recipientReady?translate("اختر مستلمًا للهدية"):insufficient?translate(copy.insufficient||"رصيد الماس المشترى غير كافٍ"):'');
   async function send(){
     if(!canSend||sending.current)return;
     sending.current=true;
@@ -96,6 +97,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
       </View>
       <RoomAction icon="×" label={appText(copy.close)} onPress={onClose}/>
     </View>
+    {funding&&<DiamondFundingChoice {...funding} disabled={pending}/>}
     {recipientPicker}
     <ScrollView horizontal style={s.tabs} showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabContent}>
       {categories.map(item=><TouchableOpacity key={item} accessibilityRole="tab"

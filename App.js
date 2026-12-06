@@ -952,7 +952,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const isHost=!officialHelp&&room.ownerUid===userId;
   const [message,setMessage]=useState(''),[sending,setSending]=useState(false);
   const [pin,setPin]=useState('');
-  const paidNonce=useRef(null),giftSending=useRef(false);
+  const giftNonces=useRef(new Map()),giftSending=useRef(false);
   const [giftTarget,setGiftTarget]=useState(null);
   const [roomActionPending,setRoomActionPending]=useState(false);
   const updatingCover=useRef(false);
@@ -989,7 +989,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const chatRef=useRef(null),sendingRef=useRef(false),roomClosedRef=useRef(false),exitHandledRef=useRef(false),closingByHostRef=useRef(false);
   function exitRoomOnce(){if(!exitHandledRef.current){exitHandledRef.current=true;onExit()}}
   const [effects,setEffects]=useState([]);
-  const eventCursor=useRef(null);
+  const eventCursor=useRef({});
   const played=useRef(new Set());
   function showGift(eventKey,gift){
     if(!gift||played.current.has(eventKey))return;
@@ -1009,19 +1009,23 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const pkSplit=!!pk&&!audio&&!minimized;
   const pkVideoHeight=roomHeight?Math.round(roomHeight*.54):250;
   useEffect(()=>{
-    const events=membership.state?.giftEvents;
-    if(!Array.isArray(events))return;
-    const previous=eventCursor.current;
-    for(const event of events){
-      if(previous!==null&&event.id>previous){
-        showGift(event.sender+'|'+event.nonce,GIFTS.find(gift=>gift[1]===event.gift));
+    for(const field of ['giftEvents','paidGiftEvents']){
+      const events=membership.state?.[field];
+      if(!Array.isArray(events))continue;
+      const previous=eventCursor.current[field];
+      for(const event of events){
+        if(previous!=null&&event.id>previous){
+          showGift(event.sender+'|'+event.nonce,GIFTS.find(gift=>gift[1]===event.gift));
+        }
       }
+      eventCursor.current[field]=Math.max(previous??0,...events.map(event=>event.id));
     }
-    eventCursor.current=Math.max(previous??0,...events.map(event=>event.id));
   },[membership.state]);
   useEffect(()=>{if(minimized)setEffects([])},[minimized]);
-  const paidBalance=membership.supportBalance;
-  const lastGiftId=membership.state?.giftEvents?.slice(-1)[0]?.id;
+  const [giftSource,setGiftSource]=useState(ANDROID_TRIAL_DIAMONDS?'trial':'paid');
+  const trialGift=giftSource==='trial';
+  const giftBalance=ANDROID_TRIAL_DIAMONDS&&!trialGift?membership.paidSupportBalance:membership.supportBalance;
+  const lastGiftId=[membership.state?.giftEvents?.at(-1)?.id,membership.state?.paidGiftEvents?.at(-1)?.id].join('/');
   const hostSummary=useRoomHost(membership.act,!officialHelp&&!!membership.state&&!minimized,lastGiftId);
   const hostPhoto=isHost?avatar:hostSummary.avatar;
   const displayHostName=room.ownerName||room.host||hostSummary.profileName||'';
@@ -1081,6 +1085,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   }
   const broadcast=broadcastWords(locale);
   const requests=people.filter(p=>p.waiting&&!blocked.includes(p.uid));
+  const showStageRequests=canApprove&&stagePanelVisible&&!keyboardOn&&(audio||requests.length>0);
+  useEffect(()=>{
+    if(!audio&&(!canApprove||requests.length===0))setStagePanelVisible(false);
+  },[audio,canApprove,requests.length]);
   const requested=self?.waiting;
   const act=(op,extra)=>membership.act(op,extra).catch(e=>Alert.alert(appText('الغرفة'),uiError(e)));
   const [seatMenu,setSeatMenu]=useState(null);
@@ -1115,7 +1123,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     }catch(error){Alert.alert(appText("الغرفة"),uiError(error))}
     finally{roomActionLock.current=false;setRoomActionPending(false)}
   }
-  const allowSelfGift=isHost&&(!ANDROID_TRIAL_DIAMONDS||!!pk);
+  const allowSelfGift=isHost&&(!ANDROID_TRIAL_DIAMONDS||(trialGift&&!!pk));
   function selectGiftRecipient(uid){
     if(giftSending.current)return;
     setGiftIssue('');
@@ -1148,18 +1156,18 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       return;
     }
     setGiftIssue('');
-    const key=JSON.stringify([room.id,recipientUid,gift[1],gift[2]]);
+    const key=JSON.stringify([room.id,giftSource,recipientUid,gift[1],gift[2]]);
     giftSending.current=true;
     try{
-      if(paidNonce.current?.key!==key)paidNonce.current={key,nonce:Crypto.randomUUID()};
-      const nonce=paidNonce.current.nonce;
-      const receipt=ANDROID_TRIAL_DIAMONDS
+      const nonce=giftNonces.current.get(key)??Crypto.randomUUID();
+      giftNonces.current.set(key,nonce);
+      const receipt=trialGift
         ?await membership.act('phoneTrialGift',{recipient:recipientUid,nonce,gift:gift[1],cost:gift[2]})
         :await membership.act('paidGift',{recipient:recipientUid,nonce,gift:gift[1],cost:gift[2]});
-      if(receipt?.nonce!==nonce||(ANDROID_TRIAL_DIAMONDS&&receipt.trial!==true)||receipt.recipient!==recipientUid||receipt.diamonds!==gift[2]||receipt.gift!==gift[1]){
+      if(receipt?.nonce!==nonce||((receipt.trial===true)!==trialGift)||receipt.recipient!==recipientUid||receipt.diamonds!==gift[2]||receipt.gift!==gift[1]){
         throw Error(appText("تعذّر تأكيد الهدية. أعد المحاولة."));
       }
-      paidNonce.current=null;
+      giftNonces.current.delete(key);
       setGiftOpen(false);
       setGiftNotice("أُضيفت الهدية إلى هدف"+' '+selectedPerson.name+' · '+fmt(receipt.diamonds)+' 💎');
       showGift(userId+'|'+nonce,gift);
@@ -1567,28 +1575,31 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {canApprove&&!audio&&requests.length>0&&!keyboardOn&&<View style={S.roomSeatAction}>
       <Small title={appText('طلبات الاتصال')+' · '+requests.length} onPress={()=>setStagePanelVisible(value=>!value)}/>
     </View>}
-    {canApprove&&stagePanelVisible&&!keyboardOn&&<ScrollView style={mediaStyles.requests}>
-      {!requests.length&&<Text style={S.white}>{appText(audio?'لا توجد طلبات مايك':'لا توجد طلبات اتصال')}</Text>}
+    {showStageRequests&&<ScrollView style={mediaStyles.requests}>
+      {audio&&!requests.length&&<Text style={S.white}>{appText('لا توجد طلبات مايك')}</Text>}
       {requests.map(item=><View key={item.uid} style={S.seatRequest}>
         <Text numberOfLines={1} style={S.white}>{item.name}{item.callMode?' · '+appText(item.callMode==='video'?'صوت وكاميرا':'صوت فقط'):''}</Text>
         <Small title={appText("قبول")} onPress={()=>act('approve',{uid:item.uid})}/>
         <Small title={appText("رفض")} onPress={()=>act('reject',{uid:item.uid})}/>
       </View>)}
     </ScrollView>}
-    {!keyboardOn&&!isHost&&<Text style={[S.tiny,!audio&&S.videoTag]}>{appText('👤 أنت مشاهد')}</Text>}
+    {audio&&!keyboardOn&&!isHost&&<Text style={S.tiny}>{appText('👤 أنت مشاهد')}</Text>}
     {chatVisible&&membership.state.pinned&&!blocked.includes(membership.state.pinned.userUid)&&
       <TouchableOpacity accessibilityRole="button" onPress={()=>moderateMessage(membership.state.pinned)} style={S.bubble}>
         <Text style={S.gold} numberOfLines={2}>{appText('رسالة مثبّتة')} · {membership.state.pinned.text}</Text>
       </TouchableOpacity>}
     {chatVisible&&membership.state.slow>0&&<Text style={S.tiny}>{appText('مهلة الدردشة')} · {membership.state.slow} {appText('ثانية')}</Text>}
     {chatVisible&&!keyboardOn&&<ScrollView ref={chatRef} style={[S.chat,tableVisible&&!gameFinished&&{maxHeight:48,flexGrow:0},!audio&&Object.keys(guests).length>0&&{marginEnd:'33%'}]} contentContainerStyle={{padding:7}}><Text style={S.tiny}>{appText("اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.")}</Text>{[...(audio?legacyChat:[]),...(membership.state?.chat||[])].filter(m=>!blocked.includes(m.userUid)).map(m=><TouchableOpacity key={m.id} onLongPress={()=>moderateMessage(m)} style={S.bubble}><Text style={S.white}><Text style={{color:GOLD}}>{m.userName||appText('مستخدم')}: </Text>{m.text}</Text></TouchableOpacity>)}</ScrollView>}
-    <RoomGiftSheet recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId} allowSelf={allowSelfGift}
+    <RoomGiftSheet funding={ANDROID_TRIAL_DIAMONDS?{value:giftSource,onChange:value=>{
+        if(giftSending.current)return;
+        setGiftSource(value);setGiftIssue('');setGiftTarget(null);
+      }}:null} recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId} allowSelf={allowSelfGift}
         act={membership.act} onSelect={selectGiftRecipient}/>} visible={giftOpen&&!minimized} recipientReady={recipientReady}
       gifts={GIFTS} allLabel="الكل" translate={appText}
-      copy={{title:appText("صندوق الهدايا"),close:"إغلاق",balance:ANDROID_TRIAL_DIAMONDS?'ألماس تجريبي':'الماس المشترى',wallet:"المحفظة",shop:"شراء الماس",send:"إرسال"}}
+      copy={{title:appText("صندوق الهدايا"),close:"إغلاق",balance:trialGift?'ألماس تجريبي':'ألماس حقيقي للدعم',insufficient:trialGift?'رصيد الألماس التجريبي غير كافٍ':null,wallet:"المحفظة",shop:"شراء الماس",send:"إرسال"}}
       recipient={recipientUid===userId?appText("نفسي"):selectedPerson?.name||appText("اختر مستلمًا للهدية")}
       feedback={giftIssue||(giftTarget&&!selectedPerson?appText("المستلم غير متاح"):'')}
-      balance={paidBalance}
+      balance={giftBalance}
       onWallet={()=>{setGiftOpen(false);onWallet()}}
       onShop={ANDROID_TRIAL_DIAMONDS?undefined:()=>{setGiftOpen(false);onShop()}}
       onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}/>
@@ -2932,8 +2943,8 @@ export default function App(){
   if(page==='rechargeAgentTransfer'&&DIRECT_ANDROID&&supervision?.rechargeAgent)
     return <HubScreen title={appText('شحن الألماس')} action={{label:menu.back,onPress:back}} dock={nav()}>
       <OwnerDiamondRecharge key={user.uid} mode="agent" request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
-  if(page==='ownerDiamondRecharge'&&supervision?.manage)return <HubScreen title={appText(ANDROID_TRIAL_DIAMONDS?'منح ألماس تجريبي':'شحن الألماس')}
-    action={{label:menu.back,onPress:back}} dock={nav()}><OwnerDiamondRecharge key={user.uid} mode={ANDROID_TRIAL_DIAMONDS?'trial':'owner'} request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
+  if(page==='ownerDiamondRecharge'&&supervision?.manage)return <HubScreen title={appText('شحن الألماس')}
+    action={{label:menu.back,onPress:back}} dock={nav()}><OwnerDiamondRecharge key={user.uid} mode={ANDROID_TRIAL_DIAMONDS?'trial':'owner'} allowFundingChoice={ANDROID_TRIAL_DIAMONDS} request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
   if(page==='supervisors'&&(supervision?.manage||supervision?.supervise))return <HubScreen title={appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')} action={{label:menu.back,onPress:()=>go('accountSettings')}} dock={nav()}>
     {supervision.manage&&<HubRows items={[{label:appText('شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')}]}/>}
     <Supervisors key={user.uid} request={supportRequest} manage={supervision.manage} newId={Crypto.randomUUID} preview={clip=><Small title={appText('فتح الفيديو')} onPress={()=>Linking.openURL(MEDIA_ENDPOINT+'/shorts/media/'+encodeURIComponent(clip))}/>}/>
@@ -3087,7 +3098,6 @@ const S=StyleSheet.create({
 
   micCaption:{color:'#123747',backgroundColor:'#F4FDFF',borderRadius:6,overflow:'hidden',paddingHorizontal:4},
   hostSeatName:{fontWeight:'900',color:theme.ink,marginTop:2,fontSize:15},
-  videoTag:{backgroundColor:theme.glass,paddingHorizontal:6,borderRadius:8},
   videoChrome:{backgroundColor:theme.glass},
   roomTop:{direction:'ltr',flexDirection:'row',alignItems:'flex-start',gap:4,paddingHorizontal:8,paddingTop:Platform.OS==='android'?(StatusBar.currentHeight||0):0,paddingBottom:3,backgroundColor:'transparent'},
   onVideo:{color:'#FFF',textShadowColor:'#10241D',textShadowOffset:{width:0,height:1},textShadowRadius:3},

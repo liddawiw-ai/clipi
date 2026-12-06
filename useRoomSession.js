@@ -14,7 +14,8 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
   const known=useRef(null),sequence=useRef(0),lastApplied=useRef(0),alive=useRef(true);
   const endedPkIds=useRef(new Set());
   const [supportBalance,setSupportBalance]=useState(null);
-  const lastBalanceResponse=useRef(0),tableRevision=useRef(0);
+  const [paidSupportBalance,setPaidSupportBalance]=useState(null);
+  const lastBalanceResponse=useRef(0),lastPaidResponse=useRef(0),tableRevision=useRef(0);
   tableRevision.current=state?.audioTable?.rev??0;
   async function act(op,extra={}){
     const index=++sequence.current;
@@ -24,7 +25,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     const timer=controller&&setTimeout(()=>controller.abort(),15000);
     let response,data;
     try{
-      response=await fetch('https://clipi-mainnet.liddawiw.workers.dev'+communityPath('/room-control',{op}),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,roomId,session,trialGifts,...extra}),signal:controller?.signal});
+      response=await fetch('https://clipi-mainnet.liddawiw.workers.dev'+communityPath('/room-control',{op}),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,roomId,session,trialGifts,dualGifts:trialGifts,...extra}),signal:controller?.signal});
       data=await response.json();
     }finally{if(timer)clearTimeout(timer)}
     if(!response.ok){
@@ -38,6 +39,11 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     if(alive.current&&index>lastBalanceResponse.current&&Number.isSafeInteger(diamonds)){
       lastBalanceResponse.current=index;
       setSupportBalance(diamonds);
+    }
+    const paid=op==='paidGift'?data.senderDiamonds:data.paidSupportBalance;
+    if(alive.current&&trialGifts&&index>lastPaidResponse.current&&Number.isSafeInteger(paid)){
+      lastPaidResponse.current=index;
+      setPaidSupportBalance(paid);
     }
     if(['giftRecipient','hostCard','roomAdmins','setRoomAdmin','inviteChoices','inviteFriends','inviteAtStart'].includes(op))return data;
     if(gift)return data.receipt;
@@ -105,5 +111,5 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     timer=setTimeout(sync,750);
     return ()=>{stopped=true;clearTimeout(timer);};
   },[roomId,playingLudo]);
-  return {state,supportBalance,error,pinRequired,joining,join,act,session};
+  return {state,supportBalance,paidSupportBalance,error,pinRequired,joining,join,act,session};
 }

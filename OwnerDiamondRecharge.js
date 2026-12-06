@@ -3,6 +3,7 @@ import {Alert,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-nativ
 import {normalizeRoomNumber} from './ClipiHub';
 import {ui,uiError} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
+import DiamondFundingChoice from './DiamondFundingChoice';
 import CopyableId from './CopyableId';
 
 function Field({label,...props}){
@@ -32,7 +33,9 @@ const rechargeModes={
     action:'تخصيص رصيد للوكيل',confirm:'تأكيد تخصيص رصيد الشحن',success:'تم تخصيص الرصيد للوكيل'},
 };
 
-export default function OwnerDiamondRecharge({request,newId,mode='owner',assignedAccount}){
+export default function OwnerDiamondRecharge({request,newId,mode:initialMode='owner',assignedAccount,allowFundingChoice=false}){
+  const [mode,setMode]=useState(initialMode);
+  const currentMode=useRef(mode);
   const flow=rechargeModes[mode];
   const [number,setNumber]=useState(''),[account,setAccount]=useState(assignedAccount??null),[quantity,setQuantity]=useState('');
   const [history,setHistory]=useState([]),[historyError,setHistoryError]=useState('');
@@ -43,10 +46,11 @@ export default function OwnerDiamondRecharge({request,newId,mode='owner',assigne
   async function loadHistory(){
     try{
       const result=await request(flow.history);
+      if(currentMode.current!==mode)return;
       setHistory(result.recharges);
       if(Number.isSafeInteger(result.stock))setStock(result.stock);
       setHistoryError('');
-    }catch(e){setHistoryError(uiError(e))}
+    }catch(e){if(currentMode.current===mode)setHistoryError(uiError(e))}
   }
   useEffect(()=>{void loadHistory()},[request,flow.history]);
 
@@ -100,7 +104,15 @@ export default function OwnerDiamondRecharge({request,newId,mode='owner',assigne
     ]);
   }
 
+  function changeFunding(value){
+    const next=value==='paid'?'owner':'trial';
+    if(next===mode||lock.current||pending)return;
+    currentMode.current=next;
+    setMode(next);setQuantity('');setHistory([]);setHistoryError('');setReceipt(null);setError('');
+  }
+
   return <View style={s.panel}>
+    {allowFundingChoice&&<DiamondFundingChoice value={mode==='owner'?'paid':'trial'} onChange={changeFunding} disabled={busy||!!pending}/>}
     {mode==='agent'&&<Text style={s.label}>{ui('رصيد الشحن لدى الوكيل')} · {stock??'…'} 💎</Text>}
     {!assignedAccount&&<>
     <Field label={mode==='agent'?'معرّف حساب المستلم':'معرّف حساب المضيف'} value={number} maxLength={15} editable={!busy&&!pending}
