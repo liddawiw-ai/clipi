@@ -23,6 +23,8 @@ function Button({label,onPress,disabled}){
 const paymentMethods={bank:'تحويل بنكي',cliq:'كليك'};
 
 const rechargeModes={
+  deduct:{history:'ownerDiamondDeductionHistory',lookup:'ownerDiamondDeductionLookup',submit:'ownerDiamondDeduct',
+    action:'خصم الألماس الحقيقي',confirm:'تأكيد خصم الألماس الحقيقي',success:'تم خصم الألماس الحقيقي'},
   owner:{history:'ownerDiamondHistory',lookup:'ownerDiamondLookup',submit:'ownerDiamondRecharge',
     action:'شحن الألماس',confirm:'تأكيد شحن الألماس',success:'تم شحن الألماس'},
   trial:{history:'phoneTrialGrantHistory',lookup:'ownerDiamondLookup',submit:'phoneTrialGrant',
@@ -37,6 +39,7 @@ export default function OwnerDiamondRecharge({request,newId,mode:initialMode='ow
   const [mode,setMode]=useState(initialMode);
   const currentMode=useRef(mode);
   const flow=rechargeModes[mode];
+  const deduct=mode==='deduct';
   const [number,setNumber]=useState(''),[account,setAccount]=useState(assignedAccount??null),[quantity,setQuantity]=useState('');
   const [history,setHistory]=useState([]),[historyError,setHistoryError]=useState('');
   const [pending,setPending]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -82,10 +85,11 @@ export default function OwnerDiamondRecharge({request,newId,mode:initialMode='ow
       }finally{clearTimeout(timeout)}
       const done=result.receipt;
       if(done?.nonce!==fields.nonce||done.uid!==fields.uid||done.number!==fields.number||done.diamonds!==fields.diamonds||(mode==='agent'&&done.method!==fields.method)){
-        throw Error(ui('تعذّر تأكيد الشحن. أعد التحقق من نفس العملية.'));
+        throw Error(ui(deduct?'تعذّر تأكيد الخصم. أعد التحقق من نفس العملية.':'تعذّر تأكيد الشحن. أعد التحقق من نفس العملية.'));
       }
       setPending(null);setReceipt(done);setQuantity('');setMethod(null);
       if(Number.isSafeInteger(result.stock))setStock(result.stock);
+      if(deduct&&Number.isSafeInteger(result.balance))setAccount(previous=>({...previous,balance:result.balance}));
       void loadHistory();
     });
   }
@@ -93,11 +97,12 @@ export default function OwnerDiamondRecharge({request,newId,mode:initialMode='ow
   const diamonds=Number(quantity);
   const validQuantity=Number.isSafeInteger(diamonds)&&diamonds>0&&Number.isSafeInteger(diamonds*100);
   const exceedsStock=mode==='agent'&&Number.isSafeInteger(stock)&&diamonds>stock;
+  const exceedsBalance=deduct&&(!Number.isSafeInteger(account?.balance)||diamonds>account.balance);
   const awaitingMethod=mode==='agent'&&!paymentMethods[method];
   function confirm(){
-    if(!account||!validQuantity||exceedsStock||awaitingMethod||lock.current)return;
+    if(!account||!validQuantity||exceedsStock||exceedsBalance||awaitingMethod||lock.current)return;
     const details=[account.name,account.number,diamonds+' 💎'].filter(Boolean).join(' · ');
-    const message=mode==='agent'?details+'\n'+ui('أؤكد أنني استلمت المبلغ خارج التطبيق')+' · '+ui(paymentMethods[method]):details;
+    const message=deduct?details+'\n'+ui('سيُخصم هذا المبلغ من رصيد الألماس الحقيقي للحساب.'):mode==='agent'?details+'\n'+ui('أؤكد أنني استلمت المبلغ خارج التطبيق')+' · '+ui(paymentMethods[method]):details;
     Alert.alert(ui(flow.confirm),message,[
       {text:ui('إلغاء'),style:'cancel'},
       {text:ui('تأكيد'),onPress:()=>submit({uid:account.uid,number:account.number,diamonds,nonce:newId(),...(mode==='agent'?{method}:{})})},
@@ -121,6 +126,7 @@ export default function OwnerDiamondRecharge({request,newId,mode:initialMode='ow
     </>}
     {!!account&&<>
       <CopyableId id={account.number} style={s.label}>{[account.name||ui('مستخدم كليبي'),account.number].join(' · ')}</CopyableId>
+      {deduct&&<Text style={s.label}>{ui('رصيد الألماس الحقيقي المتاح')} · {account.balance} 💎</Text>}
       <Field label="عدد الألماسات" value={quantity} maxLength={14} editable={!busy&&!pending}
         onChangeText={value=>setQuantity(normalizeRoomNumber(value))}/>
       {mode==='agent'&&<View style={s.field} accessibilityRole="radiogroup">
@@ -132,15 +138,15 @@ export default function OwnerDiamondRecharge({request,newId,mode:initialMode='ow
         </TouchableOpacity>)}
       </View>}
       {pending
-        ?<Button label="إعادة التحقق من الشحن" onPress={()=>submit(pending)} disabled={busy}/>
-        :<Button label={flow.action} onPress={confirm} disabled={busy||!validQuantity||exceedsStock||awaitingMethod}/>}
+        ?<Button label={deduct?"إعادة التحقق من الخصم":"إعادة التحقق من الشحن"} onPress={()=>submit(pending)} disabled={busy}/>
+        :<Button label={flow.action} onPress={confirm} disabled={busy||!validQuantity||exceedsStock||exceedsBalance||awaitingMethod}/>}
     </>}
     {exceedsStock&&<Text style={s.error}>{ui('رصيد الشحن لدى الوكيل غير كافٍ.')}</Text>}
     {!!error&&<Text accessibilityLiveRegion="polite" style={s.error}>{error}</Text>}
     {!!receipt&&<Text accessibilityLiveRegion="polite" selectable style={s.label}>
       {ui(flow.success)} · {receipt.diamonds} 💎 · {receipt.number}{'\n'}{receipt.nonce}
     </Text>}
-    <Text accessibilityRole="header" style={s.label}>{ui('آخر عمليات الشحن')}</Text>
+    <Text accessibilityRole="header" style={s.label}>{ui(deduct?'آخر عمليات الخصم':'آخر عمليات الشحن')}</Text>
     <Button label="تحديث السجل" onPress={()=>void loadHistory()}/>
     {!!historyError&&<Text style={s.error}>{historyError}</Text>}
     {history.map(item=><Text key={item.nonce} selectable style={s.entry}>

@@ -2815,6 +2815,7 @@ export default function App(){
     {ANDROID_TRIAL_DIAMONDS&&supervision?.manage&&<HubRows items={[
       {label:appText('شحن ألماس حقيقي'),onPress:()=>go('ownerDiamondRecharge')},
       {label:appText('منح ألماس تجريبي'),onPress:()=>go('ownerTrialRecharge')},
+      {label:appText('خصم الألماس الحقيقي'),onPress:()=>go('ownerDiamondDeduct')},
     ]}/>}
     <Text style={S.white}>{appText("إجمالي ماس الهدايا المستلم · ")}{balance?fmt(balance.receivedDiamonds):'…'} 💎</Text>
     {error&&<Text accessibilityLiveRegion="polite" style={S.white}>{error}</Text>}
@@ -2960,14 +2961,15 @@ export default function App(){
   if(page==='rechargeAgentTransfer'&&DIRECT_ANDROID&&supervision?.rechargeAgent)
     return <HubScreen title={appText('شحن الألماس')} action={{label:menu.back,onPress:back}} dock={nav()}>
       <OwnerDiamondRecharge key={user.uid} mode="agent" request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
-  if(supervision?.manage&&(page==='ownerDiamondRecharge'||(ANDROID_TRIAL_DIAMONDS&&page==='ownerTrialRecharge')))return <HubScreen title={appText('شحن الألماس')}
+  if(supervision?.manage&&(page==='ownerDiamondRecharge'||(ANDROID_TRIAL_DIAMONDS&&['ownerTrialRecharge','ownerDiamondDeduct'].includes(page))))return <HubScreen title={appText(page==='ownerDiamondDeduct'?'خصم الألماس الحقيقي':'شحن الألماس')}
     action={{label:menu.back,onPress:back}} dock={nav()}><OwnerDiamondRecharge key={user.uid+page}
-      mode={page==='ownerTrialRecharge'?'trial':'owner'} allowFundingChoice={ANDROID_TRIAL_DIAMONDS}
+      mode={page==='ownerDiamondDeduct'?'deduct':page==='ownerTrialRecharge'?'trial':'owner'} allowFundingChoice={ANDROID_TRIAL_DIAMONDS&&page!=='ownerDiamondDeduct'}
       request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
   if(page==='supervisors'&&(supervision?.manage||supervision?.supervise))return <HubScreen title={appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')} action={{label:menu.back,onPress:()=>go('accountSettings')}} dock={nav()}>
     {supervision.manage&&<HubRows items={[
       {label:appText(ANDROID_TRIAL_DIAMONDS?'شحن ألماس حقيقي':'شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')},
-      ...(ANDROID_TRIAL_DIAMONDS?[{label:appText('منح ألماس تجريبي'),onPress:()=>go('ownerTrialRecharge')}]:[]),
+      ...(ANDROID_TRIAL_DIAMONDS?[{label:appText('منح ألماس تجريبي'),onPress:()=>go('ownerTrialRecharge')},
+        {label:appText('خصم الألماس الحقيقي'),onPress:()=>go('ownerDiamondDeduct')}]:[]),
     ]}/>}
     <Supervisors key={user.uid} request={supportRequest} manage={supervision.manage} newId={Crypto.randomUUID} preview={clip=><Small title={appText('فتح الفيديو')} onPress={()=>Linking.openURL(MEDIA_ENDPOINT+'/shorts/media/'+encodeURIComponent(clip))}/>}/>
   </HubScreen>;

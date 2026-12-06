@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: Make real and trial diamond options visible on Android
+      message: Add an owner action to deduct real diamonds
       upload_sentry_sourcemaps: false
     hooks:
       before_update:
