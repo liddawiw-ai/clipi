@@ -1,3 +1,4 @@
+import AndroidAppUpdate,{getAndroidUpdates} from './AndroidAppUpdate';
 import {startVideoPreview} from './video-broadcast-startup.mjs';
 import {ClipiSearch,ActivityList} from './DiscoveryScreens';
 import {stopShortPlayback} from './short-playback.mjs';
@@ -84,7 +85,8 @@ const WELCOME=100,OWNER_DEMO=100000000;
 const SHOW_UNRELEASED_DEMOS=__DEV__;
 const DIRECT_ANDROID=Platform.OS==='android'&&Constants.expoConfig?.extra?.internalAndroidApk===true;
 const PLAY_STORE_TEST=Platform.OS==='android'&&Constants.expoConfig?.extra?.playStore===true;
-const ANDROID_TRIAL_DIAMONDS=DIRECT_ANDROID||PLAY_STORE_TEST;
+const nativeAndroidChannel=getAndroidUpdates()?.channel;
+const ANDROID_TRIAL_DIAMONDS=DIRECT_ANDROID||PLAY_STORE_TEST||['production','facebook-direct-63'].includes(nativeAndroidChannel);
 const SHOW_GREEDY_STAR=SHOW_UNRELEASED_DEMOS||ANDROID_TRIAL_DIAMONDS;
 const roomWheelTitle=(rtl,practice)=>PLAY_STORE_TEST
   ?(rtl?'كريدي ستار · لعبة الخضار':'Greedy Star · Vegetable Wheel')
@@ -2809,7 +2811,11 @@ export default function App(){
       <BalanceCard icon="◇" tone="mint" label={appText('ألماس تجريبي')} value={Number.isSafeInteger(balance?.trialDiamonds)?fmt(balance.trialDiamonds):'…'}/>
       <Text style={S.white}>{appText('الدعم التجريبي المستلم')} · {Number.isSafeInteger(balance?.trialReceived)?fmt(balance.trialReceived):'…'} 💎</Text>
     </>}
-    <BalanceCard icon="💎" tone="sky" label={appText("الماس المشترى")} value={balance?fmt(balance.diamonds):'…'} action="شراء الماس" onPress={()=>go('diamondShop')}/>
+    <BalanceCard icon="💎" tone="sky" label={appText(ANDROID_TRIAL_DIAMONDS?'ألماس حقيقي للدعم':'الماس المشترى')} value={balance?fmt(balance.diamonds):'…'} action="شراء الماس" onPress={()=>go('diamondShop')}/>
+    {ANDROID_TRIAL_DIAMONDS&&supervision?.manage&&<HubRows items={[
+      {label:appText('شحن ألماس حقيقي'),onPress:()=>go('ownerDiamondRecharge')},
+      {label:appText('منح ألماس تجريبي'),onPress:()=>go('ownerTrialRecharge')},
+    ]}/>}
     <Text style={S.white}>{appText("إجمالي ماس الهدايا المستلم · ")}{balance?fmt(balance.receivedDiamonds):'…'} 💎</Text>
     {error&&<Text accessibilityLiveRegion="polite" style={S.white}>{error}</Text>}
     <Small title={appText("تحديث الرصيد")} onPress={refresh}/>
@@ -2954,10 +2960,15 @@ export default function App(){
   if(page==='rechargeAgentTransfer'&&DIRECT_ANDROID&&supervision?.rechargeAgent)
     return <HubScreen title={appText('شحن الألماس')} action={{label:menu.back,onPress:back}} dock={nav()}>
       <OwnerDiamondRecharge key={user.uid} mode="agent" request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
-  if(page==='ownerDiamondRecharge'&&supervision?.manage)return <HubScreen title={appText('شحن الألماس')}
-    action={{label:menu.back,onPress:back}} dock={nav()}><OwnerDiamondRecharge key={user.uid} mode={ANDROID_TRIAL_DIAMONDS?'trial':'owner'} allowFundingChoice={ANDROID_TRIAL_DIAMONDS} request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
+  if(supervision?.manage&&(page==='ownerDiamondRecharge'||(ANDROID_TRIAL_DIAMONDS&&page==='ownerTrialRecharge')))return <HubScreen title={appText('شحن الألماس')}
+    action={{label:menu.back,onPress:back}} dock={nav()}><OwnerDiamondRecharge key={user.uid+page}
+      mode={page==='ownerTrialRecharge'?'trial':'owner'} allowFundingChoice={ANDROID_TRIAL_DIAMONDS}
+      request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
   if(page==='supervisors'&&(supervision?.manage||supervision?.supervise))return <HubScreen title={appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')} action={{label:menu.back,onPress:()=>go('accountSettings')}} dock={nav()}>
-    {supervision.manage&&<HubRows items={[{label:appText('شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')}]}/>}
+    {supervision.manage&&<HubRows items={[
+      {label:appText(ANDROID_TRIAL_DIAMONDS?'شحن ألماس حقيقي':'شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')},
+      ...(ANDROID_TRIAL_DIAMONDS?[{label:appText('منح ألماس تجريبي'),onPress:()=>go('ownerTrialRecharge')}]:[]),
+    ]}/>}
     <Supervisors key={user.uid} request={supportRequest} manage={supervision.manage} newId={Crypto.randomUUID} preview={clip=><Small title={appText('فتح الفيديو')} onPress={()=>Linking.openURL(MEDIA_ENDPOINT+'/shorts/media/'+encodeURIComponent(clip))}/>}/>
   </HubScreen>;
   if(page==='help'||page==='deleteAccount')return <HelpCenter key={user.uid+page} request={supportRequest}
@@ -2993,6 +3004,7 @@ export default function App(){
         ]:[]),
         {label:appText('تسجيل الخروج'),destructive:true,onPress:logout},
       ]}/>
+      <AndroidAppUpdate roomOpen={!!activeRoom}/>
     </HubScreen>;
   }
   if(page==='profileEdit')return layout(menu.edit,<>{myProfile}<AccountLinks key={user.uid} uid={user.uid} locale={locale}/><Btn color={ORANGE} title={appText("💼 محفظة النقاط والأرباح")} onPress={()=>go('earningsWallet')}/><Text style={S.label}>{appText("الاسم")}</Text><TextInput placeholder={appText("الاسم")} accessibilityLabel={appText("الاسم")} placeholderTextColor={theme.secondary} style={S.input} value={name} onChangeText={setName}/>

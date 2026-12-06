@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: facebook-direct-63
-      message: Show bilingual Terms of Service on the live room
+      message: Make real and trial diamond options visible on Android
       upload_sentry_sourcemaps: false
     hooks:
       before_update:
