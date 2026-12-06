@@ -29,6 +29,18 @@ test('Pi and mobile supervisor assignment, scoped actions, auditable decisions a
   const mutate=(who,enabled)=>account(who,'supervisorSet',{number:'1000001',uid:mod,enabled,token:crypto.randomUUID()});
   for(const uid of [owner,second])assert.equal((await account(uid,'supervisorAccess')).manage,true);
   assert.equal((await account(mod,'supervisorAccess')).number,'1000001');
+  const nativeAgency=(who,op,fields={})=>post(who,'/account-number',{op,...fields});
+  assert.equal((await nativeAgency(second,'agencyList')).canCreate,true);
+  assert.equal((await nativeAgency(mod,'agencyList')).status,403);
+  assert.equal((await nativeAgency('anon','agencyList')).status,403);
+  assert.equal((await nativeAgency(mod,'agencyCreate',{name:'Live team'})).status,403);
+  assert.equal((await nativeAgency(owner,'agencyList')).canCreate,true);
+  const createdAgency=await nativeAgency(second,'agencyCreate',{name:'Live team',agentNumber:'1000001'});
+  assert.equal(createdAgency.status,200);
+  assert.equal((await nativeAgency(second,'agencyDetail',{id:createdAgency.id})).canDelete,true);
+  assert.equal((await nativeAgency(mod,'agencyDelete',{id:createdAgency.id,confirmedName:'Live team'})).status,403);
+  assert.equal((await nativeAgency(second,'agencyDelete',{id:createdAgency.id,confirmedName:'Live team'})).deleted,true);
+  assert.deepEqual((await nativeAgency(second,'agencyList')).agencies,[]);
   assert.equal((await account('anon','supervisorAccess')).status,403);
   for(const op of ['wallet','premiumComplete','buy','caseDecision'])assert.equal((await post(mod,'/mobile-community/account-number',{op})).status,403);
   assert.equal((await account(mod,'roomCover',{room:'audio'})).status,403);

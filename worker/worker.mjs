@@ -212,9 +212,15 @@ export default {
       const legacyMobileCommunity=requestedPath==='/account-number'&&['shortList','shortRandom','shortLookup','shortState','shortProfileList','shortProfileSocial','shortProfilePeople','shortProfileFollow','shortFriend','roomTag'].includes(input?.op);
       if(mobileMusicUpload&&!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))
         return json({error:'غير مصرح'},403);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!((mobile||registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
+      // Installed Android clients send owner agency actions to the original account endpoint.
+      const nativeOwnerAgency=env.PI_GIFTS_NETWORK==='mainnet'&&requestedPath==='/account-number'&&
+        ['agencyList','agencyDetail','agencyCreate','agencyDelete','agencyEdit','agencyMemberAdd','agencyMemberRemove','agencyDecide'].includes(input?.op)&&
+        nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID);
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!nativeOwnerAgency&&!((mobile||registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await roomStore(env.PI_GIFTS_DB);
+      if(nativeOwnerAgency&&!await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID))
+        return json({error:'إدارة الوكالات متاحة لمالك التطبيق فقط'},403);
       if(await isSuspended(qAccount,uid)&&input?.op!=='premiumComplete')return suspensionResponse(json);
       if(!await admitted(qAccount,uid,identity.createdAt)){
         if(!registration)return ageError('AGE_REQUIRED',json);
