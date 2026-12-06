@@ -105,8 +105,36 @@ test('Pi and mobile supervisor assignment, scoped actions, auditable decisions a
   assert.equal((await decide('limitComment',{hours:25})).status,400);
   assert.equal((await decide('limitComment',{hours:24})).ok,true);
   assert.equal((await account(host,'shortComment',{clip})).status,403);
+  q('INSERT INTO clipi_app_admin VALUES(?)',reporter).run();
   for(const type of ['audio','video']){
-    for(const uid of [host,other,mod])assert.equal((await room(uid,type,'join')).status,200);
+    for(const uid of [host,other,mod,owner,second,reporter])assert.equal((await room(uid,type,'join')).status,200);
+    q('INSERT INTO room_admin VALUES(?,?)',type,other).run();
+    const protectedUids=[owner,second,mod];
+    const snapshot=await room(host,type,'poll');
+    assert.deepEqual(snapshot.people.filter(p=>p.removalProtected).map(p=>p.uid).sort(),protectedUids.slice().sort());
+    const before=disconnects.length;
+    for(const uid of protectedUids){
+      for(const actor of [host,reporter,other]){
+        for(const op of ['kick','ban','eject'])assert.equal((await room(actor,type,op,{uid})).status,403);
+      }
+      assert.equal((await post(host,'/remove-guest',{roomId:type,uid})).status,403);
+      if(uid!==mod){
+        assert.equal((await room(mod,type,'supervisorLive',{action:'eject',uid,reason:'Test',token:crypto.randomUUID()})).status,403);
+      }
+      assert.equal((await room(uid,type,'poll')).status,200);
+    }
+    if(type==='audio'){
+      q('UPDATE room_member SET seat=2 WHERE room=? AND uid=?',type,second).run();
+      assert.equal((await room(host,type,'slot',{slot:2,locked:true})).status,403);
+      assert.equal((await room(host,type,'settings',{locked:true})).status,200);
+      assert.equal((await room(second,type,'poll')).people.find(p=>p.uid===second).seat,2);
+    }else{
+      q('UPDATE room_member SET seat=1 WHERE room=? AND uid=?',type,second).run();
+      assert.equal((await room(host,type,'videoGuestEnd',{uid:second})).status,403);
+    }
+    q('UPDATE room_member SET banned=1 WHERE room=? AND uid=?',type,second).run();
+    assert.equal((await room(second,type,'poll')).status,200);
+    assert.equal(disconnects.length,before);
     assert.equal((await room(host,type,'message',{text:'x'})).status,403);
     for(const action of ['mute','eject'])assert.equal((await room(mod,type,'supervisorLive',{action,uid:other,reason:'Room abuse',token:crypto.randomUUID()})).ok,true);
     assert.equal((await room(other,type,'poll')).status,403);

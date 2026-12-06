@@ -30,6 +30,14 @@ export const supervisorSchema=[
 ];
 export const limitedComment='التعليق مقيّد مؤقتًا على حسابك';
 export const limitedLive='بدء بث جديد مقيّد مؤقتًا على حسابك';
+export const protectedRoomParticipant='لا يمكن طرد أو حظر مالك التطبيق أو مشرف عيّنه المالك من الغرفة.';
+export const roomRemovalProtectedSql=uid=>`(COALESCE(${uid}=?,0)
+  OR EXISTS(SELECT 1 FROM clipi_app_owner o WHERE o.uid=${uid})
+  OR EXISTS(SELECT 1 FROM platform_supervisor s WHERE s.uid=${uid}))`;
+export async function roomRemovalProtected(q,uid,owner){
+  const row=await q(`SELECT ${roomRemovalProtectedSql('target.uid')} AS protected FROM (SELECT ? AS uid) target`,owner??null,uid).first();
+  return Boolean(row?.protected);
+}
 export async function hasLimit(q,uid,action){
   return Boolean(await q('SELECT 1 FROM supervisor_event WHERE target=? AND action=? AND expires>unixepoch() LIMIT 1',uid,action).first());
 }
@@ -118,13 +126,14 @@ export async function superviseLive(q,actor,owner,room,input,json,disconnect){
   const reason=reasonOf(input);
   if(!validToken(input.token)||!['mute','eject'].includes(input.action)||typeof input.uid!=='string'||!reason||reason.length>400)return invalid(json);
   if(!await q('SELECT 1 FROM platform_supervisor WHERE uid=?',actor).first())return reject(json);
+  if(await roomRemovalProtected(q,input.uid,owner))return json({error:protectedRoomParticipant},403);
   const saved=await q(`INSERT OR IGNORE INTO supervisor_event(actor,token,action,target,reason,room,visit)
-    SELECT ?,?,?,m.uid,?,m.room,m.visit FROM room_member m WHERE m.room=? AND m.uid=? AND m.uid<>? AND m.uid<>coalesce(?,char(0))
-    AND m.seen>=unixepoch()-90 AND m.banned=0 AND NOT EXISTS(SELECT 1 FROM clipi_app_owner WHERE uid=m.uid) AND ${roleGate}
+    SELECT ?,?,?,m.uid,?,m.room,m.visit FROM room_member m WHERE m.room=? AND m.uid=? AND m.uid<>? AND NOT ${roomRemovalProtectedSql('m.uid')}
+    AND m.seen>=unixepoch()-90 AND m.banned=0 AND ${roleGate}
     AND EXISTS(SELECT 1 FROM room_member a WHERE a.room=m.room AND a.uid=? AND a.visit=? AND a.seen>=unixepoch()-90 AND a.banned=0)`,
     actor,input.token,input.action,reason,room,input.uid,actor,owner??null,actor,actor,input.session).run();
   if(!saved.meta.changes&&!await q('SELECT 1 FROM supervisor_event WHERE actor=? AND token=? AND action=? AND target=? AND room=? AND reason=?',actor,input.token,input.action,input.uid,room,reason).first())return conflict(json);
   const stillAffected=await q("SELECT 1 FROM room_member m JOIN supervisor_event e ON e.target=m.uid AND e.room=m.room WHERE e.actor=? AND e.token=? AND ((e.action='mute' AND m.visit=e.visit AND m.muted=1) OR (e.action='eject' AND m.visit=''))",actor,input.token).first();
-  if(stillAffected)await disconnect(input.uid);
+  if(stillAffected&&!await roomRemovalProtected(q,input.uid,owner))await disconnect(input.uid);
   return json({ok:true});
 }

@@ -13,7 +13,7 @@ import {rechargeAgentStock} from './recharge-agent-stock.mjs';
 import {hasRechargeAgentAccess,rechargeAgentAccess} from './recharge-agent-access.mjs';
 import {rechargeAgentAccount} from './recharge-agents.mjs';
 import {standardNumber} from './identity.mjs';
-import {supervisorAccount,hasLimit,limitedComment,limitedLive} from './supervisors.mjs';
+import {supervisorAccount,hasLimit,limitedComment,limitedLive,protectedRoomParticipant,roomRemovalProtected} from './supervisors.mjs';
 import {isSuspended,suspensionResponse} from './moderation.mjs';
 import {entranceFiles,entranceAsset} from '../pi-web/entrance-scenes.mjs';
 import {premiumAccount,premiumAppearance} from './premium.mjs';
@@ -660,6 +660,11 @@ export default {
         }
         if (!closing && (typeof uid !== 'string' || !uid || uid.length > 128 || uid === claims.sub || Object.hasOwn(guests, uid))) {
           return json({ error: 'Invalid guest' }, 400);
+        }
+        if(!closing){
+          if(!env.PI_GIFTS_DB)return json({error:'Media service temporarily unavailable'},503);
+          if(await roomRemovalProtected(await roomStore(env.PI_GIFTS_DB),uid,env.CLIPI_OWNER_UID))
+            return json({error:protectedRoomParticipant},403);
         }
         const admin = await signToken(env, {
           iss: env.LIVEKIT_API_KEY, sub: claims.sub, nbf: now - 5, exp: now + 30,
