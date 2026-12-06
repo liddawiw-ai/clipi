@@ -32,3 +32,12 @@ test('an ordinary host can deliberately gift themselves without becoming the def
   assert.equal(roomGiftRecipient([host], {...context,targetUid:'host'}), host);
   assert.equal(roomGiftRecipient(people, {...context,defaultToSelf:true}), host);
 });
+
+test('a joined host can explicitly select themselves while the room roster omits them', () => {
+  const context = {ownerUid:'host', userId:'host', allowSelf:true, defaultToSelf:false, selfRecipient:host};
+  assert.equal(roomGiftRecipient([guest], {...context,targetUid:'host'}), host);
+  assert.equal(roomGiftRecipient([guest], context), guest);
+  assert.equal(roomGiftRecipient([guest], {...context,targetUid:'host',selfRecipient:null}), null);
+  assert.equal(roomGiftRecipient([guest], {...context,targetUid:'host',allowSelf:false}), null);
+  assert.equal(roomGiftRecipient([guest], {...context,targetUid:'host',ownerUid:'someone-else'}), null);
+});

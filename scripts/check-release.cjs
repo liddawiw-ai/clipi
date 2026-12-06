@@ -90,7 +90,7 @@ assert(source.includes('إغلاق الغرفة للجميع')&&source.includes(
 // Room support is purchased-diamond spending recorded by the shared Worker.
 assert(source.includes("membership.act('paidGift'")&&source.includes('receipt?.nonce!==nonce'),'Gift sends must wait for the matching ledger receipt');
 assert(!source.includes("هدايا تجريبية محلية")&&!source.includes('onSendGift={'),'A room must not send simulated gifts');
-assert(source.includes('receipt.recipient!==recipientUid')&&source.includes('recipientPicker={<GiftRecipients')&&source.includes('recipientUid=giftTarget||selectedPerson?.uid'),'Confirm the chosen room participant or default recipient');
+assert(source.includes('receipt.recipient!==recipientUid')&&source.includes('recipientPicker={<GiftRecipients')&&source.includes('recipientUid=selectedPerson?.uid')&&source.includes('onSelect={selectGiftRecipient}'),'Confirm the chosen room participant or default recipient');
 assert(!/(?:balance|funded)\??\.(?:rewardPi|progress)/.test(source),'The phone wallet must omit the Pi reward and its gift target');
 assert(source.includes('balance.receivedDiamonds'),'The phone wallet must still show received gift diamonds');
 const policyContent=fs.readFileSync('policy-content.json','utf8');

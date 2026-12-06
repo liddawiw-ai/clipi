@@ -430,6 +430,7 @@ export const english = {
   "تحتاج الهدية إلى مضيف أو متحدث آخر على المايك.": "A gift needs another host or speaker on a microphone.",
   "المستلم غير متاح": "Recipient unavailable",
   "نفسي": "Myself",
+  "إهداء لنفسي": "Gift to myself",
   "اختر مستلمًا للهدية": "Choose a gift recipient",
   "إرسال": "Send",
   "بانتظار صعود مستلم على المايك": "Waiting for a recipient to take a microphone",

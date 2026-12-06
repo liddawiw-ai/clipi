@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: Rename diamond exchange and allow hosts to gift themselves
+      message: Show a dedicated self-gift action for room hosts
       upload_sentry_sourcemaps: false
     hooks:
       before_update:

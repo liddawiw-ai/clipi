@@ -18,39 +18,45 @@ export function RoomOption({title, onPress, disabled}) {
   </TouchableOpacity>;
 }
 
-function GiftRecipientChoice({person,selected,own,selfLabel,onSelect,request}) {
+function GiftRecipientChoice({person,selected,onSelect,request}) {
   const [photo,setPhoto]=useState(null);
   useEffect(()=>{
-    if(person.avatar||own)return;
+    if(person.avatar)return;
     let active=true;
     request.current('giftRecipient',{recipient:person.uid}).then(data=>{
       if(active && data?.recipient?.uid===person.uid)setPhoto(data.recipient.avatar);
     }).catch(()=>{});
     return ()=>{active=false};
-  },[person.uid,person.avatar,own,request]);
+  },[person.uid,person.avatar,request]);
   const portrait=person.avatar||photo;
-  const label=selfLabel||person.name;
-  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label}
-    aria-pressed={selected} accessibilityState={{selected,disabled:own}} disabled={own} onPress={()=>onSelect(person.uid)}
+  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={person.name}
+    accessibilityState={{selected}} onPress={()=>onSelect(person.uid)}
     style={s.recipientChoice}>
     <View style={[s.recipientRing,selected&&s.selectedRecipient]}>
       {portrait?.startsWith('data:image/')?<Image accessible={false} source={{uri:portrait}} style={s.recipientPhoto}/>:
         <Text style={s.recipientInitial}>{portrait||Array.from(person.name||'👤')[0]}</Text>}
     </View>
-    <Text numberOfLines={1} style={[s.recipientName,selected&&s.chosenName]}>{label}</Text>
+    <Text numberOfLines={1} style={[s.recipientName,selected&&s.chosenName]}>{person.name}</Text>
   </TouchableOpacity>;
 }
 
 export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=false}) {
   const request=useRef(act);
   request.current=act;
-  return <FlatList horizontal testID="room-gift-recipients" style={s.recipients}
-    keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
-    data={people} extraData={target} initialNumToRender={6} maxToRenderPerBatch={5} windowSize={3}
-    keyExtractor={person=>person.uid} renderItem={({item})=>
-      <GiftRecipientChoice person={item} selected={item.uid===target} own={item.uid===userId&&!allowSelf}
-        selfLabel={allowSelf&&item.uid===userId?appText('نفسي'):undefined}
-        request={request} onSelect={onSelect}/>}/>;
+  const others=people.filter(person=>person.uid!==userId);
+  const selfSelected=target===userId;
+  return <>
+    {allowSelf&&<TouchableOpacity testID="room-gift-self" accessibilityRole="button"
+      accessibilityState={{selected:selfSelected}} onPress={()=>onSelect(userId)}
+      style={[s.selfGift,selfSelected&&s.selectedGift]}>
+      <Text style={s.walletText}>{appText('إهداء لنفسي')}{selfSelected?' ✓':''}</Text>
+    </TouchableOpacity>}
+    {others.length>0&&<FlatList horizontal testID="room-gift-recipients" style={s.recipients}
+      keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
+      data={others} extraData={target} initialNumToRender={6} maxToRenderPerBatch={5} windowSize={3}
+      keyExtractor={person=>person.uid} renderItem={({item})=>
+        <GiftRecipientChoice person={item} selected={item.uid===target} request={request} onSelect={onSelect}/>}/>}
+  </>;
 }
 
 export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, children}) {
@@ -144,6 +150,8 @@ const s=StyleSheet.create({
   sheetHeading:{flexDirection:'row',alignItems:'center',gap:8,marginBottom:8},
   title:{fontSize:20,fontWeight:'800',color:theme.ink},
   sub:{fontSize:12,color:theme.secondary},
+  selfGift:{minHeight:44,flexShrink:0,paddingHorizontal:12,marginBottom:6,justifyContent:'center',
+    alignItems:'center',borderRadius:10,borderWidth:1,borderColor:theme.line},
   recipients:{flexGrow:0,flexShrink:0,marginBottom:6},
   recipientChoice:{width:68,alignItems:'center',paddingHorizontal:3,paddingVertical:2},
   recipientRing:{width:36,height:36,borderRadius:18,borderWidth:2,borderColor:'transparent',alignItems:'center',justifyContent:'center',overflow:'hidden'},
