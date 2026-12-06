@@ -307,7 +307,8 @@ export default function EarningsWalletScreen({request,playStore=false}){
    <Text style={S.label}>{appText('عيّن رقمًا سريًا للمحفظة قبل طلب السحب.')}</Text>
    {phoneAccess}
   </View>:
-  <PayoutPicker verifyEmail={()=>auth().currentUser.sendEmailVerification()} request={protectedRequest} call={protectedCall} data={data} reload={load}/>);
+  <PayoutPicker verifyEmail={()=>auth().currentUser.sendEmailVerification()} request={protectedRequest} call={protectedCall}
+    data={data} reload={load} confirmedUsdMinor={android?data?.availablePoints:undefined}/>);
  return <ScrollView style={S.page} contentContainerStyle={S.body}>
   {!!grant&&btn('قفل المحفظة',clear,false)}
   <Text accessibilityRole="header" style={S.heading}>{appText('النقاط والسحب النقدي')}</Text>

@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: Add owner administration for recharge agents
+      message: Show the verified cash balance when payout status cannot load
       upload_sentry_sourcemaps: false
     hooks:
       before_update:

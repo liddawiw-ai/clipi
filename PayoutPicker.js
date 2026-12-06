@@ -3,9 +3,10 @@ import {theme} from './ClipiTheme';
 import React,{useState,useEffect,useRef} from 'react';
 import {View,Text,TextInput,ScrollView,TouchableOpacity,StyleSheet,Alert,Linking} from 'react-native';
 import countries from './payout-countries.json';
+import {walletErrorMessage} from './WalletDeviceAccess';
 const normalize=v=>v.trim().toLowerCase().replace(/[أآإ]/g,'ا');
 const digits=v=>v.replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace('٫','.');
-export default function PayoutPicker({data,call,reload,request,verifyEmail}){
+export default function PayoutPicker({data,call,reload,request,verifyEmail,confirmedUsdMinor}){
  const [open,setOpen]=useState(false),[search,filter]=useState(''),[country,choose]=useState(null);
  const [options,setOptions]=useState(null),[method,setMethod]=useState(null),[amount,setAmount]=useState(''),[pin,setPin]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState(''),[retry,refresh]=useState(0);
@@ -24,7 +25,7 @@ export default function PayoutPicker({data,call,reload,request,verifyEmail}){
      if(!mounted)return;
      setPreference(summary);
      if(summary.method)choose(countries.find(([code])=>code===summary.method.country)||null);
-   }).catch(e=>{if(mounted)setError(uiError(e))});
+   }).catch(e=>{if(mounted)setError(walletErrorMessage(e))});
    return ()=>{mounted=false};
  },[request]);
  useEffect(()=>{
@@ -50,11 +51,11 @@ export default function PayoutPicker({data,call,reload,request,verifyEmail}){
  const points=Math.round(Number(digits(amount))*100);
  const can=Boolean(data?.payoutsEnabled&&data?.canRequest&&method&&/^\d+(\.\d{1,2})?$/.test(digits(amount))&&points>=data.minimumPoints&&points<=data.availablePoints&&method.bands.some(b=>points>=Math.round(b.min*100)&&points<=Math.round(b.max*100)));
  const manual=!data?.payoutsEnabled;
- // The protected Android wallet response carries point totals; manual withdrawals
- // get the authoritative USD balance from the separate host earnings response.
+ // A successful protected read of the Android cash ledger remains valid if the
+ // separate request for withdrawal status fails. Submitting still requires that request.
  const funded=manual?preference?.funded:data;
- const availableUsdMinor=Number.isSafeInteger(funded?.availableUsdMinor)&&funded.availableUsdMinor>=0
-   ?funded.availableUsdMinor:null;
+ const confirmedBalance=funded?.availableUsdMinor??confirmedUsdMinor;
+ const availableUsdMinor=Number.isSafeInteger(confirmedBalance)&&confirmedBalance>=0?confirmedBalance:null;
  const review=preference?.review;
  const waiting=review&&(!review.reply||review.created*1000+15*86400000>Date.now());
  const reviewable=!!(preference?.contact||preference?.walletAddress||preference?.method)&&!waiting&&
@@ -66,7 +67,7 @@ export default function PayoutPicker({data,call,reload,request,verifyEmail}){
    try{
      const next=await request(send?'requestWithdrawalReview':'hostEarnings',send?{points}:{});
      if(alive.current){setPreference(next);if(send)setAmount('')}
-   }catch(e){if(alive.current)setError(uiError(e))}
+   }catch(e){if(alive.current)setError(walletErrorMessage(e))}
    finally{lock.current=false;if(alive.current)setBusy(false)}
  }
 
