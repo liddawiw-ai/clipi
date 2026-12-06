@@ -1,5 +1,5 @@
 import {games,seatsFor,match,move,viewFor} from '../pi-web/TableRules.mjs';
-import {paidBalance,nativeGameBalance} from './diamond-wallet.mjs';
+import {paidBalance,nativeGameBalance,walletScope} from './diamond-wallet.mjs';
 const cosmetics={royal:{cost:500,label:'ذهبي ملكي',color:'#b58a39'},sapphire:{cost:800,label:'ياقوت أزرق',color:'#355ca5'},emerald:{cost:1000,label:'زمرد فاخر',color:'#21745d'}};
 async function cosmeticState(q,uid,kind,balanceSql){
   const owned=await q("SELECT item FROM game_cosmetic_purchase WHERE uid=? AND item NOT LIKE 'room-perk/%'",uid).all();
@@ -60,7 +60,7 @@ export async function profileTables(q,uid,input,json,mobile=false){
     if(typeof item!=='string'||(item!=='classic'&&!Object.hasOwn(cosmetics,item)))return json({error:'ترقية غير متاحة'},400);
     if(op==='tableBuyCosmetic'){
       if(item==='classic')return json({error:'ترقية غير متاحة'},400);
-      await q(`INSERT OR IGNORE INTO game_cosmetic_purchase(uid,item,cost) SELECT ?,?,? WHERE (${balanceSql})>=?`,uid,item,cosmetics[item].cost,uid,uid,cosmetics[item].cost).run();
+      await q(`INSERT OR IGNORE INTO game_cosmetic_purchase(uid,item,cost,wallet_scope) SELECT ?,?,?,? WHERE (${balanceSql})>=?`,uid,item,cosmetics[item].cost,walletScope(mobile),uid,uid,cosmetics[item].cost).run();
     }
     if(item!=='classic'&&!await q('SELECT item FROM game_cosmetic_purchase WHERE uid=? AND item=?',uid,item).first())return json({error:'الرصيد غير كافٍ أو الترقية غير مملوكة'},409);
     await q('INSERT INTO game_cosmetic_equipped VALUES(?,?,?) ON CONFLICT(uid,kind) DO UPDATE SET item=excluded.item',uid,kind,item).run();

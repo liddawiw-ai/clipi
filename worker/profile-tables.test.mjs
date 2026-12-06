@@ -153,6 +153,7 @@ test('cosmetics are owned across games, cannot overspend or charge twice',async(
  const {walletSchema,paidBalance}=await import('./diamond-wallet.mjs');
  const db=new DatabaseSync(':memory:');db.exec('CREATE TABLE room_chat(room,uid,name,text); CREATE TABLE room_member(room,uid,name);');
  [...walletSchema,...tableSchema].forEach(s=>db.exec(s));
+ db.exec('ALTER TABLE paid_room_gift ADD COLUMN wallet_scope TEXT; ALTER TABLE game_cosmetic_purchase ADD COLUMN wallet_scope TEXT;');
  const q=(sql,...p)=>{const s=db.prepare(sql);return {first:()=>s.get(...p),all:()=>({results:s.all(...p)}),run:()=>({meta:s.run(...p)})};};
  const call=(op,item,kind='ludo',uid='a')=>profileTables(q,uid,{op,item,kind},(v,status=200)=>({status,...v}));
  db.prepare('INSERT INTO diamond_purchase VALUES(?,?,?,?)').run('p','a',1000,'tx');

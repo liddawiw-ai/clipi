@@ -23,7 +23,7 @@ test('agency directory, tenant permissions, monthly split snapshots and non-cash
   assert.equal((await call('public','agencyList')).agencies[0].members,1);
   const other=await call(owner,'agencyCreate',{name:'B'});
   assert.equal((await call(owner,'agencyMemberAdd',{id:other.id,number:'9000001'})).status,409);
-  const gift=(nonce,room,host)=>q('INSERT OR IGNORE INTO paid_room_gift VALUES(?,?,?,?,?,?,0)','buyer',nonce,room,host,'rose',2000).run();
+  const gift=(nonce,room,host)=>q('INSERT OR IGNORE INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits) VALUES(?,?,?,?,?,?,0)','buyer',nonce,room,host,'rose',2000).run();
   await gift('first','room','host');await gift('first','room','host');
   await gift('video','short/palace','');
   const old=await call(owner,'agencyDetail',{id});

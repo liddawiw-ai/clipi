@@ -1,13 +1,13 @@
 import {games,seatsFor,match,move,viewFor} from '../pi-web/TableRules.mjs';
 import {roomPerks,perkColors} from '../pi-web/RoomPerks.mjs';
-import {paidBalance,nativeGameBalance} from './diamond-wallet.mjs';
+import {paidBalance,nativeGameBalance,walletScope} from './diamond-wallet.mjs';
 
 export const audioGameSchema=[
   "CREATE TABLE IF NOT EXISTS audio_table(room TEXT PRIMARY KEY,kind TEXT,rev INTEGER DEFAULT 0,players TEXT DEFAULT '[]',game TEXT,theme INTEGER DEFAULT 0)",
   "CREATE TABLE IF NOT EXISTS audio_perk(uid TEXT,scope TEXT,item TEXT,until INTEGER,color TEXT,PRIMARY KEY(uid,scope,item))",
   "CREATE TABLE IF NOT EXISTS audio_perk_order(uid TEXT,nonce TEXT,scope TEXT,item TEXT,until INTEGER,color TEXT,cost INTEGER,PRIMARY KEY(uid,nonce))",
   `CREATE TRIGGER IF NOT EXISTS audio_perk_deliver AFTER INSERT ON audio_perk_order BEGIN
-   INSERT INTO game_cosmetic_purchase VALUES(NEW.uid,'room-perk/'||NEW.nonce,NEW.cost);
+   INSERT INTO game_cosmetic_purchase(uid,item,cost) VALUES(NEW.uid,'room-perk/'||NEW.nonce,NEW.cost);
    INSERT INTO audio_perk VALUES(NEW.uid,NEW.scope,NEW.item,NEW.until,NEW.color)
    ON CONFLICT(uid,scope,item) DO UPDATE SET until=excluded.until,color=excluded.color; END`
 ];
@@ -51,11 +51,11 @@ export async function audioOperation({q,input,room,user,host,member,now,mobile=f
     if(perk.host&&!host)return ['للمضيف فقط',403];
     const until=perk.days?now+86400*perk.days:0;
     // Entitlement delivery and the shared wallet debit commit in the same statement.
-    await q(`INSERT OR IGNORE INTO audio_perk_order SELECT ?,?,?,?,?,?,? WHERE
+    await q(`INSERT OR IGNORE INTO audio_perk_order(uid,nonce,scope,item,until,color,cost,wallet_scope) SELECT ?,?,?,?,?,?,?,? WHERE
       EXISTS(SELECT 1 FROM audio_table WHERE room=? AND rev=?) AND
       NOT EXISTS(SELECT 1 FROM audio_perk WHERE uid=? AND scope=? AND item=? AND (until=0 OR until>?))
       AND NOT EXISTS(SELECT 1 FROM audio_perk WHERE ?='rental' AND uid=? AND scope=? AND item='table')
-      AND (${mobile?nativeGameBalance:paidBalance})>=?`,user,nonce,key,item,until,input.color,perk.cost,room,rev,user,key,item,now,item,user,row.kind,user,user,perk.cost).run();
+      AND (${mobile?nativeGameBalance:paidBalance})>=?`,user,nonce,key,item,until,input.color,perk.cost,walletScope(mobile),room,rev,user,key,item,now,item,user,row.kind,user,user,perk.cost).run();
     const owned=await inventory(q,user,row.kind,room,now);
     if(!owned.some(x=>x.item===item||(item==='rental'&&x.item==='table')))return ['رصيد الماس غير كافٍ أو تغيّرت الطاولة',409];
     if(item==='frame')await q('UPDATE audio_perk SET color=? WHERE uid=? AND scope=? AND item=?',input.color,user,key,item).run();

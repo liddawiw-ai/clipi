@@ -89,11 +89,41 @@ export async function unlinkHostWallet(db, uid, address, json) {
     return json({error:'تغيّر عنوان المحفظة المرتبطة. راجع العنوان وحاول مجددًا.'},409);
   return json({walletAddress:null,walletDraftAddress:null});
 }
-// Pi amounts in the ledger use twentieths of Pi (one half of a diamond).
-export const paidBalance='(SELECT COALESCE(SUM(p.diamonds-COALESCE(r.diamonds,0)),0) FROM diamond_purchase p LEFT JOIN native_purchase_reversal r ON r.payment=p.payment WHERE uid=?) - (SELECT COALESCE(SUM(cost),0) FROM (SELECT sender,cost FROM paid_room_gift UNION ALL SELECT uid AS sender,cost FROM game_cosmetic_purchase) WHERE sender=?)';
-// A native purchase can only use store or native checkout credits, net of refunds and prior spend.
-export const nativeGameBalance=paidBalance.replace('WHERE uid=?',
-  "WHERE uid=? AND (p.payment GLOB 'store:*' OR p.payment GLOB 'native:*')");
+// Purchase IDs identify how credits entered the ledger, including existing recharges.
+const purchaseScope = alias => `CASE WHEN ${alias}.payment GLOB 'store:*'
+  OR ${alias}.payment GLOB 'native:*' OR ${alias}.payment GLOB 'phone-points:*'
+  OR ${alias}.payment GLOB 'owner-recharge:*' OR ${alias}.payment GLOB 'agent-recharge:*'
+  THEN 'phone' ELSE 'pi' END`;
+
+const legacyScope = uid => `CASE WHEN ${uid} NOT GLOB 'pi:*'
+  AND EXISTS(SELECT 1 FROM diamond_purchase p WHERE p.uid=${uid} AND (${purchaseScope('p')})='phone')
+  AND NOT EXISTS(SELECT 1 FROM diamond_purchase p WHERE p.uid=${uid} AND (${purchaseScope('p')})='pi')
+  THEN 'phone' ELSE 'pi' END`;
+export const giftWalletScope = "COALESCE(g.wallet_scope,'pi')";
+const cosmeticScope = "COALESCE(c.wallet_scope,'pi')";
+const legacyGiftScope = `CASE WHEN EXISTS(SELECT 1 FROM phone_gift_earnings e WHERE e.sender=g.sender AND e.nonce=g.nonce)
+  THEN 'phone' ELSE ${legacyScope('g.sender')} END`;
+
+export const diamondSpendScopeMigrations = [
+  ['paid_room_gift', `UPDATE paid_room_gift AS g SET wallet_scope=${legacyGiftScope} WHERE wallet_scope IS NULL`],
+  ['game_cosmetic_purchase', `UPDATE game_cosmetic_purchase AS c SET wallet_scope=${legacyScope('c.uid')} WHERE wallet_scope IS NULL`],
+  ['audio_perk_order']
+];
+
+export const walletScope = mobile => mobile ? 'phone' : 'pi';
+export function diamondBalance(mobile, storeOnly = false) {
+  const scope=walletScope(mobile);
+  const store=storeOnly?"AND (p.payment GLOB 'store:*' OR p.payment GLOB 'native:*')":'';
+  return `(SELECT COALESCE(SUM(p.diamonds-COALESCE(r.diamonds,0)),0)
+    FROM diamond_purchase p LEFT JOIN native_purchase_reversal r ON r.payment=p.payment
+    WHERE p.uid=? AND (${purchaseScope('p')})='${scope}' ${store})
+    - (SELECT COALESCE(SUM(cost),0) FROM (
+      SELECT g.sender,g.cost FROM paid_room_gift g WHERE (${giftWalletScope})='${scope}'
+      UNION ALL SELECT c.uid,c.cost FROM game_cosmetic_purchase c WHERE (${cosmeticScope})='${scope}'
+    ) WHERE sender=?)`;
+}
+export const paidBalance=diamondBalance(false);
+export const nativeGameBalance=diamondBalance(true,true);
 
 export async function readPiPurchaseHistory(q,uid,page){
   const pageSize=30;
@@ -115,15 +145,25 @@ export async function readPiPurchaseHistory(q,uid,page){
   return {rows:results.slice(0,pageSize).map(({sortId,...row})=>row),hasMore:results.length>pageSize};
 }
 
-export async function readWallet(q,uid,ownerUid){
-  const totals=await q(`SELECT ${paidBalance} AS diamonds,(SELECT COALESCE(SUM(CAST(ROUND(hostUnits*100) AS INTEGER)),0)/100.0 FROM paid_room_gift WHERE host=?) AS earningsUnits,(SELECT COALESCE(SUM(cost),0) FROM paid_room_gift WHERE host=? AND hostUnits=0) AS collected,(SELECT COALESCE(SUM(cost),0) FROM paid_room_gift WHERE host=?) AS receivedDiamonds`,uid,uid,uid,uid,uid).first();
-  const history=await q(`SELECT nonce AS receipt,gift,cost,hostUnits AS units,host,sender,room FROM paid_room_gift WHERE sender=? OR host=? ORDER BY rowid DESC LIMIT 25`,uid,uid).all();
-  const purchases=await q(`SELECT p.payment,p.diamonds,COALESCE(r.diamonds,0) AS reversed FROM diamond_purchase p LEFT JOIN native_purchase_reversal r ON r.payment=p.payment WHERE p.uid=? AND p.payment NOT GLOB 'phone-points:*' ORDER BY p.rowid DESC LIMIT 30`,uid).all();
-  const pending=await q('SELECT c.payment FROM diamond_checkout c LEFT JOIN diamond_purchase p ON p.payment=c.payment LEFT JOIN pi_diamond_receipt r ON r.payment=c.payment WHERE c.uid=? AND p.payment IS NULL AND COALESCE(r.cancelled,0)=0 ORDER BY c.rowid DESC LIMIT 30',uid).all();
+export async function readWallet(q,uid,ownerUid,mobile=false){
+  const scope=walletScope(mobile);
+  const totals=await q(`SELECT ${diamondBalance(mobile)} AS diamonds,
+    COALESCE(SUM(CAST(ROUND(g.hostUnits*100) AS INTEGER)),0)/100.0 AS earningsUnits,
+    COALESCE(SUM(CASE WHEN g.hostUnits=0 THEN g.cost END),0) AS collected,
+    COALESCE(SUM(g.cost),0) AS receivedDiamonds
+    FROM paid_room_gift g WHERE g.host=? AND (${giftWalletScope})=?`,uid,uid,uid,scope).first();
+  const history=await q(`SELECT g.nonce AS receipt,g.gift,g.cost,g.hostUnits AS units,g.host,g.sender,g.room
+    FROM paid_room_gift g WHERE (g.sender=? OR g.host=?) AND (${giftWalletScope})=? ORDER BY g.rowid DESC LIMIT 25`,uid,uid,scope).all();
+  const purchases=await q(`SELECT p.payment,p.diamonds,COALESCE(r.diamonds,0) AS reversed
+    FROM diamond_purchase p LEFT JOIN native_purchase_reversal r ON r.payment=p.payment
+    WHERE p.uid=? AND (${purchaseScope('p')})=? AND p.payment NOT GLOB 'phone-points:*'
+    ORDER BY p.rowid DESC LIMIT 30`,uid,scope).all();
+  const pending=mobile?{results:[]}:await q('SELECT c.payment FROM diamond_checkout c LEFT JOIN diamond_purchase p ON p.payment=c.payment LEFT JOIN pi_diamond_receipt r ON r.payment=c.payment WHERE c.uid=? AND p.payment IS NULL AND COALESCE(r.cancelled,0)=0 ORDER BY c.rowid DESC LIMIT 30',uid).all();
   const owner=await isAppOwner(q,uid,ownerUid);
   const ownerBox=owner?await q(`SELECT
-    (SELECT COALESCE(SUM(diamonds),0) FROM diamond_purchase WHERE payment NOT GLOB 'phone-points:*' AND payment NOT GLOB 'owner-recharge:*' AND payment NOT GLOB 'agent-recharge:*') AS sold,
-    (SELECT COALESCE(SUM(cost),0) FROM paid_room_gift) AS gifted`).first():null;
-  const linkedWallet=await q('SELECT address FROM host_pi_wallet WHERE uid=?',uid).first();
-  return {...totals,walletAddress:linkedWallet?.address??null,...(ownerBox?{ownerBox}:{}),rewardPi:5*Math.floor(totals.collected/10000),progress:totals.collected%10000,history:history.results,purchases:purchases.results,pending:pending.results};
+    (SELECT COALESCE(SUM(p.diamonds),0) FROM diamond_purchase p WHERE (${purchaseScope('p')})=?
+      AND p.payment NOT GLOB 'phone-points:*' AND p.payment NOT GLOB 'owner-recharge:*' AND p.payment NOT GLOB 'agent-recharge:*') AS sold,
+    (SELECT COALESCE(SUM(g.cost),0) FROM paid_room_gift g WHERE (${giftWalletScope})=?) AS gifted`,scope,scope).first():null;
+  const linkedWallet=mobile?null:await q('SELECT address FROM host_pi_wallet WHERE uid=?',uid).first();
+  return {...totals,walletAddress:linkedWallet?.address??null,...(ownerBox?{ownerBox}:{}),rewardPi:mobile?0:5*Math.floor(totals.collected/10000),progress:mobile?0:totals.collected%10000,history:history.results,purchases:purchases.results,pending:pending.results};
 }

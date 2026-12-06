@@ -29,6 +29,8 @@ test('Pi and mobile supervisor assignment, scoped actions, auditable decisions a
   const mutate=(who,enabled)=>account(who,'supervisorSet',{number:'1000001',uid:mod,enabled,token:crypto.randomUUID()});
   for(const uid of [owner,second])assert.equal((await account(uid,'supervisorAccess')).manage,true);
   assert.equal((await account(mod,'supervisorAccess')).number,'1000001');
+  assert.equal((await post(owner,'/mobile-community/account-number',{op:'walletPocket'})).status,403);
+  assert.equal((await post(owner,'/mobile-community/room-control',{roomId:'audio',op:'poll',session:crypto.randomUUID()})).status,403);
   const nativeAgency=(who,op,fields={})=>post(who,'/account-number',{op,...fields});
   assert.equal((await nativeAgency(second,'agencyList')).canCreate,true);
   assert.equal((await nativeAgency(mod,'agencyList')).status,403);

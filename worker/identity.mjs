@@ -1,4 +1,4 @@
-import {paidBalance} from './diamond-wallet.mjs';
+import {diamondBalance} from './diamond-wallet.mjs';
 
 export const offers=['1234567','7777777','121212','345678','12221','12345','8888','1234','777','909','1122334','456789','67890','5656','787'];
 export function price(id){
@@ -17,7 +17,7 @@ export async function standardNumber(q,uid){
   }
   return normal;
 }
-export async function account(q,uid,input,allowance,json){
+export async function account(q,uid,input,allowance,json,mobile=false){
   const normal=await standardNumber(q,uid);
   if(!normal)return json({error:'تعذّر تخصيص رقم الآن'},503);
   if(input.op==='buy'){
@@ -35,6 +35,6 @@ export async function account(q,uid,input,allowance,json){
   const active=await q('SELECT number FROM selected_number WHERE uid=?',uid).first();
   const owned=(await q('SELECT number FROM public_numbers WHERE uid=?',uid).all()).results.map(r=>r.number);
   const available=(await q('SELECT number FROM public_numbers WHERE cost>0').all()).results.map(r=>r.number);
-  const balances=await q(`SELECT ? - (${spend}) AS balance, ${paidBalance} AS purchasedDiamonds`,allowance,uid,uid,uid,uid,uid).first();
+  const balances=await q(`SELECT ? - (${spend}) AS balance, ${diamondBalance(mobile)} AS purchasedDiamonds`,allowance,uid,uid,uid,uid,uid).first();
   return json({number:active?.number||normal.number,owned,...balances,offers:offers.filter(n=>!available.includes(n)).map(number=>({number,cost:price(number)}))});
 }

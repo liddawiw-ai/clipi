@@ -20,7 +20,7 @@ import {rechargeAgentStockSchema} from './recharge-agent-stock.mjs';
 import {rechargeAgentAccessSchema} from './recharge-agent-access.mjs';
 import {rechargeAgentSchema} from './recharge-agents.mjs';
 import {shortSchema} from './short-videos.mjs';
-import {walletSchema,paidBalance} from './diamond-wallet.mjs';
+import {walletSchema,diamondBalance,walletScope,giftWalletScope,diamondSpendScopeMigrations} from './diamond-wallet.mjs';
 import {diamondGifts} from './diamond-gifts.mjs';
 import {phoneGiftEarningsSchema,phoneGiftEarning} from './phone-gift-earnings.mjs';
 // Room membership is scoped to a browser visit. Seat allocation is one atomic D1 statement.
@@ -116,7 +116,7 @@ const tables = [
 ];
 // Each legacy bootstrap applied all its statements atomically. Inspect the catalog so
 // existing installations only run missing migrations, including after a Worker restart.
-function schemaStore(schema) {
+function schemaStore(schema, upgrade) {
   const ready=new WeakSet();
   return async db=>{
     const query=(sql,...args)=>db.prepare(sql).bind(...args);
@@ -134,11 +134,37 @@ function schemaStore(schema) {
       return true;
     });
     if(missing.length)await db.batch(missing.map(sql=>db.prepare(sql)));
+    if(upgrade)await upgrade(db,query);
     ready.add(db);
     return query;
   };
 }
-export const roomStore=schemaStore(tables);
+async function scopeDiamondSpending(db,query) {
+  const hasWalletScope=async table=>(await query(`PRAGMA table_info(${table})`).all()).results.some(column=>column.name==='wallet_scope');
+  const missing=[];
+  for(const [table,backfill] of diamondSpendScopeMigrations) {
+    if(await hasWalletScope(table))continue;
+    missing.push(`ALTER TABLE ${table} ADD COLUMN wallet_scope TEXT CHECK(wallet_scope IN('phone','pi'))`);
+    if(backfill)missing.push(backfill);
+  }
+  if(!missing.length)return;
+  missing.push('DROP TRIGGER IF EXISTS audio_perk_deliver',`CREATE TRIGGER audio_perk_deliver
+    AFTER INSERT ON audio_perk_order BEGIN
+    INSERT INTO game_cosmetic_purchase(uid,item,cost,wallet_scope)
+    VALUES(NEW.uid,'room-perk/'||NEW.nonce,NEW.cost,NEW.wallet_scope);
+    INSERT INTO audio_perk VALUES(NEW.uid,NEW.scope,NEW.item,NEW.until,NEW.color)
+    ON CONFLICT(uid,scope,item) DO UPDATE SET until=excluded.until,color=excluded.color;
+    END`);
+  try {
+    await db.batch(missing.map(sql=>db.prepare(sql)));
+  } catch(error) {
+    // Concurrent cold starts may both plan the same atomic migration.
+    if(!/duplicate column name: wallet_scope/i.test(error.message))throw error;
+    for(const [table] of diamondSpendScopeMigrations)
+      if(!await hasWalletScope(table))throw error;
+  }
+}
+export const roomStore=schemaStore(tables,scopeDiamondSpending);
 export const loginStore=schemaStore([appOwnerSchema,publicNumbersSchema,...moderationSchema,...registrationSchema]);
 // Existing audio rooms use seat 0 for the owner's main mic and for listeners.
 // Number 9 represents a deliberate move to the main mic. An off-stage owner uses -1.
@@ -156,6 +182,7 @@ async function pinHash(secret,room,pin){
 }
 export async function roomControls({env,input,room,user,host,ownerUid,type,path,json,disconnect,updateParticipant,mediaToken,roomTitle='',accountChecked=false,mobile=false}){
   const q=await roomStore(env.PI_GIFTS_DB);
+  const balanceSql=diamondBalance(mobile);
   if(!accountChecked&&await isSuspended(q,user))return suspensionResponse(json);
   const now=Math.floor(Date.now()/1000), cutoff=now-90;
   const [policy,member]=await Promise.all([
@@ -312,7 +339,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       FROM room_member m LEFT JOIN gift_avatar a ON a.uid=m.uid LEFT JOIN short_profile p ON p.uid=m.uid
       WHERE m.room=? AND m.uid=? AND m.banned=0 AND m.seen>=?`,room,input.recipient,cutoff).first();
     if(!target||(target.uid===user&&!host))return json({error:'المستلم غير متاح'},409);
-    const balance=await q('SELECT '+paidBalance+' AS diamonds',user,user).first();
+    const balance=await q('SELECT '+balanceSql+' AS diamonds',user,user).first();
     return json({recipient:target,senderDiamonds:balance.diamonds});
   }
   if(host&&(op==='join'||(op==='poll'&&now-member.seen>=20)))await q('INSERT OR REPLACE INTO room_host VALUES(?,?)',room,user).run();
@@ -490,18 +517,18 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       return json({moralBalance:sent.balance,receipt:{nonce,recipient,gift,diamonds:cost,moral:true}});
     }
     // Both writes use the same eligibility check and commit with a single gift receipt.
-    const eligible=`(${paidBalance})>=?
+    const eligible=`(${balanceSql})>=?
       AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?)
       AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?)`;
     const eligibilityArgs=[user,user,cost,room,recipient,cutoff,room,ownerUid,cutoff];
-    const debit=q(`INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits) SELECT ?,?,?,?,?,?,0
+    const debit=q(`INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits,wallet_scope) SELECT ?,?,?,?,?,?,0,?
       WHERE ${eligible} ON CONFLICT(sender,nonce) DO NOTHING`,
-      user,nonce,room,recipient,gift,cost,...eligibilityArgs);
+      user,nonce,room,recipient,gift,cost,walletScope(mobile),...eligibilityArgs);
     if(mobile){
       const allocation=phoneGiftEarning(q,{sender:user,nonce,host:recipient,cost},eligible,eligibilityArgs);
       await env.PI_GIFTS_DB.batch([allocation,debit]);
     }else await debit.run();
-    const sent=await q(`SELECT room,host,gift,cost,nonce,${paidBalance} AS senderDiamonds FROM paid_room_gift WHERE sender=? AND nonce=?`,user,user,user,nonce).first();
+    const sent=await q(`SELECT room,host,gift,cost,nonce,${balanceSql} AS senderDiamonds FROM paid_room_gift g WHERE sender=? AND nonce=? AND (${giftWalletScope})=?`,user,user,user,nonce,walletScope(mobile)).first();
     if(sent?.gift!==gift||sent.cost!==cost||sent.room!==room||sent.host!==recipient)return json({error:'Purchased diamonds insufficient or host offline'},409);
     return json({senderDiamonds:sent.senderDiamonds,receipt:{nonce:sent.nonce,recipient:sent.host,gift:sent.gift,diamonds:sent.cost}});
   }
@@ -561,7 +588,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     q('SELECT id,uid AS userUid,name AS userName,text FROM room_chat WHERE room=? ORDER BY id DESC LIMIT 100',room).all(),
     q('SELECT m.id,m.uid AS userUid,m.name AS userName,m.text FROM room_chat_config c JOIN room_chat m ON m.id=c.pin AND m.room=c.room WHERE c.room=?',room).first(),
     q('SELECT rowid AS id,sender,nonce,gift FROM paid_room_gift WHERE room=? ORDER BY rowid DESC LIMIT 80',room).all(),
-    q('SELECT '+paidBalance+' AS diamonds',user,user).first(),
+    q('SELECT '+balanceSql+' AS diamonds',user,user).first(),
     q('SELECT theme FROM room_theme WHERE room=?',room).first(),
     q('SELECT slot FROM room_lock WHERE room=?',room).all(),
     type==='video'&&op!=='join'?pkSnapshot(q,room,now,host?user:null):null,

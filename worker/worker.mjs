@@ -206,7 +206,8 @@ export default {
       if(!uid)return json({error:'سجل الدخول'},401);
       if(identity.disabled)return json({error:'انتهت جلسة الدخول.'},401);
       if(registration)input=await readRegistrationInput(request);
-      if(mobile&&communityPath(path,input)!==requestedPath)return json({error:'غير مصرح'},403);
+      if(mobile&&(communityPath(path,input)!==requestedPath||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)))
+        return json({error:'غير مصرح'},403);
       // Android 48 sends these video and social operations to the original account endpoint.
       // Preserve Firebase verification, age admission and suspension checks; never extend payment access.
       const legacyMobileCommunity=requestedPath==='/account-number'&&['shortList','shortRandom','shortLookup','shortState','shortProfileList','shortProfileSocial','shortProfilePeople','shortProfileFollow','shortFriend','roomTag'].includes(input?.op);
@@ -216,7 +217,7 @@ export default {
       const nativeOwnerAgency=env.PI_GIFTS_NETWORK==='mainnet'&&requestedPath==='/account-number'&&
         ['agencyList','agencyDetail','agencyCreate','agencyDelete','agencyEdit','agencyMemberAdd','agencyMemberRemove','agencyDecide'].includes(input?.op)&&
         nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!nativeOwnerAgency&&!((mobile||registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!nativeOwnerAgency&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await roomStore(env.PI_GIFTS_DB);
       if(nativeOwnerAgency&&!await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID))
@@ -338,7 +339,7 @@ export default {
       if(typeof input?.op==='string'&&input.op.startsWith('trial'))return trialAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       if(typeof input?.op==='string'&&input.op.startsWith('agency'))return agencyAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       if(input?.op==='shortDelete')return deleteShort(qAccount,uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA);
-      if(typeof input?.op==='string'&&input.op.startsWith('short'))return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS));
+      if(typeof input?.op==='string'&&input.op.startsWith('short'))return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile);
       if(['externalCreate','externalOrders','externalStoreAccount'].includes(input?.op))return accountCheckout(env,uid,input,new URL(request.url).origin);
       if(['caseCreate','caseList','caseQueue','caseReviewed','caseReply','caseDecision','caseLift'].includes(input?.op)){
         const readLegacy=async(room,id,reportedUid)=>{
@@ -365,7 +366,7 @@ export default {
       if(input?.op==='walletPocket'){
         if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))
           return json({error:'غير مصرح'},403);
-        const {diamonds,receivedDiamonds,purchases,history}=await readWallet(qAccount,uid,env.CLIPI_OWNER_UID);
+        const {diamonds,receivedDiamonds,purchases,history}=await readWallet(qAccount,uid,env.CLIPI_OWNER_UID,true);
         return json({diamonds,receivedDiamonds,purchases,history:history.map(({receipt,gift,cost,host,sender,room})=>
           ({receipt,gift,cost,host,sender,room}))});
       }
@@ -399,7 +400,7 @@ export default {
         const result=await stub.fetch('https://wallet.internal/',{method:'POST',
           body:JSON.stringify({uid,role,authTime:claims.auth_time,emailVerified:identity.emailVerified===true,attested,input:walletInput})});
         if(exchanging&&result.ok)return exchangePhoneGiftPoints(qAccount,uid,input.nonce,json,input.points);
-        if(isOverview&&result.ok)return json(await readWallet(qAccount,uid,env.CLIPI_OWNER_UID));
+        if(isOverview&&result.ok)return json(await readWallet(qAccount,uid,env.CLIPI_OWNER_UID,true));
         const resultBody=await result.json();
         if(result.ok&&input.device?.op==='securityRead'){
           const owner=await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID);
@@ -442,7 +443,7 @@ export default {
         }
         if(input.op==='linkHostWallet')
           return linkHostWallet(q,uid,uid.startsWith('pi:')?uid:linkedPiUid,input.accessToken,json,env,input.walletAddress,input.replaceWallet===true);
-        const wallet=await readWallet(q,uid,env.CLIPI_OWNER_UID);
+        const wallet=await readWallet(q,uid,env.CLIPI_OWNER_UID,mobile);
         const moralBalance=!mobile&&env.PI_GIFTS_NETWORK==='mainnet'?
           await (wallet.ownerBox?moralSupportBalance(q,uid,env.CLIPI_OWNER_UID):interactiveBalance(q,uid)):null;
         const draft=await q('SELECT address FROM host_pi_wallet_draft WHERE uid=?',uid).first();
@@ -450,7 +451,7 @@ export default {
       }
       if(!input||!['read','buy','equip'].includes(input.op))return json({error:'طلب غير صالح'},400);
       const q=qAccount;
-      const result=await account(q,uid,input,100+(env.CLIPI_OWNER_UID===uid?100000000:0),json);
+      const result=await account(q,uid,input,100+(env.CLIPI_OWNER_UID===uid?100000000:0),json,mobile);
       if(input.op!=='read'||!result.ok||env.PI_GIFTS_NETWORK!=='mainnet')return result;
       const owner=await q('SELECT 1 FROM clipi_app_owner WHERE uid=?',uid).first();
       if(!owner)return result;
@@ -540,7 +541,8 @@ export default {
           typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 128) {
         return json({ error: 'Unauthorized' }, 401);
       }
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!(mobile&&nativeCommunityIdentity(match[1],claims.sub,project))&&!await verifiedPlayer({localId:claims.sub},match[1],async()=>linkedPi(await linkStore(env),claims.sub)))
+      if(mobile&&!nativeCommunityIdentity(match[1],claims.sub,project))return json({error:'غير مصرح'},403);
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobile&&!await verifiedPlayer({localId:claims.sub},match[1],async()=>linkedPi(await linkStore(env),claims.sub)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       if(env.PI_GIFTS_NETWORK==='mainnet'){
         const q=await roomStore(env.PI_GIFTS_DB);
