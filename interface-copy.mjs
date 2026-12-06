@@ -1,5 +1,7 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "لا يمكن طرد أو حظر مالك التطبيق أو مشرف عيّنه المالك من الغرفة.": "The app owner and owner-appointed supervisors cannot be removed or banned from the room.",
+  "الميكروفون مشغول بمشارك محمي.": "This microphone is occupied by a protected participant.",
   "نسخ المعرّف": "Copy ID",
   "تم نسخ المعرّف": "ID copied",
   "تعذّر نسخ المعرّف": "Could not copy ID",
