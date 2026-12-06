@@ -1,10 +1,15 @@
 import worker from './worker.mjs';
 import {secureResponse} from './http-safety.mjs';
+import {roomStore} from './room-controls.mjs';
+import {settlePhoneWheel} from './phone-wheel.mjs';
 
 export {ClipiVideo} from './worker.mjs';
 export {ClipiWalletRecovery} from './wallet-service.mjs';
 
 export default {
+  async scheduled(controller,env){
+    await settlePhoneWheel(await roomStore(env.PI_GIFTS_DB),controller.scheduledTime);
+  },
   async fetch(request, env, context) {
     let response;
     try {

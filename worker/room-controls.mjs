@@ -23,6 +23,7 @@ import {shortSchema} from './short-videos.mjs';
 import {walletSchema,diamondBalance,walletScope,giftWalletScope,diamondSpendScopeMigrations} from './diamond-wallet.mjs';
 import {diamondGifts} from './diamond-gifts.mjs';
 import {phoneGiftEarningsSchema,phoneGiftEarning} from './phone-gift-earnings.mjs';
+import {phoneTrialBalance,phoneTrialGift,phoneTrialSchema} from './phone-trial-wallet.mjs';
 // Room membership is scoped to a browser visit. Seat allocation is one atomic D1 statement.
 import {callWaiting,pendingCallMode} from './video-host-call.mjs';
 import {pkSchema,pkOperation,pkSnapshot} from './pk-challenges.mjs';
@@ -88,6 +89,7 @@ const tables = [
   ...broadcastAccessSchema,
   ...agencySchema,
   ...phoneGiftEarningsSchema,
+  ...phoneTrialSchema,
   rechargeAgentSchema,
   rechargeAgentAccessSchema,
   ...rechargeAgentStockSchema,
@@ -220,7 +222,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(typeof visit!=='string'||!/^[a-f0-9-]{36}$/.test(visit))return json({error:'جلسة غير صالحة'},400);
   const op=input.op;
-  if(![...audioOps,'ludoSync','roomMusic','supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','videoGuestControl','videoGuestEnd','videoCommentMute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','moralGift','giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
+  const trialGifts=mobile&&input.trialGifts===true;
+  if(![...audioOps,'ludoSync','roomMusic','supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','videoGuestControl','videoGuestEnd','videoCommentMute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','moralGift','phoneTrialGift','giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
   if(room!==helpRoomId&&!host&&['join','poll','hostCard','giftRecipient','micPortraits'].includes(op)&&!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND seen>=?',room,ownerUid,cutoff).first())return json({error:'انتهى البث'},404);
   if(op==='join'){
     const name=String(input.name||'ضيف').trim().slice(0,35)||'ضيف';
@@ -505,10 +508,16 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   const moralEnabled=!mobile&&env.PI_GIFTS_NETWORK==='mainnet';
   const readInteractiveBalance=()=>appStaff?moralSupportBalance(q,user,env.CLIPI_OWNER_UID):interactiveBalance(q,user);
-  if(op==='paidGift'||op==='moralGift'){
+  if(op==='paidGift'||op==='moralGift'||op==='phoneTrialGift'){
     const {gift,cost,nonce}=input;
     const recipient=input.recipient??ownerUid;
     if(typeof recipient!=='string'||!recipient||(recipient===user&&!host)||diamondGifts.get(gift)?.cost!==cost||!Number.isSafeInteger(cost)||typeof nonce!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(nonce))return json({error:'Invalid support gift'},400);
+    if(op==='phoneTrialGift'){
+      if(!trialGifts)return json({error:'خيار غير متاح'},403);
+      const sent=await phoneTrialGift(q,{user,nonce,room,recipient,gift,cost,ownerUid,cutoff});
+      if(!sent)return json({error:'الألماس التجريبي غير كافٍ أو المستلم غير متاح.'},409);
+      return json({senderDiamonds:sent.diamonds,receipt:{nonce,recipient,gift,diamonds:cost,trial:true}});
+    }
     if(op==='moralGift'){
       if(!moralEnabled)return json({error:'خيار غير متاح'},403);
       if(await readInteractiveBalance()===null)return json({error:'الرصيد التفاعلي غير كافٍ'},403);
@@ -587,8 +596,9 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       LEFT JOIN room_chat_activity a ON a.room=r.room LEFT JOIN room_chat_config c ON c.room=r.room LEFT JOIN room_chat_filter f ON f.room=r.room`,room).first(),
     q('SELECT id,uid AS userUid,name AS userName,text FROM room_chat WHERE room=? ORDER BY id DESC LIMIT 100',room).all(),
     q('SELECT m.id,m.uid AS userUid,m.name AS userName,m.text FROM room_chat_config c JOIN room_chat m ON m.id=c.pin AND m.room=c.room WHERE c.room=?',room).first(),
-    q('SELECT rowid AS id,sender,nonce,gift FROM paid_room_gift WHERE room=? ORDER BY rowid DESC LIMIT 80',room).all(),
-    q('SELECT '+balanceSql+' AS diamonds',user,user).first(),
+    trialGifts?q('SELECT rowid AS id,sender,nonce,gift FROM phone_trial_gift WHERE room=? ORDER BY rowid DESC LIMIT 80',room).all()
+      :q('SELECT rowid AS id,sender,nonce,gift FROM paid_room_gift WHERE room=? ORDER BY rowid DESC LIMIT 80',room).all(),
+    trialGifts?q('SELECT '+phoneTrialBalance+' AS diamonds',user,user,user).first():q('SELECT '+balanceSql+' AS diamonds',user,user).first(),
     q('SELECT theme FROM room_theme WHERE room=?',room).first(),
     q('SELECT slot FROM room_lock WHERE room=?',room).all(),
     type==='video'&&op!=='join'?pkSnapshot(q,room,now,host?user:null):null,
@@ -614,5 +624,5 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const pending=challenge?.state==='pending';
   const audioTable=type==='audio'&&room!==helpRoomId?await audioSnapshot(q,room,user,ownerUid,now):null;
   const music=mobile&&['audio','video'].includes(type)?await q('SELECT id,started FROM room_music WHERE room=?',room).first():null;
-  return json({music:music??null,platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,...(moralBalance===null?{}:{moralBalance}),...(moralEvents?{moralGiftEvents:moralEvents.results.reverse()}:{}),media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse(),chat:history.results.reverse()});
+  return json({music:music??null,platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,...(trialGifts?{trialGifts:true}:{}),...(moralBalance===null?{}:{moralBalance}),...(moralEvents?{moralGiftEvents:moralEvents.results.reverse()}:{}),media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse(),chat:history.results.reverse()});
 }

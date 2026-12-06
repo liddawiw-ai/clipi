@@ -7,6 +7,8 @@ import {admitted,admitBirthDate,ageError,readRegistrationInput} from './registra
 import {checkBirthDate} from '../pi-web/registration-age.mjs';
 import {communityPath} from './community-path.mjs';
 import {ownerDiamondRecharge} from './owner-diamond-recharge.mjs';
+import {phoneWheelAccount,phoneWheelOperations} from './phone-wheel.mjs';
+import {phoneTrialBalance,phoneTrialGrant,phoneTrialGrantOperations} from './phone-trial-wallet.mjs';
 import {rechargeAgentStock} from './recharge-agent-stock.mjs';
 import {hasRechargeAgentAccess,rechargeAgentAccess} from './recharge-agent-access.mjs';
 import {rechargeAgentAccount} from './recharge-agents.mjs';
@@ -247,6 +249,16 @@ export default {
         return directMessages(qAccount,uid,input,json);
       if(input?.op==='musicList'&&env.PI_GIFTS_NETWORK==='mainnet')return musicList(qAccount,uid,env,json);
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA);
+      if(phoneWheelOperations.includes(input?.op)){
+        if(!mobile)return json({error:'خيار غير متاح'},403);
+        if(input.op==='phoneWheelBet'&&env.WALLET_WRITE_RATE&&!(await env.WALLET_WRITE_RATE.limit({key:'wheel:'+uid})).success)
+          return json({error:'محاولات الرهان كثيرة. حاول بعد دقيقة.'},429);
+        return phoneWheelAccount(qAccount,uid,input,json);
+      }
+      if(phoneTrialGrantOperations.includes(input?.op)){
+        if(!mobile)return json({error:'غير مصرح'},403);
+        return phoneTrialGrant(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+      }
       if (['ownerDiamondLookup','ownerDiamondRecharge','ownerDiamondHistory'].includes(input?.op)) {
         if (!mobile || !nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)) return json({error:'غير مصرح'},403);
         return ownerDiamondRecharge(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
@@ -367,7 +379,9 @@ export default {
         if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))
           return json({error:'غير مصرح'},403);
         const {diamonds,receivedDiamonds,purchases,history}=await readWallet(qAccount,uid,env.CLIPI_OWNER_UID,true);
-        return json({diamonds,receivedDiamonds,purchases,history:history.map(({receipt,gift,cost,host,sender,room})=>
+        const trial=input.trialDiamonds===true?await qAccount(`SELECT ${phoneTrialBalance} AS trialDiamonds,
+          (SELECT COALESCE(SUM(cost),0) FROM phone_trial_gift WHERE recipient=?) AS trialReceived`,uid,uid,uid,uid).first():null;
+        return json({diamonds,receivedDiamonds,purchases,...trial,history:history.map(({receipt,gift,cost,host,sender,room})=>
           ({receipt,gift,cost,host,sender,room}))});
       }
       if(['walletManageDevice','walletOverview','walletRead','walletSavePin','walletExchangePoints'].includes(input?.op)){
