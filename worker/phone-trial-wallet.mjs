@@ -46,14 +46,19 @@ export async function phoneTrialGrant(q,actor,owner,input,json){
   return json({receipt});
 }
 
-export async function phoneTrialGift(q,{user,nonce,room,recipient,gift,cost,ownerUid,cutoff}){
-  if(recipient===user)return null;
+export async function phoneTrialGift(q,{user,nonce,room,recipient,gift,cost,ownerUid,cutoff,allowPkSelf=false}){
+  const self=recipient===user;
+  if(self&&(!allowPkSelf||user!==ownerUid))return null;
+  const activePk=self?`AND EXISTS(SELECT 1 FROM pk_challenge WHERE state='active' AND started IS NOT NULL AND expires>unixepoch()
+    AND ((fromRoom=? AND fromUid=?) OR (toRoom=? AND toUid=?)))`:'';
+  const pkArgs=self?[room,user,room,user]:[];
   await q(`INSERT INTO phone_trial_gift(sender,nonce,room,recipient,gift,cost) SELECT ?,?,?,?,?,?
     WHERE (${phoneTrialBalance})>=?
       AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?)
       AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?)
+    ${activePk}
     ON CONFLICT(sender,nonce) DO NOTHING`,
-    user,nonce,room,recipient,gift,cost,user,user,user,cost,room,recipient,cutoff,room,ownerUid,cutoff).run();
+    user,nonce,room,recipient,gift,cost,user,user,user,cost,room,recipient,cutoff,room,ownerUid,cutoff,...pkArgs).run();
   const sent=await q(`SELECT room,recipient,gift,cost,${phoneTrialBalance} AS diamonds
     FROM phone_trial_gift WHERE sender=? AND nonce=?`,user,user,user,user,nonce).first();
   return sent?.room===room&&sent.recipient===recipient&&sent.gift===gift&&sent.cost===cost?sent:null;

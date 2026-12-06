@@ -10,6 +10,17 @@ export const pkSchema=[
  "CREATE INDEX IF NOT EXISTS pk_from_room ON pk_challenge(fromRoom,created DESC)",
  "CREATE INDEX IF NOT EXISTS pk_to_room ON pk_challenge(toRoom,created DESC)",settlePkInvites
 ];
+// Bind each trial gift to the live challenge in the same transaction as the trial debit.
+export const pkTrialGiftSchema=[
+ "CREATE TABLE IF NOT EXISTS pk_trial_gift(challenge TEXT NOT NULL,sender TEXT NOT NULL,nonce TEXT NOT NULL,PRIMARY KEY(sender,nonce))",
+ "CREATE INDEX IF NOT EXISTS pk_trial_gift_challenge ON pk_trial_gift(challenge)",
+ `CREATE TRIGGER IF NOT EXISTS pk_score_trial_gift AFTER INSERT ON phone_trial_gift BEGIN
+   INSERT INTO pk_trial_gift(challenge,sender,nonce)
+   SELECT id,NEW.sender,NEW.nonce FROM pk_challenge WHERE state='active' AND started IS NOT NULL AND expires>unixepoch()
+     AND ((fromRoom=NEW.room AND fromUid=NEW.recipient) OR (toRoom=NEW.room AND toUid=NEW.recipient))
+   ORDER BY started DESC,id LIMIT 1;
+ END`
+];
 export async function pkSnapshot(q,room,now,hostUid=null){
  // Polls are read-only. Derive expiry here even when neither host opens the PK panel.
  const p=await q(`SELECT *,COUNT(*) OVER(PARTITION BY state) AS count FROM pk_challenge WHERE (fromRoom=? OR toRoom=?) AND
@@ -19,11 +30,18 @@ export async function pkSnapshot(q,room,now,hostUid=null){
  if(!p)return null;
  if(p.state==='pending')return {id:p.id,state:'pending',count:p.count};
  const score=await q(`SELECT
-   COALESCE(SUM(CASE WHEN g.room=? AND g.host=? THEN g.cost ELSE 0 END),0) AS first,
-   COALESCE(SUM(CASE WHEN g.room=? AND g.host=? THEN g.cost ELSE 0 END),0) AS second
-   FROM paid_room_gift g JOIN pk_gift_clock t ON t.sender=g.sender AND t.nonce=g.nonce
-   WHERE t.stamp>=? AND t.stamp<? AND (g.room=? OR g.room=?)`,
-   p.fromRoom,p.fromUid,p.toRoom,p.toUid,p.started,p.expires,p.fromRoom,p.toRoom).first();
+   COALESCE(SUM(CASE WHEN room=? AND recipient=? THEN cost ELSE 0 END),0) AS first,
+   COALESCE(SUM(CASE WHEN room=? AND recipient=? THEN cost ELSE 0 END),0) AS second
+   FROM (
+     SELECT g.room,g.host AS recipient,g.cost
+     FROM paid_room_gift g JOIN pk_gift_clock t ON t.sender=g.sender AND t.nonce=g.nonce
+     WHERE t.stamp>=? AND t.stamp<? AND (g.room=? OR g.room=?)
+     UNION ALL
+     SELECT g.room,g.recipient,g.cost
+     FROM pk_trial_gift t JOIN phone_trial_gift g ON g.sender=t.sender AND g.nonce=t.nonce
+     WHERE t.challenge=?
+   )`,
+   p.fromRoom,p.fromUid,p.toRoom,p.toUid,p.started,p.expires,p.fromRoom,p.toRoom,p.id).first();
  const names=await q("SELECT (SELECT name FROM room_member WHERE room=? AND uid=?) AS firstName,(SELECT name FROM room_member WHERE room=? AND uid=?) AS secondName",p.fromRoom,p.fromUid,p.toRoom,p.toUid).first();
  return {id:p.id,state:p.expires<=now?'finished':p.state,fromRoom:p.fromRoom,toRoom:p.toRoom,fromUid:p.fromUid,toUid:p.toUid,expires:p.expires,serverTime:now,...score,...names};
 }

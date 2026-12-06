@@ -28,7 +28,7 @@ import {phoneGiftEarningsSchema,phoneGiftEarning} from './phone-gift-earnings.mj
 import {phoneTrialBalance,phoneTrialGift,phoneTrialSchema} from './phone-trial-wallet.mjs';
 // Room membership is scoped to a browser visit. Seat allocation is one atomic D1 statement.
 import {callWaiting,pendingCallMode} from './video-host-call.mjs';
-import {pkSchema,pkOperation,pkSnapshot} from './pk-challenges.mjs';
+import {pkSchema,pkTrialGiftSchema,pkOperation,pkSnapshot} from './pk-challenges.mjs';
 import {audioGameSchema,audioSnapshot,audioOperation} from './audio-games.mjs';
 const audioOps=['audioMode','audioJoin','audioLeave','audioStart','audioMove','audioPerk','audioClassic'];
 const publicNumbersSchema='CREATE TABLE IF NOT EXISTS public_numbers(number TEXT PRIMARY KEY,uid TEXT NOT NULL,cost INTEGER NOT NULL)';
@@ -94,6 +94,7 @@ const tables = [
   ...agencyBroadcastSchema,
   ...phoneGiftEarningsSchema,
   ...phoneTrialSchema,
+  ...pkTrialGiftSchema,
   rechargeAgentSchema,
   rechargeAgentAccessSchema,
   ...rechargeAgentStockSchema,
@@ -543,7 +544,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(typeof recipient!=='string'||!recipient||(recipient===user&&!host)||diamondGifts.get(gift)?.cost!==cost||!Number.isSafeInteger(cost)||typeof nonce!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(nonce))return json({error:'Invalid support gift'},400);
     if(op==='phoneTrialGift'){
       if(!trialGifts)return json({error:'خيار غير متاح'},403);
-      const sent=await phoneTrialGift(q,{user,nonce,room,recipient,gift,cost,ownerUid,cutoff});
+      const sent=await phoneTrialGift(q,{user,nonce,room,recipient,gift,cost,ownerUid,cutoff,allowPkSelf:host&&type==='video'});
       if(!sent)return json({error:'الألماس التجريبي غير كافٍ أو المستلم غير متاح.'},409);
       return json({senderDiamonds:sent.diamonds,receipt:{nonce,recipient,gift,diamonds:cost,trial:true}});
     }

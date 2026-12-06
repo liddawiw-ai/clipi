@@ -348,6 +348,55 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     await act(host,'pkEnd',{id:invitation.id});
     assert.equal((await act(viewer,'poll')).pk.state,'finished');
   });
+  await t.test('trial gifts score once for both PK rooms without creating earnings',async t=>{
+    const q=await roomStore(db);
+    sql.exec('SAVEPOINT trial_pk');
+    t.after(()=>sql.exec('ROLLBACK TO trial_pk; RELEASE trial_pk'));
+    const left='trial-pk-host-a',right='trial-pk-host-b',viewer='trial-pk-viewer';
+    const act=(uid,op,extra={})=>call(uid,op,{trialGifts:true,...extra},'/room-control',
+      uid===left?'trial-pk-left':'trial-pk-right',uid===left?left:right,'video',{mobile:true});
+    for(const uid of [left,right,viewer]){
+      assert.equal((await act(uid,'join')).status,200);
+      await q('INSERT INTO phone_trial_grant(actor,nonce,uid,number,diamonds) VALUES(?,?,?,?,100)',
+        'host',crypto.randomUUID(),uid,'12345').run();
+    }
+    const giftTo=recipient=>({recipient,nonce:crypto.randomUUID(),gift:'وردة حمراء',cost:10});
+    const early=giftTo(right);
+    assert.equal((await act(viewer,'phoneTrialGift',early)).status,200);
+    assert.equal((await act(right,'phoneTrialGift',giftTo(right))).status,409);
+    const challenge=(await act(left,'pkInvite',{targetRoom:'trial-pk-right'})).challenge;
+    assert.equal((await act(right,'pkAccept',{id:challenge.id})).status,200);
+    async function expectScores(first,second){
+      for(const uid of [left,right,viewer]){
+        const {pk}=await act(uid,'poll');
+        assert.deepEqual([pk.first,pk.second],[first,second]);
+      }
+    }
+    await expectScores(0,0);
+    assert.equal((await act(viewer,'phoneTrialGift',early)).status,200);
+    await expectScores(0,0);
+    assert.equal((await act(viewer,'phoneTrialGift',giftTo(viewer))).status,400);
+    for(const [sender,recipient] of [[left,left],[right,right],[viewer,right]]){
+      const gift=giftTo(recipient);
+      const sent=await act(sender,'phoneTrialGift',gift);
+      assert.equal(sent.status,200);
+      assert.equal(sent.receipt.trial,true);
+      assert.deepEqual(await act(sender,'phoneTrialGift',gift),sent);
+      const received=await act(recipient,'poll');
+      assert.equal(received.giftEvents.filter(event=>event.nonce===gift.nonce).length,1);
+    }
+    await expectScores(10,20);
+    assert.equal((await act(left,'poll')).supportBalance,90);
+    assert.equal((await act(right,'poll')).supportBalance,90);
+    assert.equal((await act(viewer,'poll')).supportBalance,80);
+    for(const host of [left,right])assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,0);
+    assert.equal((await act(right,'pkEnd',{id:challenge.id})).status,200);
+    await expectScores(10,20);
+    assert.equal((await act(right,'phoneTrialGift',giftTo(right))).status,409);
+    const rematch=(await act(left,'pkInvite',{targetRoom:'trial-pk-right'})).challenge;
+    assert.equal((await act(right,'pkAccept',{id:rematch.id})).status,200);
+    await expectScores(0,0);
+  });
   for(const type of ['audio','video']){
     await t.test(type+' room admins manage the room, while host and unrelated rooms stay protected',async t=>{
       const q=await roomStore(db),room='role-'+type,owner='role-owner',admin='room-manager',guest='role-listener';
