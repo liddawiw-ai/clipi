@@ -12,6 +12,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
   const current=useRef({onEntry,onExit,username,equipped,avatar});
   current.current={onEntry,onExit,username,equipped,avatar};
   const known=useRef(null),sequence=useRef(0),lastApplied=useRef(0),alive=useRef(true);
+  const endedPkIds=useRef(new Set());
   const [supportBalance,setSupportBalance]=useState(null);
   const lastBalanceResponse=useRef(0),tableRevision=useRef(0);
   tableRevision.current=state?.audioTable?.rev??0;
@@ -45,12 +46,18 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
         previous&&data.audioTable.rev>(previous.audioTable?.rev??0)?{...previous,audioTable:data.audioTable}:previous);
       return data;
     }
+    if(alive.current&&op==='pkEnd'&&extra.id){
+      endedPkIds.current.add(extra.id);
+      setState(previous=>previous?.pk?.id===extra.id?{...previous,pk:null}:previous);
+    }
     if(!alive.current||!data.people||index<lastApplied.current)return data;
     lastApplied.current=index;
     const {known:next,arrivals}=incomingEntries(known.current,data.people,auth().currentUser?.uid);
     known.current=next;
+    if(data.pk?.state==='finished')endedPkIds.current.add(data.pk.id);
+    const snapshot=endedPkIds.current.has(data.pk?.id)?{...data,pk:null}:data;
     setState(previous=>(previous?.audioTable?.rev??0)>(data.audioTable?.rev??0)
-      ?{...data,audioTable:previous.audioTable}:data);
+      ?{...snapshot,audioTable:previous.audioTable}:snapshot);
     setError('');setPinRequired(false);
     if(arrivals.length)current.current.onEntry(arrivals);
     return data;

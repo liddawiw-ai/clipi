@@ -15,7 +15,6 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId,a
  }
  useLayoutEffect(()=>{
   if(!activePk||lastStarted.current===activePk.id)return;
-  setData({challenge:activePk,serverTime:activePk.serverTime});
   dismissAtStart(activePk.id);
  },[activePk]);
  async function command(op,extra={}){
@@ -32,6 +31,7 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId,a
    const hosts=next.hosts?.map(addPortrait),incoming=next.incoming?.map(addPortrait);
    if(challenge?.state==='pending'&&challenge.id===lastStarted.current)return;
    if(challenge?.state==='active')dismissAtStart(challenge.id);
+   if(op==='pkEnd'&&!extra.pendingOnly)current.current.onClose();
    if(challenge||incoming?.length)setSearching(false);
    setData(old=>({...next,hosts:hosts??old?.hosts??[],incoming}));setError('');
   }
@@ -43,12 +43,12 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId,a
   return()=>{mounted.current=false;};
  },[]);
  useEffect(()=>{
-  if(!open)return;
+  if(!open||activePk)return;
   let stopped=false,timer;
   async function poll(){await command(searching?'pkAuto':'pkList');if(!stopped)timer=setTimeout(poll,3500);}
   void poll();return()=>{stopped=true;clearTimeout(timer);};
- },[open,searching]);
- const challenge=data?.challenge;
+ },[open,searching,activePk?.id]);
+ const challenge=data?.challenge?.state==='pending'?data.challenge:null;
  const incoming=data?.incoming??(challenge?.state==='pending'&&challenge.toUid===uid?[challenge]:[]);
  const hosts=(data?.hosts||[]).filter(host=>!friendsOnly||host.friend);
  function close(){setSearching(false);onClose();}
@@ -75,14 +75,14 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId,a
     <Text style={{fontSize:24,fontWeight:'800',color:'#173e38'}}>PK</Text>
     {!!error&&<Text style={{color:'#a32232'}}>{error}</Text>}
     <ScrollView keyboardShouldPersistTaps="handled">
-     {incoming.map(invite=><View key={invite.id} style={{padding:6}}>
+     {activePk?button(ui('إنهاء تحدي PK'),()=>command('pkEnd',{id:activePk.id})):<>{incoming.map(invite=><View key={invite.id} style={{padding:6}}>
        {portrait(invite)}<Text style={{color:'#173e38',fontWeight:'700'}}>{invite.name||ui('طلب تحدي جديد')}</Text>
        {button(ui('قبول'),()=>command('pkAccept',{id:invite.id}))}
        {button(ui('رفض'),()=>command('pkReject',{id:invite.id}))}
      </View>)}
      {challenge&&challenge.toUid!==uid?<View>
-       <Text style={{color:'#173e38',fontWeight:'700'}}>{ui(challenge.state==='active'?'تم قبول طلب التحدي':'بانتظار قبول الدعوة')} · {seconds}s</Text>
-       {button(ui('إنهاء'),()=>command('pkEnd',{id:challenge.id}))}
+       <Text style={{color:'#173e38',fontWeight:'700'}}>{ui('بانتظار قبول الدعوة')} · {seconds}s</Text>
+       {button(ui('إنهاء'),()=>command('pkEnd',{id:challenge.id,pendingOnly:true}))}
      </View>:!challenge&&!incoming.length&&<View>
        {button(ui(searching?'إيقاف البحث':'بحث تلقائي عن منافس'),()=>setSearching(value=>!value))}
        {searching&&<Text accessibilityLiveRegion="polite" style={{color:'#173e38'}}>{ui('جارٍ البحث عن مضيف متاح…')}</Text>}
@@ -93,7 +93,7 @@ export default function PkChallenges({act,uid,open,onOpen,onClose,invitationId,a
          {portrait(host)}<Text style={{color:'#173e38'}}>{host.name} {host.title?'· '+host.title:''}</Text>
          {button(ui('دعوة')+' PK',()=>{setSearching(false);void command('pkInvite',{targetRoom:host.room});})}
        </View>)}
-     </View>}
+     </View>}</>}
     </ScrollView>{button(ui('إغلاق'),close)}
    </View>
   </View>

@@ -1570,7 +1570,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           onPress={()=>{Keyboard.dismiss();setGiftOpen(false);setGamePanel('picker')}}>
           <Image accessible={false} source={greedyStarCover} resizeMode="cover" style={S.gameThumbnail}/>
         </RoomAction>}
-        {!audio&&isHost&&!keyboardOn&&<RoomAction icon={membership.state.pkInvitationCount>0?'PK '+membership.state.pkInvitationCount:'PK'} label="PK" onPress={()=>setPkOpen(true)}/>}
+        {!audio&&isHost&&!keyboardOn&&<RoomAction icon={membership.state.pkInvitationCount>0?'PK '+membership.state.pkInvitationCount:'PK'} label={pk?appText('إنهاء تحدي PK'):'PK'} active={!!pk} onPress={()=>setPkOpen(true)}/>}
         <RoomAction icon="🎁" label={appText("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
