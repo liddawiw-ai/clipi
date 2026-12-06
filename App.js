@@ -1065,7 +1065,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     }catch(error){Alert.alert(appText("الغرفة"),uiError(error))}
     finally{roomActionLock.current=false;setRoomActionPending(false)}
   }
-  const allowSelfGift=!ANDROID_TRIAL_DIAMONDS&&isHost;
+  const allowSelfGift=isHost&&(!ANDROID_TRIAL_DIAMONDS||!!pk);
   function selectGiftRecipient(uid){
     if(giftSending.current)return;
     setGiftIssue('');

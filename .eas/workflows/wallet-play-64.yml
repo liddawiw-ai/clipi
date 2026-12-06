@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: Restore full-screen live video when a PK challenge ends
+      message: Enable trial host gifts during PK challenges
       upload_sentry_sourcemaps: false
     hooks:
       before_update:
