@@ -16,6 +16,8 @@ import {tableSchema} from './profile-tables.mjs';
 import {trialSchema} from './trial-diamonds.mjs';
 import {agencySchema} from './agencies.mjs';
 import {ownerDiamondRechargeSchema} from './owner-diamond-recharge.mjs';
+import {rechargeAgentStockSchema} from './recharge-agent-stock.mjs';
+import {rechargeAgentAccessSchema} from './recharge-agent-access.mjs';
 import {rechargeAgentSchema} from './recharge-agents.mjs';
 import {shortSchema} from './short-videos.mjs';
 import {walletSchema,paidBalance} from './diamond-wallet.mjs';
@@ -87,6 +89,8 @@ const tables = [
   ...agencySchema,
   ...phoneGiftEarningsSchema,
   rechargeAgentSchema,
+  rechargeAgentAccessSchema,
+  ...rechargeAgentStockSchema,
   ...trialSchema,
   ...moralSupportSchema,
   ...shortSchema,

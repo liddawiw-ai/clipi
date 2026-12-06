@@ -7,6 +7,8 @@ import {admitted,admitBirthDate,ageError,readRegistrationInput} from './registra
 import {checkBirthDate} from '../pi-web/registration-age.mjs';
 import {communityPath} from './community-path.mjs';
 import {ownerDiamondRecharge} from './owner-diamond-recharge.mjs';
+import {rechargeAgentStock} from './recharge-agent-stock.mjs';
+import {hasRechargeAgentAccess,rechargeAgentAccess} from './recharge-agent-access.mjs';
 import {rechargeAgentAccount} from './recharge-agents.mjs';
 import {standardNumber} from './identity.mjs';
 import {supervisorAccount,hasLimit,limitedComment,limitedLive} from './supervisors.mjs';
@@ -224,7 +226,7 @@ export default {
         const result=await supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
         const standard=await standardNumber(qAccount,uid);
         const selected=await qAccount('SELECT number FROM selected_number WHERE uid=?',uid).first();
-        return json({...await result.json(),number:selected?.number||standard?.number});
+        return json({...await result.json(),number:selected?.number||standard?.number,rechargeAgent:await hasRechargeAgentAccess(qAccount,uid)});
       }
       if(typeof input?.op==='string'&&input.op.startsWith('supervisor'))return supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       if(input?.op==='shortComment'&&await hasLimit(qAccount,uid,'limitComment'))return json({error:limitedComment},403);
@@ -241,6 +243,14 @@ export default {
       if (['ownerDiamondLookup','ownerDiamondRecharge','ownerDiamondHistory'].includes(input?.op)) {
         if (!mobile || !nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)) return json({error:'غير مصرح'},403);
         return ownerDiamondRecharge(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+      }
+      if (['rechargeAgentAllocate','rechargeAgentAllocations','rechargeAgentTransfer','rechargeAgentTransfers','rechargeAgentRecipient'].includes(input?.op)) {
+        if (!mobile || !nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)) return json({error:'غير مصرح'},403);
+        return rechargeAgentStock(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+      }
+      if (['rechargeAgentAccessLookup','rechargeAgentAccessSet'].includes(input?.op)) {
+        if (!mobile || !nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)) return json({error:'غير مصرح'},403);
+        return rechargeAgentAccess(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       }
       if (['rechargeAgentList','rechargeAgentAdd'].includes(input?.op)) {
         if (!mobile || !nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)) return json({error:'غير مصرح'},403);

@@ -122,7 +122,7 @@ export async function readWallet(q,uid,ownerUid){
   const pending=await q('SELECT c.payment FROM diamond_checkout c LEFT JOIN diamond_purchase p ON p.payment=c.payment LEFT JOIN pi_diamond_receipt r ON r.payment=c.payment WHERE c.uid=? AND p.payment IS NULL AND COALESCE(r.cancelled,0)=0 ORDER BY c.rowid DESC LIMIT 30',uid).all();
   const owner=await isAppOwner(q,uid,ownerUid);
   const ownerBox=owner?await q(`SELECT
-    (SELECT COALESCE(SUM(diamonds),0) FROM diamond_purchase WHERE payment NOT GLOB 'phone-points:*' AND payment NOT GLOB 'owner-recharge:*') AS sold,
+    (SELECT COALESCE(SUM(diamonds),0) FROM diamond_purchase WHERE payment NOT GLOB 'phone-points:*' AND payment NOT GLOB 'owner-recharge:*' AND payment NOT GLOB 'agent-recharge:*') AS sold,
     (SELECT COALESCE(SUM(cost),0) FROM paid_room_gift) AS gifted`).first():null;
   const linkedWallet=await q('SELECT address FROM host_pi_wallet WHERE uid=?',uid).first();
   return {...totals,walletAddress:linkedWallet?.address??null,...(ownerBox?{ownerBox}:{}),rewardPi:5*Math.floor(totals.collected/10000),progress:totals.collected%10000,history:history.results,purchases:purchases.results,pending:pending.results};
