@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: Add owner-only diamond recharge for Clipi mobile accounts
+      message: Add owner administration for recharge agents
       upload_sentry_sourcemaps: false
     hooks:
       before_update:

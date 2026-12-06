@@ -1,0 +1,32 @@
+name: Publish recharge agents for the official APK 63
+on:
+  workflow_dispatch: {}
+jobs:
+  update_direct_63:
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: internal
+      EAS_BUILD_PROFILE: facebookDirect63
+    params:
+      platform: android
+      channel: facebook-direct-63
+      message: Allow assigned agents to transfer their diamond stock to a customer ID
+      upload_sentry_sourcemaps: false
+    hooks:
+      before_update:
+        - name: Verify the direct APK target
+          run: |
+            node <<'JS'
+            const assert = require('node:assert/strict');
+            const {expo} = require('./app.config.js');
+            assert.equal(expo.extra.eas.projectId, '8b7b92e2-ebd2-48a4-a617-16b83bc83449');
+            assert.equal(expo.updates.requestHeaders['expo-channel-name'], 'facebook-direct-63');
+            assert.equal(expo.android.package, 'com.walid.clipi');
+            assert.equal(expo.android.runtimeVersion.policy, 'nativeVersion');
+            assert.equal(expo.android.versionCode, 63);
+            assert.equal(expo.version, '1.1.0');
+            assert.equal(expo.extra.internalAndroidApk, true);
+            assert.equal(expo.extra.playStore, false);
+            assert.equal(expo.extra.facebookConfigured, true);
+            JS

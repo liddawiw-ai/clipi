@@ -18,20 +18,34 @@ function Button({label,onPress,disabled}){
   </TouchableOpacity>;
 }
 
-export default function OwnerDiamondRecharge({request,newId}){
-  const [number,setNumber]=useState(''),[account,setAccount]=useState(null),[quantity,setQuantity]=useState('');
+const paymentMethods={bank:'تحويل بنكي',cliq:'كليك'};
+
+const rechargeModes={
+  owner:{history:'ownerDiamondHistory',lookup:'ownerDiamondLookup',submit:'ownerDiamondRecharge',
+    action:'شحن الألماس',confirm:'تأكيد شحن الألماس',success:'تم شحن الألماس'},
+  agent:{history:'rechargeAgentTransfers',lookup:'rechargeAgentRecipient',submit:'rechargeAgentTransfer',
+    action:'تحويل الألماس',confirm:'تأكيد تحويل الألماس',success:'تم تحويل الألماس'},
+  stock:{history:'rechargeAgentAllocations',submit:'rechargeAgentAllocate',
+    action:'تخصيص رصيد للوكيل',confirm:'تأكيد تخصيص رصيد الشحن',success:'تم تخصيص الرصيد للوكيل'},
+};
+
+export default function OwnerDiamondRecharge({request,newId,mode='owner',assignedAccount}){
+  const flow=rechargeModes[mode];
+  const [number,setNumber]=useState(''),[account,setAccount]=useState(assignedAccount??null),[quantity,setQuantity]=useState('');
   const [history,setHistory]=useState([]),[historyError,setHistoryError]=useState('');
   const [pending,setPending]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  const [receipt,setReceipt]=useState(null);
+  const [receipt,setReceipt]=useState(null),[stock,setStock]=useState(null),[method,setMethod]=useState(null);
   const lock=useRef(false);
 
   async function loadHistory(){
     try{
-      setHistory((await request('ownerDiamondHistory')).recharges);
+      const result=await request(flow.history);
+      setHistory(result.recharges);
+      if(Number.isSafeInteger(result.stock))setStock(result.stock);
       setHistoryError('');
     }catch(e){setHistoryError(uiError(e))}
   }
-  useEffect(()=>{void loadHistory()},[request]);
+  useEffect(()=>{void loadHistory()},[request,flow.history]);
 
   async function run(action){
     if(lock.current)return;
@@ -43,7 +57,7 @@ export default function OwnerDiamondRecharge({request,newId}){
   function lookup(){
     void run(async()=>{
       setReceipt(null);setAccount(null);setQuantity('');
-      const result=await request('ownerDiamondLookup',{number});
+      const result=await request(flow.lookup,{number});
       setAccount(result.account);
     });
   }
@@ -54,51 +68,68 @@ export default function OwnerDiamondRecharge({request,newId}){
       let result;
       const controller=new AbortController();
       const timeout=setTimeout(()=>controller.abort(),15000);
-      try{result=await request('ownerDiamondRecharge',fields,undefined,controller.signal)}
+      try{result=await request(flow.submit,fields,undefined,controller.signal)}
       catch(e){
         if([400,401,403,409].includes(e.status))setPending(null);
         throw e;
       }finally{clearTimeout(timeout)}
       const done=result.receipt;
-      if(done?.nonce!==fields.nonce||done.uid!==fields.uid||done.number!==fields.number||done.diamonds!==fields.diamonds){
+      if(done?.nonce!==fields.nonce||done.uid!==fields.uid||done.number!==fields.number||done.diamonds!==fields.diamonds||(mode==='agent'&&done.method!==fields.method)){
         throw Error(ui('تعذّر تأكيد الشحن. أعد التحقق من نفس العملية.'));
       }
-      setPending(null);setReceipt(done);setQuantity('');
+      setPending(null);setReceipt(done);setQuantity('');setMethod(null);
+      if(Number.isSafeInteger(result.stock))setStock(result.stock);
       void loadHistory();
     });
   }
 
   const diamonds=Number(quantity);
   const validQuantity=Number.isSafeInteger(diamonds)&&diamonds>0&&Number.isSafeInteger(diamonds*100);
+  const exceedsStock=mode==='agent'&&Number.isSafeInteger(stock)&&diamonds>stock;
+  const awaitingMethod=mode==='agent'&&!paymentMethods[method];
   function confirm(){
-    if(!account||!validQuantity||lock.current)return;
-    Alert.alert(ui('تأكيد شحن الألماس'),[account.name,account.number,diamonds+' 💎'].filter(Boolean).join(' · '),[
+    if(!account||!validQuantity||exceedsStock||awaitingMethod||lock.current)return;
+    const details=[account.name,account.number,diamonds+' 💎'].filter(Boolean).join(' · ');
+    const message=mode==='agent'?details+'\n'+ui('أؤكد أنني استلمت المبلغ خارج التطبيق')+' · '+ui(paymentMethods[method]):details;
+    Alert.alert(ui(flow.confirm),message,[
       {text:ui('إلغاء'),style:'cancel'},
-      {text:ui('تأكيد الشحن'),onPress:()=>submit({uid:account.uid,number:account.number,diamonds,nonce:newId()})},
+      {text:ui('تأكيد'),onPress:()=>submit({uid:account.uid,number:account.number,diamonds,nonce:newId(),...(mode==='agent'?{method}:{})})},
     ]);
   }
 
   return <View style={s.panel}>
-    <Field label="معرّف حساب المضيف" value={number} maxLength={15} editable={!busy&&!pending}
+    {mode==='agent'&&<Text style={s.label}>{ui('رصيد الشحن لدى الوكيل')} · {stock??'…'} 💎</Text>}
+    {!assignedAccount&&<>
+    <Field label={mode==='agent'?'معرّف حساب المستلم':'معرّف حساب المضيف'} value={number} maxLength={15} editable={!busy&&!pending}
       onChangeText={value=>{setNumber(normalizeRoomNumber(value));setAccount(null);setReceipt(null);setError('')}}/>
     <Button label="البحث عن الحساب" onPress={lookup} disabled={busy||!!pending||!/^[0-9]{3,15}$/.test(number)}/>
+    </>}
     {!!account&&<>
       <Text style={s.label} selectable>{[account.name||ui('مستخدم كليبي'),account.number].join(' · ')}</Text>
       <Field label="عدد الألماسات" value={quantity} maxLength={14} editable={!busy&&!pending}
         onChangeText={value=>setQuantity(normalizeRoomNumber(value))}/>
+      {mode==='agent'&&<View style={s.field} accessibilityRole="radiogroup">
+        <Text style={s.label}>{ui('طريقة استلام المبلغ خارج التطبيق')}</Text>
+        {Object.entries(paymentMethods).map(([key,label])=><TouchableOpacity key={key} accessibilityRole="radio"
+          accessibilityState={{checked:method===key,disabled:busy||!!pending}} disabled={busy||!!pending}
+          style={[s.button,method!==key&&s.unselected]} onPress={()=>setMethod(key)}>
+          <Text style={s.buttonText}>{method===key?'✓ ':''}{ui(label)}</Text>
+        </TouchableOpacity>)}
+      </View>}
       {pending
         ?<Button label="إعادة التحقق من الشحن" onPress={()=>submit(pending)} disabled={busy}/>
-        :<Button label="شحن الألماس" onPress={confirm} disabled={busy||!validQuantity}/>}
+        :<Button label={flow.action} onPress={confirm} disabled={busy||!validQuantity||exceedsStock||awaitingMethod}/>}
     </>}
+    {exceedsStock&&<Text style={s.error}>{ui('رصيد الشحن لدى الوكيل غير كافٍ.')}</Text>}
     {!!error&&<Text accessibilityLiveRegion="polite" style={s.error}>{error}</Text>}
     {!!receipt&&<Text accessibilityLiveRegion="polite" selectable style={s.label}>
-      {ui('تم شحن الألماس')} · {receipt.diamonds} 💎 · {receipt.number}{'\n'}{receipt.nonce}
+      {ui(flow.success)} · {receipt.diamonds} 💎 · {receipt.number}{'\n'}{receipt.nonce}
     </Text>}
     <Text accessibilityRole="header" style={s.label}>{ui('آخر عمليات الشحن')}</Text>
     <Button label="تحديث السجل" onPress={()=>void loadHistory()}/>
     {!!historyError&&<Text style={s.error}>{historyError}</Text>}
     {history.map(item=><Text key={item.nonce} selectable style={s.entry}>
-      {[item.name,item.number,item.diamonds+' 💎',new Date(item.created*1000).toLocaleString()].filter(Boolean).join(' · ')}
+      {[item.name,item.number,item.diamonds+' 💎',paymentMethods[item.method]?ui(paymentMethods[item.method]):null,new Date(item.created*1000).toLocaleString()].filter(Boolean).join(' · ')}
     </Text>)}
   </View>;
 }
@@ -109,6 +140,7 @@ const s=StyleSheet.create({
   input:{color:theme.ink,minHeight:48,borderWidth:1,borderColor:theme.line,borderRadius:10,paddingHorizontal:12},
   button:{backgroundColor:theme.mint,minHeight:44,borderRadius:10,alignItems:'center',justifyContent:'center',paddingHorizontal:10},
   buttonText:{color:theme.ink,fontWeight:'700'},
+  unselected:{backgroundColor:theme.paper,borderColor:theme.line,borderWidth:1},
   disabled:{opacity:.45},
   entry:{color:theme.ink,paddingVertical:8,borderBottomWidth:1,borderBottomColor:theme.line},
   error:{color:'#B42318'},

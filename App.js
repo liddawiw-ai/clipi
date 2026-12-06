@@ -31,6 +31,7 @@ import GoldFrame from './GoldFrame';
 import {useRegistrationAge} from './RegistrationAge';
 import {Supervisors,LiveSupervision,useSupervisorAccess} from './Supervisors';
 import OwnerDiamondRecharge from './OwnerDiamondRecharge';
+import RechargeAgentAccess from './RechargeAgentAccess';
 import {HelpCenter} from './HelpCenter';
 import {LoginCover,RoomStudio,BalanceCard} from './ClipiSurfaces';
 import PremiumBenefits from './PremiumBenefits';
@@ -2629,7 +2630,7 @@ export default function App(){
     <BalanceCard icon="↗" tone="mint" label={appText("محفظة الأرباح")} value={appText("النقاط والسحب النقدي")} action="فتح المحفظة" onPress={()=>go('earningsWallet')}/>
     <Small title={appText("مشكلة في عملية شراء")} onPress={()=>go('help')}/>
     <Text style={S.title}>{appText("سجل شحن الماس")}</Text>
-    {balance?.purchases?.map(p=><Text selectable key={p.payment} style={S.white}>{fmt(p.diamonds)} 💎 · {p.payment.startsWith('owner-recharge:')?appText('شحن من المالك'):p.payment}{p.reversed?appText(' · ماس مسترد ')+fmt(p.reversed):''}</Text>)}
+    {balance?.purchases?.map(p=><Text selectable key={p.payment} style={S.white}>{fmt(p.diamonds)} 💎 · {p.payment.startsWith('owner-recharge:')?appText('شحن من المالك'):p.payment.startsWith('agent-recharge:')?appText('شحن من وكيل'):p.payment}{p.reversed?appText(' · ماس مسترد ')+fmt(p.reversed):''}</Text>)}
     <Text style={S.title}>{appText("إيصالات الهدايا")}</Text>
     {balance?.history?.map((gift,i)=><Text selectable key={gift.receipt?gift.sender+gift.receipt:i} style={S.white}>{gift.host===user.uid?appText('واردة'):appText('مرسلة')} · {gift.gift} · {fmt(gift.cost)} 💎 · {gift.room}{'\n'}{gift.receipt}</Text>)}
    </>);
@@ -2723,6 +2724,7 @@ export default function App(){
       shortcuts={[
         ...(supervision?.manage||supervision?.supervise?[{icon:'♔',label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')+(supervision.unread?' · '+supervision.unread:''),onPress:()=>go('supervisors')}]:[]),
         ...(supervision?.manage?[{icon:'💎',label:appText('شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')}]:[]),
+        ...(DIRECT_ANDROID&&supervision?.rechargeAgent?[{icon:'💎',label:appText(supervision.manage?'شحن الألماس للزبائن':'شحن الألماس'),onPress:()=>go('rechargeAgentTransfer')}]:[]),
         {icon:'◷',label:appText('سجل المشاهدة'),onPress:()=>go('watchHistory')},
         {icon:'♧',label:menu.agencies,onPress:()=>go('agencies')},
         {icon:'◇',label:menu.wallet,onPress:()=>go('wallet')},
@@ -2740,10 +2742,18 @@ export default function App(){
       shortcuts={[{icon:'＋',label:appText("إنشاء غرفة"),onPress:()=>go('create')},{icon:'◇',label:appText("المحفظة"),onPress:()=>go('wallet')}]}
       settings={[{label:appText("استعراض الغرف"),onPress:()=>go('rooms')},{label:appText("الإعدادات"),onPress:()=>go('accountSettings')}]}/>
   </HubScreen>;
+  if(page==='rechargeAgentAccess'&&supervision?.manage)return <HubScreen title={appText('إدارة وكلاء الشحن')}
+    action={{label:menu.back,onPress:back}} dock={nav()}><RechargeAgentAccess key={user.uid} request={supportRequest}
+      accountActions={account=><OwnerDiamondRecharge key={account.uid} assignedAccount={account} mode="stock"
+        request={supportRequest} newId={Crypto.randomUUID}/>} /></HubScreen>;
+  if(page==='rechargeAgentTransfer'&&DIRECT_ANDROID&&supervision?.rechargeAgent)
+    return <HubScreen title={appText('شحن الألماس')} action={{label:menu.back,onPress:back}} dock={nav()}>
+      <OwnerDiamondRecharge key={user.uid} mode="agent" request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
   if(page==='ownerDiamondRecharge'&&supervision?.manage)return <HubScreen title={appText('شحن الألماس')}
     action={{label:menu.back,onPress:back}} dock={nav()}><OwnerDiamondRecharge key={user.uid} request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
   if(page==='supervisors'&&(supervision?.manage||supervision?.supervise))return <HubScreen title={appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')} action={{label:menu.back,onPress:()=>go('accountSettings')}} dock={nav()}>
-    {supervision.manage&&<HubRows items={[{label:appText('شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')}]}/>}
+    {supervision.manage&&<HubRows items={[{label:appText('شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')},
+      {label:appText('إدارة وكلاء الشحن'),onPress:()=>go('rechargeAgentAccess')}]}/>}
     <Supervisors key={user.uid} request={supportRequest} manage={supervision.manage} newId={Crypto.randomUUID} preview={clip=><Small title={appText('فتح الفيديو')} onPress={()=>Linking.openURL(MEDIA_ENDPOINT+'/shorts/media/'+encodeURIComponent(clip))}/>}/>
   </HubScreen>;
   if(page==='help'||page==='deleteAccount')return <HelpCenter key={user.uid+page} request={supportRequest}
