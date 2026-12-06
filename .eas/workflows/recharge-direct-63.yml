@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: facebook-direct-63
-      message: Protect the app owner and supervisors from room removal
+      message: Show bilingual Terms of Service on the live room
       upload_sentry_sourcemaps: false
     hooks:
       before_update:

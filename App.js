@@ -1609,7 +1609,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       onShop={ANDROID_TRIAL_DIAMONDS?undefined:()=>{setGiftOpen(false);onShop()}}
       onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}/>
     {!!giftNotice&&<Text accessibilityLiveRegion="polite" style={S.gold}>{giftNotice}</Text>}
-    <RoomTermsNotice onRead={openRoomPolicy} obscured={keyboardOn||minimized||pickerVisible||gameVisible}/>
+    {!minimized&&<RoomTermsNotice onRead={openRoomPolicy}/>}
     <View style={[S.roomBottom,!audio&&S.videoChrome]}>
       {!audio&&isHost&&!officialHelp&&<PkChallenges activePk={pk} uid={userId} invitationCount={pkRequests}
         act={membership.act} open={pkOpen&&!minimized&&!keyboardOn} onClose={closePkPanel}/>}
