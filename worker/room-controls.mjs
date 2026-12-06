@@ -15,6 +15,8 @@ import {appOwnerSchema,isAppOwner} from './app-owners.mjs';
 import {tableSchema} from './profile-tables.mjs';
 import {trialSchema} from './trial-diamonds.mjs';
 import {agencySchema} from './agencies.mjs';
+import {agencyMembershipSchema} from './agency-membership.mjs';
+import {agencyBroadcastSchema,recordAgencyBroadcast,recordAgencyRoomEntry} from './agency-broadcast.mjs';
 import {ownerDiamondRechargeSchema} from './owner-diamond-recharge.mjs';
 import {rechargeAgentStockSchema} from './recharge-agent-stock.mjs';
 import {rechargeAgentAccessSchema} from './recharge-agent-access.mjs';
@@ -88,6 +90,8 @@ const tables = [
   ...roomHistorySchema,
   ...broadcastAccessSchema,
   ...agencySchema,
+  ...agencyMembershipSchema,
+  ...agencyBroadcastSchema,
   ...phoneGiftEarningsSchema,
   ...phoneTrialSchema,
   rechargeAgentSchema,
@@ -182,7 +186,7 @@ async function pinHash(secret,room,pin){
   const key=await crypto.subtle.importKey('raw',bytes.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
   return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,bytes.encode(JSON.stringify([room,pin])))),n=>n.toString(16).padStart(2,'0')).join('');
 }
-export async function roomControls({env,input,room,user,host,ownerUid,type,path,json,disconnect,updateParticipant,mediaToken,roomTitle='',accountChecked=false,mobile=false}){
+export async function roomControls({env,input,room,user,host,ownerUid,type,path,json,disconnect,updateParticipant,mediaToken,sampleParticipant,waitUntil,roomTitle='',accountChecked=false,mobile=false}){
   const q=await roomStore(env.PI_GIFTS_DB);
   const balanceSql=diamondBalance(mobile);
   if(!accountChecked&&await isSuspended(q,user))return suspensionResponse(json);
@@ -252,6 +256,14 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       return json({error:'تغيرت صلاحية الدخول، أعد المحاولة',pinRequired:!host&&Boolean(currentPolicy?.protected)},403);
     }
   } else if(!member||member.visit!==visit||member.seen<cutoff)return json({error:'انتهت جلسة الغرفة'},403);
+  if(mobile&&room!==helpRoomId&&(op==='join'||(op==='poll'&&sampleParticipant))){
+    const activity=op==='join'
+      ?recordAgencyRoomEntry(q,{uid:user,kind:type,time:now})
+      :recordAgencyBroadcast(q,{uid:user,room,visit,kind:type,host,readParticipant:sampleParticipant});
+    const settled=activity.catch(error=>console.warn('Agency broadcast activity failed',error.name));
+    if(waitUntil)waitUntil(settled);
+    else await settled;
+  }
   if(op==='ludoSync'){
     if(type!=='audio'||room===helpRoomId)return json({error:'غير متاح'},403);
     const table=await q('SELECT rev FROM audio_table WHERE room=?',room).first();

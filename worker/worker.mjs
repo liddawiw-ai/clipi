@@ -32,6 +32,8 @@ export {ClipiVideo} from './video-storage.mjs';
 import {profileTables} from './profile-tables.mjs';
 import {trialAccount} from './trial-diamonds.mjs';
 import {agencyAccount} from './agencies.mjs';
+import {agencyMembership,agencyJoinOperations} from './agency-membership.mjs';
+import {agencyBroadcastOperation,agencyBroadcastReport} from './agency-broadcast.mjs';
 import {shortAccount,receiveShort,serveShort,deleteShort} from './short-videos.mjs';
 import {supportCase} from './support-case.mjs';
 import {accountCheckout,externalPayment} from './external-checkout.mjs';
@@ -80,7 +82,7 @@ async function signToken(env, payload) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, context) {
     const requestedPath=new URL(request.url).pathname;
     const mobileMusicUpload=request.method==='PUT'&&requestedPath.startsWith('/mobile-community/')&&
       musicId.test(requestedPath.slice('/mobile-community'.length));
@@ -349,6 +351,14 @@ export default {
       }
       if(typeof input?.op==='string'&&input.op.startsWith('table'))return profileTables(qAccount,uid,input,json,mobile);
       if(typeof input?.op==='string'&&input.op.startsWith('trial'))return trialAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+      if(input?.op===agencyBroadcastOperation){
+        if(!mobile)return json({error:'خيار غير متاح'},403);
+        return agencyBroadcastReport(qAccount,uid,input,json);
+      }
+      if(agencyJoinOperations.includes(input?.op)){
+        if(!mobile)return json({error:'خيار غير متاح'},403);
+        return agencyMembership(qAccount,uid,input,json);
+      }
       if(typeof input?.op==='string'&&input.op.startsWith('agency'))return agencyAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       if(input?.op==='shortDelete')return deleteShort(qAccount,uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA);
       if(typeof input?.op==='string'&&input.op.startsWith('short'))return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile);
@@ -629,7 +639,16 @@ export default {
         const updateParticipant=(identity,sources)=>manageParticipant(env,liveRoom,identity,claims.sub,{
           canSubscribe:true,canPublish:sources.length>0,canPublishData:false,canPublishSources:sources
         });
-        admission=await roomControls({env,input,mobile,accountChecked:true,room:roomId,user:claims.sub,host,ownerUid:fields.ownerUid?.stringValue,type,path,json,disconnect,updateParticipant,mediaToken,roomTitle:fields.name?.stringValue||''});
+        const sampleParticipant=mobile&&enhanced?async()=>{
+          const token=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:claims.sub,nbf:now-5,exp:now+30,video:{roomAdmin:true,room:liveRoom}});
+          const origin=new URL(env.LIVEKIT_URL.replace('wss:','https:')).origin;
+          const response=await fetch(origin+'/twirp/livekit.RoomService/GetParticipant',{
+            method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+            body:JSON.stringify({room:liveRoom,identity:claims.sub}),signal:AbortSignal.timeout(4000)
+          });
+          return response.ok?response.json():null;
+        }:null;
+        admission=await roomControls({env,input,mobile,sampleParticipant,waitUntil:context?.waitUntil?.bind(context),accountChecked:true,room:roomId,user:claims.sub,host,ownerUid:fields.ownerUid?.stringValue,type,path,json,disconnect,updateParticipant,mediaToken,roomTitle:fields.name?.stringValue||''});
         if(admission instanceof Response)return admission;
       }
       if (path !== '/token') {
