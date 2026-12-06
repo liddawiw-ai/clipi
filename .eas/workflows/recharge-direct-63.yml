@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: facebook-direct-63
-      message: Allow assigned agents to transfer their diamond stock to a customer ID
+      message: Group live agencies and diamond recharge agents in the owner dashboard
       upload_sentry_sourcemaps: false
     hooks:
       before_update:

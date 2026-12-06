@@ -2715,7 +2715,18 @@ export default function App(){
     <ProfileShorts header={<AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>} playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid}/>
   </HubScreen>;
   if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:back}} dock={nav()}><ProfileGames key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
-  if(page==='agencies')return <HubScreen title={menu.agencies} action={{label:menu.back,onPress:back}} dock={nav()}><AgencyScreen key={user.uid} request={mediaRequest}/></HubScreen>;
+  if(page==='agencies'&&supervision?.manage)return <HubScreen title={menu.agencies}
+    action={{label:menu.back,onPress:back}} dock={nav()}>
+    <HubRows items={[
+      {label:appText('وكالات البث المباشر'),onPress:()=>go('liveHostAgencies')},
+      {label:appText('وكلاء شحن الألماس'),onPress:()=>go('rechargeAgentAccess')},
+    ]}/>
+  </HubScreen>;
+  if(page==='agencies'||page==='liveHostAgencies'&&supervision?.manage)
+    return <HubScreen title={page==='liveHostAgencies'?appText('وكالات البث المباشر'):menu.agencies}
+      action={{label:menu.back,onPress:back}} dock={nav()}>
+      <AgencyScreen key={user.uid} request={mediaRequest}/>
+    </HubScreen>;
   if(page==='profile'||page==='appAdmins')return <HubScreen scrollable={false} title={menu.account}
     backAction={itinerary.current.index>0?{label:menu.back,onPress:back}:null} action={{label:menu.settings,onPress:()=>go('accountSettings')}} dock={nav()}>
     <ProfileShorts playerProps={shortPlayerProps} key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} header={<AccountHub onPhoto={pickAccountPhoto} photoLabel={appText("اختيار صورة من الاستوديو")} name={name||user?.displayName||'مستخدم'} avatar={avatar} number={visibleNumber?.number||supervision?.number}
@@ -2742,7 +2753,7 @@ export default function App(){
       shortcuts={[{icon:'＋',label:appText("إنشاء غرفة"),onPress:()=>go('create')},{icon:'◇',label:appText("المحفظة"),onPress:()=>go('wallet')}]}
       settings={[{label:appText("استعراض الغرف"),onPress:()=>go('rooms')},{label:appText("الإعدادات"),onPress:()=>go('accountSettings')}]}/>
   </HubScreen>;
-  if(page==='rechargeAgentAccess'&&supervision?.manage)return <HubScreen title={appText('إدارة وكلاء الشحن')}
+  if(page==='rechargeAgentAccess'&&supervision?.manage)return <HubScreen title={appText('وكلاء شحن الألماس')}
     action={{label:menu.back,onPress:back}} dock={nav()}><RechargeAgentAccess key={user.uid} request={supportRequest}
       accountActions={account=><OwnerDiamondRecharge key={account.uid} assignedAccount={account} mode="stock"
         request={supportRequest} newId={Crypto.randomUUID}/>} /></HubScreen>;
@@ -2752,8 +2763,7 @@ export default function App(){
   if(page==='ownerDiamondRecharge'&&supervision?.manage)return <HubScreen title={appText('شحن الألماس')}
     action={{label:menu.back,onPress:back}} dock={nav()}><OwnerDiamondRecharge key={user.uid} request={supportRequest} newId={Crypto.randomUUID}/></HubScreen>;
   if(page==='supervisors'&&(supervision?.manage||supervision?.supervise))return <HubScreen title={appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')} action={{label:menu.back,onPress:()=>go('accountSettings')}} dock={nav()}>
-    {supervision.manage&&<HubRows items={[{label:appText('شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')},
-      {label:appText('إدارة وكلاء الشحن'),onPress:()=>go('rechargeAgentAccess')}]}/>}
+    {supervision.manage&&<HubRows items={[{label:appText('شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')}]}/>}
     <Supervisors key={user.uid} request={supportRequest} manage={supervision.manage} newId={Crypto.randomUUID} preview={clip=><Small title={appText('فتح الفيديو')} onPress={()=>Linking.openURL(MEDIA_ENDPOINT+'/shorts/media/'+encodeURIComponent(clip))}/>}/>
   </HubScreen>;
   if(page==='help'||page==='deleteAccount')return <HelpCenter key={user.uid+page} request={supportRequest}

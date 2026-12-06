@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: Show the verified cash balance when payout status cannot load
+      message: Group live agencies and diamond recharge agents in the owner dashboard
       upload_sentry_sourcemaps: false
     hooks:
       before_update:
