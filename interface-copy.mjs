@@ -166,6 +166,8 @@ export const english = {
   "نوع الألماس": "Diamond type",
   "ألماس حقيقي للدعم": "Real support diamonds",
   "رصيد الألماس التجريبي غير كافٍ": "Not enough trial diamonds",
+  "طلبات تحدي PK": "PK challenge requests",
+  "جارٍ تحميل طلبات التحدي…": "Loading challenge requests…",
   "إنهاء تحدي PK": "End PK challenge",
   "إنهاء اتصال الضيف": "End guest call",
   "سيبقى الضيف في البث كمشاهد.": "The guest will stay in the live as a viewer.",

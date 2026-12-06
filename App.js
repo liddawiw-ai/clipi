@@ -47,7 +47,7 @@ import {normalizeRoomNumber,AccountPhoto, AccountHub, ClipiDock, HubRows, HubScr
 import {choosePhoto} from './photo';
 import {Image} from 'react-native';
 import {useRoomSession} from './useRoomSession';
-import React,{useEffect,useRef,useState,useSyncExternalStore} from 'react';
+import React,{useEffect,useRef,useState,useSyncExternalStore,useCallback} from 'react';
 import {View,Text,TextInput,TouchableOpacity,ScrollView,StyleSheet,Alert,Animated,BackHandler,Keyboard,KeyboardAvoidingView,Platform,SafeAreaView,StatusBar,Dimensions,useWindowDimensions,Easing,Share,Modal,InteractionManager,Linking,PermissionsAndroid} from 'react-native';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
@@ -1007,6 +1007,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const [showGameMics,setShowGameMics]=useState(false);
   const pk=useActivePk(membership.state?.pk);
   const pkSplit=!!pk&&!audio&&!minimized;
+  const pkRequests=membership.state?.pkInvitationCount??0;
+  const closePkPanel=useCallback(()=>setPkOpen(false),[]);
+  useEffect(()=>{
+    if(minimized||keyboardOn)closePkPanel();
+  },[minimized,keyboardOn,closePkPanel]);
   const pkVideoHeight=roomHeight?Math.round(roomHeight*.54):250;
   useEffect(()=>{
     for(const field of ['giftEvents','paidGiftEvents']){
@@ -1133,6 +1138,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   function openGifts(uid){
     if(giftSending.current)return;
     Keyboard.dismiss();
+    closePkPanel();
     selectGiftRecipient(uid);
     setGiftOpen(true);
   }
@@ -1563,7 +1569,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {audio&&<RoomMedia gameSeats={roomGame&&!gameFinished?{players:audioTable.players,show:showGameMics,toggle:()=>setShowGameMics(value=>!value)}:null} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/>}
     </View>
     {tableVisible&&<View style={{flex:gameFinished?0:1,minHeight:0,backgroundColor:'#142747'}}><AudioRoomGame key={roomGame} table={audioTable} uid={userId} owner={room.ownerUid} people={people} act={membership.act} requestMic={requestGameMic} waiting={self?.waiting} renderSeat={gameMic}/></View>}
-    {!audio&&isHost&&!officialHelp&&<PkChallenges activePk={pk} uid={userId} invitationId={membership.state?.pkInvitationId} act={membership.act} open={pkOpen&&!minimized} onOpen={()=>setPkOpen(true)} onClose={()=>setPkOpen(false)}/>}
     {pkSplit&&!keyboardOn&&<>
       <View pointerEvents="none" style={{height:Math.max(0,pkVideoHeight-micBottom)}}/>
       <PkScore pk={pk} roomId={room.id}/>
@@ -1606,6 +1611,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {!!giftNotice&&<Text accessibilityLiveRegion="polite" style={S.gold}>{giftNotice}</Text>}
     <RoomTermsNotice onRead={openRoomPolicy} obscured={keyboardOn||minimized||pickerVisible||gameVisible}/>
     <View style={[S.roomBottom,!audio&&S.videoChrome]}>
+      {!audio&&isHost&&!officialHelp&&<PkChallenges activePk={pk} uid={userId} invitationCount={pkRequests}
+        act={membership.act} open={pkOpen&&!minimized&&!keyboardOn} onClose={closePkPanel}/>}
       {!audio&&!keyboardOn&&!minimized&&<View style={S.roomSeatAction}>
         {canApprove&&activeVideoGuest?<Small title={appText('إدارة الضيف')} onPress={()=>setRoomMenu('guest')}/>:stagePanel()}
       </View>}
@@ -1613,7 +1620,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         <View style={S.roomComment}>
           <TextInput style={S.messageInput} value={message} maxLength={500} onChangeText={setMessage} editable={!commentsLocked}
             accessibilityLabel={appText("تعليق الغرفة")} placeholder={appText(commentsLocked?"المضيف أوقف تعليقاتك في هذا البث":"اكتب تعليقًا...")} placeholderTextColor={theme.secondary}
-            onFocus={()=>setGiftOpen(false)} returnKeyType="send" onSubmitEditing={sendMessage}/>
+            onFocus={()=>{setGiftOpen(false);closePkPanel()}} returnKeyType="send" onSubmitEditing={sendMessage}/>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText("إرسال التعليق")}
             style={[S.sendButton,(commentsLocked||sending||!message.trim())&&{opacity:.5}]}
             disabled={commentsLocked||sending||!message.trim()} onPress={sendMessage}><Text style={S.white}>➤</Text></TouchableOpacity>
@@ -1631,7 +1638,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           onPress={()=>{Keyboard.dismiss();setGiftOpen(false);setGamePanel('picker')}}>
           <Image accessible={false} source={greedyStarCover} resizeMode="cover" style={S.gameThumbnail}/>
         </RoomAction>}
-        {!audio&&isHost&&!keyboardOn&&<RoomAction icon={membership.state.pkInvitationCount>0?'PK '+membership.state.pkInvitationCount:'PK'} label={pk?appText('إنهاء تحدي PK'):'PK'} active={!!pk} onPress={()=>setPkOpen(true)}/>}
+        {!audio&&isHost&&!keyboardOn&&<RoomAction testID="pk-dock-button" label={pkRequests?appText('طلبات تحدي PK')+' · '+pkRequests:'PK'}
+          active={pkOpen||!!pk} expanded={pkOpen} onPress={()=>setPkOpen(value=>!value)}>
+          <Text style={S.pkDockGlyph}>PK</Text>
+          {pkRequests>0&&<View style={S.pkDockBadge}><Text style={S.pkDockCount}>{pkRequests}</Text></View>}
+        </RoomAction>}
         <RoomAction icon="🎁" label={appText("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
@@ -3099,6 +3110,9 @@ const S=StyleSheet.create({
   micCaption:{color:'#123747',backgroundColor:'#F4FDFF',borderRadius:6,overflow:'hidden',paddingHorizontal:4},
   hostSeatName:{fontWeight:'900',color:theme.ink,marginTop:2,fontSize:15},
   videoChrome:{backgroundColor:theme.glass},
+  pkDockGlyph:{color:theme.accent,fontWeight:'800',fontSize:18},
+  pkDockBadge:{position:'absolute',top:1,end:0,minWidth:16,height:16,paddingHorizontal:3,alignItems:'center',justifyContent:'center',borderRadius:8,backgroundColor:'#a32232'},
+  pkDockCount:{color:'#fff',fontSize:10,fontWeight:'800'},
   roomTop:{direction:'ltr',flexDirection:'row',alignItems:'flex-start',gap:4,paddingHorizontal:8,paddingTop:Platform.OS==='android'?(StatusBar.currentHeight||0):0,paddingBottom:3,backgroundColor:'transparent'},
   onVideo:{color:'#FFF',textShadowColor:'#10241D',textShadowOffset:{width:0,height:1},textShadowRadius:3},
   roomHeaderMain:{flex:1,minWidth:0},

@@ -5,9 +5,9 @@ import {theme} from './ClipiTheme';
 import React, {useEffect, useRef, useState} from 'react';
 import {FlatList, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 
-export function RoomAction({icon, label, active, onPress,children}) {
-  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label}
-    accessibilityState={active==null?undefined:{selected:active}} onPress={onPress}
+export function RoomAction({icon, label, active, expanded, testID, onPress,children}) {
+  return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={label}
+    accessibilityState={{selected:active,expanded}} onPress={onPress}
     style={[s.action,active&&s.active]}>
     {children||<Text style={[s.glyph,active&&s.activeGlyph]}>{icon}</Text>}
   </TouchableOpacity>;
