@@ -88,6 +88,7 @@ function GiftEarnings({data,locale}) {
    <Text style={S.label}>{appText('تزيد قيمة عمولة الوكيل مع زيادة أرباح الهدايا.')}</Text>
    <Text style={S.label}>{appText('حصة التطبيق من هدايا الألماس')} · {platformRate}%</Text>
    {!affiliated&&<Text style={S.label}>{appText('حصة التطبيق مع مضيف مستقل')} · {100-hostRate}%</Text>}
+   <Text style={S.label}>{appText('نسب توزيع هدايا الألماس المعروضة معتمدة للمرحلة التجريبية. قد ترتفع أو تنخفض عند مراجعة السياسة وفقًا لرسوم الدفع وتكاليف تشغيل التطبيق والخوادم. تسري أي نسب جديدة على الهدايا المرسلة من تاريخ سريانها.')}</Text>
   </View>
   <View style={S.panel}>
    <Text accessibilityRole="header" style={S.section}>{appText('جدول توزيع هدايا الوكالة')}</Text>

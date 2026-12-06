@@ -429,6 +429,7 @@ export const english = {
   "المايك الرئيسي": "Main microphone",
   "تحتاج الهدية إلى مضيف أو متحدث آخر على المايك.": "A gift needs another host or speaker on a microphone.",
   "المستلم غير متاح": "Recipient unavailable",
+  "نسب توزيع هدايا الألماس المعروضة معتمدة للمرحلة التجريبية. قد ترتفع أو تنخفض عند مراجعة السياسة وفقًا لرسوم الدفع وتكاليف تشغيل التطبيق والخوادم. تسري أي نسب جديدة على الهدايا المرسلة من تاريخ سريانها.": "The diamond gift shares shown apply during the trial period. They may increase or decrease when the policy is reviewed based on payment fees and the cost of running the app and its servers. New rates apply to gifts sent from their effective date.",
   "وكالات البث المباشر": "Live streaming agencies",
   "إنشاء وكالة بث مباشر": "Create a live streaming agency",
   "وكلاء شحن الألماس": "Diamond recharge agents",
