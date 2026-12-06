@@ -59,6 +59,10 @@ test('only owner trial grants fund the wheel and gifts, independent of purchased
   await q('INSERT INTO phone_wheel_round VALUES(?,?,?)',round,0,5).run();
   await settlePhoneWheel(q,now.seconds*1000,round);
   assert.equal((await request()).data.diamonds,53890);
+  const receipt={round,stake:1100,winner:0,payout:5000};
+  assert.deepEqual({...((await request()).data.recentPlays[0])},receipt);
+  now.seconds=(round+3)*40+5;
+  assert.deepEqual({...((await request()).data.recentPlays[0])},receipt);
   assert.equal((await phoneTrialGift(q,{...gift,nonce:nonce(202),cost:50000})).diamonds,3890);
   assert.equal((await bet(1000,0,1)).data.receipt.nonce,nonce(1));
   assert.equal((await bet(10,0,3)).status,409);

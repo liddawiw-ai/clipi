@@ -46,12 +46,13 @@ export async function phoneTrialGrant(q,actor,owner,input,json){
   return json({receipt});
 }
 
-export async function phoneTrialGift(q,{user,nonce,room,recipient,gift,cost,ownerUid,cutoff,allowPkSelf=false}){
+export async function phoneTrialGift(q,{user,nonce,room,recipient,gift,cost,ownerUid,cutoff,allowPkSelf=false,allowHostSelf=false}){
   const self=recipient===user;
-  if(self&&(!allowPkSelf||user!==ownerUid))return null;
-  const activePk=self?`AND EXISTS(SELECT 1 FROM pk_challenge WHERE state='active' AND started IS NOT NULL AND expires>unixepoch()
+  if(self&&((!allowPkSelf&&!allowHostSelf)||user!==ownerUid))return null;
+  const requiresPk=self&&!allowHostSelf;
+  const activePk=requiresPk?`AND EXISTS(SELECT 1 FROM pk_challenge WHERE state='active' AND started IS NOT NULL AND expires>unixepoch()
     AND ((fromRoom=? AND fromUid=?) OR (toRoom=? AND toUid=?)))`:'';
-  const pkArgs=self?[room,user,room,user]:[];
+  const pkArgs=requiresPk?[room,user,room,user]:[];
   await q(`INSERT INTO phone_trial_gift(sender,nonce,room,recipient,gift,cost) SELECT ?,?,?,?,?,?
     WHERE (${phoneTrialBalance})>=?
       AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?)

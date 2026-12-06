@@ -27,7 +27,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
   const visits=new Map(), kicks=[],permissions=[];
   const call=async(user,op,extra={},path='/room-control',room='test',ownerUid='host',type='audio',options={})=>{
     if(!visits.has(user))visits.set(user,crypto.randomUUID());
-    const result=await roomControls({env:{PI_GIFTS_DB:db,LIVEKIT_API_SECRET:'fixture',CLIPI_OWNER_UID:'host',PI_GIFTS_NETWORK:options.network},mobile:options.mobile,room,user,ownerUid,host:user===ownerUid,type,path,
+    const result=await roomControls({env:{PI_GIFTS_DB:db,LIVEKIT_API_SECRET:'fixture',CLIPI_OWNER_UID:'host',PI_GIFTS_NETWORK:options.network},mobile:options.mobile,room,user,ownerUid,host:user===ownerUid,type,path,notifyGift:options.notifyGift,waitUntil:options.waitUntil,
       input:{name:user,op,session:visits.get(user),...extra},json:(body,status=200)=>({status,...body}),disconnect:async uid=>kicks.push(uid),
       updateParticipant:async(uid,sources)=>permissions.push({uid,sources}),mediaToken:async canPublish=>({canPublish})});
     return result;
@@ -353,16 +353,24 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     sql.exec('SAVEPOINT trial_pk');
     t.after(()=>sql.exec('ROLLBACK TO trial_pk; RELEASE trial_pk'));
     const left='trial-pk-host-a',right='trial-pk-host-b',viewer='trial-pk-viewer';
+    const pushed=[];
     const act=(uid,op,extra={})=>call(uid,op,{trialGifts:true,...extra},'/room-control',
-      uid===left?'trial-pk-left':'trial-pk-right',uid===left?left:right,'video',{mobile:true});
+      uid===left?'trial-pk-left':'trial-pk-right',uid===left?left:right,'video',{mobile:true,notifyGift:async event=>pushed.push(event),waitUntil:()=>{}});
     for(const uid of [left,right,viewer]){
-      assert.equal((await act(uid,'join')).status,200);
+      const joined=await act(uid,'join',{fastVideoJoin:true});
+      assert.equal(joined.status,200);
+      if(uid===viewer){
+        assert.equal(joined.bootstrap,true);
+        assert.equal(joined.media.canPublish,false);
+        assert.equal((await act(uid,'poll')).bootstrap,undefined);
+      }
       await q('INSERT INTO phone_trial_grant(actor,nonce,uid,number,diamonds) VALUES(?,?,?,?,100)',
         'host',crypto.randomUUID(),uid,'12345').run();
     }
     const giftTo=recipient=>({recipient,nonce:crypto.randomUUID(),gift:'وردة حمراء',cost:10});
     const early=giftTo(right);
     assert.equal((await act(viewer,'phoneTrialGift',early)).status,200);
+    assert.deepEqual(pushed.at(-1),{sender:viewer,nonce:early.nonce,gift:early.gift,trial:true});
     assert.equal((await act(right,'phoneTrialGift',giftTo(right))).status,409);
     const challenge=(await act(left,'pkInvite',{targetRoom:'trial-pk-right'})).challenge;
     assert.equal((await act(right,'pkAccept',{id:challenge.id})).status,200);
@@ -411,6 +419,9 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     await q('UPDATE pk_gift_clock SET stamp=0 WHERE nonce=?',paid.nonce).run();
     assert.equal((await act(right,'pkAccept',{id:rematch.id})).status,200);
     await expectScores(0,0);
+    await act(right,'pkEnd',{id:rematch.id});
+    assert.equal((await act(right,'phoneTrialGift',{...giftTo(right),quickGifts:true})).status,200);
+    assert.equal((await act(viewer,'phoneTrialGift',{...giftTo(viewer),quickGifts:true})).status,400);
   });
   for(const type of ['audio','video']){
     await t.test(type+' room admins manage the room, while host and unrelated rooms stay protected',async t=>{

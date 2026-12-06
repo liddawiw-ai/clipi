@@ -648,7 +648,16 @@ export default {
           });
           return response.ok?response.json():null;
         }:null;
-        admission=await roomControls({env,input,mobile,sampleParticipant,waitUntil:context?.waitUntil?.bind(context),accountChecked:true,room:roomId,user:claims.sub,host,ownerUid:fields.ownerUid?.stringValue,type,path,json,disconnect,updateParticipant,mediaToken,roomTitle:fields.name?.stringValue||''});
+        const notifyGift=mobile&&enhanced?async event=>{
+          const token=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:claims.sub,nbf:now-5,exp:now+30,video:{roomAdmin:true,room:liveRoom}});
+          const origin=new URL(env.LIVEKIT_URL.replace('wss:','https:')).origin;
+          const data=btoa(String.fromCharCode(...encoder.encode(JSON.stringify(event))));
+          await fetch(origin+'/twirp/livekit.RoomService/SendData',{
+            method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+            body:JSON.stringify({room:liveRoom,data,kind:0,topic:'clipi.gift'}),signal:AbortSignal.timeout(2000)
+          });
+        }:null;
+        admission=await roomControls({env,input,mobile,sampleParticipant,notifyGift,waitUntil:context?.waitUntil?.bind(context),accountChecked:true,room:roomId,user:claims.sub,host,ownerUid:fields.ownerUid?.stringValue,type,path,json,disconnect,updateParticipant,mediaToken,roomTitle:fields.name?.stringValue||''});
         if(admission instanceof Response)return admission;
       }
       if (path !== '/token') {

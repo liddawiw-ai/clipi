@@ -187,7 +187,7 @@ async function pinHash(secret,room,pin){
   const key=await crypto.subtle.importKey('raw',bytes.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
   return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,bytes.encode(JSON.stringify([room,pin])))),n=>n.toString(16).padStart(2,'0')).join('');
 }
-export async function roomControls({env,input,room,user,host,ownerUid,type,path,json,disconnect,updateParticipant,mediaToken,sampleParticipant,waitUntil,roomTitle='',accountChecked=false,mobile=false}){
+export async function roomControls({env,input,room,user,host,ownerUid,type,path,json,disconnect,updateParticipant,mediaToken,sampleParticipant,waitUntil,notifyGift,roomTitle='',accountChecked=false,mobile=false}){
   const q=await roomStore(env.PI_GIFTS_DB);
   const balanceSql=diamondBalance(mobile);
   if(!accountChecked&&await isSuspended(q,user))return suspensionResponse(json);
@@ -274,6 +274,13 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     const settled=activity.catch(error=>console.warn('Agency broadcast activity failed',error.name));
     if(waitUntil)waitUntil(settled);
     else await settled;
+  }
+  if(mobile&&op==='join'&&input.fastVideoJoin===true&&type==='video'&&!host&&!member&&mediaToken){
+    const [media,people]=await Promise.all([
+      mediaToken(false),
+      q('SELECT uid,name,seat FROM room_member WHERE room=? AND banned=0 AND seen>=? AND uid IN (?,?)',room,cutoff,user,ownerUid).all()
+    ]);
+    return json({media,people:people.results,bootstrap:true});
   }
   if(op==='ludoSync'){
     if(type!=='audio'||room===helpRoomId)return json({error:'غير متاح'},403);
@@ -545,8 +552,9 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(typeof recipient!=='string'||!recipient||(recipient===user&&!host)||diamondGifts.get(gift)?.cost!==cost||!Number.isSafeInteger(cost)||typeof nonce!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(nonce))return json({error:'Invalid support gift'},400);
     if(op==='phoneTrialGift'){
       if(!trialGifts)return json({error:'خيار غير متاح'},403);
-      const sent=await phoneTrialGift(q,{user,nonce,room,recipient,gift,cost,ownerUid,cutoff,allowPkSelf:host&&type==='video'});
+      const sent=await phoneTrialGift(q,{user,nonce,room,recipient,gift,cost,ownerUid,cutoff,allowPkSelf:host&&type==='video',allowHostSelf:host&&input.quickGifts===true});
       if(!sent)return json({error:'الألماس التجريبي غير كافٍ أو المستلم غير متاح.'},409);
+      if(notifyGift)waitUntil?.(notifyGift({sender:user,nonce,gift,trial:true}).catch(()=>{}));
       return json({senderDiamonds:sent.diamonds,receipt:{nonce,recipient,gift,diamonds:cost,trial:true}});
     }
     if(op==='moralGift'){
@@ -571,6 +579,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     }else await debit.run();
     const sent=await q(`SELECT room,host,gift,cost,nonce,${balanceSql} AS senderDiamonds FROM paid_room_gift g WHERE sender=? AND nonce=? AND (${giftWalletScope})=?`,user,user,user,nonce,walletScope(mobile)).first();
     if(sent?.gift!==gift||sent.cost!==cost||sent.room!==room||sent.host!==recipient)return json({error:'Purchased diamonds insufficient or host offline'},409);
+    if(notifyGift)waitUntil?.(notifyGift({sender:user,nonce:sent.nonce,gift}).catch(()=>{}));
     return json({senderDiamonds:sent.senderDiamonds,receipt:{nonce:sent.nonce,recipient:sent.host,gift:sent.gift,diamonds:sent.cost}});
   }
   if(op==='supportGift'||op==='catalogGift')return json({error:'حدّث كليبي لإرسال الهدية من الماس المشترى'},409);
