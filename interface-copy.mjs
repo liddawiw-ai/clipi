@@ -1,5 +1,9 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "نسخ المعرّف": "Copy ID",
+  "تم نسخ المعرّف": "ID copied",
+  "تعذّر نسخ المعرّف": "Could not copy ID",
+  "اضغط مطولًا لنسخ المعرّف": "Press and hold to copy the ID",
   "رجوع إلى وكالتي": "Back to My agency",
   "شهر التقرير": "Report month",
   "يبدأ الشهر حسب التوقيت العالمي UTC.": "The reporting month uses UTC.",

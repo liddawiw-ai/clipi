@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,Image,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import {ui,uiError,interfaceLocale} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
+import CopyableId from './CopyableId';
 
 const labels={restore:'إعادة إظهار المحتوى',uphold:'تثبيت الإخفاء',assign:'تعيين مشرف',revoke:'سحب الإشراف',reply:'رد الإدارة',hide:'إخفاء المحتوى',limitLive:'تقييد بدء البث',limitComment:'تقييد التعليق',mute:'كتم',eject:'طرد'};
 function Button({label,press,disabled=false}){
@@ -12,7 +13,7 @@ function Field({label,...props}){
 }
 function Person({p}){
   return <View style={s.row}>{p.avatar?.startsWith('data:image/')?<Image source={{uri:p.avatar}} style={s.photo}/>:<Text>{p.avatar||'👤'}</Text>}
-    <Text selectable style={s.text}>{[p.name,p.number].filter(Boolean).join(' · ')||ui('مستخدم كليبي')}</Text></View>;
+    <CopyableId id={p.number} style={s.text}>{[p.name,p.number].filter(Boolean).join(' · ')||ui('مستخدم كليبي')}</CopyableId></View>;
 }
 export function useSupervisorAccess(uid,page,request){
   const [status,setStatus]=useState(null),[tryAgain,retry]=useState(0);

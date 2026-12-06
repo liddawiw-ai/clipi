@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,FlatList,Image,Modal,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
 import {theme} from './ClipiTheme';
 import {ui} from './interface-language.mjs';
+import CopyableId from './CopyableId';
 
 export function ProfilePeople({kind,title,owner,request,onClose,onOpen,onMessage,blocked=[]}){
   const [people,setPeople]=useState([]),[next,setNext]=useState(null);
@@ -34,7 +35,10 @@ export function ProfilePeople({kind,title,owner,request,onClose,onOpen,onMessage
         return <View style={s.row}><TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('فتح حساب')+' '+name}
           style={s.person} onPress={()=>{onClose();onOpen({...item,name});}}>
           {item.avatar?.startsWith('data:image/')?<Image source={{uri:item.avatar}} style={s.photo}/>:<Text style={s.icon}>{item.avatar||'👤'}</Text>}
-          <View style={s.identity}><Text style={s.name}>{name}</Text>{item.number!=null&&item.name&&<Text style={s.sub}>ID · {item.number}</Text>}</View>
+          <View style={s.identity}>
+            {item.name||item.number==null?<Text style={s.name}>{name}</Text>:<CopyableId id={item.number} style={s.name}/>}
+            {item.number!=null&&item.name&&<CopyableId id={item.number} style={s.sub}>ID · {item.number}</CopyableId>}
+          </View>
         </TouchableOpacity>{onMessage&&<TouchableOpacity accessibilityRole="button" style={s.action}
           onPress={()=>{onClose();onMessage({...item,name});}}><Text style={s.link}>{ui('رسالة')}</Text></TouchableOpacity>}</View>;
       }} ListEmptyComponent={!loading&&!error&&!next?<Text style={s.status}>{ui('لا يوجد أشخاص في هذه القائمة بعد')}</Text>:null}

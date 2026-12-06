@@ -3,6 +3,7 @@ import {Alert,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-nativ
 import {normalizeRoomNumber} from './ClipiHub';
 import {ui,uiError} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
+import CopyableId from './CopyableId';
 
 function Field({label,...props}){
   return <View style={s.field}>
@@ -107,7 +108,7 @@ export default function OwnerDiamondRecharge({request,newId,mode='owner',assigne
     <Button label="البحث عن الحساب" onPress={lookup} disabled={busy||!!pending||!/^[0-9]{3,15}$/.test(number)}/>
     </>}
     {!!account&&<>
-      <Text style={s.label} selectable>{[account.name||ui('مستخدم كليبي'),account.number].join(' · ')}</Text>
+      <CopyableId id={account.number} style={s.label}>{[account.name||ui('مستخدم كليبي'),account.number].join(' · ')}</CopyableId>
       <Field label="عدد الألماسات" value={quantity} maxLength={14} editable={!busy&&!pending}
         onChangeText={value=>setQuantity(normalizeRoomNumber(value))}/>
       {mode==='agent'&&<View style={s.field} accessibilityRole="radiogroup">

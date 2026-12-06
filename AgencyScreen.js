@@ -1,5 +1,6 @@
 import {ui as appText} from './interface-language.mjs';
 import {nonce} from './ShortMedia';
+import CopyableId from './CopyableId';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Clipboard,Modal,Platform,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
 
@@ -76,7 +77,7 @@ export default function AgencyScreen({request,ownerActions}){
         {!data.pendingRequests.length&&<Text style={s.label}>{appText('لا توجد طلبات بانتظار قرارك')}</Text>}
         {data.pendingRequests.map(r=><View key={r.id} style={s.field}>
           <Text style={s.label}>{r.name} · {appText('رقم الطلب')} {r.id}</Text>
-          {r.number!=null&&<Text selectable style={s.label}>{appText('رقم حساب المضيف')} · {r.number}</Text>}
+          {r.number!=null&&<CopyableId id={r.number} style={s.label}>{appText('رقم حساب المضيف')} · {r.number}</CopyableId>}
           <View style={s.row}><Action title={appText('موافقة')} disabled={busy} onPress={()=>mutate('agencyDecide',{requestId:r.id,decision:'approved'})}/>
             <Action title={appText('رفض')} danger disabled={busy} onPress={()=>mutate('agencyDecide',{requestId:r.id,decision:'rejected'})}/></View>
         </View>)}
@@ -116,7 +117,7 @@ export default function AgencyScreen({request,ownerActions}){
         <Action title={appText("حفظ الإعدادات")} disabled={busy} onPress={()=>mutate('agencyEdit',{...form,host_pct:Number(form.host_pct),agent_pct:Number(form.agent_pct)})}/>
       </>}
       {data.roster&&<><Text style={s.heading}>{appText("أعضاء الوكالة · ")}{data.roster.length}</Text>
-        {data.roster.map(({number:n})=><Text key={n} selectable style={s.label}>{n}</Text>)}
+        {data.roster.map(({number:n})=><CopyableId key={n} id={n} style={s.label}/>)}
         <Field numeric label={appText("رقم العضو في كليبي")} value={number} onChangeText={setNumber}/>
         <View style={s.row}><Action title={appText("إضافة عضو")} disabled={busy||!number} onPress={()=>mutate('agencyMemberAdd',{number})}/>
         <Action title={appText("إزالة عضو")} disabled={busy||!number} onPress={()=>mutate('agencyMemberRemove',{number})}/></View></>}

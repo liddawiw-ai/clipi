@@ -4,6 +4,7 @@ import {randomUUID} from 'expo-crypto';
 import {HubRows} from './ClipiHub';
 import {theme} from './ClipiTheme';
 import AgencyBroadcastDetails from './AgencyBroadcastDetails';
+import CopyableId from './CopyableId';
 import {ui as t,uiError} from './interface-language.mjs';
 
 const statusLabel={pending:'طلب الانضمام قيد المراجعة',approved:'تم قبول طلب الانضمام',
@@ -73,7 +74,9 @@ export default function MyAgencyScreen({request}){
       {label(t('طلبات الانضمام لوكالتي'),true)}
       {!data.inbox.length&&label(t('لا توجد طلبات بانتظار قرارك'))}
       {data.inbox.map(item=><View key={item.id} style={{gap:8}}>
-        {label(item.name+' · '+(item.applicantName||t('رقم حساب المضيف'))+(item.number?' · '+item.number:''))}
+        <CopyableId id={item.number} style={{color:theme.ink,textAlign:'right',fontSize:15}}>
+          {item.name+' · '+(item.applicantName||t('رقم حساب المضيف'))+(item.number?' · '+item.number:'')}
+        </CopyableId>
         <HubRows items={[
           {label:t('موافقة'),onPress:busy?undefined:()=>change('agencyJoinDecision',{requestId:item.id,decision:'approved'})},
           {label:t('رفض'),onPress:busy?undefined:()=>change('agencyJoinDecision',{requestId:item.id,decision:'rejected'})}

@@ -1,6 +1,7 @@
 import React,{useRef,useState} from 'react';
 import {StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import {ui,uiError} from './interface-language.mjs';
+import CopyableId from './CopyableId';
 
 function Action({label,onPress,disabled}){
   return <TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={onPress}
@@ -34,7 +35,7 @@ export default function AppAdminScreen({request}){
     <Action label="بحث عن الحساب" disabled={busy||!valid} onPress={()=>submit(false)}/>
     {!!error&&<Text accessibilityRole="alert" style={s.label}>{error}</Text>}
     {person&&<View style={s.details}>
-      <Text selectable style={s.label}>{[person.name,person.number].filter(Boolean).join(' · ')}</Text>
+      <CopyableId id={person.number} style={s.label}>{[person.name,person.number].filter(Boolean).join(' · ')}</CopyableId>
       <Text style={s.label}>{ui(person.owner?'هذا الحساب مالك التطبيق':person.admin?'أدمن للتطبيق':'حساب بدون صلاحية أدمن للتطبيق')}</Text>
       {!person.owner&&<Action label={person.admin?'سحب صلاحية أدمن التطبيق':'تأكيد تعيين أدمن للتطبيق'} disabled={busy} onPress={()=>submit(true)}/>}
     </View>}

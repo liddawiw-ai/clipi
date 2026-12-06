@@ -21,6 +21,7 @@ checkJavaScript("storeBilling.js");
 checkJavaScript("DiamondShop.js",{jsx:true});
 checkJavaScript('MyAgencyScreen.js', {jsx: true});
 checkJavaScript('AgencyBroadcastDetails.js', {jsx: true});
+checkJavaScript('CopyableId.js', {jsx: true});
 checkJavaScript("PayoutPicker.js",{jsx:true});
 checkJavaScript("functions/cashPayout.js");
 checkJavaScript("ClipiCollection.js", {jsx: true});

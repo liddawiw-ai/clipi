@@ -6,6 +6,7 @@ import {ProfilePeople} from './ProfilePeople';
 import {HostLevels} from './RoomHostCard';
 import {theme} from './ClipiTheme';
 import GoldFrame from './GoldFrame';
+import CopyableId from './CopyableId';
 import React,{useEffect,useRef,useState} from 'react';
 import {Image, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 
@@ -124,7 +125,7 @@ function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premiu
       <View style={{flex:1}}>
         <Text style={[s.profileName,nameStyle]} numberOfLines={2}>{name}</Text>
         {premium?.vip&&<Text style={s.followText}>{appText('الشارة الملكية')} · VIP</Text>}
-        {(number!=null||onPhoto)&&<Text style={s.profileId}>{appText('معرّف الحساب')} · {number??'…'}</Text>}
+        {(number!=null||onPhoto)&&<CopyableId id={number} style={s.profileId}>{appText('معرّف الحساب')} · {number??'…'}</CopyableId>}
       </View>
     </View>
     {children}
