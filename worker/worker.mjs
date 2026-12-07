@@ -226,7 +226,7 @@ export default {
       const qAccount=await roomStore(env.PI_GIFTS_DB);
       if(nativeOwnerAgency&&!await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID))
         return json({error:'إدارة الوكالات متاحة لمالك التطبيق فقط'},403);
-      if(await isSuspended(qAccount,uid)&&input?.op!=='premiumComplete')return suspensionResponse(json);
+      if(await isSuspended(qAccount,uid,env.CLIPI_OWNER_UID)&&input?.op!=='premiumComplete')return suspensionResponse(json);
       if(!await admitted(qAccount,uid,identity.createdAt)){
         if(!registration)return ageError('AGE_REQUIRED',json);
         const denied=await admitBirthDate(qAccount,uid,input.birthDate,json);
@@ -245,7 +245,7 @@ export default {
         if(result.ok&&input.action==='accountFreeze'){
           const {eventId}=await result.clone().json();
           const current=await qAccount('SELECT target FROM account_freeze WHERE target=? AND event_id=? AND (expires IS NULL OR expires>unixepoch())',input.uid,eventId).first();
-          if(current){
+          if(current&&!await isAppOwner(qAccount,current.target,env.CLIPI_OWNER_UID)){
             const sessions=await qAccount('SELECT room FROM room_member WHERE uid=? AND seen>=unixepoch()-90',current.target).all();
             const terminate=Promise.allSettled([
               revokeAccountSessions(env,current.target),
@@ -258,7 +258,7 @@ export default {
         return result;
       }
       if(typeof input?.op==='string'&&input.op.startsWith('supervisor'))return supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
-      if(input?.op==='shortComment'&&await hasLimit(qAccount,uid,'limitComment'))return json({error:limitedComment},403);
+      if(input?.op==='shortComment'&&await hasLimit(qAccount,uid,'limitComment',env.CLIPI_OWNER_UID))return json({error:limitedComment},403);
       if(input?.op==='moderationStatus')return json({ok:true});
       if(androidMusic){
         if(!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))return json({error:'غير مصرح'},403);
@@ -393,7 +393,7 @@ export default {
         const result=await supportCase(qAccount,uid,env.CLIPI_OWNER_UID,input,json,readLegacy);
         if(result.ok&&input.op==='caseDecision'&&input.action==='suspend'){
           const sanction=await qAccount("SELECT target FROM case_action WHERE case_id=? AND action='suspend' AND lifted_by IS NULL AND sessions_synced=0",input.id).first();
-          if(!sanction)return result;
+          if(!sanction||await isAppOwner(qAccount,sanction.target,env.CLIPI_OWNER_UID))return result;
           const sessions=await qAccount(`SELECT m.room,m.uid FROM room_member m JOIN case_action a ON a.target=m.uid
             WHERE a.case_id=? AND a.action='suspend' AND a.lifted_by IS NULL AND m.seen>=unixepoch()-90`,input.id).all();
           const closed=await Promise.allSettled([revokeAccountSessions(env,sanction.target),
@@ -595,7 +595,7 @@ export default {
           if(identity?.localId!==claims.sub)return json({error:'سجل الدخول'},401);
           if(!await admitted(q,claims.sub,identity.createdAt))return ageError('AGE_REQUIRED',json);
         }
-        const blocked=await suspendedAccounts(q,claims.sub,fields?.ownerUid?.stringValue||'');
+        const blocked=await suspendedAccounts(q,env.CLIPI_OWNER_UID,claims.sub,fields?.ownerUid?.stringValue||'');
         if(blocked.includes(claims.sub))return suspensionResponse(json);
         if(blocked.length)return json({error:'انتهى البث'},404);
       }
@@ -607,7 +607,7 @@ export default {
         const owner=fields.ownerUid?.stringValue;
         if(input.op==='resumeBroadcast'){
           if(!owner||owner!==claims.sub)return json({error:'لصاحب الغرفة فقط'},403);
-          if(await hasLimit(q,claims.sub,'limitLive'))return json({error:limitedLive},403);
+          if(await hasLimit(q,claims.sub,'limitLive',env.CLIPI_OWNER_UID))return json({error:limitedLive},403);
           return json({session:await reserveBroadcast(q,roomId,owner)});
         }
         const root=await rootFor(q,roomId);
@@ -645,7 +645,7 @@ export default {
         const otherUid=pk.fromRoom===roomId?pk.toUid:pk.fromUid;
         const online=await q('SELECT uid FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?',other,otherUid,now-90).first();
         const policy=await q('SELECT length(pin)>0 AS protected FROM room_policy WHERE room=?',other).first();
-        if(!online||policy?.protected||await isSuspended(q,otherUid))return json({error:'PK stream unavailable'},409);
+        if(!online||policy?.protected||await isSuspended(q,otherUid,env.CLIPI_OWNER_UID))return json({error:'PK stream unavailable'},409);
         if(await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=1',other,claims.sub).first())return json({error:'أنت محظور من هذه الغرفة'},403);
         const identity='pk-view-'+crypto.randomUUID();
         const token=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:identity,nbf:now-5,exp:now+120,video:{roomJoin:true,room:'clipi:web:'+other,canSubscribe:true,canPublish:false,canPublishData:false}});

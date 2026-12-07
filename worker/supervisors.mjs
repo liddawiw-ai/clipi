@@ -1,9 +1,9 @@
-import {isAppOwner} from './app-owners.mjs';
+import {appOwnerSql,isAppOwner} from './app-owners.mjs';
 
 const abuseKinds="('video','comment','room','message','participant')";
 const ownerGate='(?=coalesce(?,char(0)) OR EXISTS(SELECT 1 FROM clipi_app_owner WHERE uid=?))';
 const roleGate='EXISTS(SELECT 1 FROM platform_supervisor WHERE uid=?)';
-const safeTarget="target<>actor AND target<>coalesce(?,char(0)) AND NOT EXISTS(SELECT 1 FROM clipi_app_owner o WHERE o.uid=subject.target)";
+const safeTarget=`target<>actor AND NOT ${appOwnerSql('subject.target')}`;
 const numberFor="coalesce((SELECT number FROM selected_number WHERE uid=s.uid),(SELECT number FROM public_numbers WHERE uid=s.uid AND cost=0))";
 export const supervisorSchema=[
   'CREATE TABLE IF NOT EXISTS platform_supervisor(uid TEXT PRIMARY KEY, assigned_by TEXT NOT NULL, assigned_at INTEGER NOT NULL)',
@@ -36,15 +36,15 @@ export const supervisorSchema=[
 export const limitedComment='التعليق مقيّد مؤقتًا على حسابك';
 export const limitedLive='بدء بث جديد مقيّد مؤقتًا على حسابك';
 export const protectedRoomParticipant='لا يمكن طرد أو حظر مالك التطبيق أو مشرف عيّنه المالك من الغرفة.';
-export const roomRemovalProtectedSql=uid=>`(COALESCE(${uid}=?,0)
-  OR EXISTS(SELECT 1 FROM clipi_app_owner o WHERE o.uid=${uid})
+export const roomRemovalProtectedSql=uid=>`(${appOwnerSql(uid)}
   OR EXISTS(SELECT 1 FROM platform_supervisor s WHERE s.uid=${uid}))`;
 export async function roomRemovalProtected(q,uid,owner){
   const row=await q(`SELECT ${roomRemovalProtectedSql('target.uid')} AS protected FROM (SELECT ? AS uid) target`,owner??null,uid).first();
   return Boolean(row?.protected);
 }
-export async function hasLimit(q,uid,action){
-  return Boolean(await q('SELECT 1 FROM supervisor_event WHERE target=? AND action=? AND expires>unixepoch() LIMIT 1',uid,action).first());
+export async function hasLimit(q,uid,action,owner){
+  return Boolean(await q(`SELECT 1 FROM supervisor_event WHERE target=? AND action=? AND expires>unixepoch()
+    AND NOT ${appOwnerSql('supervisor_event.target')} LIMIT 1`,uid,action,owner??null).first());
 }
 export async function supervisorAccess(q,uid,owner){
   const manage=await isAppOwner(q,uid,owner);
@@ -59,7 +59,7 @@ const validToken=t=>typeof t==='string'&&/^[a-f0-9-]{36}$/i.test(t);
 function reasonOf(input){return typeof input.reason==='string'?input.reason.trim():''}
 export async function supervisorAccount(q,actor,owner,input,json){
   if(input.op==='supervisorStart'){
-    return await hasLimit(q,actor,'limitLive')?json({error:limitedLive},403):json({ok:true});
+    return await hasLimit(q,actor,'limitLive',owner)?json({error:limitedLive},403):json({ok:true});
   }
   const access=await supervisorAccess(q,actor,owner);
   if(input.op==='supervisorAccess')return json(access);

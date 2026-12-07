@@ -122,7 +122,7 @@ export async function piGifts(request, env, json) {
     if (action === 'approve') {
       if(mainnet&&!payment.status?.developer_approved){
         const q=await roomStore(env.PI_GIFTS_DB);
-        if(await isSuspended(q,'pi:'+identity.uid)||(packRequest&&await isSuspended(q,metadata.uid)))return suspensionResponse(json);
+        if(await isSuspended(q,'pi:'+identity.uid,env.CLIPI_OWNER_UID)||(packRequest&&await isSuspended(q,metadata.uid,env.CLIPI_OWNER_UID)))return suspensionResponse(json);
       }
       if(packRequest){
         const q=await roomStore(env.PI_GIFTS_DB);

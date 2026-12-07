@@ -72,7 +72,7 @@ export async function piLogin(request,env,json,apiKey) {
     const {loginStore}=await import('./room-controls.mjs');
     const q=await loginStore(env.PI_GIFTS_DB);
     if(db){
-      if(await isSuspended(q,piUid)||(emailUid&&await isSuspended(q,emailUid)))return suspensionResponse(json);
+      if(await isSuspended(q,piUid,env.CLIPI_OWNER_UID)||(emailUid&&await isSuspended(q,emailUid,env.CLIPI_OWNER_UID)))return suspensionResponse(json);
     }
     if(linking){
       if(!db || request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({error:'طلب ربط غير صالح'},400);

@@ -156,8 +156,27 @@ test('Pi and mobile supervisor assignment, scoped actions, auditable decisions a
       assert.equal((await room(host,type,'settings',{locked:true})).status,200);
       assert.equal((await room(second,type,'poll')).people.find(p=>p.uid===second).seat,2);
     }else{
-      q('UPDATE room_member SET seat=1 WHERE room=? AND uid=?',type,second).run();
-      assert.equal((await room(host,type,'videoGuestEnd',{uid:second})).status,403);
+      for(const uid of [owner,second]){
+        q('UPDATE room_member SET seat=1 WHERE room=? AND uid=?',type,uid).run();
+        for(const actor of [host,reporter,other]){
+          for(const source of ['camera','mic']){
+            assert.equal((await room(actor,type,'videoGuestControl',{uid,source,locked:true})).status,403);
+          }
+          assert.equal((await room(actor,type,'videoCommentMute',{uid,locked:true})).status,403);
+          assert.equal((await room(actor,type,'videoGuestEnd',{uid})).status,403);
+        }
+        assert.equal(q('SELECT 1 FROM room_video_limits WHERE room=? AND uid=?',type,uid).first(),undefined);
+        q('INSERT INTO room_video_limits(room,uid,camera,mic,comments) VALUES(?,?,1,1,1)',type,uid).run();
+        const posted=await room(uid,type,'message',{text:'owner message'});
+        assert.equal(posted.status,200);
+        const member=posted.people.find(p=>p.uid===uid);
+        assert.deepEqual([member.videoCameraLocked,member.videoMicLocked,member.videoCommentsLocked],[0,0,0]);
+        const {id}=posted.chat.find(m=>m.userUid===uid);
+        for(const actor of [host,reporter,other]){
+          assert.equal((await room(actor,type,'deleteMessage',{id})).status,403);
+        }
+        assert.equal((await room(uid,type,'deleteMessage',{id})).status,200);
+      }
     }
     q('UPDATE room_member SET banned=1 WHERE room=? AND uid=?',type,second).run();
     assert.equal((await room(second,type,'poll')).status,200);
@@ -182,4 +201,14 @@ test('Pi and mobile supervisor assignment, scoped actions, auditable decisions a
   q("UPDATE supervisor_event SET expires=unixepoch()-1 WHERE action IN ('limitLive','limitComment')").run();
   assert.equal((await account(host,'supervisorStart')).ok,true);
   assert.equal((await room(host,'audio','message',{text:'ok'})).status,200);
+  for(const uid of [owner,second]){
+    q('INSERT INTO account_freeze(target,expires,event_id) VALUES(?,NULL,1)',uid).run();
+    for(const action of ['limitLive','limitComment']){
+      q('INSERT INTO supervisor_event(actor,token,action,target,reason,expires) VALUES(?,?,?,?,?,unixepoch()+300)',
+        mod,crypto.randomUUID(),action,uid,'Old restriction').run();
+    }
+    assert.equal(await isSuspended(q,uid,owner),false);
+    assert.equal((await account(uid,'supervisorStart')).ok,true);
+    assert.equal((await room(uid,'audio','message',{text:'allowed'})).status,200);
+  }
 });

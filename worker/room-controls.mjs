@@ -11,7 +11,7 @@ import {coverSchema} from './room-cover.mjs';
 import {programSchema} from './live-program.mjs';
 import {roomHistorySchema,rootFor,roomDiamonds,roomSupporters} from './room-history.mjs';
 import {broadcastAccessSchema,inviteFriendsAtStart,roomInvites,manageRoomAdmins} from './broadcast-access.mjs';
-import {appOwnerSchema,isAppOwner} from './app-owners.mjs';
+import {appOwnerSchema,appOwnerSql,isAppOwner} from './app-owners.mjs';
 import {tableSchema} from './profile-tables.mjs';
 import {trialSchema} from './trial-diamonds.mjs';
 import {agencySchema} from './agencies.mjs';
@@ -190,19 +190,21 @@ async function pinHash(secret,room,pin){
 export async function roomControls({env,input,room,user,host,ownerUid,type,path,json,disconnect,updateParticipant,mediaToken,sampleParticipant,waitUntil,notifyGift,roomTitle='',accountChecked=false,mobile=false}){
   const q=await roomStore(env.PI_GIFTS_DB);
   const balanceSql=diamondBalance(mobile);
-  if(!accountChecked&&await isSuspended(q,user))return suspensionResponse(json);
+  const appOwner=env.CLIPI_OWNER_UID??null;
+  if(!accountChecked&&await isSuspended(q,user,appOwner))return suspensionResponse(json);
   const now=Math.floor(Date.now()/1000), cutoff=now-90;
   const [policy,member]=await Promise.all([
     q('SELECT * FROM room_policy WHERE room=?',room).first(),
     q('SELECT * FROM room_member WHERE room=? AND uid=?',room,user).first()
   ]);
   const visit=input.session;
-  const appOwner=env.CLIPI_OWNER_UID??null;
   const protectedMember=roomRemovalProtectedSql('room_member.uid');
+  const ownerMember=appOwnerSql('room_member.uid');
+  const ownerVideo=appOwnerSql('room_video_limits.uid');
   const removeOther=async uid=>{
     if(!await roomRemovalProtected(q,uid,appOwner))await disconnect(uid);
   };
-  const limitsFor=uid=>q('SELECT camera,mic,comments FROM room_video_limits WHERE room=? AND uid=?',room,uid).first();
+  const limitsFor=uid=>q(`SELECT camera,mic,comments FROM room_video_limits WHERE room=? AND uid=? AND NOT ${ownerVideo}`,room,uid,appOwner).first();
   async function refreshVideoPermissions(uid){
     for(let attempt=0;attempt<3;attempt++){
       const target=await q(`SELECT m.seat,m.muted,m.banned,COALESCE(l.camera,0) AS camera,COALESCE(l.mic,0) AS mic
@@ -225,7 +227,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(!cleared.meta.changes)return json({error:'أنت محظور من هذه الغرفة'},403);
     member.banned=0;
   }
-  if(host&&(input.op==='join'||path==='/token')&&(!member||member.seen<cutoff||member.visit!==visit)&&await hasLimit(q,user,'limitLive'))return json({error:limitedLive},403);
+  if(host&&(input.op==='join'||path==='/token')&&(!member||member.seen<cutoff||member.visit!==visit)&&await hasLimit(q,user,'limitLive',appOwner))return json({error:limitedLive},403);
   if(path==='/token'){
     // Legacy admission is only available when a room has no managed microphone policy.
     if(room!==helpRoomId&&!visit&&!policy&&!member&&!await q('SELECT 1 FROM room_mic_mode WHERE room=?',room).first())return null;
@@ -509,9 +511,10 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       const column=op==='videoCommentMute'?'comments':({camera:'camera',mic:'mic'})[input.source];
       if(!['camera','mic','comments'].includes(column)||typeof input.locked!=='boolean')return json({error:'طلب غير صالح'},400);
       const changed=await q(`INSERT INTO room_video_limits(room,uid,${column})
-        SELECT room,uid,? FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=? AND (?=0 OR seat>0)
-        ON CONFLICT(room,uid) DO UPDATE SET ${column}=excluded.${column}`,Number(input.locked),room,uid,cutoff,Number(seated)).run();
-      if(!changed.meta.changes)return json({error:'المشارك غير متاح'},404);
+        SELECT room,uid,? FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=? AND (?=0 OR seat>0) AND NOT ${ownerMember}
+        ON CONFLICT(room,uid) DO UPDATE SET ${column}=excluded.${column}`,Number(input.locked),room,uid,cutoff,Number(seated),appOwner).run();
+      if(!changed.meta.changes)return await isAppOwner(q,uid,appOwner)
+        ?json({error:'لا يمكن تقييد حساب مالك التطبيق'},403):json({error:'المشارك غير متاح'},404);
       if(seated)await refreshVideoPermissions(uid);
     }
   }
@@ -584,7 +587,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(op==='supportGift'||op==='catalogGift')return json({error:'حدّث كليبي لإرسال الهدية من الماس المشترى'},409);
   if(op==='message'){
-    if(await hasLimit(q,user,'limitComment'))return json({error:limitedComment},403);
+    if(await hasLimit(q,user,'limitComment',appOwner))return json({error:limitedComment},403);
     if(type==='video'&&(await limitsFor(user))?.comments)return json({error:'المضيف أوقف تعليقاتك في هذا البث'},403);
     const text=String(input.text||'').trim();
     if(!text||text.length>500)return json({error:'تعليق غير صالح'},400);
@@ -597,10 +600,10 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     const accepted='EXISTS(SELECT 1 FROM room_chat_clock WHERE room=? AND uid=? AND token=?)';
     const results=await env.PI_GIFTS_DB.batch([
       q(`INSERT INTO room_chat_clock(room,uid,stamp,token) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND visit=? AND banned=0)
-        AND (?=0 OR NOT EXISTS(SELECT 1 FROM room_video_limits WHERE room=? AND uid=? AND comments=1))
+        AND (?=0 OR NOT EXISTS(SELECT 1 FROM room_video_limits WHERE room=? AND uid=? AND comments=1 AND NOT ${ownerVideo}))
         ON CONFLICT(room,uid) DO UPDATE SET stamp=excluded.stamp,token=excluded.token
         WHERE ? OR excluded.stamp-room_chat_clock.stamp>=MAX(COALESCE((SELECT slow FROM room_chat_config WHERE room=?),0),10*EXISTS(SELECT 1 FROM room_shield WHERE room=?))
-        RETURNING stamp`,room,user,now,token,room,user,visit,Number(type==='video'),room,user,Number(moderator),room,room),
+        RETURNING stamp`,room,user,now,token,room,user,visit,Number(type==='video'),room,user,appOwner,Number(moderator),room,room),
       q('INSERT INTO room_chat(room,uid,name,text) SELECT ?,?,?,? WHERE '+accepted,room,user,member.name,text,room,user,token),
       q('INSERT INTO room_chat_activity(room,revision) SELECT ?,1 WHERE '+accepted+
         ' ON CONFLICT(room) DO UPDATE SET revision=revision+1',room,room,user,token)
@@ -621,18 +624,19 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       if(!result.meta.changes)return json({error:'الرسالة غير متاحة'},404);
     }
   }
-  if(op==='deleteMessage'&&!host&&!appStaff){
-    const message=await q('SELECT uid FROM room_chat WHERE room=? AND id=?',room,input.id).first();
-    if(message&&message.uid!==user&&(!moderator||message.uid===ownerUid))return json({error:'غير مسموح'},403);
+  if(op==='deleteMessage'){
+    const allowed=`(uid=? OR (?=1 AND (uid<>? OR ?=1) AND NOT ${appOwnerSql('room_chat.uid')}))`;
+    const args=[user,Number(moderator),ownerUid,Number(appStaff),appOwner];
+    const [,deleted]=await env.PI_GIFTS_DB.batch([
+      q(`UPDATE room_chat_config SET pin=NULL WHERE room=? AND pin=? AND EXISTS(SELECT 1 FROM room_chat WHERE room=? AND id=? AND ${allowed})`,room,input.id,room,input.id,...args),
+      q(`DELETE FROM room_chat WHERE room=? AND id=? AND ${allowed} RETURNING id`,room,input.id,...args)
+    ]);
+    if(!deleted.results.length&&await q('SELECT 1 FROM room_chat WHERE room=? AND id=?',room,input.id).first())return json({error:'غير مسموح'},403);
   }
-  if(op==='deleteMessage')await env.PI_GIFTS_DB.batch([
-    q('UPDATE room_chat_config SET pin=NULL WHERE room=? AND pin=? AND EXISTS(SELECT 1 FROM room_chat WHERE room=? AND id=? AND (uid=? OR (?=1 AND (uid<>? OR ?=1))))',room,input.id,room,input.id,user,Number(moderator),ownerUid,Number(appStaff)),
-    q('DELETE FROM room_chat WHERE room=? AND id=? AND (uid=? OR (?=1 AND (uid<>? OR ?=1)))',room,input.id,user,Number(moderator),ownerUid,Number(appStaff))
-  ]);
   if(member&&now-member.seen>=20)await q('UPDATE room_member SET seen=? WHERE room=? AND uid=? AND visit=?',now,room,user,visit).run();
   const [people,settings,history,pinned,events,wallet,theme,locks,challenge,micFrames,moralBalance,moralEvents,paidWallet,paidEvents]=await Promise.all([
     q(`SELECT m.uid,m.name,m.frame,CASE WHEN m.ride IN (5,7) THEN 0 ELSE m.ride END AS ride,m.seat,m.waiting,m.muted,m.joined,e.token AS entranceId,COALESCE(v.camera,0) AS videoCameraLocked,COALESCE(v.mic,0) AS videoMicLocked,COALESCE(v.comments,0) AS videoCommentsLocked,
-      ${roomRemovalProtectedSql('m.uid')} AS removalProtected FROM room_member m LEFT JOIN room_video_limits v ON v.room=m.room AND v.uid=m.uid LEFT JOIN room_entrance_id e ON e.room=m.room AND e.uid=m.uid WHERE m.room=? AND m.banned=0 AND m.seen>=? ORDER BY m.joined,m.uid`,appOwner,room,cutoff).all(),
+      ${roomRemovalProtectedSql('m.uid')} AS removalProtected FROM room_member m LEFT JOIN room_video_limits v ON v.room=m.room AND v.uid=m.uid AND NOT ${appOwnerSql('m.uid')} LEFT JOIN room_entrance_id e ON e.room=m.room AND e.uid=m.uid WHERE m.room=? AND m.banned=0 AND m.seen>=? ORDER BY m.joined,m.uid`,appOwner,appOwner,room,cutoff).all(),
     q(`SELECT COALESCE((SELECT free FROM room_mic_mode WHERE room=r.room),1) AS micFree,p.locked,length(p.pin)>0 AS protected,COALESCE(a.revision,0) AS chatRevision,MAX(COALESCE(c.slow,0),10*EXISTS(SELECT 1 FROM room_shield WHERE room=r.room)) AS slow,EXISTS(SELECT 1 FROM room_shield WHERE room=r.room) AS shield,f.words
       FROM (SELECT ? AS room) r LEFT JOIN room_policy p ON p.room=r.room
       LEFT JOIN room_chat_activity a ON a.room=r.room LEFT JOIN room_chat_config c ON c.room=r.room LEFT JOIN room_chat_filter f ON f.room=r.room`,room).first(),

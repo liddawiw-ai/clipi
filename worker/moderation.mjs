@@ -1,4 +1,4 @@
-import {isAppOwner} from './app-owners.mjs';
+import {appOwnerSql,isAppOwner} from './app-owners.mjs';
 
 export const moderationSchema=[
   'CREATE TABLE IF NOT EXISTS account_freeze(target TEXT PRIMARY KEY,expires INTEGER,event_id INTEGER NOT NULL)',
@@ -10,14 +10,16 @@ export const moderationSchema=[
 ];
 export const suspendedMessage='حسابك موقوف بقرار من إدارة كليبي';
 export const suspensionResponse=json=>json({code:'ACCOUNT_SUSPENDED',error:suspendedMessage},403);
-export async function suspendedAccounts(q,...uids){
+export async function suspendedAccounts(q,owner,...uids){
   const placeholders=uids.map(()=>'?').join(',');
-  const {results}=await q(`SELECT target FROM case_action WHERE action='suspend' AND lifted_by IS NULL AND target IN (${placeholders})
-    UNION SELECT target FROM account_freeze WHERE (expires IS NULL OR expires>unixepoch()) AND target IN (${placeholders})`,...uids,...uids).all();
+  const {results}=await q(`SELECT blocked.target FROM (
+    SELECT target FROM case_action WHERE action='suspend' AND lifted_by IS NULL AND target IN (${placeholders})
+    UNION SELECT target FROM account_freeze WHERE (expires IS NULL OR expires>unixepoch()) AND target IN (${placeholders})
+  ) blocked WHERE NOT ${appOwnerSql('blocked.target')}`,...uids,...uids,owner??null).all();
   return results.map(row=>row.target);
 }
-export async function isSuspended(q,uid){
-  return (await suspendedAccounts(q,uid)).length>0;
+export async function isSuspended(q,uid,owner){
+  return (await suspendedAccounts(q,owner,uid)).length>0;
 }
 
 const roomKinds=new Set(['room','message','participant']);
