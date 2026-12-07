@@ -52,6 +52,7 @@ import {copyRoomInvitation,roomInvitationId,roomInvitationUrl,shareRoomInvitatio
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {View,Text,TextInput,TouchableOpacity,ScrollView,StyleSheet,Animated,Keyboard,KeyboardAvoidingView,Platform,StatusBar,useWindowDimensions,Easing,Share,Modal} from 'react-native';
 import LinkPiAccount from './LinkPiAccount';
+import PiAccountGuide from './PiAccountGuide';
 import {auth,firestore,piLogin,Alert} from './services';
 import EarningsWalletScreen from './EarningsWalletScreen';
 import * as runtime from './media';
@@ -2036,7 +2037,7 @@ export default function App(){
         </a>
         {inPiNetFrame&&<Text style={S.muted}>{locale==='ar'?'إذا احتجت إلى تثبيت Pi Browser، اضغط زر التنزيل أعلى صفحة PiNet.':'To install Pi Browser, use the download button at the top of this PiNet page.'}</Text>}
       </>}
-
+    {location.pathname!=='/delete-account'&&<PiAccountGuide locale={locale} inPiBrowser={inPiBrowser}/>}
   </>);
   if(page==='home'&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={finishWelcome}/>;
   if(page==='home')return <><ShortVideoHome roomLabels={menu} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{

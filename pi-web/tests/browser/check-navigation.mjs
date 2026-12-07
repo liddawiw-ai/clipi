@@ -39,6 +39,32 @@ async function buildAppFixture() {
   );
 }
 
+async function checkPiAccountGuide(browser,bundle){
+  for(const inPiBrowser of [true,false]){
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,
+      userAgent:inPiBrowser?'Mozilla/5.0 PiBrowser':'Mozilla/5.0 Chrome Mobile'});
+    try{
+      await page.addInitScript(()=>localStorage.setItem('clipi.language.v2','ar'));
+      await page.route('**/*',route=>{
+        const url=new URL(route.request().url());
+        if(url.hostname!=='clipi.local')return route.abort();
+        if(url.pathname==='/room')return route.fulfill({contentType:'text/html',body:readFileSync(new URL('../../index.html',import.meta.url))});
+        if(bundle.has(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.js')?'application/javascript':'text/css',body:Buffer.from(bundle.get(url.pathname))});
+        return route.abort();
+      });
+      await page.goto('https://clipi.local/room?signedOut=1');
+      await page.getByText('ما عندك حساب Pi؟',{exact:true}).click();
+      const guide=page.locator('details[open]');
+      assert.equal(await guide.locator('li').count(),4);
+      assert.equal(await guide.getByRole('link',{name:'افتح دليل التسجيل الرسمي'}).getAttribute('href'),'https://developers.minepi.com/docs/build-first-app/Register');
+      assert.equal(await guide.getByRole('link',{name:'تنزيل Pi Browser'}).getAttribute('href'),'https://minepi.com/pi-browser/');
+      assert.equal(await guide.locator('a[href="https://wallet.pinet.com/"]').count(),Number(inPiBrowser));
+      assert.equal(await page.locator('input[type=password], input[type=email]').count(),0);
+    }finally{await page.close();}
+  }
+  console.log('PASS Pi registration guide is available before sign-in and only links to the wallet in Pi Browser');
+}
+
 async function checkRoomOpening(browser,bundle){
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,userAgent:'Mozilla/5.0 PiBrowser'});
   try{
@@ -92,6 +118,7 @@ async function checkRoomOpening(browser,bundle){
 
 export async function checkNavigation(browser) {
   const bundle=await buildAppFixture();
+  await checkPiAccountGuide(browser,bundle);
   await checkRoomOpening(browser,bundle);
   for (const [width, height, lang] of [
     [390, 844, 'ar'],
