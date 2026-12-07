@@ -3,13 +3,14 @@ import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {appOwnerSchema} from './app-owners.mjs';
 import {communityPath} from './community-path.mjs';
-import {rechargeAgentAccount, rechargeAgentSchema} from './recharge-agents.mjs';
+import {rechargeAgentAccount, rechargeAgentDetailsSchema, rechargeAgentSchema} from './recharge-agents.mjs';
 
 test('only verified Clipi owners can add contacts to the signed-in Android directory', async () => {
   const db = new DatabaseSync(':memory:');
   try {
     db.exec(appOwnerSchema);
     db.exec(rechargeAgentSchema);
+    db.exec(rechargeAgentDetailsSchema);
     db.prepare('INSERT INTO clipi_app_owner(uid) VALUES(?)').run('additional-owner');
     const q = (sql, ...values) => {
       const statement = db.prepare(sql);
@@ -35,6 +36,13 @@ test('only verified Clipi owners can add contacts to the signed-in Android direc
     assert.equal((await call('owner', 'rechargeAgentAdd', {...agent, name:'Other'})).status, 409);
     assert.deepEqual((await call('viewer', 'rechargeAgentList')).data, {
       canAdd:false, agents:[{name:agent.name, url:'https://wa.me/12025550123'}],
+    });
+    assert.equal((await call('viewer', 'rechargeAgentAdd', {...agent, publicId:'42'})).status, 403);
+    assert.equal((await call('owner', 'rechargeAgentAdd', {...agent, countries:['invalid']})).status, 400);
+    assert.equal((await call('owner', 'rechargeAgentAdd', {...agent, publicId:'42', countries:['JO','AE','JO']})).status, 200);
+    assert.equal((await call('owner', 'rechargeAgentAdd', agent)).status, 200);
+    assert.deepEqual((await call('viewer', 'rechargeAgentList')).data.agents[0], {
+      name:agent.name, url:'https://wa.me/12025550123', publicId:'42', countries:['AE','JO'],
     });
   } finally {
     db.close();

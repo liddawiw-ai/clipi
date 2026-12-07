@@ -1,3 +1,4 @@
+import {phoneProfileCommunity} from './phone-profile-community.mjs';
 import {boundedRequestText,RequestBodyTooLarge} from './http-safety.mjs';
 import {dailyLoginReward,interactiveBalance,moralSupportBalance} from './moral-support.mjs';
 import {directMessages} from './direct-messages.mjs';
@@ -369,7 +370,22 @@ export default {
       }
       if(typeof input?.op==='string'&&input.op.startsWith('table'))return profileTables(qAccount,uid,input,json,mobile);
       if(typeof input?.op==='string'&&input.op.startsWith('trial'))return trialAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
-      if(input?.op===agencyBroadcastOperation){
+      if(input?.op==='phoneProfileCommunity'){
+        if(!mobile)return json({error:'خيار غير متاح'},403);
+        if(input.action==='momentPost'&&await hasLimit(qAccount,uid,'limitComment',env.CLIPI_OWNER_UID))
+          return json({error:'النشر غير متاح لهذا الحساب'},403);
+        if(input.action==='momentReport'){
+          if(!Number.isSafeInteger(input.id)||input.id<1)return json({error:'اللحظة غير متاحة'},404);
+          const moment=await qAccount(`SELECT m.id,m.uid,m.body FROM phone_moment m WHERE m.id=? AND m.uid<>?
+            AND NOT EXISTS(SELECT 1 FROM direct_block b WHERE b.blocked=1
+              AND ((b.uid=? AND b.peer=m.uid) OR (b.peer=? AND b.uid=m.uid)))`,input.id,uid,uid,uid).first();
+          if(!moment)return json({error:'اللحظة غير متاحة'},404);
+          return supportCase(qAccount,uid,env.CLIPI_OWNER_UID,{op:'caseCreate',kind:'help',id:input.nonce,
+            subject:'لحظة '+moment.id+' · '+moment.uid,detail:moment.body.slice(0,400)},json);
+        }
+        return phoneProfileCommunity(qAccount,uid,input,json);
+      }
+      if([agencyBroadcastOperation,'hostCenterReport'].includes(input?.op)){
         if(!mobile)return json({error:'خيار غير متاح'},403);
         return agencyBroadcastReport(qAccount,uid,input,json);
       }
@@ -380,6 +396,8 @@ export default {
       if(typeof input?.op==='string'&&input.op.startsWith('agency'))return agencyAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       if(input?.op==='shortDelete')return deleteShort(qAccount,uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA);
       if(typeof input?.op==='string'&&input.op.startsWith('short'))return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile);
+      if(input?.op==='externalStoreAccount'&&input.store==='PLAY_STORE'&&!mobile)
+        return json({error:'الشراء عبر Google Play متاح في تطبيق أندرويد'},403);
       if(['externalCreate','externalOrders','externalStoreAccount'].includes(input?.op))return accountCheckout(env,uid,input,new URL(request.url).origin);
       if(['caseCreate','caseList','caseQueue','caseReviewed','caseReply','caseDecision','caseLift'].includes(input?.op)){
         const readLegacy=async(room,id,reportedUid)=>{

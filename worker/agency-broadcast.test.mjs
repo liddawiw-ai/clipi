@@ -79,3 +79,37 @@ test('monthly salary hours require both 20 hours of audio and 10 hours of video'
   assert.equal(result.audio.broadcastSeconds,20*3600);
   assert.equal(result.video.broadcastSeconds,10*3600);
 });
+
+test('host center reports independent hosting, useful days and only the signed-in host’s Android room gifts',async t=>{
+  const q=await fixture(t);
+  const midnight=Date.parse('2026-12-06T00:00:00Z')/1000;
+  const independent='independent';
+  q("INSERT INTO room_member(room,uid,visit,name,seen) VALUES('room',?,'visit','Independent',?)",independent,midnight+1800).run();
+  await recordAgencyRoomEntry(q,{uid:independent,kind:'audio',time:midnight,host:true});
+  await recordAgencyBroadcast(q,{uid:independent,room:'room',visit:'visit',kind:'audio',host:true,
+    now:()=>midnight+1800,readParticipant:async()=>({identity:independent,sid:'local',state:'ACTIVE',tracks:[{source:'MICROPHONE',sid:'mic'}]})});
+  assert.equal(q("SELECT agency FROM agency_broadcast_sample WHERE uid=?",independent).first().agency,0);
+  q(`WITH RECURSIVE ticks(observed) AS (SELECT ? UNION ALL SELECT observed+30 FROM ticks WHERE observed<?)
+    INSERT INTO agency_broadcast_sample(uid,slot,agency,room,visit,kind,host,observed,participant,mic,camera)
+    SELECT ?,observed/30,0,'room','visit','audio',1,observed,'local','mic',NULL FROM ticks`,
+    midnight,midnight+1770,independent).run();
+  for(const [receipt,scope,recipient,room,cost] of [
+    ['one','phone',independent,'room',120],
+    ['two','pi',independent,'room',500],
+    ['three','phone','host','room',200],
+    ['four','phone',independent,'short/example',300],
+  ]){
+    q(`INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits,wallet_scope)
+      VALUES('sender',?,?,?,'gift',?,0,?)`,receipt,room,recipient,cost,scope).run();
+    q("UPDATE pk_gift_clock SET stamp=? WHERE nonce=?",midnight+100,receipt).run();
+  }
+  const call=input=>agencyBroadcastReport(q,independent,{op:'hostCenterReport',month:'2026-12',...input},json,now);
+  const report=(await call({owner:'host'})).data;
+  assert.equal(report.agency,null);
+  assert.equal(report.audio.qualifyingDays,1);
+  assert.equal(report.audio.broadcastSeconds,1800);
+  assert.equal(report.video.qualifyingDays,0);
+  assert.equal(report.qualifyingDaySeconds,1800);
+  assert.deepEqual(report.gifts.map(gift=>[gift.date,gift.diamonds]),[['2026-12-06',120]]);
+  assert.equal((await call({month:'2027-01'})).status,400);
+});

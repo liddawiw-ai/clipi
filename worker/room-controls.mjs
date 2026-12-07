@@ -1,3 +1,4 @@
+import {profileCommunitySchema} from './phone-profile-community.mjs';
 import {moralSupportSchema,interactiveBalance,moralSupportBalance,sendMoralGift} from './moral-support.mjs';
 import {directMessageSchema} from './direct-messages.mjs';
 import {androidMusicSchema,musicSchema,validMusic} from './music-library.mjs';
@@ -20,7 +21,7 @@ import {agencyBroadcastSchema,recordAgencyBroadcast,recordAgencyRoomEntry} from 
 import {ownerDiamondRechargeSchema} from './owner-diamond-recharge.mjs';
 import {rechargeAgentStockSchema} from './recharge-agent-stock.mjs';
 import {rechargeAgentAccessSchema} from './recharge-agent-access.mjs';
-import {rechargeAgentSchema} from './recharge-agents.mjs';
+import {rechargeAgentDetailsSchema,rechargeAgentSchema} from './recharge-agents.mjs';
 import {shortSchema} from './short-videos.mjs';
 import {walletSchema,diamondBalance,walletScope,giftWalletScope,diamondSpendScopeMigrations} from './diamond-wallet.mjs';
 import {diamondGifts} from './diamond-gifts.mjs';
@@ -92,10 +93,11 @@ const tables = [
   ...agencySchema,
   ...agencyMembershipSchema,
   ...agencyBroadcastSchema,
+  ...profileCommunitySchema,
   ...phoneGiftEarningsSchema,
   ...phoneTrialSchema,
   ...pkTrialGiftSchema,
-  rechargeAgentSchema,
+  rechargeAgentSchema,rechargeAgentDetailsSchema,
   rechargeAgentAccessSchema,
   ...rechargeAgentStockSchema,
   ...trialSchema,
@@ -271,7 +273,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   } else if(!member||member.visit!==visit||member.seen<cutoff)return json({error:'انتهت جلسة الغرفة'},403);
   if(mobile&&room!==helpRoomId&&(op==='join'||(op==='poll'&&sampleParticipant))){
     const activity=op==='join'
-      ?recordAgencyRoomEntry(q,{uid:user,kind:type,time:now})
+      ?recordAgencyRoomEntry(q,{uid:user,kind:type,time:now,host})
       :recordAgencyBroadcast(q,{uid:user,room,visit,kind:type,host,readParticipant:sampleParticipant});
     const settled=activity.catch(error=>console.warn('Agency broadcast activity failed',error.name));
     if(waitUntil)waitUntil(settled);
