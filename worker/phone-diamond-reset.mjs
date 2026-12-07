@@ -1,15 +1,19 @@
 import {diamondBalance} from './diamond-wallet.mjs';
 import {phoneTrialBalance} from './phone-trial-wallet.mjs';
 
-const cte = `WITH users AS (
+const cte = `WITH paid_users AS (
   SELECT uid FROM diamond_purchase WHERE payment GLOB 'store:*' OR payment GLOB 'native:*'
     OR payment GLOB 'phone-points:*' OR payment GLOB 'owner-recharge:*' OR payment GLOB 'agent-recharge:*'
   UNION SELECT sender FROM paid_room_gift WHERE wallet_scope='phone' AND sender IS NOT NULL
   UNION SELECT uid FROM game_cosmetic_purchase WHERE wallet_scope='phone'
   UNION SELECT uid FROM owner_diamond_deduction
-  UNION SELECT uid FROM phone_trial_grant
+), trial_users AS (
+  SELECT uid FROM phone_trial_grant
   UNION SELECT sender FROM phone_trial_gift
   UNION SELECT uid FROM phone_wheel_bet
+), users AS (
+  SELECT uid FROM paid_users
+  UNION SELECT uid FROM trial_users
   UNION SELECT uid FROM phone_diamond_balance_reset
 ), totals AS (
   SELECT users.uid,
