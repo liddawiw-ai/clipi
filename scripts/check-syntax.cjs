@@ -63,7 +63,7 @@ const configured = require('../app.config.js').expo;
 assert.equal(configured.extra.eas.projectId, '8b7b92e2-ebd2-48a4-a617-16b83bc83449');
 assert.equal(configured.android.package, 'com.walid.clipi');
 assert.equal(configured.ios.bundleIdentifier, 'com.walid.clipi');
-assert.equal(configured.android.versionCode, configured.extra.playStore ? 65 : process.env.EAS_BUILD_PROFILE === "facebookDirect63" ? 63 : process.env.EAS_BUILD_PROFILE === "walletDirect62" ? 62 : process.env.EAS_BUILD_PROFILE === "walletDirect61" ? 61 : process.env.EAS_BUILD_PROFILE === "walletDirect60" ? 60 : configured.extra.internalAndroidApk && process.env.CLIPI_APK_57_OTA === "1" ? 57 : 59, 'Incorrect Android versionCode for distribution');
+assert.equal(configured.android.versionCode, configured.extra.playStore ? 66 : process.env.EAS_BUILD_PROFILE === "facebookDirect63" ? 63 : process.env.EAS_BUILD_PROFILE === "walletDirect62" ? 62 : process.env.EAS_BUILD_PROFILE === "walletDirect61" ? 61 : process.env.EAS_BUILD_PROFILE === "walletDirect60" ? 60 : configured.extra.internalAndroidApk && process.env.CLIPI_APK_57_OTA === "1" ? 57 : 59, 'Incorrect Android versionCode for distribution');
 assert.equal(configured.ios.buildNumber, '1', 'iOS build number must be explicit');
 assert.equal(configured.ios.infoPlist.ITSAppUsesNonExemptEncryption,false);
 assert.ok(configured.plugins.includes('@react-native-firebase/app'));

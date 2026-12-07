@@ -1,29 +1,22 @@
 import * as FS from 'expo-file-system';
 import {randomUUID} from 'expo-crypto';
 import {Image} from 'react-native';
-import {manipulateAsync, SaveFormat} from 'expo-image-manipulator';
+import {preparePhoto} from './ShortPhotos';
 
 export async function editPhoto(base64, edit) {
   const source = FS.cacheDirectory+'clipi-photo-edit-'+randomUUID()+'.jpg';
-  let edited;
   try {
     await FS.writeAsStringAsync(source, base64, {encoding:FS.EncodingType.Base64});
-    let actions = [{rotate:90}];
+    const {width,height} = await Image.getSize(source);
     if (typeof edit === 'number') {
-      const {width,height} = await Image.getSize(source);
-      const cropWidth = Math.min(width, Math.floor(height*edit));
-      const cropHeight = Math.min(height, Math.floor(width/edit));
-      actions = [{crop:{
+      const cropWidth = Math.max(1,Math.min(width, Math.floor(height*edit)));
+      const cropHeight = Math.max(1,Math.min(height, Math.floor(width/edit)));
+      return await preparePhoto({uri:source,width:cropWidth,height:cropHeight},[{crop:{
         originX:Math.floor((width-cropWidth)/2), originY:Math.floor((height-cropHeight)/2),
         width:cropWidth, height:cropHeight,
-      }}];
+      }}]);
     }
-    for (const compress of [.8,.6,.4,.25]) {
-      edited = await manipulateAsync(source, actions, {format:SaveFormat.JPEG,compress,base64:true});
-      if (edited.uri) await FS.deleteAsync(edited.uri,{idempotent:true}).catch(()=>{});
-      if (edited.base64 && edited.base64.length <= 4*Math.floor(640*1024/3)) return edited.base64;
-    }
-    throw Error('حجم الصور كبير جدًا');
+    return await preparePhoto({uri:source,width:height,height:width},[{rotate:90}]);
   } finally {
     await FS.deleteAsync(source,{idempotent:true}).catch(()=>{});
   }

@@ -5,6 +5,7 @@ import {requireNativeViewManager,requireOptionalNativeModule} from 'expo-modules
 import * as FS from 'expo-file-system';
 import {randomUUID} from 'expo-crypto';
 import {interfaceLocale,ui} from './interface-language.mjs';
+import {preparePhoto} from './ShortPhotos';
 
 export const cameraEffectsAvailable=Platform.OS==='android'&&!!requireOptionalNativeModule('ClipiCameraEffects');
 const NativeEffects=cameraEffectsAvailable?requireNativeViewManager('ClipiCameraEffects'):null;
@@ -56,7 +57,7 @@ export default function AndroidCameraEffects({media,uri,photo,soundtrack,onResul
     try{
       if(!result?.startsWith(FS.cacheDirectory+'clipi-filter-'))throw Error();
       if(kind==='photo'){
-        const image=await FS.readAsStringAsync(result,{encoding:FS.EncodingType.Base64});
+        const image=await preparePhoto({uri:result});
         onResult({photos:[image]});
       }else if(kind==='video')onResult({uri:result});
       else throw Error();

@@ -1,0 +1,12 @@
+name: Build Clipi 66 with photo upload fixes
+on:
+  push:
+    branches: ['release/android-66-photo-upload']
+    paths: ['.eas/workflows/play-66-photo-upload.yml']
+  workflow_dispatch: {}
+jobs:
+  build_android:
+    type: build
+    params:
+      platform: android
+      profile: production

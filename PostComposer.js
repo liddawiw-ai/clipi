@@ -9,6 +9,8 @@ import {Album,Overlay} from './Album';
 import {defaultPhotoCaption} from './PhotoCaption';
 import {Player,releaseDraft,uploadFile} from './ShortMedia';
 import {editPhoto,trimVideo,releaseEditedVideo} from './ShortEdits';
+import {prepareDraftPhoto} from './ShortPhotos';
+import {photoUploadMode} from './photo-upload.mjs';
 import {useShortPlayback} from './useShortPlayback';
 import {readShortDraft,saveShortDraft,clearShortDraft,keepShortDraftSoundtrack} from './ShortDraft';
 import {shortProfile} from './photo';
@@ -36,7 +38,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   const [music,setMusic]=useState(null),[musicFile,setMusicFile]=useState(null),[musicOpen,setMusicOpen]=useState(false),[musicMuted,setMusicMuted]=useState(false);
   const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[policy,setPolicy]=useState(null);
   const uid=viewer?.uid,life=useRef(true),job=useRef(null),cached=useRef(null),lock=useRef(false),player=useRef(null);
-  const studioBack=useRef(null);
+  const studioBack=useRef(null),savedPhotoMode=useRef(null);
   const musicPreview=musicFile||musicSource(endpoint,music);
   const photos=draft?.photos,editable=!busy&&!job.current,playback=useShortPlayback(draft?.uri,!!draft?.uri&&!studio&&!cue&&!policy&&!writing&&(!trim||trimPreview)&&!musicOpen&&!effects);
   const photoCaption=photos&&styledAlbumAvailable?(photoCaptions[index]||defaultPhotoCaption):null;
@@ -46,7 +48,8 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     let current=true;life.current=true;
     if(uid)readShortDraft(uid).then(saved=>{
       if(!current){if(saved?.draft?.uri)releaseDraft(saved.draft);return;}
-      if(saved){setDraft(saved.draft);cached.current=saved.draft;job.current=saved.job||null;setPosting(!!saved.job);setPosting(!!saved.job);
+      if(saved){setDraft(saved.draft);cached.current=saved.draft;job.current=saved.job||null;setPosting(!!saved.job);
+        savedPhotoMode.current=saved.photoMode??null;
         setTitle(saved.title||'');setOverlay(saved.overlay||'');setNotes(saved.draft.photos?.map((_,i)=>saved.notes?.[i]||'')||[]);
         setPhotoCaptions(saved.draft.photos?.map((_,i)=>saved.photoCaptions?.[i]||defaultPhotoCaption)||[]);
         setCues(saved.cues||[]);setCue(saved.cue||null);setAccepted(!!saved.accepted);setMusic(saved.music??null);setMusicFile(saved.musicFile);}
@@ -58,7 +61,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     setWriting(false);setCrop(false);setTrimPreview(false);setPosting(false);
     const duration=media.duration;
     setTrim(Platform.OS==='android'&&duration>=.2?{start:0,end:Math.min(180,duration),duration}:null);
-    job.current=null;cached.current=null;setDraft(media);setStudio(false);setTitle('');setOverlay(media.photos?'':initialText);setNotes(media.photos?.map((_,i)=>i===0?initialText:'')||[]);
+    job.current=null;savedPhotoMode.current=null;cached.current=null;setDraft(media);setStudio(false);setTitle('');setOverlay(media.photos?'':initialText);setNotes(media.photos?.map((_,i)=>i===0?initialText:'')||[]);
     setPhotoCaptions(media.photos?.map(()=>defaultPhotoCaption)||[]);
     setMusic(null);setMusicFile(null);setMusicMuted(false);setIndex(0);setCues([]);setCue(null);setAccepted(false);setNotice('');
   }
@@ -140,7 +143,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     return [...cues.filter(c=>c.at!==cue.at),{at:cue.at,text:cue.text.trim()}].sort((a,b)=>a.at-b.at);
   }
   async function save(attempted,finalCues=cues){
-    cached.current=await saveShortDraft(uid,cached.current||draft,{title,cues:finalCues,cue:attempted?null:cue,overlay,notes,photoCaptions,music,musicFile,accepted,job:job.current,attempted});
+    cached.current=await saveShortDraft(uid,cached.current||draft,{title,cues:finalCues,cue:attempted?null:cue,overlay,notes,photoCaptions,music,musicFile,accepted,job:job.current,photoMode:savedPhotoMode.current,attempted});
   }
   async function perform(action,errorLabel='تعذّر نشر المنشور. أعد المحاولة.'){
     if(lock.current)return;
@@ -170,34 +173,47 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       setCue(null);setCues(finalCues);
       cached.current=cached.current||draft;
       await save(true,finalCues).catch(()=>{});
-      const token=await getToken();
-      const encodedAlbum=photos&&albumExporter;
       const soundtrack=musicPreview;
+      const captions=photos?.map((_,i)=>notes[i]||'');
+      const photoMode=photos?photoUploadMode({hasJob:!!job.current,savedMode:savedPhotoMode.current,
+        hasExporter:!!albumExporter,notes:captions,soundtrack}):null;
       let rendered;
       try{
-        if(encodedAlbum){
-          const captions=photos.map((_,i)=>notes[i]||'');
-          rendered=styledAlbumAvailable
-            ?await albumExporter.exportStyledAlbum(photos,captions.map((text,i)=>JSON.stringify({...defaultPhotoCaption,...photoCaptions[i],text})),soundtrack)
-            :await albumExporter.exportAlbum(photos,captions,soundtrack);
+        let images;
+        if(photos){
+          const normalized=[];
+          for(const photo of photos)normalized.push(await prepareDraftPhoto(photo));
+          images=normalized;
         }
-        if(!job.current)job.current=(await request('/account-number',{
-          op:'shortPrepare',title,cues:finalCues,overlay,photos:photos&&!encodedAlbum?notes:null,
-          music:encodedAlbum?null:music,profile:await shortProfile(viewer)
-        })).id;
+        if(photoMode==='video'){
+          setNotice(ui('جارٍ تجهيز الصور للنشر…'));
+          try{
+            rendered=styledAlbumAvailable
+              ?await albumExporter.exportStyledAlbum(images,captions.map((text,i)=>JSON.stringify({...defaultPhotoCaption,...photoCaptions[i],text})),soundtrack)
+              :await albumExporter.exportAlbum(images,captions,soundtrack);
+          }catch{throw Error('تعذّر تجهيز الصور للنشر');}
+        }
+        if(!job.current){
+          job.current=(await request('/account-number',{
+            op:'shortPrepare',title,cues:finalCues,overlay,photos:photoMode==='images'?captions:null,
+            music:photoMode==='video'?null:music,profile:await shortProfile(viewer)
+          })).id;
+          savedPhotoMode.current=photoMode;
+        }
         await save(true,finalCues).catch(()=>{});
-        if(life.current)setNotice(ui('جارٍ رفع الفيديو…'));
+        if(life.current)setNotice(ui(photos?'جارٍ رفع الصور…':'جارٍ رفع الفيديو…'));
+        const token=await getToken();
         const url=endpoint+'/shorts/media/'+job.current;
-        if(photos&&!encodedAlbum){
+        if(photoMode==='images'){
           const response=await fetch(url,{method:'PUT',headers:{Authorization:'Bearer '+token,
-            'Content-Type':'application/json'},body:JSON.stringify(photos)});
+            'Content-Type':'application/json'},body:JSON.stringify(images)});
           if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'تعذّر رفع الصور');
         }else await uploadFile(url,rendered?{uri:rendered}:cached.current||draft,token);
       }finally{
         if(rendered)await FS.deleteAsync(rendered.slice(0,rendered.lastIndexOf('/')),{idempotent:true}).catch(()=>{});
       }
       await clearShortDraft(uid).catch(()=>{});if(life.current)onDone(job.current);
-    });
+    },photos?'تعذّر رفع الصور. أعد المحاولة.':undefined);
   }
   useEffect(()=>{
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{

@@ -1,5 +1,9 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "جارٍ تجهيز الصور للنشر…": "Preparing photos to post…",
+  "تعذّر تجهيز الصور للنشر": "Could not prepare the photos to post",
+  "جارٍ رفع الصور…": "Uploading photos…",
+  "تعذّر رفع الصور. أعد المحاولة.": "Could not upload the photos. Try again.",
   "تظليل النص": "Text background",
   "حجم الخط": "Font size",
   "نوع الخط": "Font style",
