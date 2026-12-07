@@ -1,9 +1,10 @@
 import React from 'react';
-import {StyleSheet,Text,View} from 'react-native';
+import {Animated,StyleSheet,Text,View} from 'react-native';
 
-export function RoomTermsNotice({onRead,obscured}){
+export function RoomTermsNotice({onRead,obscured,onLayout,shift}){
   if(obscured)return null;
-  return <View pointerEvents="box-none" testID="room-guidelines" style={styles.position}>
+  return <Animated.View pointerEvents="box-none" testID="room-guidelines" onLayout={onLayout}
+    style={[styles.position,shift!=null&&{transform:[{translateY:shift}]}]}>
     <View pointerEvents="box-none" style={styles.notice}>
       <Text accessibilityRole="link" accessibilityLanguage="en" onPress={()=>onRead('terms')} style={styles.heading}>Terms of Service</Text>
       <View pointerEvents="none"><Text accessibilityLanguage="en" style={styles.english}>Respect participants and share only what you have permission to broadcast.</Text></View>
@@ -14,7 +15,7 @@ export function RoomTermsNotice({onRead,obscured}){
       <Text accessibilityRole="link" accessibilityLanguage="ar" onPress={()=>onRead('privacy')} style={[styles.heading,styles.rtl]}>سياسة الخصوصية</Text>
       <View pointerEvents="none"><Text accessibilityLanguage="ar" style={styles.arabic}>ينقل LiveKit الصوت والفيديو اللذين تختار مشاركتهما. ويعالج كليبي نشاط الغرف ورسائل الدردشة.</Text></View>
     </View>
-  </View>;
+  </Animated.View>;
 }
 
 const language={color:'#fff',fontSize:13,lineHeight:18,fontWeight:'700',textAlign:'center',

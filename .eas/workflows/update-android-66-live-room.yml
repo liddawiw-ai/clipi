@@ -1,4 +1,4 @@
-name: Update Clipi Android 66 wallet unlock preference
+name: Update Clipi Android 66 live comment layout
 on:
   push:
     branches: ['release/android-66-photo-upload']
@@ -6,7 +6,7 @@ on:
   workflow_dispatch: {}
 jobs:
   publish_android:
-    name: Publish Android 66 wallet unlock preference update
+    name: Publish Android 66 live comment layout update
     type: update
     environment: production
     env:
