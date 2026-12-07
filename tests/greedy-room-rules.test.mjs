@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {roomWheelFoods, selectRoomWheelResult, wheelLandingAngle, wheelSectorAngle} from '../greedy-room-rules.mjs';
+import {roomWheelFoods, trainingWheelFoods, trainingWheelStartingBalance, trainingWheelRoundAt, selectRoomWheelResult, wheelLandingAngle, wheelSectorAngle} from '../greedy-room-rules.mjs';
 
 const food = name => roomWheelFoods.findIndex(([, label]) => label === name);
 const fish = food('سمك');
@@ -38,4 +38,18 @@ test('every winning sector comes to rest directly beneath the fixed top pointer'
     assert.equal((sector + landing) % 360, 0);
   }
   assert.equal(wheelLandingAngle(null, roomWheelFoods.length), 0);
+});
+
+test('training uses a separate balance, food list, clock and session draw', () => {
+  assert.equal(trainingWheelStartingBalance, 1000);
+  const liveFood = new Set(roomWheelFoods.map(([, label]) => label));
+  assert.ok(trainingWheelFoods.every(([, label]) => !liveFood.has(label)));
+  const draw = trainingWheelRoundAt(0, 123);
+  assert.equal(draw.phase, 'betting');
+  assert.equal(trainingWheelRoundAt(18_000, 123).phase, 'spinning');
+  assert.equal(trainingWheelRoundAt(22_000, 123).phase, 'result');
+  assert.equal(trainingWheelRoundAt(22_000, 123).winner, draw.winner);
+  assert.equal(trainingWheelRoundAt(25_000, 123).round, 1);
+  const winners = new Set(Array.from({length:20}, (_, seed) => trainingWheelRoundAt(0, seed).winner));
+  assert.ok(winners.size > 1);
 });

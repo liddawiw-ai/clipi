@@ -1,4 +1,4 @@
-name: Update Clipi Android 66 wheel modes
+name: Update Clipi Android 66 training wheel
 on:
   push:
     branches: ['release/android-66-photo-upload']
@@ -6,7 +6,7 @@ on:
   workflow_dispatch: {}
 jobs:
   publish_android:
-    name: Publish Android 66 practice and live wheel modes
+    name: Publish Android 66 independent training rounds
     type: update
     environment: production
     env:

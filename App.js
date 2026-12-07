@@ -7,7 +7,7 @@ import {ClipiSearch,ActivityList} from './DiscoveryScreens';
 import {stopShortPlayback} from './short-playback.mjs';
 import {communityPath} from './community-path.mjs';
 import {createRoundClock} from './greedy-clock.mjs';
-import {roomWheelFoods, trainingWheelFoods, trainingWheelAmounts, roomWheelPayout, roomWheelPrizeBudget, selectRoomWheelResult, wheelLandingAngle, wheelSectorAngle} from './greedy-room-rules.mjs';
+import {roomWheelFoods, trainingWheelFoods, trainingWheelAmounts, trainingWheelStartingBalance, trainingWheelTiming, trainingWheelRoundAt, roomWheelPayout, roomWheelPrizeBudget, selectRoomWheelResult, wheelLandingAngle, wheelSectorAngle} from './greedy-room-rules.mjs';
 import {uiError,setInterfaceLanguage} from './interface-language.mjs';
 import {ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
 import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,RoomBans,FriendPicker,InviteInbox,MicFreedom} from './BroadcastFriends';
@@ -314,6 +314,9 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
   const roomWheel=inRoom&&(practice||walletWheel);
   const foods=training?trainingWheelFoods:roomWheel?roomWheelFoods:FOOD;
   const clock=useRef(null);
+  const [trainingSeed]=useState(()=>training?Crypto.getRandomValues(new Uint32Array(1))[0]:0);
+  const timing=training?trainingWheelTiming:{bet:GLOBAL_BET_MS,spin:GLOBAL_SPIN_MS,round:GLOBAL_ROUND_MS};
+  const roundAt=training?time=>trainingWheelRoundAt(time,trainingSeed):globalRoundAt;
   if(!clock.current){
     const started=performance.now();
     clock.current=training?{now:()=>performance.now()-started}:createRoundClock();
@@ -324,7 +327,7 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
   const rotation=useRef(new Animated.Value(0)).current;
   const [selection,setSelection]=useState({round:null,stakes:{}});
   const roundBets=useRef({round:null,stakes:{},settled:false});
-  const [practicePoints,setPracticePoints]=useState(200);
+  const [practicePoints,setPracticePoints]=useState(trainingWheelStartingBalance);
   const practiceBalance=useRef(practicePoints);
   function changePracticeBalance(delta){
     practiceBalance.current+=delta;
@@ -339,13 +342,13 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
   const [wheelBetPending,setWheelBetPending]=useState(false);
   const wheelSession=useRef(null);
   const walletBetRetry=useRef(null);
-  const lastRound=useRef(globalRoundAt(roundClock.now()).round);
+  const lastRound=useRef(roundAt(roundClock.now()).round);
   useEffect(()=>{
     if(!visible){
       if(walletWheel)return;
       const bet=roundBets.current;
       if(bet.round===null||bet.settled)return;
-      const resultAt=bet.round*GLOBAL_ROUND_MS+GLOBAL_BET_MS+GLOBAL_SPIN_MS;
+      const resultAt=bet.round*timing.round+timing.bet+timing.spin;
       const timer=setTimeout(()=>setNow(roundClock.now()),Math.max(0,resultAt-roundClock.now())+50);
       return ()=>clearTimeout(timer);
     }
@@ -407,14 +410,14 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
     void sync();
     return()=>{controller.abort();clearTimeout(timer);};
   },[visible,walletWheel,roundClock]);
-  const state=globalRoundAt(now);
+  const state=roundAt(now);
   const chosen=walletWheel?Object.fromEntries((walletRound?.bets??[]).filter(bet=>bet.round===state.round)
     .map(bet=>[bet.sector,bet.stake])):selection.round===state.round?selection.stakes:{};
   const availablePoints=training?practicePoints:walletWheel?walletRound?.diamonds:null;
   const canAfford=availablePoints===null||availablePoints===undefined||amount<=availablePoints;
   const canBet=state.betting&&(!walletWheel||walletRound?.round===state.round&&!wheelIssue&&!wheelBetPending);
   function outcomeFor(round){
-    const {winner}=globalRoundAt(round*GLOBAL_ROUND_MS);
+    const {winner}=roundAt(round*timing.round);
     const bets=roundBets.current;
     const stakes=bets.round===round?bets.stakes:{};
     return roomWheel&&!training?selectRoomWheelResult(winner,stakes,roomWheelPrizeBudget):
@@ -444,11 +447,11 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
       lastRound.current=state.round;
     }
   },[state.round,state.phase,walletWheel]);
-  useEffect(()=>()=>settle(globalRoundAt(roundClock.now())),[]);
+  useEffect(()=>()=>settle(roundAt(roundClock.now())),[]);
   const placingTrialBet=useRef(false);
   const choose=async i=>{
     if(placingTrialBet.current||!canBet||!canAfford)return;
-    const current=globalRoundAt(roundClock.now());
+    const current=roundAt(roundClock.now());
     if(!current.betting||current.round!==state.round)return;
     if(walletWheel){
       const signal=wheelSession.current?.signal;
@@ -478,7 +481,7 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
       const accepted=practice?practiceBalance.current>=amount:await onBet(amount,i,current.round);
       if(!accepted)return Alert.alert(appText('اللعب التجريبي'),appText('تعذّر تسجيل الاختيار. تحقق من الرصيد وتوقيت الجولة.'));
     }finally{placingTrialBet.current=false;}
-    if(globalRoundAt(roundClock.now()).round!==current.round)return;
+    if(roundAt(roundClock.now()).round!==current.round)return;
 
     if(practice)changePracticeBalance(-amount);
     const updated={...stakes,[i]:(stakes[i]||0)+amount};
@@ -487,17 +490,17 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
   };
   const landingAngle=wheelLandingAngle(winner,foods.length);
   useEffect(()=>{
-    const current=globalRoundAt(roundClock.now());
+    const current=roundAt(roundClock.now());
     if(!visible||state.phase!=='spinning'){
       rotation.setValue(state.phase==='result'?landingAngle:0);
       return;
     }
-    const elapsed=current.round===state.round?Math.min(GLOBAL_SPIN_MS,Math.max(0,current.elapsed-GLOBAL_BET_MS)):0;
+    const elapsed=current.round===state.round?Math.min(timing.spin,Math.max(0,current.elapsed-timing.bet)):0;
     const targetAngle=winner===null?2160:landingAngle;
-    const progress=elapsed/GLOBAL_SPIN_MS;
+    const progress=elapsed/timing.spin;
     rotation.setValue(targetAngle*progress);
     const animation=Animated.timing(rotation,{
-      toValue:targetAngle,duration:GLOBAL_SPIN_MS-elapsed,easing:Easing.linear,useNativeDriver:true
+      toValue:targetAngle,duration:timing.spin-elapsed,easing:Easing.linear,useNativeDriver:true
     });
     animation.start();
     return()=>animation.stop();
@@ -522,7 +525,7 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
             <Text style={[S.gameTitle,roomWheel&&S.roomWheelLight]}>{training?(isRTL()?'تدريب · عجلة الفواكه':'Practice · Fruit Wheel'):roomWheel?roomWheelTitle(isRTL(),true):appText("Greedy Star")}</Text>
             <Text style={[S.gameMeta,roomWheel&&S.roomWheelLight]} numberOfLines={1}>{roomName} · {label} · {state.remaining}{appText(" ث")}</Text>
           </View>
-          {!roomWheel&&onShop&&<Small title={appText("شراء الماس")} onPress={onShop}/>}<Text style={[S.gameBalance,roomWheel&&S.roomWheelLight]}>{walletWheel?'💎':'🎮'} {walletWheel?(walletRound?appText('ألماس تجريبي')+' · '+fmt(walletRound.diamonds):'—'):practice?(isRTL()?'نقاط التدريب':'Practice points')+' · '+fmt(practicePoints):fmt(diamonds)}</Text>
+          {!roomWheel&&onShop&&<Small title={appText("شراء الماس")} onPress={onShop}/>}<Text style={[S.gameBalance,roomWheel&&S.roomWheelLight]}>{walletWheel?'💎':'🎮'} {walletWheel?(walletRound?appText('ألماس تجريبي')+' · '+fmt(walletRound.diamonds):'—'):practice?(isRTL()?'ماس التدريب':'Practice diamonds')+' · '+fmt(practicePoints):fmt(diamonds)}</Text>
         </View>
         <ScrollView style={S.gameScroller} contentContainerStyle={S.gameWheelContent}>
           <View style={[S.starWheel,{width:size,height:size,direction:'ltr'}]}>
@@ -569,7 +572,7 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
           <Text style={[S.gameMeta,roomWheel&&S.roomWheelLight]} accessibilityLiveRegion="polite">
             {wheelBetPending?appText('جارٍ تأكيد الرهان…'):state.phase==='result'?resultLabel:state.betting&&roomWheel?
               (!canAfford?(isRTL()?'الرصيد أقل من المبلغ المختار.':'Your balance is below the selected amount.'):walletWheel?appText('اختر المبلغ واضغط على الصنف للعب بالألماس التجريبي.'):
-                isRTL()?'اختر نقاط التدريب واضغط على فاكهة':'Choose practice points and tap a fruit'):
+                isRTL()?'اختر ماس التدريب واضغط على فاكهة':'Choose practice diamonds and tap a fruit'):
               state.betting?appText('اختر حتى 6 خانات · ألماس تجريبي'):appText('العجلة تدور · المراهنة مغلقة')}
           </Text>
           <View style={S.gameAmounts}>{(training?trainingWheelAmounts:[10,100,500,1000,10000]).map(n=>{
@@ -1732,7 +1735,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         <TouchableOpacity accessibilityRole="button" style={S.gameChoice} onPress={()=>setGamePanel('training')}>
           <Text style={S.gameModeIcon} accessibilityElementsHidden>🍎</Text>
           <Text style={S.gameCaption}>{locale==='ar'?'تدريب':'Practice'}</Text>
-          <Text style={S.gameCaption}>{locale==='ar'?'عجلة الفواكه · نقاط تدريب':'Fruit Wheel · practice points'}</Text>
+          <Text style={S.gameCaption}>{locale==='ar'?'عجلة الفواكه · ماس التدريب':'Fruit Wheel · practice diamonds'}</Text>
         </TouchableOpacity>
         <TouchableOpacity accessibilityRole="button" style={S.gameChoice} onPress={()=>setGamePanel('playing')}>
           <Image accessible={false} source={greedyStarCover} resizeMode="cover" style={S.gameCover}/>
