@@ -81,6 +81,7 @@ function GiftEarnings({data,locale}) {
 export default function EarningsWalletScreen({request,playStore=false,onBack}){
  const [grant,setGrant]=useState(null);
  const grantRef=useRef(null);
+ const attemptedDeviceOnEntry=useRef(false);
  const exchangeRef=useRef({nonce:null,points:null,inFlight:false});
  const lockRef=useRef(true);
  const requestEpochRef=useRef(0);
@@ -105,7 +106,9 @@ export default function EarningsWalletScreen({request,playStore=false,onBack}){
  const manage=useCallback(async payload=>{
   if(!android)return (await call('manageWalletDevice')(payload)).data;
   const input={device:payload};
-  if(payload.op==='securityUnlockPin')return request('walletManageDevice',input);
+  if(payload.op==='securityUnlockPin')return readPhoneWallet(request,payload);
+  if(['securityDeviceStart','securityDeviceUnlock','securityDeviceLock'].includes(payload.op))
+   return readWalletWithDeadline(signal=>walletRequest(request,'walletManageDevice',input,signal));
   try{return await walletRequest(request,'walletManageDevice',input);}
   catch(error){
    if(payload.op==='securitySetPin'&&error?.code?.startsWith('wallet/app-check-'))
@@ -151,17 +154,17 @@ export default function EarningsWalletScreen({request,playStore=false,onBack}){
    }
   }finally{if(epoch===requestEpochRef.current)setBusy(false);}
  },[request,protectedCall,clear,loadSecurity]);
- function unlock(next){
+ const unlock=useCallback(next=>{
   if(!next||AppState.currentState==='background'||auth().currentUser?.uid!==uid)return;
   grantRef.current=next;lockRef.current=false;setGrant(next);
- }
- function applySecurity(result,keepOpen){
+ },[uid]);
+ const applySecurity=useCallback((result,keepOpen)=>{
   if(auth().currentUser?.uid!==uid)return;
   accountEpoch.current+=1;
   if(result.status)setSecurity(result.status);
   if(keepOpen&&result.grant)unlock(result.grant);
   else if(!keepOpen)clear();
- }
+ },[clear,uid,unlock]);
  useEffect(()=>{
   if(android)void loadSecurity();
   return ()=>{accountEpoch.current+=1;};
@@ -245,7 +248,7 @@ export default function EarningsWalletScreen({request,playStore=false,onBack}){
  const quantity=value=>value.toLocaleString(locale);
  const btn=(title,fn,disabled=busy)=><TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={fn} style={S.button}><Text style={S.buttonText}>{appText(title)}</Text></TouchableOpacity>;
  const phoneAccess=security&&<WalletPinAccess uid={uid} security={security} grant={grant}
-   opened={opened} manage={manage} onUpdate={applySecurity} onBack={onBack}/>;
+   opened={opened} manage={manage} onUpdate={applySecurity} onBack={onBack} attemptedDeviceOnEntry={attemptedDeviceOnEntry}/>;
  if(!opened)return <ScrollView style={S.page} contentContainerStyle={S.body} keyboardShouldPersistTaps="handled">
   {android?(phoneAccess||<>
    <Text style={S.label}>{securityError||appText('جارٍ التحقق...')}</Text>

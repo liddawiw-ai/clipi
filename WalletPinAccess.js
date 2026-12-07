@@ -1,5 +1,5 @@
-import React,{useEffect,useRef,useState} from 'react';
-import {Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {AppState,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {requireOptionalNativeModule} from 'expo-modules-core';
 import {ui} from './interface-language.mjs';
 import {createWalletKey,walletErrorMessage} from './WalletDeviceAccess';
@@ -23,21 +23,30 @@ function PinField({label,value,onChange,busy}) {
    value={value} onChangeText={x=>onChange(digits(x))} style={s.input}/>
  </View>;
 }
-export default function WalletPinAccess({uid,security,grant,opened,manage,onUpdate,onBack}) {
- const [local,setLocal]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+export default function WalletPinAccess({uid,security,grant,opened,manage,onUpdate,onBack,attemptedDeviceOnEntry}) {
+ const [local,setLocal]=useState(undefined),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const [pinMode,setPinMode]=useState(false),[editingPin,setEditingPin]=useState(false);
- const [kind,setKind]=useState('credential'),[pin,setPin]=useState(''),[confirm,setConfirm]=useState(''),[current,setCurrent]=useState('');
+ const [chosenKind,setKind]=useState(null),[pin,setPin]=useState(''),[confirm,setConfirm]=useState(''),[current,setCurrent]=useState('');
+ const [appState,setAppState]=useState(AppState.currentState);
+ const kind=chosenKind??security.kind??'credential';
  const active=useRef(true),running=useRef(false);
  useEffect(()=>{
   active.current=true;
+  setLocal(undefined);
   let current=true;
   Promise.resolve().then(()=>device?.getKey?.(uid)).then(id=>{
    if(current)setLocal(id||null);
   }).catch(()=>{if(current)setLocal(null);});
   return ()=>{current=false;active.current=false;};
  },[uid]);
+ useEffect(()=>{
+  if(opened)return;
+  const subscription=AppState.addEventListener('change',setAppState);
+  setAppState(AppState.currentState);
+  return ()=>subscription.remove();
+ },[opened]);
 
- function run(task) {
+ const run=useCallback(task=>{
   if(running.current)return;
   running.current=true;setBusy(true);setMessage('');
   return Promise.resolve().then(task).catch(error=>{
@@ -46,34 +55,50 @@ export default function WalletPinAccess({uid,security,grant,opened,manage,onUpda
    running.current=false;
    if(active.current)setBusy(false);
   });
- }
- function apply(result,keepOpen=true) {
+ },[]);
+ const apply=useCallback((result,keepOpen=true)=>{
   if(!active.current)return;
   setPin('');setConfirm('');setCurrent('');setEditingPin(false);
   onUpdate(result,keepOpen);
- }
- const hasDevice=Boolean(security.bound&&local&&(!security.keyId||security.keyId===local));
- const showPin=!hasDevice||pinMode;
- function unlockDevice() {
+ },[onUpdate]);
+ const sign=security.pinConfigured?device?.signWithWalletLimit:device?.sign;
+ const findingDevice=Boolean(sign&&security.bound&&local===undefined);
+ const hasDevice=Boolean(sign&&security.bound&&local&&(!security.keyId||security.keyId===local));
+ const showPin=pinMode||(!findingDevice&&!hasDevice);
+ const unlockDevice=useCallback(()=>{
+  if(!hasDevice||AppState.currentState!=='active')return;
+  attemptedDeviceOnEntry.current=true;
   return run(async()=>{
    const {challenge}=await manage({op:'securityDeviceStart',keyId:local});
+   if(!active.current||AppState.currentState!=='active')return;
    let signature;
    try{
     signature=await (security.pinConfigured?device.signWithWalletLimit(local,challenge):device.sign(local,challenge));
    }catch(error){
+    if(!active.current)return;
     if(error?.code==='WALLET_DEVICE_LOCKOUT'&&security.pinConfigured){
      setPinMode(true);
      setMessage(ui('توقّف فتح المحفظة بالجهاز. أدخل رقم المحفظة السري.'));
-     try{apply(await manage({op:'securityDeviceLock',challenge}),false);}catch{}
+     void manage({op:'securityDeviceLock',challenge}).catch(()=>{});
+     return;
+    }
+    if(security.kind==='credential'&&security.pinConfigured&&error?.code==='WALLET_AUTH'){
+     setPinMode(true);
+     setMessage(ui('أدخل الرقم السري للمحفظة للمتابعة.'));
      return;
     }
     if(error?.code==='WALLET_KEY'&&security.pinConfigured)setPinMode(true);
     throw error;
    }
+   if(!active.current)return;
    apply(await manage({op:'securityDeviceUnlock',challenge,signature}));
   });
- }
+ },[apply,attemptedDeviceOnEntry,hasDevice,local,manage,run,security.kind,security.pinConfigured]);
+ useEffect(()=>{
+  if(!opened&&!pinMode&&hasDevice&&appState==='active'&&!attemptedDeviceOnEntry.current)void unlockDevice();
+ },[opened,pinMode,hasDevice,appState,attemptedDeviceOnEntry,unlockDevice]);
  function unlockPin(){
+  attemptedDeviceOnEntry.current=true;
   return run(async()=>{
    const result=await manage({op:'securityUnlockPin',pin});
    setPinMode(false);
@@ -96,13 +121,14 @@ export default function WalletPinAccess({uid,security,grant,opened,manage,onUpda
  }
  if(!opened)return <View style={s.panel}>
   <Text accessibilityRole="header" style={s.title}>{ui('فتح محفظة الأرباح')}</Text>
+  {findingDevice&&!pinMode&&<Text accessibilityLiveRegion="polite" style={s.text}>{ui('جارٍ التحقق...')}</Text>}
   {hasDevice&&!pinMode&&<Action label={security.kind==='biometric'?'فتح بالبصمة':'فتح بقفل شاشة الجهاز'} disabled={busy} onPress={unlockDevice}/>}
-  {security.pinConfigured&&hasDevice&&!pinMode&&<Action label="استخدام الرقم السري للمحفظة" disabled={busy} onPress={()=>setPinMode(true)}/>}
+  {security.pinConfigured&&(hasDevice||findingDevice)&&!pinMode&&<Action label="استخدام الرقم السري للمحفظة" disabled={busy} onPress={()=>{attemptedDeviceOnEntry.current=true;setPinMode(true);}}/>}
   {security.pinConfigured&&showPin&&<>
    <PinField label="الرقم السري للمحفظة" value={pin} onChange={setPin} busy={busy}/>
    <Action label="فتح المحفظة" disabled={busy||!six(pin)} onPress={unlockPin}/>
   </>}
-  {!security.pinConfigured&&!hasDevice&&<Text style={s.text}>{ui('افتح هذه المحفظة من جهازها المعتمد ثم عيّن رقمًا سريًا.')}</Text>}
+  {!security.pinConfigured&&!hasDevice&&!findingDevice&&<Text style={s.text}>{ui('افتح هذه المحفظة من جهازها المعتمد ثم عيّن رقمًا سريًا.')}</Text>}
   {!!message&&<Text accessibilityRole="alert" style={s.error}>{message}</Text>}
   {onBack&&<Action label="رجوع" onPress={onBack}/>}
  </View>;
