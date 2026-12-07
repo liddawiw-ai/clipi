@@ -58,14 +58,8 @@ async function readWalletWithDeadline(read){
 }
 const readPhoneWallet=(request,device)=>readWalletWithDeadline(
  signal=>request('walletManageDevice',{device},undefined,signal));
-const money=n=>'$'+((n||0)/100).toFixed(2);
-const monthlyGoals=[{points:1000,valueMinor:2000},{points:2000},{points:3000},{points:4000}];
-const diamondsPerGoalDollar=700;
-const goalDiamonds=valueMinor=>Math.floor(valueMinor*diamondsPerGoalDollar/100);
-const phonePointExample=[1000,10000,50000,100000,200000];
 function GiftEarnings({data,locale}) {
- const {hostRate,agentRate,pointsPerUsd,hostUnits,agentUnits,manages,affiliated,platformUnits}=data;
- const platformRate=100-hostRate-agentRate;
+ const {pointsPerUsd,hostUnits,agentUnits,manages,platformUnits}=data;
  const points=units=>(units/100).toLocaleString(locale,{maximumFractionDigits:2});
  const usd=units=>{
   const value=units/100/pointsPerUsd;
@@ -76,31 +70,14 @@ function GiftEarnings({data,locale}) {
   <Text style={S.label}>{appText(label)}</Text>
   <Text style={S.giftTotal}>{appText('النقاط')} {points(units)}  ·  {appText('المبلغ')} {usd(units)}</Text>
  </View>;
- const column=(value,key)=> <Text key={key} style={S.tableCell}>{value}</Text>;
- return <>
-  <View style={S.panel}>
-   <Text accessibilityRole="header" style={S.section}>{appText('أرباح الهدايا')}</Text>
-   {amount('أرباح المضيف من الهدايا',hostUnits)}
-   {(manages||agentUnits>0)&&amount('نقاط عمولة الوكيل',agentUnits)}
-   {Number.isFinite(platformUnits)&&<Text style={S.label}>{appText('إجمالي حصة التطبيق من الهدايا')} · {points(platformUnits)} 💎</Text>}
-   <Text style={S.label}>{appText('حصة المضيف من هدايا الألماس')} · {hostRate}%</Text>
-   <Text style={S.label}>{appText('حصة الوكيل من هدايا الألماس')} · {agentRate}%</Text>
-   <Text style={S.label}>{appText('تزيد قيمة عمولة الوكيل مع زيادة أرباح الهدايا.')}</Text>
-   <Text style={S.label}>{appText('حصة التطبيق من هدايا الألماس')} · {platformRate}%</Text>
-   {!affiliated&&<Text style={S.label}>{appText('حصة التطبيق مع مضيف مستقل')} · {100-hostRate}%</Text>}
-   <Text style={S.label}>{appText('نسب توزيع هدايا الألماس المعروضة معتمدة للمرحلة التجريبية. قد ترتفع أو تنخفض عند مراجعة السياسة وفقًا لرسوم الدفع وتكاليف تشغيل التطبيق والخوادم. تسري أي نسب جديدة على الهدايا المرسلة من تاريخ سريانها.')}</Text>
-  </View>
-  <View style={S.panel}>
-   <Text accessibilityRole="header" style={S.section}>{appText('جدول توزيع هدايا الوكالة')}</Text>
-   <View style={S.tableRow}>
-    {['ماس الهدايا','نقاط المضيف','عمولة الوكيل','حصة التطبيق'].map(label=>column(appText(label),label))}
-   </View>
-   {phonePointExample.map(diamonds=><View key={diamonds} style={S.tableRow}>
-    {[diamonds.toLocaleString(locale),points(diamonds*hostRate),points(diamonds*agentRate),points(diamonds*platformRate)].map(column)}
-   </View>)}
-  </View>
- </>;
+ return <View style={S.panel}>
+  <Text accessibilityRole="header" style={S.section}>{appText('أرباح الهدايا')}</Text>
+  {amount('أرباح المضيف من الهدايا',hostUnits)}
+  {(manages||agentUnits>0)&&amount('نقاط عمولة الوكيل',agentUnits)}
+  {Number.isFinite(platformUnits)&&<Text style={S.label}>{appText('إجمالي حصة التطبيق من الهدايا')} · {points(platformUnits)} 💎</Text>}
+ </View>;
 }
+
 export default function EarningsWalletScreen({request,playStore=false}){
  const [grant,setGrant]=useState(null);
  const grantRef=useRef(null);
@@ -313,7 +290,7 @@ export default function EarningsWalletScreen({request,playStore=false}){
  return <ScrollView style={S.page} contentContainerStyle={S.body}>
   {!!grant&&btn('قفل المحفظة',clear,false)}
   <Text accessibilityRole="header" style={S.heading}>{appText('النقاط والسحب النقدي')}</Text>
-  {android&&[data?.giftEarnings?.hostRate,data?.giftEarnings?.agentRate,data?.giftEarnings?.hostUnits,data?.giftEarnings?.agentUnits].every(Number.isFinite)&&
+  {android&&[data?.giftEarnings?.hostUnits,data?.giftEarnings?.agentUnits].every(Number.isFinite)&&
    Number.isFinite(data?.giftEarnings?.pointsPerUsd)&&data.giftEarnings.pointsPerUsd>0&&
    <GiftEarnings data={data.giftEarnings} locale={locale}/>}
   <View style={S.panel}>
@@ -333,23 +310,10 @@ export default function EarningsWalletScreen({request,playStore=false}){
      </TouchableOpacity>)}
    </View>
    {conversion==='diamonds'&&<>
-    <Text accessibilityLiveRegion="polite" style={S.label}>{appText('لكل دولار من قيمة الهدف تحصل على ')}{quantity(diamondsPerGoalDollar)}{appText(' ماسة')}</Text>
     <Text style={S.label}>{appText('تحويل الأهداف إلى ألماس لم يُفعّل بعد.')}</Text>
    </>}
    {playStore&&btn('تبديل النقاط بالألماس',openExchange,false)}
   </View>
-  {!android&&(!data||data.role==='host')&&<View style={S.panel}>
-   <Text accessibilityRole="header" style={S.section}>{appText('أهداف المضيف الشهرية')}</Text>
-   <View style={S.options}>{monthlyGoals.map(({points,valueMinor})=><View key={points} style={S.goal}>
-    <Text style={S.buttonText}>{quantity(points)}{appText(' نقطة')}</Text>
-    {valueMinor!==undefined&&<>
-      <Text style={S.label}>{money(valueMinor)} · {appText('نقدي')}</Text>
-      <Text style={S.label}>{quantity(goalDiamonds(valueMinor))}{appText(' ماسة')}</Text>
-    </>}
-   </View>)}</View>
-   <Text style={S.label}>{appText('يُحتسب أعلى هدف مكتمل خلال الشهر.')}</Text>
-   <Text style={S.label}>{appText('عند إغلاق الشهر برصيد من ٥٠٠ إلى ٩٩٩ نقطة، يكون خيار الهدف الأول ١٠ دولارات أو ترحيل التقدّم إلى الشهر التالي.')}</Text>
-  </View>}
   {!android&&data&&<View style={S.panel}>
    <Text style={S.heading}>{appText("🔐 الرقم السري للمحفظة")}</Text>
    {data?.pinConfigured&&<><Text style={S.label}>{appText("الرقم السري الحالي للمحفظة")}</Text><TextInput accessibilityLabel={appText("الرقم السري الحالي للمحفظة")} placeholderTextColor={theme.secondary} style={S.input} secureTextEntry keyboardType="number-pad" maxLength={6} value={oldPin} onChangeText={setOldPin} placeholder={appText("الرقم السري الحالي للمحفظة")}/></>}
@@ -364,8 +328,6 @@ export default function EarningsWalletScreen({request,playStore=false}){
 const S=StyleSheet.create({
  actionHeader:{paddingHorizontal:18,paddingBottom:10,backgroundColor:theme.canvas,gap:10},
  earnRow:{marginVertical:5},giftTotal:{fontSize:18,fontWeight:'800',color:theme.ink},
- tableRow:{flexDirection:'row',borderBottomWidth:1,borderBottomColor:theme.line},
- tableCell:{flex:1,textAlign:'center',paddingVertical:9,paddingHorizontal:2,color:theme.ink},
  page:{flex:1,backgroundColor:theme.canvas},body:{padding:18,paddingBottom:35},
  panel:{backgroundColor:theme.paper,padding:18,borderRadius:14,marginVertical:10},
  heading:{fontSize:21,fontWeight:'900',color:theme.ink,marginBottom:12},
@@ -375,7 +337,6 @@ const S=StyleSheet.create({
  button:{backgroundColor:theme.mint,padding:14,borderRadius:12,marginTop:9,alignItems:'center'},
  options:{flexDirection:'row',flexWrap:'wrap',gap:8},
  option:{flexGrow:1,minHeight:44,justifyContent:'center',alignItems:'center',padding:8,borderRadius:10,borderColor:theme.line,borderWidth:1},
- goal:{width:'47%',backgroundColor:theme.canvas,padding:9,borderRadius:9},
  selected:{backgroundColor:theme.mint},
  buttonText:{color:theme.ink,fontWeight:'900'},
  input:{backgroundColor:theme.paper,padding:13,borderRadius:9,marginVertical:7,color:theme.ink}
