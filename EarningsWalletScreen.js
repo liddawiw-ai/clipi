@@ -78,7 +78,7 @@ function GiftEarnings({data,locale}) {
  </View>;
 }
 
-export default function EarningsWalletScreen({request,playStore=false}){
+export default function EarningsWalletScreen({request,playStore=false,onBack}){
  const [grant,setGrant]=useState(null);
  const grantRef=useRef(null);
  const exchangeRef=useRef({nonce:null,points:null,inFlight:false});
@@ -136,16 +136,17 @@ export default function EarningsWalletScreen({request,playStore=false}){
  const load=useCallback(async()=>{
   setBusy(true);
   const epoch=++requestEpochRef.current;
+  const grantAtRead=grantRef.current;
   try{
    const next=android
-    ?await readPhoneWallet(request,{op:'securityRead',grant:grantRef.current})
+    ?await readPhoneWallet(request,{op:'securityRead',grant:grantAtRead})
     :(await protectedCall('getEarningsWallet')({})).data;
    if(!Number.isSafeInteger(next?.availablePoints)||next.availablePoints<0)
     throw new Error('Invalid wallet balance');
    if(epoch===requestEpochRef.current){setData(next);setBalanceError('');}
   }catch(error){
    if(epoch===requestEpochRef.current){
-    if(android&&error.status===403){clear();setSecurity(null);void loadSecurity();}
+    if(android&&error.status===403&&grantAtRead){clear();setSecurity(null);void loadSecurity();}
     else{setData(null);setBalanceError(uiError(error,'تعذّر تأكيد الرصيد'));}
    }
   }finally{if(epoch===requestEpochRef.current)setBusy(false);}
@@ -244,8 +245,8 @@ export default function EarningsWalletScreen({request,playStore=false}){
  const quantity=value=>value.toLocaleString(locale);
  const btn=(title,fn,disabled=busy)=><TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={fn} style={S.button}><Text style={S.buttonText}>{appText(title)}</Text></TouchableOpacity>;
  const phoneAccess=security&&<WalletPinAccess uid={uid} security={security} grant={grant}
-   opened={opened} manage={manage} onUpdate={applySecurity}/>;
- if(!opened)return <ScrollView style={S.page} contentContainerStyle={S.body}>
+   opened={opened} manage={manage} onUpdate={applySecurity} onBack={onBack}/>;
+ if(!opened)return <ScrollView style={S.page} contentContainerStyle={S.body} keyboardShouldPersistTaps="handled">
   {android?(phoneAccess||<>
    <Text style={S.label}>{securityError||appText('جارٍ التحقق...')}</Text>
    {!!securityError&&btn('إعادة المحاولة',loadSecurity,false)}

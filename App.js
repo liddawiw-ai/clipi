@@ -2687,7 +2687,8 @@ export default function App(){
     if(phaseRef.current==='betting')setBalance({...walletRef.current,welcome:walletRef.current.welcome+Object.values(betsRef.current).reduce((a,b)=>a+b,0)});
     resetGame();go('games');
   }
-  function header(title,onBack=back){return <View style={S.header}><TouchableOpacity accessibilityRole="button" onPress={onBack}><Text style={S.white}>{appText("❮ رجوع")}</Text></TouchableOpacity><Text style={S.headerTitle}>{title}</Text>{page!=='wallet'&&<TouchableOpacity onPress={()=>go('wallet')}><Text style={S.gold}>{funded?'💎 '+fmt(funded.diamonds):appText('المحفظة')}</Text></TouchableOpacity>}</View>}
+  function leaveWallet(){if(!back())go('profile');}
+  function header(title,onBack=back){return <View style={S.header}><TouchableOpacity accessibilityRole="button" onPress={onBack}><Text style={S.white}>{appText("❮ رجوع")}</Text></TouchableOpacity><Text style={S.headerTitle}>{title}</Text>{page!=='wallet'&&page!=='earningsWallet'&&<TouchableOpacity onPress={()=>go('wallet')}><Text style={S.gold}>{funded?'💎 '+fmt(funded.diamonds):appText('المحفظة')}</Text></TouchableOpacity>}</View>}
   function nav(){
     const items=[
       {id:'home',icon:'⌂',label:appText('الرئيسية')},
@@ -2777,10 +2778,11 @@ export default function App(){
     </HubScreen>;
   }
   if(page==='earningsWallet')return <View style={S.page}>
-    {header(appText('محفظة الأرباح'))}
-    <RoomFailureBoundary key={user.uid} label={appText('محفظة الأرباح')}>
-      <EarningsWalletScreen request={supportRequest} playStore={PLAY_STORE_TEST}/>
+    {header(appText('محفظة الأرباح'),leaveWallet)}
+    <RoomFailureBoundary key={user.uid} label={appText('محفظة الأرباح')} onExit={leaveWallet}>
+      <EarningsWalletScreen request={supportRequest} playStore={PLAY_STORE_TEST} onBack={leaveWallet}/>
     </RoomFailureBoundary>
+    {nav()}
   </View>;
   if(page==='login'||page==='verify')return <View style={{flex:1,backgroundColor:theme.canvas}}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.content}>
     <LoginCover image={require('./assets/clipi-icon.png')}/>{page==='verify'&&languageButton}<View style={{backgroundColor:theme.paper,borderRadius:24,padding:18}}>
@@ -2888,10 +2890,10 @@ export default function App(){
     <BalanceCard icon="↗" tone="mint" label={appText("محفظة الأرباح")} value={appText("النقاط والسحب النقدي")} action="فتح المحفظة" onPress={()=>go('earningsWallet')}/>
     <Small title={appText("مشكلة في عملية شراء")} onPress={()=>go('help')}/>
     <Text style={S.title}>{appText("سجل شحن الماس")}</Text>
-    {balance?.purchases?.map(p=><Text selectable key={p.payment} style={S.white}>{fmt(p.diamonds)} 💎 · {p.payment.startsWith('owner-recharge:')?appText('شحن من المالك'):p.payment.startsWith('agent-recharge:')?appText('شحن من وكيل'):p.payment}{p.reversed?appText(' · ماس مسترد ')+fmt(p.reversed):''}</Text>)}
+    {Array.isArray(balance?.purchases)&&balance.purchases.filter(p=>typeof p?.payment==='string').map(p=><Text selectable key={p.payment} style={S.white}>{fmt(p.diamonds)} 💎 · {p.payment.startsWith('owner-recharge:')?appText('شحن من المالك'):p.payment.startsWith('agent-recharge:')?appText('شحن من وكيل'):p.payment}{p.reversed?appText(' · ماس مسترد ')+fmt(p.reversed):''}</Text>)}
     <Text style={S.title}>{appText("إيصالات الهدايا")}</Text>
-    {balance?.history?.map((gift,i)=><Text selectable key={gift.receipt?gift.sender+gift.receipt:i} style={S.white}>{gift.host===user.uid?appText('واردة'):appText('مرسلة')} · {gift.gift} · {fmt(gift.cost)} 💎 · {gift.room}{'\n'}{gift.receipt}</Text>)}
-   </>);
+    {Array.isArray(balance?.history)&&balance.history.filter(Boolean).map((gift,i)=><Text selectable key={gift.receipt?gift.sender+gift.receipt:i} style={S.white}>{gift.host===user.uid?appText('واردة'):appText('مرسلة')} · {gift.gift} · {fmt(gift.cost)} 💎 · {gift.room}{'\n'}{gift.receipt}</Text>)}
+   </>,leaveWallet);
    return renderWallet(funded,giftWalletError,()=>setWalletRequest(v=>v+1));
   }
   if(page==='earnings')return layout(appText('أرباح المضيف'),<><Btn title={appText("💼 فتح محفظة النقاط")} onPress={()=>go('earningsWallet')}/>
