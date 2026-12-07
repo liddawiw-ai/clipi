@@ -21,6 +21,15 @@ export async function checkRoomCapture(browser){
       import VideoGuestLayout from './VideoGuestLayout';
       import {setInterfaceLanguage} from './interface-language.mjs';
       const participant=new Room().localParticipant;
+      if(window.simulateStalledMic){
+        const input=Object.assign(new EventTarget(),{muted:true,readyState:'live'});
+        const track={mediaStreamTrack:input,restartTrack:async()=>{
+          window.microphoneRestarts++;
+          input.muted=false;
+          input.dispatchEvent(new Event('unmute'));
+        }};
+        participant.getTrackPublication=()=>({track});
+      }
       const runtime={Track,ConnectionState,useConnectionState:()=>window.connectionState,
         useParticipants:()=>[],useTracks:()=>window.hasGuest?[{participant:{identity:'guest'}}]:[],
         isTrackReference:()=>true,VideoTrack:()=> <video data-testid="guest-camera"/>};
@@ -139,6 +148,20 @@ export async function checkRoomCapture(browser){
       assert.ok(lang==='ar'?tile.x+tile.width<=chat.x+1:chat.x+chat.width<=tile.x+1);
       assert.ok(await page.locator('.clipi-guest-tile video').count());
     }
+    await page.goto('https://capture.local/');
+    await page.evaluate(()=>{
+      window.connectionState='connected';
+      window.initialRoom={audio:true,canPublish:true,autoMic:true,promptMic:true};
+      window.simulateMic=true;
+      window.simulateStalledMic=true;
+      window.micChanges=[];
+      window.microphoneRestarts=0;
+    });
+    await page.addScriptTag({content:script});
+    await page.waitForFunction(()=>window.microphoneRestarts===1);
+    assert.deepEqual(await page.evaluate(()=>window.micChanges),[true]);
+    await page.locator('button[aria-pressed=false]').waitFor();
+
     // A new host can be waiting for LiveKit or for the room to become visible.
     await page.goto('https://capture.local/');
     await page.evaluate(()=>{
