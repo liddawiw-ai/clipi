@@ -1,7 +1,7 @@
 import {ui as appText} from './interface-language.mjs';
 import {Platform} from 'react-native';
 let queue=Promise.resolve();
-export function storeBilling({request,uid,productId,productIds,buy,isCurrentUser}){
+export function storeBilling({request,uid,productId,buy,isCurrentUser}){
  const run=async()=>{
   if(!isCurrentUser(uid))throw Error(appText('أعد فتح المتجر بحسابك الحالي'));
   const store=Platform.OS==='android'?'PLAY_STORE':'APP_STORE';
@@ -13,10 +13,7 @@ export function storeBilling({request,uid,productId,productIds,buy,isCurrentUser
   const {default:Purchases,PRODUCT_CATEGORY}=require('react-native-purchases');
   if(!await Purchases.isConfigured())Purchases.configure({apiKey,appUserID:id});
   else if(await Purchases.getAppUserID()!==id)await Purchases.logIn(id);
-  const products=await Purchases.getProducts(productIds??[productId],PRODUCT_CATEGORY.NON_SUBSCRIPTION);
-  if(!isCurrentUser(uid))throw Error(appText('أعد فتح المتجر بحسابك الحالي'));
-  if(productIds)return Object.fromEntries(products.map(product=>[product.identifier,product.priceString]));
-  const product=products.find(item=>item.identifier===productId);
+  const [product]=await Purchases.getProducts([productId],PRODUCT_CATEGORY.NON_SUBSCRIPTION);
   if(!product||!isCurrentUser(uid))throw Error(appText('الباقة غير متاحة لهذا الحساب في المتجر.'));
   if(buy)await Purchases.purchaseStoreProduct(product);
   return product.priceString;

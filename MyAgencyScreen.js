@@ -10,7 +10,7 @@ import {ui as t,uiError} from './interface-language.mjs';
 const statusLabel={pending:'طلب الانضمام قيد المراجعة',approved:'تم قبول طلب الانضمام',
   rejected:'تم رفض طلب الانضمام',closed:'تم إغلاق طلب الانضمام'};
 
-export default function MyAgencyScreen({request,onReport}){
+export default function MyAgencyScreen({request}){
   const [data,setData]=useState(null),[issue,setIssue]=useState('');
   const [section,setSection]=useState(null);
   const [expanded,setExpanded]=useState(false),[busy,setBusy]=useState(false);
@@ -52,16 +52,15 @@ export default function MyAgencyScreen({request,onReport}){
   const row=(label,onPress)=><HubRows items={[{label,onPress:busy?undefined:onPress}]}/>;
   const label=(text,header=false)=><Text accessibilityRole={header?'header':undefined}
     style={{color:theme.ink,textAlign:'right',fontSize:header?18:15,fontWeight:header?'700':'400'}}>{text}</Text>;
-  const openReport=onReport||setSection;
   if(section&&data?.membership)return <AgencyBroadcastDetails section={section} request={request} onBack={()=>{setSection(null);void refresh();}}/>;
   return <View style={{gap:12,padding:16}}>
     {!!issue&&<Text accessibilityRole="alert" style={{textAlign:'right',color:theme.ink}}>{issue}</Text>}
     {!data&&busy&&label(t('جارٍ تحميل الوكالات…'))}
     {data?.membership&&<>
       {label(data.membership.name,true)}
-      {row(t('بيانات البث الصوتي'),()=>openReport('audio'))}
-      {row(t('بيانات البث الحي'),()=>openReport('video'))}
-      {row(t('بيانات الوكالة'),()=>openReport('agency'))}
+      {row(t('بيانات البث الصوتي'),()=>setSection('audio'))}
+      {row(t('بيانات البث الحي'),()=>setSection('video'))}
+      {row(t('بيانات الوكالة'),()=>setSection('agency'))}
     </>}
     {data?.application&&(!data.membership||data.application.status==='pending')&&
       label(data.application.name+' · '+t(statusLabel[data.application.status]))}

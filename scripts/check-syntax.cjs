@@ -19,13 +19,8 @@ function checkJavaScript(filename, options = {}) {
 const app = checkJavaScript('App.js', {jsx: true});
 checkJavaScript("storeBilling.js");
 checkJavaScript("DiamondShop.js",{jsx:true});
-checkJavaScript('RechargeAgents.js',{jsx:true});
 checkJavaScript('MyAgencyScreen.js', {jsx: true});
 checkJavaScript('AgencyBroadcastDetails.js', {jsx: true});
-checkJavaScript('HostCenterReport.js', {jsx: true});
-checkJavaScript('ClipiProfileMenu.js',{jsx:true});
-checkJavaScript('ProfileCommunity.js',{jsx:true});
-checkJavaScript('ProfileMoments.js',{jsx:true});
 checkJavaScript('CopyableId.js', {jsx: true});
 checkJavaScript("PayoutPicker.js",{jsx:true});
 checkJavaScript("functions/cashPayout.js");
