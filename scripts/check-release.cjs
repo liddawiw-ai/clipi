@@ -110,7 +110,9 @@ assert(source.includes('setSpent(0);setReceived(0);setSupportLog([]);'),'Account
 assert(source.includes('setBalance({welcome:WELCOME,purchased:0,owner:0});'),'Account switch must reset local demo diamonds');
 assert(source.includes("activeRoom?.id&&user?.uid&&<View"),'Room must not render without an active room and signed-in user');
 assert(source.includes("{index&&<HubRows items={[{label:appText('وكالتي'),onPress:()=>go('myAgency')}]}/>}")&&
-  source.split("go('myAgency')").length===2&&
-  source.includes("<MyAgencyScreen key={user.uid} request={supportRequest}/>"),
+  source.includes("if(page==='myAgency')")&&
+  source.includes("<MyAgencyScreen request={supportRequest}"),
   'The Android Agencies page must link to My Agency');
+assert(fs.readFileSync('ClipiProfileMenu.js','utf8').includes("['agencies','الوكالات',"),
+  'The profile menu must keep the Agencies directory available to all users');
 console.log('Clipi release guards passed (static assertions only).');

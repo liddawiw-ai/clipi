@@ -25,6 +25,11 @@ import ProfileGames from './ProfileGames';
 import TrialWallet from './TrialWallet';
 import AgencyScreen from './AgencyScreen';
 import MyAgencyScreen from './MyAgencyScreen';
+import HostCenterReport from './HostCenterReport';
+import ClipiProfileMenu from './ClipiProfileMenu';
+import ProfileCommunity from './ProfileCommunity';
+import ProfileMoments from './ProfileMoments';
+import {ProfilePeople} from './ProfilePeople';
 import CopyableId from './CopyableId';
 import {RoomEntrance,useRoomEntrances} from './RoomEntrance';
 import {ShortVideoHome,ShortUpload} from './ShortVideoHome';
@@ -39,6 +44,7 @@ import {useRegistrationAge} from './RegistrationAge';
 import {Supervisors,LiveSupervision,useSupervisorAccess} from './Supervisors';
 import OwnerDiamondRecharge from './OwnerDiamondRecharge';
 import RechargeAgentAccess from './RechargeAgentAccess';
+import RechargeAgents from './RechargeAgents';
 import {HelpCenter} from './HelpCenter';
 import {LoginCover,RoomStudio,BalanceCard} from './ClipiSurfaces';
 import PremiumBenefits from './PremiumBenefits';
@@ -640,6 +646,8 @@ class RoomFailureBoundary extends React.Component {
     return <React.Fragment key={this.state.attempt}>{this.props.children}</React.Fragment>;
   }
 }
+
+const isCurrentStoreUser=uid=>auth().currentUser?.uid===uid;
 
 function supportRequest(op,fields={},appCheckToken,signal){
   return mediaRequest('/account-number',{...fields,op},signal,appCheckToken);
@@ -2697,7 +2705,7 @@ export default function App(){
       {id:'inbox',icon:'✉',label:appText('الرسائل')},
       {id:'profile',icon:'◎',label:appText('حسابي')}
     ];
-    const current=page==='profileEdit'||page==='accountSettings'||page==='accountLanguage'||page==='earningsWallet'?'profile':page==='conversation'?'inbox':page;
+    const current=(page.startsWith('profile')||page.startsWith('hostReport:')||['accountSettings','accountLanguage','earningsWallet','myAgency','agencies','liveHostAgencies','rechargeAgentAccess','inventory','vipBenefits','store','hostCenter'].includes(page))?'profile':page==='conversation'?'inbox':page;
     return <ClipiDock items={items} page={current} onNavigate={destination=>{
       if(destination==='home'||destination==='rooms'){setDiscoveryFilter('all');setRoomSearch('')}
       if(destination==='create'){stopShortPlayback();Keyboard.dismiss();setUploadOpen(true);return}
@@ -2707,6 +2715,29 @@ export default function App(){
   function layout(title,children,back){return <View style={S.page}><StatusBar barStyle="dark-content"/>{header(title,back)}<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.content}>{children}</ScrollView>{nav()}</View>}
   const visibleNumber=identity?.uid===user?.uid?identity:null;
   const onFollowChange=()=>setFollowRevision(n=>n+1);
+  function openOwnProfileEdit(){
+    const uid=user.uid;
+    nameStyleChanged.current=false;setNameStyle(defaultNameStyle);go('profileEdit');
+    void mediaRequest('/account-number',{op:'shortProfileSocial',owner:uid}).then(profile=>{
+      if(auth().currentUser?.uid===uid&&pageRef.current==='profileEdit'&&validNameStyle(profile))
+        setNameStyle(current=>nameStyleChanged.current?current:{color:profile.color,fontSize:profile.fontSize});
+    }).catch(()=>{});
+  }
+  function profileNavigate(destination){
+    if(destination==='profileEdit'){openOwnProfileEdit();return;}
+    go(destination);
+  }
+  function showProfileUpload(){stopShortPlayback();Keyboard.dismiss();setUploadOpen(true);}
+  async function clearProfileCache(){
+    try{
+      const directory=FileSystem.cacheDirectory;
+      if(!directory)throw Error(appText('ذاكرة التخزين المؤقت غير متاحة'));
+      const files=(await FileSystem.readDirectoryAsync(directory)).filter(name=>/^clipi-short-[^/]+\.jpg$/.test(name));
+      await Promise.all(files.map(name=>FileSystem.deleteAsync(directory+name,{idempotent:true})));
+      const stat=await FileSystem.getInfoAsync(directory);
+      if(stat.exists)Alert.alert(appText('تم مسح معاينات المقاطع المؤقتة'));
+    }catch(cause){Alert.alert(appText('تعذّر مسح ذاكرة التخزين المؤقت'),uiError(cause));}
+  }
   const socialProfile=owner=>({request:mediaRequest,locale,fromRoom:!!activeRoom&&mini&&roomProfileUid===owner,owner,viewer:user?.uid,viewerName:name||user?.displayName,viewerAvatar:avatar,blocked:blockedUsers,openPerson,openMessages,followRevision,onFollowChange});
   function openMessages(peer){
     if(!peer?.uid||peer.uid===user?.uid||blockedUsers.includes(peer.uid))return;
@@ -2753,17 +2784,17 @@ export default function App(){
     if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error}/>;
   if(registrationAge.form)return registrationAge.form;
   if(page==='loading'||(!user&&!['login','verify'].includes(page)))return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>{appText("Clipi · تحميل الحساب...")}</Text></View>;
+  if(page==='rechargeDirectory'&&DIRECT_ANDROID)
+    return layout(appText('وكالات الشحن'),<RechargeAgents key={user.uid} request={mediaRequest}/>,back);
   if(page==='diamondShop'){
-    if(PLAY_STORE_TEST)return layout(appText('شراء الماس'),
-      <Text style={S.muted}>{appText('شراء الألماس غير متاح في النسخة التجريبية.')}</Text>,back);
     const config=Constants.expoConfig?.extra;
     const iosPreview=Platform.OS==='ios'&&config?.internalIosCheckout===true;
     const directAndroid=Platform.OS==='android'&&config?.internalAndroidApk===true;
-    return layout(appText('شراء الماس'),<DiamondShop uid={user.uid}
-      isCurrentUser={uid=>auth().currentUser?.uid===uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
+    return layout(appText('شحن الألماس'),<DiamondShop key={user.uid} uid={user.uid} balance={funded?.diamonds}
+      isCurrentUser={isCurrentStoreUser} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
       externalAllowed={directAndroid||(iosPreview&&config?.directCheckout===true)}
       piAllowed={iosPreview&&config?.directCheckout===true}
-      showRechargeAgents={directAndroid}/>,back);
+      onRechargeAgents={directAndroid?()=>go('rechargeDirectory'):undefined}/>,back);
   }
   if(page==='inbox'||page==='conversation'){
     const peer=page==='conversation'?messagePeer:null;
@@ -2859,6 +2890,7 @@ export default function App(){
       welcome:'🎁 هدية ترحيبية',welcomeNote:'💎 ١٠٠ ماسة · 👑 إطار ملكي فاخر · 🏎️ سيارة فاخرة'
     };
     return <HubScreen title={appText("الغرف")} dock={nav()}>
+      {Platform.OS==='android'&&<HubRows items={[{label:appText('لحظات المجتمع'),onPress:()=>go('communityMoments')}]}/>}
       <RoomDiscovery extraDiscovery={<View><ProgramOptions all value={searchTags} choose={setSearchTags}/>
         <UpcomingRooms uid={user.uid} locale={locale} events={events.filter(e=>!blockedUsers.includes(e.owner)&&(discoveryFilter==='all'||e.type===discoveryFilter)&&(!searchTags.language||e.language===searchTags.language)&&(!searchTags.topic||e.topic===searchTags.topic)&&(!query||e.name.toLowerCase().includes(query)))}
           onRemind={e=>changeEvent('eventRemind',e,!e.interested)} onCancel={e=>changeEvent('eventCancel',e)} onStart={e=>createRoom(e.type,e.name,null,e)}/></View>} helpRoom={helpRoom} helpImage={helpCoverImage} hostField={discoveryFilter==='all'?null:hostField} copy={copy} userId={user?.uid} rooms={visibleRooms} error={roomError}
@@ -2964,9 +2996,12 @@ export default function App(){
     return layout(title,<PremiumBenefits key={user.uid+'|'+page} request={mediaRequest} name={name||user.displayName}
       avatar={avatar} locale={locale} vip={vip} catalogOnly={catalogOnly} onAppearanceChange={onFollowChange}/>,back);
   }
-  if(page==='store')return <HubScreen title={appText("المتجر")} action={{label:appText("رجوع"),onPress:back}} dock={nav()}>
-    <HubRows items={[{label:appText('معاينة المقتنيات ومؤثرات الدخول'),onPress:()=>go('royalPreviews')}]}/>
-    <ClipiCollection copy={{store:"المتجر",frame:"إطارات",ride:"مؤثرات الدخول",numbers:"أرقام مميزة",owned:"مقتنياتي",buy:"شراء",equip:"تفعيل",remove:"إزالة",retry:"إعادة تحميل الأرقام",translate:appText}}
+  if(page==='store'||page==='inventory')return <HubScreen title={appText(page==='inventory'?'حقيبتي':'المتجر')} action={{label:appText("رجوع"),onPress:back}} dock={nav()}>
+    <HubRows items={[
+      {label:appText(page==='inventory'?'المتجر':'حقيبتي'),onPress:()=>go(page==='inventory'?'store':'inventory')},
+      {label:appText('معاينة المقتنيات ومؤثرات الدخول'),onPress:()=>go('royalPreviews')},
+    ]}/>
+    <ClipiCollection key={page} inventoryOnly={page==='inventory'} copy={{store:"المتجر",frame:"إطارات",ride:"مؤثرات الدخول",numbers:"أرقام مميزة",owned:"مقتنياتي",buy:"شراء",equip:"تفعيل",remove:"إزالة",retry:"إعادة تحميل الأرقام",translate:appText}}
       goods={GOODS} identity={visibleNumber} inventory={inventory} equipped={equipped} error={numberError}
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
   </HubScreen>;
@@ -2979,11 +3014,14 @@ export default function App(){
     </HubScreen>;
   if(page==='shortAuthor' && shortAuthor)return <HubScreen scrollable={false} title={shortAuthor.name} action={{label:appText('رجوع'),onPress:backFromPerson}} dock={nav()}>
     <ProfileShorts header={<><AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>
+      {Platform.OS==='android'&&<ProfileCommunity key={shortAuthor.uid} page="profileShowcase" request={supportRequest} uid={user.uid} owner={shortAuthor.uid}/>}
       {canModerateAccounts&&shortAuthor.uid!==user.uid&&<HubRows items={[{label:appText('إدارة الحساب'),onPress:()=>go('profileModeration')}]}/>}</>} playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid}/>
   </HubScreen>;
   if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:back}} dock={nav()}><ProfileGames key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
   if(page==='myAgency')return <HubScreen title={appText('وكالتي')} action={{label:menu.back,onPress:back}} dock={nav()}>
-    <MyAgencyScreen key={user.uid} request={supportRequest}/>
+    <RoomFailureBoundary key={user.uid} label={appText('وكالتي')}>
+      <MyAgencyScreen request={supportRequest} onReport={Platform.OS==='android'?section=>go('hostReport:'+section):undefined}/>
+    </RoomFailureBoundary>
   </HubScreen>;
   if(page==='agencies'||(page==='liveHostAgencies'&&canOpenOwnerAgencies)){
     const index=page==='agencies';
@@ -2994,14 +3032,81 @@ export default function App(){
     return <HubScreen title={index?menu.agencies:appText('وكالات البث المباشر')}
       action={{label:menu.back,onPress:back}} dock={nav()}>
       {index&&<HubRows items={[{label:appText('وكالتي'),onPress:()=>go('myAgency')}]}/>}
-      <AgencyScreen key={user.uid+page} request={mediaRequest} ownerActions={index?(
-        <HubRows items={[
-          {label:appText('وكالات البث المباشر'),onPress:()=>openOwnerAgency('liveHostAgencies')},
-          {label:appText('وكلاء شحن الألماس'),onPress:()=>openOwnerAgency('rechargeAgentAccess')},
-        ]}/>
-      ):null}/>
+      <RoomFailureBoundary key={user.uid+page} label={menu.agencies}>
+        <AgencyScreen request={mediaRequest} ownerActions={index?(
+          <HubRows items={[
+            {label:appText('وكالات البث المباشر'),onPress:()=>openOwnerAgency('liveHostAgencies')},
+            {label:appText('وكلاء شحن الألماس'),onPress:()=>openOwnerAgency('rechargeAgentAccess')},
+          ]}/>
+        ):null}/>
+      </RoomFailureBoundary>
     </HubScreen>;
   }
+  const profilePages={
+    profileBadges:'شاراتي',profileFamily:'العائلة',profileDaily:'المكافأة اليومية',
+    profileGifts:'جدار الهدايا',profileDetails:'الملف الشخصي',
+  };
+  if(Platform.OS==='android'&&Object.hasOwn(profilePages,page))return <HubScreen title={appText(profilePages[page])}
+    action={{label:menu.back,onPress:back}} dock={nav()}>
+    <RoomFailureBoundary key={user.uid+page} label={appText(profilePages[page])}>
+      <ProfileCommunity page={page} request={supportRequest} uid={user.uid}
+        rooms={shortPlayerProps.liveRooms.filter(room=>room.status==='open')} enterRoom={shortPlayerProps.onVisitLive}
+        edit={openOwnProfileEdit} openFamily={()=>go('profileFamily')} openBadges={()=>go('profileBadges')}
+        openInventory={()=>go('inventory')} onMoments={()=>go('profileMoments')}/>
+    </RoomFailureBoundary>
+  </HubScreen>;
+  if(Platform.OS==='android'&&['profileMoments','communityMoments'].includes(page))return <HubScreen title={appText('لحظات')}
+    action={{label:menu.back,onPress:back}} dock={nav()}>
+    <ProfileMoments key={user.uid+page} initialTab={page==='profileMoments'?'mine':'feed'} uid={user.uid} request={supportRequest} openClips={()=>go('profileClips')} openUpload={showProfileUpload}/>
+  </HubScreen>;
+  if(page==='profileClips')return <HubScreen scrollable={false} title={appText('المقاطع المنشورة')}
+    action={{label:menu.back,onPress:back}} dock={nav()}>
+    <ProfileShorts key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} playerProps={shortPlayerProps}/>
+  </HubScreen>;
+  if(page==='profileFriends')return <HubScreen scrollable={false} title={appText('الأصدقاء')} action={{label:menu.back,onPress:back}} dock={nav()}>
+    <ProfilePeople embedded kind="friends" title={menu.friends} owner={user.uid} request={mediaRequest} blocked={blockedUsers}
+      onOpen={openPerson} onMessage={openMessages} onClose={back}/>
+  </HubScreen>;
+  if(page==='profilePrivacy'||page==='profileMessageSettings')return <HubScreen
+    title={appText(page==='profilePrivacy'?'إعدادات الخصوصية':'إعدادات الرسائل')}
+    action={{label:menu.back,onPress:back}} dock={nav()}>
+    {page==='profileMessageSettings'&&<HubRows items={[{label:appText('الرسائل'),onPress:()=>go('inbox')}]}/>}
+    <View style={S.card}>
+      <Text style={S.title}>{appText('الحسابات المحظورة')} · {blockedUsers.length}</Text>
+      {!blockedUsers.length&&<Text style={S.muted}>{appText('لا توجد حسابات محظورة')}</Text>}
+      {blockedUsers.map(uid=><View key={uid} style={S.panel}>
+        <Text style={S.muted}>{uid.slice(0,14)}…</Text>
+        <Small title={appText('إلغاء الحظر')} onPress={()=>unblockUser(uid)}/>
+      </View>)}
+      {page==='profilePrivacy'&&<Small title={appText('سياسة الخصوصية')} onPress={()=>setPolicy('privacy')}/>}
+    </View>
+  </HubScreen>;
+  if(page==='profileAbout')return <HubScreen title={appText('عن كليبي')} action={{label:menu.back,onPress:back}} dock={nav()}>
+    <Text style={S.title}>clipi · Live &amp; Clips</Text>
+    <Text style={S.muted}>{Constants.expoConfig?.version}</Text>
+    <HubRows items={[
+      {label:appText('شروط الخدمة'),onPress:()=>setPolicy('terms')},
+      {label:appText('سياسة الخصوصية'),onPress:()=>setPolicy('privacy')},
+    ]}/>
+  </HubScreen>;
+  if(page==='profileCache')return <HubScreen title={appText('مسح ذاكرة التخزين المؤقت')} action={{label:menu.back,onPress:back}} dock={nav()}>
+    <Text style={S.muted}>{appText('يمسح هذا الإجراء معاينات المقاطع المؤقتة فقط.')}</Text>
+    <Small title={appText('مسح المعاينات المؤقتة')} onPress={clearProfileCache}/>
+  </HubScreen>;
+  if(page==='profile'&&Platform.OS==='android')return <HubScreen title={menu.account}
+    action={{label:menu.settings,onPress:()=>go('accountSettings')}} dock={nav()}>
+    <AccountHub onPhoto={pickAccountPhoto} photoLabel={appText('اختيار صورة من الاستوديو')} name={name||user.displayName}
+      avatar={avatar} number={visibleNumber?.number||supervision?.number} socialProfile={socialProfile(user.uid)} copy={menu}/>
+    <RoomFailureBoundary key={user.uid} label={appText('الشارات')}>
+      <ProfileCommunity page="profileShowcase" request={supportRequest} uid={user.uid}/>
+    </RoomFailureBoundary>
+    <HubRows items={[{label:appText('تفاصيل الملف الشخصي'),onPress:()=>go('profileDetails')}]}/>
+    <ClipiProfileMenu balance={funded?.diamonds} onNavigate={profileNavigate} adminItems={[
+      ...(supervision?.manage||supervision?.supervise?[{label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف'),onPress:()=>go('supervisors')}]:[]),
+      ...(supervision?.manage?[{label:appText('شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')}]:[]),
+      ...(DIRECT_ANDROID&&supervision?.rechargeAgent?[{label:appText('شحن الألماس للزبائن'),onPress:()=>go('rechargeAgentTransfer')}]:[]),
+    ]}/>
+  </HubScreen>;
   if(page==='profile'||page==='appAdmins')return <HubScreen scrollable={false} title={menu.account}
     backAction={itinerary.current.index>0?{label:menu.back,onPress:back}:null} action={{label:menu.settings,onPress:()=>go('accountSettings')}} dock={nav()}>
     <ProfileShorts playerProps={shortPlayerProps} key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} header={<AccountHub onPhoto={pickAccountPhoto} photoLabel={appText("اختيار صورة من الاستوديو")} name={name||user?.displayName||'مستخدم'} avatar={avatar} number={visibleNumber?.number||supervision?.number}
@@ -3022,7 +3127,18 @@ export default function App(){
         {icon:'🎮',label:menu.games,onPress:()=>go('profileGames')},
       ]}/>} />
   </HubScreen>;
+  const hostReports={audio:'بيانات البث الصوتي',video:'بيانات البث الحي',gifts:'الهدايا والأرباح',agency:'معلومات الوكالة'};
+  const reportSection=page.startsWith('hostReport:')?page.slice('hostReport:'.length):null;
+  if(Platform.OS==='android'&&Object.hasOwn(hostReports,reportSection))return <HubScreen title={appText(hostReports[reportSection])}
+    action={{label:menu.back,onPress:back}} dock={nav()}>
+    <HostCenterReport key={user.uid+page} section={reportSection} request={supportRequest}/>
+    {reportSection==='gifts'&&<HubRows items={[{label:appText('محفظة الأرباح'),onPress:()=>go('earningsWallet')}]}/>}
+    {reportSection==='agency'&&<HubRows items={[{label:appText('وكالتي'),onPress:()=>go('myAgency')}]}/>}
+  </HubScreen>;
   if(page==='hostCenter')return <HubScreen title={menu.host} action={{label:menu.back,onPress:back}} dock={nav()}>
+    {Platform.OS==='android'&&<HubRows items={Object.entries(hostReports).map(([section,label])=>({
+      label:appText(label),onPress:()=>go('hostReport:'+section),
+    }))}/>}
     <AccountHub onPhoto={pickAccountPhoto} photoLabel={appText("اختيار صورة من الاستوديو")} name={name||user?.displayName||appText('مستخدم')} avatar={avatar} number={visibleNumber?.number||supervision?.number}
       balance={rooms.filter(r=>r.status==='open'&&r.ownerUid===user?.uid).length} copy={{balance:appText('غرفي المفتوحة'),photo:appText('الصورة الشخصية')}} unit="♫"
       shortcuts={[{icon:'＋',label:appText("إنشاء غرفة"),onPress:()=>go('create')},{icon:'◇',label:appText("المحفظة"),onPress:()=>go('wallet')}]}
@@ -3062,13 +3178,7 @@ export default function App(){
         ...(supervision?.manage||supervision?.supervise?[{label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')+(supervision.unread?' · '+supervision.unread:''),onPress:()=>go('supervisors')}]:[]),
         ...(canModerateAccounts?[{label:appText('إدارة حسابات كليبي'),onPress:()=>go('accountModeration')}]:[]),
         ...(supervision?.failed?[{label:appText('تحديث صلاحيات الحساب'),onPress:retryAccess}]:[]),
-        {label:menu.edit,onPress:()=>{
-          const uid=user.uid;nameStyleChanged.current=false;setNameStyle(defaultNameStyle);go('profileEdit');
-          void mediaRequest('/account-number',{op:'shortProfileSocial',owner:uid}).then(profile=>{
-            if(auth().currentUser?.uid===uid&&pageRef.current==='profileEdit'&&validNameStyle(profile))
-              setNameStyle(current=>nameStyleChanged.current?current:{color:profile.color,fontSize:profile.fontSize});
-          }).catch(()=>{});
-        }},
+        {label:menu.edit,onPress:openOwnProfileEdit},
         {label:menu.changeLanguage,onPress:()=>go('accountLanguage')},
         {label:appText('صندوق الوارد والدعم'),onPress:()=>go('help')},
         {label:appText('طلب حذف الحساب'),destructive:true,onPress:deleteAccount},

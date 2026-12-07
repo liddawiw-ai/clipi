@@ -4,7 +4,7 @@ import {theme} from './ClipiTheme';
 import {ui} from './interface-language.mjs';
 import CopyableId from './CopyableId';
 
-export function ProfilePeople({kind,title,owner,request,onClose,onOpen,onMessage,blocked=[]}){
+export function ProfilePeople({kind,title,owner,request,onClose,onOpen,onMessage,blocked=[],embedded=false}){
   const [people,setPeople]=useState([]),[next,setNext]=useState(null);
   const [loading,setLoading]=useState(true),[error,setError]=useState('');
   const generation=useRef(0),pending=useRef(false);
@@ -26,31 +26,34 @@ export function ProfilePeople({kind,title,owner,request,onClose,onOpen,onMessage
     return ()=>{generation.current++;pending.current=false;};
   },[load]);
   const visible=people.filter(p=>!blocked.includes(p.uid));
-  return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-    <View style={s.backdrop}><View style={s.panel} accessibilityViewIsModal>
-      <View style={s.header}><Text accessibilityRole="header" style={s.title}>{title}</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('إغلاق')} onPress={onClose} style={s.action}><Text style={s.link}>×</Text></TouchableOpacity></View>
+  const content=<View style={embedded?s.embedded:s.panel} accessibilityViewIsModal={!embedded}>
+      {!embedded&&<View style={s.header}><Text accessibilityRole="header" style={s.title}>{title}</Text>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('إغلاق')} onPress={onClose} style={s.action}><Text style={s.link}>×</Text></TouchableOpacity></View>}
       <FlatList data={visible} keyExtractor={p=>p.uid} renderItem={({item})=>{
         const name=item.name||String(item.number||ui('مستخدم كليبي'));
         return <View style={s.row}><TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('فتح حساب')+' '+name}
-          style={s.person} onPress={()=>{onClose();onOpen({...item,name});}}>
+          style={s.person} onPress={()=>{if(!embedded)onClose();onOpen({...item,name});}}>
           {item.avatar?.startsWith('data:image/')?<Image source={{uri:item.avatar}} style={s.photo}/>:<Text style={s.icon}>{item.avatar||'👤'}</Text>}
           <View style={s.identity}>
             {item.name||item.number==null?<Text style={s.name}>{name}</Text>:<CopyableId id={item.number} style={s.name}/>}
             {item.number!=null&&item.name&&<CopyableId id={item.number} style={s.sub}>ID · {item.number}</CopyableId>}
           </View>
         </TouchableOpacity>{onMessage&&<TouchableOpacity accessibilityRole="button" style={s.action}
-          onPress={()=>{onClose();onMessage({...item,name});}}><Text style={s.link}>{ui('رسالة')}</Text></TouchableOpacity>}</View>;
+          onPress={()=>{if(!embedded)onClose();onMessage({...item,name});}}><Text style={s.link}>{ui('رسالة')}</Text></TouchableOpacity>}</View>;
       }} ListEmptyComponent={!loading&&!error&&!next?<Text style={s.status}>{ui('لا يوجد أشخاص في هذه القائمة بعد')}</Text>:null}
         ListFooterComponent={<>{loading&&<ActivityIndicator accessibilityLabel={ui('جارٍ التحميل')} color={theme.accent}/>}
           {!!error&&<Text accessibilityRole="alert" style={s.status}>{ui(error)}</Text>}
           {!loading&&(!!next||!!error)&&<TouchableOpacity accessibilityRole="button" style={s.action} onPress={()=>load(next||'')}>
             <Text style={s.link}>{ui(error?'إعادة المحاولة':'تحميل المزيد')}</Text></TouchableOpacity>}</>}/>
-    </View></View>
+    </View>;
+  if(embedded)return content;
+  return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+    <View style={s.backdrop}>{content}</View>
   </Modal>;
 }
 const s=StyleSheet.create({
   backdrop:{flex:1,justifyContent:'flex-end',backgroundColor:'rgba(0,0,0,0.42)'},
+  embedded:{flex:1,width:'100%',maxWidth:600,alignSelf:'center',paddingHorizontal:16},
   panel:{alignSelf:'center',width:'100%',maxWidth:600,height:'65%',backgroundColor:theme.paper,borderTopLeftRadius:20,borderTopRightRadius:20,padding:16},
   header:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderBottomWidth:1,borderColor:theme.line},
   title:{fontSize:20,fontWeight:'700',color:theme.ink},action:{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'},
