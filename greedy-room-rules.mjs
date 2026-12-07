@@ -9,6 +9,18 @@ export const roomWheelFoods = [
   ['🐟', 'سمك', 45],
 ];
 
+export const trainingWheelFoods = [
+  ['🍎', 'تفاح', 3],
+  ['🍇', 'عنب', 6],
+  ['🍌', 'موز', 3],
+  ['🍍', 'أناناس', 8],
+  ['🍊', 'برتقال', 3],
+  ['🍓', 'فراولة', 5],
+  ['🍉', 'بطيخ', 4],
+  ['🍒', 'كرز', 7],
+];
+export const trainingWheelAmounts = [10, 20, 50, 100];
+
 export const roomWheelFundingTarget = 200_000;
 export const roomWheelPrizeBudget = roomWheelFundingTarget * 4 / 5;
 

@@ -7,7 +7,7 @@ import {ClipiSearch,ActivityList} from './DiscoveryScreens';
 import {stopShortPlayback} from './short-playback.mjs';
 import {communityPath} from './community-path.mjs';
 import {createRoundClock} from './greedy-clock.mjs';
-import {roomWheelFoods, roomWheelPayout, roomWheelPrizeBudget, selectRoomWheelResult, wheelLandingAngle, wheelSectorAngle} from './greedy-room-rules.mjs';
+import {roomWheelFoods, trainingWheelFoods, trainingWheelAmounts, roomWheelPayout, roomWheelPrizeBudget, selectRoomWheelResult, wheelLandingAngle, wheelSectorAngle} from './greedy-room-rules.mjs';
 import {uiError,setInterfaceLanguage} from './interface-language.mjs';
 import {ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
 import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,RoomBans,FriendPicker,InviteInbox,MicFreedom} from './BroadcastFriends';
@@ -310,10 +310,14 @@ function RoomWheelFood({index,size}){
   </View>;
 }
 function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRestoreRoom,roomName,diamonds,onBet,onCredit,practice=false,walletWheel=false}){
+  const training=inRoom&&practice;
   const roomWheel=inRoom&&(practice||walletWheel);
-  const foods=roomWheel?roomWheelFoods:FOOD;
+  const foods=training?trainingWheelFoods:roomWheel?roomWheelFoods:FOOD;
   const clock=useRef(null);
-  if (!clock.current) clock.current=createRoundClock();
+  if(!clock.current){
+    const started=performance.now();
+    clock.current=training?{now:()=>performance.now()-started}:createRoundClock();
+  }
   const roundClock=clock.current;
   const [now,setNow]=useState(roundClock.now());
   const {height,width}=useWindowDimensions();
@@ -350,7 +354,7 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
     return ()=>clearInterval(tick);
   },[visible,roundClock,walletWheel]);
   useEffect(()=>{
-    if(!visible||walletWheel)return;
+    if(!visible||walletWheel||training)return;
     const controller=new AbortController();
     async function sample(){
       try{
@@ -365,7 +369,7 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
     sample();
     const interval=setInterval(sample,30000);
     return ()=>{controller.abort();clearInterval(interval)};
-  },[visible,roundClock,walletWheel]);
+  },[visible,roundClock,walletWheel,training]);
   useEffect(()=>{
     if(!visible||!walletWheel)return;
     const controller=new AbortController();
@@ -406,19 +410,21 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
   const state=globalRoundAt(now);
   const chosen=walletWheel?Object.fromEntries((walletRound?.bets??[]).filter(bet=>bet.round===state.round)
     .map(bet=>[bet.sector,bet.stake])):selection.round===state.round?selection.stakes:{};
+  const availablePoints=training?practicePoints:walletWheel?walletRound?.diamonds:null;
+  const canAfford=availablePoints===null||availablePoints===undefined||amount<=availablePoints;
   const canBet=state.betting&&(!walletWheel||walletRound?.round===state.round&&!wheelIssue&&!wheelBetPending);
   function outcomeFor(round){
     const {winner}=globalRoundAt(round*GLOBAL_ROUND_MS);
     const bets=roundBets.current;
     const stakes=bets.round===round?bets.stakes:{};
-    return roomWheel?selectRoomWheelResult(winner,stakes,roomWheelPrizeBudget):
+    return roomWheel&&!training?selectRoomWheelResult(winner,stakes,roomWheelPrizeBudget):
       {winner,payout:roomWheelPayout(stakes[winner]||0,foods[winner][2])};
   }
   const officialOutcome=walletRound?.outcomes.find(outcome=>outcome.round===state.round);
   const result=state.betting?null:walletWheel
     ?(officialOutcome?.winner>=0?officialOutcome:null):outcomeFor(state.round);
   const winner=result?.winner??null;
-  const payout=walletWheel&&winner!==null?roomWheelPayout(chosen[winner]||0,foods[winner][2]):0;
+  const payout=winner===null?0:walletWheel?roomWheelPayout(chosen[winner]||0,foods[winner][2]):training?result.payout:0;
   function settle(current){
     if(walletWheel)return;
     const bets=roundBets.current;
@@ -441,7 +447,7 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
   useEffect(()=>()=>settle(globalRoundAt(roundClock.now())),[]);
   const placingTrialBet=useRef(false);
   const choose=async i=>{
-    if(placingTrialBet.current||!canBet)return;
+    if(placingTrialBet.current||!canBet||!canAfford)return;
     const current=globalRoundAt(roundClock.now());
     if(!current.betting||current.round!==state.round)return;
     if(walletWheel){
@@ -506,17 +512,17 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
     ? appText('بانتظار نتيجة الجولة')
     : winner===null
     ? (isRTL()?'الجولة بلا فائز':'No winner this round')
-    : appText('الفائز: ')+appText(foods[winner][1])+' ×'+foods[winner][2]+(payout?' · +'+fmt(payout)+' 💎':'');
+    : appText('الفائز: ')+appText(foods[winner][1])+' ×'+foods[winner][2]+(payout?' · +'+fmt(payout)+(training?' 🎮':' 💎'):'');
   if(!visible)return null;
   const panel=<View testID="greedy-panel" style={[S.gameSheet,roomWheel&&S.roomWheelPanel,inRoom ? [S.roomGameLayer,{top:topEdge}] : {height:sheetHeight}]} accessibilityViewIsModal={!inRoom}>
         <View style={S.sheetHandle}/>
         <View style={S.gameBar}>
           <WindowControl icon="×" label={appText("إغلاق اللعبة")} onPress={onClose}/>
           <View style={S.gameHeading}>
-            <Text style={[S.gameTitle,roomWheel&&S.roomWheelLight]}>{roomWheel?roomWheelTitle(isRTL(),true):appText("Greedy Star")}</Text>
+            <Text style={[S.gameTitle,roomWheel&&S.roomWheelLight]}>{training?(isRTL()?'تدريب · عجلة الفواكه':'Practice · Fruit Wheel'):roomWheel?roomWheelTitle(isRTL(),true):appText("Greedy Star")}</Text>
             <Text style={[S.gameMeta,roomWheel&&S.roomWheelLight]} numberOfLines={1}>{roomName} · {label} · {state.remaining}{appText(" ث")}</Text>
           </View>
-          {!roomWheel&&onShop&&<Small title={appText("شراء الماس")} onPress={onShop}/>}<Text style={[S.gameBalance,roomWheel&&S.roomWheelLight]}>{walletWheel?'💎':'🎮'} {walletWheel?(walletRound?appText('ألماس تجريبي')+' · '+fmt(walletRound.diamonds):'—'):practice?appText("رصيد تجريبي")+' · '+fmt(practicePoints):fmt(diamonds)}</Text>
+          {!roomWheel&&onShop&&<Small title={appText("شراء الماس")} onPress={onShop}/>}<Text style={[S.gameBalance,roomWheel&&S.roomWheelLight]}>{walletWheel?'💎':'🎮'} {walletWheel?(walletRound?appText('ألماس تجريبي')+' · '+fmt(walletRound.diamonds):'—'):practice?(isRTL()?'نقاط التدريب':'Practice points')+' · '+fmt(practicePoints):fmt(diamonds)}</Text>
         </View>
         <ScrollView style={S.gameScroller} contentContainerStyle={S.gameWheelContent}>
           <View style={[S.starWheel,{width:size,height:size,direction:'ltr'}]}>
@@ -530,11 +536,11 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
               const stake=chosen[i]||0;
               return <View key={i} pointerEvents="box-none" style={[StyleSheet.absoluteFillObject,S.roomWheelCenterContent]}>
               <TouchableOpacity testID={roomWheel?'room-wheel-food-'+i:undefined} accessibilityRole="button"
-                accessibilityLabel={appText(food[1])+' ×'+food[2]+(stake?' · '+fmt(stake):'')} disabled={!canBet} onPress={()=>choose(i)}
+                accessibilityLabel={appText(food[1])+' ×'+food[2]+(stake?' · '+fmt(stake):'')} disabled={!canBet||!canAfford} onPress={()=>choose(i)}
                 style={[S.starFood,{position:'relative',width:foodSize,height:foodSize,borderRadius:foodSize/2,
                   transform:[{translateX:Math.cos(position)*radius},{translateY:Math.sin(position)*radius}]},
                   roomWheel?S.roomWheelFood:(state.phase==='result'&&winner===i||Boolean(stake))&&S.starFoodLit]}>
-                {roomWheel?<RoomWheelFood index={i} size={foodSize*.52}/>:<Text style={S.gameFood}>{food[0]}</Text>}
+                {roomWheel&&!training?<RoomWheelFood index={i} size={foodSize*.52}/>:<Text style={S.gameFood}>{food[0]}</Text>}
                 <Text style={S.starFoodLabel}>{roomWheel?'×'+food[2]:stake?fmt(stake)+' 💎':'×'+food[2]}</Text>
                 {roomWheel&&stake>0&&<Text testID={'room-wheel-stake-'+i} adjustsFontSizeToFit numberOfLines={1} style={S.roomWheelStake}>{fmt(stake)}</Text>}
               </TouchableOpacity>
@@ -562,25 +568,26 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
           {!!wheelIssue&&<Text style={S.roomWheelLight} accessibilityRole="alert">{wheelIssue}</Text>}
           <Text style={[S.gameMeta,roomWheel&&S.roomWheelLight]} accessibilityLiveRegion="polite">
             {wheelBetPending?appText('جارٍ تأكيد الرهان…'):state.phase==='result'?resultLabel:state.betting&&roomWheel?
-              (walletWheel?appText('اختر المبلغ واضغط على الصنف للعب بالألماس التجريبي.'):
-                isRTL()?'اختر المبلغ واضغط على الصنف · رصيد تجريبي':'Select an amount and tap a food · practice balance'):
+              (!canAfford?(isRTL()?'الرصيد أقل من المبلغ المختار.':'Your balance is below the selected amount.'):walletWheel?appText('اختر المبلغ واضغط على الصنف للعب بالألماس التجريبي.'):
+                isRTL()?'اختر نقاط التدريب واضغط على فاكهة':'Choose practice points and tap a fruit'):
               state.betting?appText('اختر حتى 6 خانات · ألماس تجريبي'):appText('العجلة تدور · المراهنة مغلقة')}
           </Text>
-          <View style={S.gameAmounts}>{[10,100,500,1000,10000].map(n=>
-            <TouchableOpacity key={n} accessibilityRole="button" accessibilityState={{disabled:!canBet,selected:amount===n}}
-              disabled={!canBet} onPress={()=>setAmount(n)} style={[S.gameAmount,amount===n&&S.gameAmountSelected]}>
+          <View style={S.gameAmounts}>{(training?trainingWheelAmounts:[10,100,500,1000,10000]).map(n=>{
+            const disabled=!canBet||(availablePoints!=null&&n>availablePoints);
+            return <TouchableOpacity key={n} accessibilityRole="button" accessibilityState={{disabled,selected:amount===n}}
+              disabled={disabled} onPress={()=>setAmount(n)} style={[S.gameAmount,amount===n&&S.gameAmountSelected,disabled&&{opacity:.55}]}>
               <Text style={S.gameAmountText} adjustsFontSizeToFit numberOfLines={1}>{fmt(n)}</Text>
-            </TouchableOpacity>)}</View>
+            </TouchableOpacity>})}</View>
           {walletWheel&&!!walletRound?.recentPlays?.length&&<View style={S.roomWheelHistory}>
             {walletRound.recentPlays.filter(play=>play.round!==state.round||!state.betting).slice(0,3).map(play=>
               <Text key={play.round} style={S.roomWheelLight}>
                 {'#'+play.round+' · '+fmt(play.stake)+' 💎 · '+(play.payout===null?appText('بانتظار نتيجة الجولة'):
-                  appText(foods[play.winner][1])+' · '+(play.payout?appText('المكسب')+' '+fmt(play.payout)+' 💎':appText('لم يفز رهانك')))}
+                  appText(foods[play.winner]?.[1]??'الجولة بلا فائز')+' · '+(play.payout?appText('المكسب')+' '+fmt(play.payout)+' 💎':appText('لم يفز رهانك')))}
               </Text>)}
           </View>}
           {roomWheel&&!walletWheel&&!!roundHistory.length&&<View style={S.roomWheelHistory}>
               <Text style={S.roomWheelLight}>{isRTL()?'آخر الجولات':'Recent rounds'}</Text>
-              {roundHistory.map(h=><RoomWheelFood key={h.round} index={h.winner} size={23}/>)}
+              {roundHistory.map(h=>training?<Text key={h.round}>{foods[h.winner][0]}</Text>:<RoomWheelFood key={h.round} index={h.winner} size={23}/>)}
             </View>}
         </View>
       </View>;
@@ -961,7 +968,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const [gamePanel,setGamePanel]=useState(null);
   const [micBottom,setMicBottom]=useState(0);
   const [roomHeight,setRoomHeight]=useState(0);
-  const gameVisible=gamePanel==='playing'&&!minimized;
+  const trainingGame=gamePanel==='training';
+  const gameVisible=(gamePanel==='playing'||trainingGame)&&!minimized;
   const pickerVisible=gamePanel==='picker'&&!minimized;
   const rememberMicBottom=({nativeEvent:{layout}})=>setMicBottom(Math.round(layout.y+layout.height));
   useEffect(()=>{
@@ -1494,7 +1502,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
             {!officialHelp&&!isHost&&!blocked.includes(room.ownerUid)&&<RoomOption title={appText('حظر المضيف')} onPress={()=>{closeRoomMenu();void blockUser(room.ownerUid)}}/>}
             {mediaControls&&<RoomOption title={mediaControls.micOn?appText("كتم الميكروفون"):appText("تشغيل الميكروفون")} disabled={mediaControls.busy||!!self?.muted||!!self?.videoMicLocked} onPress={mediaControls.mic}/>}
             <RoomOption title={speakerMuted?appText("تشغيل سماعة الغرفة"):appText("كتم سماعة الغرفة")} onPress={()=>setSpeakerMuted(value=>!value)}/>
-            {SHOW_GREEDY_STAR&&<RoomOption title={roomWheelTitle(locale==='ar',false)} onPress={()=>{closeRoomMenu();Keyboard.dismiss();setGiftOpen(false);setGamePanel('playing')}}/>}
+            {SHOW_GREEDY_STAR&&<RoomOption title={roomWheelTitle(locale==='ar',false)} onPress={()=>{closeRoomMenu();Keyboard.dismiss();setGiftOpen(false);setGamePanel('picker')}}/>}
             <RoomOption title={chatVisible?appText('إخفاء الدردشة'):appText('إظهار الدردشة')} onPress={()=>{setChatVisible(v=>!v);closeRoomMenu()}}/>
             <RoomOption title={appText("تصغير الغرفة")} onPress={()=>{closeRoomMenu();onMinimize()}}/>
             {canApprove&&(audio||requests.length>0)&&<RoomOption title={(stagePanelVisible?appText('إخفاء طلبات المقاعد'):appText('طلبات المقاعد'))+' ('+requests.length+')'} onPress={()=>{closeRoomMenu();setStagePanelVisible(value=>!value)}}/>}
@@ -1720,18 +1728,26 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {pickerVisible&&<View style={[S.gameSheet,S.roomGamesPicker]}>
       <View style={S.gameBar}><WindowControl icon="×" label={appText("إغلاق")} onPress={()=>setGamePanel('closed')}/>
         <Text accessibilityRole="header" style={S.gameTitle}>{appText("ألعاب")}</Text></View>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText("Greedy Star")} style={S.gameChoice} onPress={()=>setGamePanel('playing')}>
-        <Image accessible={false} source={greedyStarCover} resizeMode="cover" style={S.gameCover}/>
-        <Text style={S.gameCaption}>{roomWheelTitle(locale==='ar',false)}</Text>
-      </TouchableOpacity>
+      <View style={S.gameModes}>
+        <TouchableOpacity accessibilityRole="button" style={S.gameChoice} onPress={()=>setGamePanel('training')}>
+          <Text style={S.gameModeIcon} accessibilityElementsHidden>🍎</Text>
+          <Text style={S.gameCaption}>{locale==='ar'?'تدريب':'Practice'}</Text>
+          <Text style={S.gameCaption}>{locale==='ar'?'عجلة الفواكه · نقاط تدريب':'Fruit Wheel · practice points'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" style={S.gameChoice} onPress={()=>setGamePanel('playing')}>
+          <Image accessible={false} source={greedyStarCover} resizeMode="cover" style={S.gameCover}/>
+          <Text style={S.gameCaption}>{locale==='ar'?'لعب فعلي':'Live Game'}</Text>
+          <Text style={S.gameCaption}>{locale==='ar'?'عجلة الخضار · ألماس تجريبي':'Vegetable Wheel · trial diamonds'}</Text>
+        </TouchableOpacity>
+      </View>
       {audio&&isHost&&!officialHelp&&<RoomOption title={appText('نوع الغرفة')} onPress={()=>{setGamePanel('closed');setRoomMenu('roomGames')}}/>}
     </View>}
-    {gamePanel!==null&&<GlobalGreedyPreview visible={gameVisible} inRoom
+    {gameVisible&&<GlobalGreedyPreview key={gamePanel} visible inRoom practice={trainingGame}
       topEdge={(audio?micBottom:Math.max(micBottom,Math.round(roomHeight*.42)))+8}
-      roomName={room.name} walletWheel={ANDROID_TRIAL_DIAMONDS}
+      roomName={room.name} walletWheel={!trainingGame&&ANDROID_TRIAL_DIAMONDS}
       diamonds={ANDROID_TRIAL_DIAMONDS?undefined:diamonds}
       onBet={ANDROID_TRIAL_DIAMONDS?undefined:onBet}
-      onCredit={ANDROID_TRIAL_DIAMONDS?undefined:onCredit} onClose={()=>setGamePanel('closed')}/>}
+      onCredit={ANDROID_TRIAL_DIAMONDS?undefined:onCredit} onClose={()=>setGamePanel('picker')}/>}
   </KeyboardAvoidingView>;
 }
 
@@ -3144,8 +3160,10 @@ const S=StyleSheet.create({
   roomGameLayer:{position:'absolute',left:0,right:0,bottom:0,zIndex:30,elevation:10,overflow:'hidden'},
   roomGamesPicker:{position:'absolute',left:0,right:0,bottom:0,zIndex:30,elevation:10,paddingTop:6,backgroundColor:'#fff',borderColor:theme.line},
   gameThumbnail:{width:40,height:40,borderRadius:20},
-  gameChoice:{alignSelf:'flex-start',alignItems:'center',gap:6,padding:4,marginVertical:8},
-  gameCover:{width:100,height:100,borderRadius:14},gameCaption:{fontSize:15,fontWeight:'700',color:'#402510',textAlign:'center'},
+  gameModes:{flexDirection:'row',gap:8},
+  gameChoice:{flex:1,alignItems:'center',gap:5,padding:4,marginVertical:8},
+  gameModeIcon:{height:65,fontSize:44,textAlignVertical:'center'},
+  gameCover:{width:65,height:65,borderRadius:14},gameCaption:{fontSize:15,fontWeight:'700',color:'#402510',textAlign:'center'},
   gameOverlay:{flex:1,justifyContent:'flex-end',backgroundColor:theme.scrim},
   gameSheet:{backgroundColor:'#fff',borderTopLeftRadius:26,borderTopRightRadius:26,borderWidth:1,borderColor:theme.line,paddingHorizontal:12,paddingBottom:Platform.OS==='ios'?22:8},
   sheetHandle:{alignSelf:'center',width:34,height:4,borderRadius:3,backgroundColor:theme.paper,marginVertical:5},

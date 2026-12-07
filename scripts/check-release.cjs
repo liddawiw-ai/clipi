@@ -70,9 +70,12 @@ assert(source.includes('مركبة فضائية')&&source.includes('رولز ر�
 assert(tray.includes('Boolean(selected && !pending)'), 'Gift selection must enable the send action');
 assert(source.includes('if(!recipientReady)')&&source.includes("membership.act('paidGift'"), 'Room sends still need an eligible recipient');
 assert(source.includes('ANDROID_TRIAL_DIAMONDS=DIRECT_ANDROID||PLAY_STORE_TEST')&&
-  source.includes('walletWheel={ANDROID_TRIAL_DIAMONDS}')&&source.includes('onBet={ANDROID_TRIAL_DIAMONDS?undefined:onBet}')&&
+  source.includes('walletWheel={!trainingGame&&ANDROID_TRIAL_DIAMONDS}')&&source.includes('onBet={ANDROID_TRIAL_DIAMONDS?undefined:onBet}')&&
   source.includes('onCredit={ANDROID_TRIAL_DIAMONDS?undefined:onCredit}')&&source.includes("membership.act('phoneTrialGift'"),
   'Android trial wheel and trial gifts must use the server trial ledger');
+assert(source.includes('practice={trainingGame}')&&source.includes('if(!visible||walletWheel||training)return')&&
+  source.includes('creditRef.current=practice?changePracticeBalance:onCredit'),
+  'Training must use local points and skip the room server clock');
 const score=fs.readFileSync('giftScores.js','utf8');
 const catalog=JSON.parse(source.match(/const GIFTS=(.*?);\n/)[1]);
 for(const [,name] of catalog)assert(score.includes("'"+name+"':"),'Missing gift score: '+name);
