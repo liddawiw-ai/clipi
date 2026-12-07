@@ -1,4 +1,4 @@
-name: Update Clipi Android 66 profile and wallet navigation
+name: Update Clipi Android 66 live policy notice
 on:
   push:
     branches: ['release/android-66-photo-upload']
@@ -6,7 +6,7 @@ on:
   workflow_dispatch: {}
 jobs:
   publish_android:
-    name: Publish Android 66 profile and wallet navigation update
+    name: Publish Android 66 live policy notice update
     type: update
     environment: production
     env:
