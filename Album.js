@@ -2,21 +2,28 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Image,PanResponder,Pressable,StyleSheet,Text,View} from 'react-native';
 import {ui} from './interface-language.mjs';
 import {nonce} from './ShortMedia';
+import {PhotoCaption} from './PhotoCaption';
 
-export function Overlay({text,timed=false}){
-  return text?<View pointerEvents="none" style={[s.overlay,timed&&s.timed]}><Text style={s.words}>{text}</Text></View>:null;
+export function Overlay({text,timed=false,unshaded=false}){
+  return text?<View pointerEvents="none" style={[s.overlay,timed&&s.timed]}><Text style={[s.words,unshaded&&{backgroundColor:'transparent'}]}>{text}</Text></View>:null;
 }
-export function Album({count,uri,notes,index,setIndex,onSeen,onDismiss}){
+export function Album({count,uri,notes,index,setIndex,onSeen,onDismiss,photoCaption,onCaptionMove}){
   const latest=useRef();latest.current={index,count,setIndex};
-  const [width,setWidth]=useState(0);
+  const [{width,height},setSize]=useState({width:0,height:0});
   const swipe=useRef(PanResponder.create({
     onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dx)>12&&Math.abs(g.dx)>Math.abs(g.dy)*1.4,
     onPanResponderRelease:(_,g)=>{const v=latest.current;if(Math.abs(g.dx)>30)v.setIndex(Math.max(0,Math.min(v.count-1,v.index+(g.dx<0?1:-1))));}
   })).current;
-  return <View style={StyleSheet.absoluteFill} {...swipe.panHandlers} onLayout={e=>setWidth(e.nativeEvent.layout.width)}>
-    <Image key={uri} resizeMode="contain" source={{uri}} onLoad={()=>onSeen?.(index)} style={StyleSheet.absoluteFill} accessibilityLabel={ui('صورة')+' '+(index+1)}/>
+  const frameWidth=Math.min(width,height*9/16);
+  const frameHeight=frameWidth*16/9;
+  const photo=<Image key={uri} resizeMode="contain" source={{uri}} onLoad={()=>onSeen?.(index)} style={StyleSheet.absoluteFill} accessibilityLabel={ui('صورة')+' '+(index+1)}/>;
+  const frame={position:'absolute',width:frameWidth,height:frameHeight,left:(width-frameWidth)/2,top:(height-frameHeight)/2};
+  return <View style={StyleSheet.absoluteFill} {...swipe.panHandlers} onLayout={e=>{const {width,height}=e.nativeEvent.layout;setSize({width,height});}}>
+    {photoCaption?<View style={frame}>{photo}</View>:photo}
     {onDismiss&&<Pressable accessibilityRole="button" accessibilityLabel={ui('الرجوع من المعاينة')} style={StyleSheet.absoluteFillObject} onPress={onDismiss}/>}
-    <Overlay text={notes?.[index]}/>
+    {photoCaption?<View pointerEvents="box-none" style={frame}>
+      <PhotoCaption key={index} text={notes?.[index]} caption={photoCaption} width={frameWidth} height={frameHeight} onMove={onCaptionMove}/>
+    </View>:<Overlay text={notes?.[index]}/>}
     {count>1&&<View style={[s.pager,{left:Math.max(8,(width-144)/2)}]}>
       <Pressable accessibilityRole="button" accessibilityLabel={ui('الصورة السابقة')} disabled={index===0} onPress={()=>setIndex(index-1)} style={s.arrow}><Text style={s.num}>‹</Text></Pressable>
       <Text style={s.num}>{index+1} / {count}</Text>

@@ -67,7 +67,7 @@ export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRes
   return <View style={s.screen} {...swipe.panHandlers}>
     <CaptureDevice control={control} mode={mode} facing={facing} muted={muted} torch={torch}
       onState={patch=>setDevice(d=>({...d,...patch}))} onReady={deliver} onError={setError}/>
-    {!!text&&!writing&&<Overlay text={text}/>}
+    {!!text&&!writing&&<Overlay text={text} unshaded={photo}/>}
     <View style={s.top} pointerEvents="box-none">
       <CameraTool icon="×" label="رجوع" onPress={onClose} disabled={unavailable}/>
       {!photo&&<Text style={s.clock}>{device.recording?'●  ':''}{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')} / 3:00</Text>}

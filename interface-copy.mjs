@@ -1,5 +1,13 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "تظليل النص": "Text background",
+  "حجم الخط": "Font size",
+  "نوع الخط": "Font style",
+  "عادي": "Regular",
+  "عريض": "Bold",
+  "كلاسيكي": "Classic",
+  "ثابت العرض": "Monospace",
+  "اسحب النص على الصورة بعد الضغط على تم": "Tap Done, then drag the text on the photo",
   "لا يمكن طرد أو حظر مالك التطبيق أو مشرف عيّنه المالك من الغرفة.": "The app owner and owner-appointed supervisors cannot be removed or banned from the room.",
   "الميكروفون مشغول بمشارك محمي.": "This microphone is occupied by a protected participant.",
   "نسخ المعرّف": "Copy ID",

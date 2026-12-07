@@ -6,6 +6,7 @@ import AndroidTrimTimeline from './AndroidTrimTimeline';
 import AndroidCameraEffects,{cameraEffectsAvailable} from './AndroidCameraEffects';
 import {CameraTool,CameraTextEditor} from './CaptureTools';
 import {Album,Overlay} from './Album';
+import {defaultPhotoCaption} from './PhotoCaption';
 import {Player,releaseDraft,uploadFile} from './ShortMedia';
 import {editPhoto,trimVideo,releaseEditedVideo} from './ShortEdits';
 import {useShortPlayback} from './useShortPlayback';
@@ -18,6 +19,7 @@ import {requireOptionalNativeModule} from 'expo-modules-core';
 import * as FS from 'expo-file-system';
 
 const albumExporter=Platform.OS==='android'?requireOptionalNativeModule('ClipiVideoExport'):null;
+const styledAlbumAvailable=typeof albumExporter?.exportStyledAlbum==='function';
 
 function Action({label,onPress,disabled,primary}){
   return <Pressable accessibilityRole="button" accessibilityLabel={ui(label)} disabled={disabled} onPress={onPress}
@@ -26,6 +28,7 @@ function Action({label,onPress,disabled,primary}){
 export default function PostComposer({endpoint,request,getToken,onDone,onClose,viewer}){
   const [draft,setDraft]=useState(null),[studio,setStudio]=useState(true),[ready,setReady]=useState(false);
   const [title,setTitle]=useState(''),[overlay,setOverlay]=useState(''),[notes,setNotes]=useState([]),[index,setIndex]=useState(0);
+  const [photoCaptions,setPhotoCaptions]=useState([]);
   const [cues,setCues]=useState([]),[cue,setCue]=useState(null),[accepted,setAccepted]=useState(false),[muted,setMuted]=useState(true);
   const [effects,setEffects]=useState(null);
   const [posting,setPosting]=useState(false),[trimPreview,setTrimPreview]=useState(false);
@@ -36,6 +39,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   const studioBack=useRef(null);
   const musicPreview=musicFile||musicSource(endpoint,music);
   const photos=draft?.photos,editable=!busy&&!job.current,playback=useShortPlayback(draft?.uri,!!draft?.uri&&!studio&&!cue&&!policy&&!writing&&(!trim||trimPreview)&&!musicOpen&&!effects);
+  const photoCaption=photos&&styledAlbumAvailable?(photoCaptions[index]||defaultPhotoCaption):null;
   const timedText=useShortCaption(player,cues,!!draft?.uri&&!studio);
   useEffect(()=>()=>{if(draft?.uri){releaseDraft(draft);releaseEditedVideo(draft.uri);}},[draft]);
   useEffect(()=>{
@@ -43,7 +47,9 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     if(uid)readShortDraft(uid).then(saved=>{
       if(!current){if(saved?.draft?.uri)releaseDraft(saved.draft);return;}
       if(saved){setDraft(saved.draft);cached.current=saved.draft;job.current=saved.job||null;setPosting(!!saved.job);setPosting(!!saved.job);
-        setTitle(saved.title||'');setOverlay(saved.overlay||'');setNotes(saved.notes||[]);setCues(saved.cues||[]);setCue(saved.cue||null);setAccepted(!!saved.accepted);setMusic(saved.music??null);setMusicFile(saved.musicFile);}
+        setTitle(saved.title||'');setOverlay(saved.overlay||'');setNotes(saved.draft.photos?.map((_,i)=>saved.notes?.[i]||'')||[]);
+        setPhotoCaptions(saved.draft.photos?.map((_,i)=>saved.photoCaptions?.[i]||defaultPhotoCaption)||[]);
+        setCues(saved.cues||[]);setCue(saved.cue||null);setAccepted(!!saved.accepted);setMusic(saved.music??null);setMusicFile(saved.musicFile);}
     }).catch(()=>{if(current)setNotice(ui('تعذّرت قراءة المسودة المحلية'));}).finally(()=>{if(current)setReady(true);});
     else setReady(true);
     return ()=>{current=false;life.current=false;};
@@ -53,21 +59,27 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     const duration=media.duration;
     setTrim(Platform.OS==='android'&&duration>=.2?{start:0,end:Math.min(180,duration),duration}:null);
     job.current=null;cached.current=null;setDraft(media);setStudio(false);setTitle('');setOverlay(media.photos?'':initialText);setNotes(media.photos?.map((_,i)=>i===0?initialText:'')||[]);
+    setPhotoCaptions(media.photos?.map(()=>defaultPhotoCaption)||[]);
     setMusic(null);setMusicFile(null);setMusicMuted(false);setIndex(0);setCues([]);setCue(null);setAccepted(false);setNotice('');
   }
   function changeText(value){
     if(photos)setNotes(prev=>prev.map((note,i)=>i===index?value:note));
     else setOverlay(value);
   }
+  function changePhotoCaption(patch){
+    setPhotoCaptions(previous=>previous.map((caption,i)=>i===index?{...caption,...patch}:caption));
+  }
   function changeOrder(step){
     if(!editable)return;
-    const next=index+step,images=photos.slice(),text=notes.slice();
+    const next=index+step,images=photos.slice(),text=notes.slice(),captions=photoCaptions.slice();
     [images[index],images[next]]=[images[next],images[index]];[text[index],text[next]]=[text[next],text[index]];
-    cached.current=null;setDraft({photos:images});setNotes(text);setIndex(next);
+    [captions[index],captions[next]]=[captions[next],captions[index]];
+    cached.current=null;setDraft({photos:images});setNotes(text);setPhotoCaptions(captions);setIndex(next);
   }
   function removePhoto(){
     if(!editable||photos.length<=1)return;
-    cached.current=null;setDraft({photos:photos.filter((_,i)=>i!==index)});setNotes(notes.filter((_,i)=>i!==index));setIndex(Math.min(index,photos.length-2));
+    cached.current=null;setDraft({photos:photos.filter((_,i)=>i!==index)});setNotes(notes.filter((_,i)=>i!==index));
+    setPhotoCaptions(photoCaptions.filter((_,i)=>i!==index));setIndex(Math.min(index,photos.length-2));
   }
   function editSelectedPhoto(edit){
     if(!editable)return;
@@ -128,7 +140,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     return [...cues.filter(c=>c.at!==cue.at),{at:cue.at,text:cue.text.trim()}].sort((a,b)=>a.at-b.at);
   }
   async function save(attempted,finalCues=cues){
-    cached.current=await saveShortDraft(uid,cached.current||draft,{title,cues:finalCues,cue:attempted?null:cue,overlay,notes,music,musicFile,accepted,job:job.current,attempted});
+    cached.current=await saveShortDraft(uid,cached.current||draft,{title,cues:finalCues,cue:attempted?null:cue,overlay,notes,photoCaptions,music,musicFile,accepted,job:job.current,attempted});
   }
   async function perform(action,errorLabel='تعذّر نشر المنشور. أعد المحاولة.'){
     if(lock.current)return;
@@ -163,7 +175,12 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       const soundtrack=musicPreview;
       let rendered;
       try{
-        if(encodedAlbum)rendered=await albumExporter.exportAlbum(photos,notes,soundtrack);
+        if(encodedAlbum){
+          const captions=photos.map((_,i)=>notes[i]||'');
+          rendered=styledAlbumAvailable
+            ?await albumExporter.exportStyledAlbum(photos,captions.map((text,i)=>JSON.stringify({...defaultPhotoCaption,...photoCaptions[i],text})),soundtrack)
+            :await albumExporter.exportAlbum(photos,captions,soundtrack);
+        }
         if(!job.current)job.current=(await request('/account-number',{
           op:'shortPrepare',title,cues:finalCues,overlay,photos:photos&&!encodedAlbum?notes:null,
           music:encodedAlbum?null:music,profile:await shortProfile(viewer)
@@ -227,7 +244,9 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
         closeTrim();setPosting(true);setNotice('');
       }}/>}
     </View>
-    <View style={[s.preview,posting&&s.postPreview]}>{photos?<Album count={photos.length} uri={'data:image/jpeg;base64,'+photos[index]} notes={notes} index={index} setIndex={setIndex} onDismiss={editable&&!crop?()=>setStudio(true):undefined}/>:
+    <View style={[s.preview,posting&&s.postPreview]}>{photos?<Album count={photos.length} uri={'data:image/jpeg;base64,'+photos[index]} notes={notes} index={index} setIndex={setIndex}
+      photoCaption={photoCaption} onCaptionMove={editable&&photoCaption&&!posting&&!writing?changePhotoCaption:undefined}
+      onDismiss={editable&&!crop?()=>setStudio(true):undefined}/>:
       <><Player playback={playback} source={draft.uri} muted={muted} fit="contain" playerRef={player} onMuteRequired={setMuted}/><Overlay text={overlay}/><Overlay text={cue?.text||timedText} timed/>
         <View style={s.audio}><Action label={muted?'تشغيل الصوت':'كتم الصوت'} onPress={()=>setMuted(!muted)}/></View></>}
       {!posting&&<View style={s.typeTool}><CameraTool icon="T" label="الكتابة على الشاشة" onPress={()=>setWriting(true)} disabled={!editable||!!trim}/></View>}
@@ -282,7 +301,8 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       </>}
       {!posting&&!!notice&&<Text accessibilityLiveRegion="polite" style={s.label}>{notice}</Text>}
     </ScrollView>{writing&&<CameraTextEditor label={photos?'النص على الصورة':'النص على الفيديو'}
-      value={photos?(notes[index]||''):overlay} onChange={changeText} onDone={()=>setWriting(false)}/>}
+      value={photos?(notes[index]||''):overlay} onChange={changeText} onDone={()=>setWriting(false)}
+      photoCaption={photoCaption} onCaptionChange={changePhotoCaption}/>}
     {policy&&<PolicyModal page={policy} endpoint={endpoint} onClose={()=>setPolicy(null)}/>}</View>;
 
 }
