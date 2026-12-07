@@ -6,7 +6,7 @@ import {interfaceLocale,isRTL,ui as t} from './interface-language.mjs';
 
 const shortcuts=[
   ['store','المتجر','▦'],['inventory','الحقيبة','▣'],['vipBenefits','VIP','♛'],['profileBadges','شاراتي','✦'],
-  ['profileFamily','العائلة','⌂'],['myAgency','وكالتي','◇'],['profileMoments','لحظاتي','▸'],
+  ['profileFamily','العائلة','⌂'],['myAgency','وكالتي','◇'],['agencies','الوكالات','♧'],['profileMoments','لحظاتي','▸'],
 ];
 const activities=[
   ['profileGames','الألعاب'],['profileFriends','الأصدقاء'],['profileDaily','المكافأة اليومية'],['profileGifts','جدار الهدايا'],
@@ -45,7 +45,6 @@ export default function ClipiProfileMenu({balance,onNavigate,adminItems=[]}){
           <Text accessible={false} style={[s.icon,{backgroundColor:index?theme.sand:theme.mint}]}>{icon}</Text>
           <Text style={s.label}>{t(label)}</Text>
         </Pressable>)}
-        {row.length<4&&<View style={s.tile}/>}
       </View>)}
     </View>
     <HubRows items={rows(activities)}/>

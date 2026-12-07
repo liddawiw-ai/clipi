@@ -2704,7 +2704,7 @@ export default function App(){
       {id:'inbox',icon:'✉',label:appText('الرسائل')},
       {id:'profile',icon:'◎',label:appText('حسابي')}
     ];
-    const current=(page.startsWith('profile')||['accountSettings','accountLanguage','earningsWallet','myAgency','inventory','vipBenefits','store','hostCenter'].includes(page))?'profile':page==='conversation'?'inbox':page;
+    const current=(page.startsWith('profile')||page.startsWith('hostReport:')||['accountSettings','accountLanguage','earningsWallet','myAgency','agencies','liveHostAgencies','rechargeAgentAccess','inventory','vipBenefits','store','hostCenter'].includes(page))?'profile':page==='conversation'?'inbox':page;
     return <ClipiDock items={items} page={current} onNavigate={destination=>{
       if(destination==='home'||destination==='rooms'){setDiscoveryFilter('all');setRoomSearch('')}
       if(destination==='create'){stopShortPlayback();Keyboard.dismiss();setUploadOpen(true);return}
@@ -3017,7 +3017,9 @@ export default function App(){
   </HubScreen>;
   if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:back}} dock={nav()}><ProfileGames key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
   if(page==='myAgency')return <HubScreen title={appText('وكالتي')} action={{label:menu.back,onPress:back}} dock={nav()}>
-    <MyAgencyScreen key={user.uid} request={supportRequest} onReport={Platform.OS==='android'?section=>go('hostReport:'+section):undefined}/>
+    <RoomFailureBoundary key={user.uid} label={appText('وكالتي')}>
+      <MyAgencyScreen request={supportRequest} onReport={Platform.OS==='android'?section=>go('hostReport:'+section):undefined}/>
+    </RoomFailureBoundary>
   </HubScreen>;
   if(page==='agencies'||(page==='liveHostAgencies'&&canOpenOwnerAgencies)){
     const index=page==='agencies';
@@ -3028,12 +3030,14 @@ export default function App(){
     return <HubScreen title={index?menu.agencies:appText('وكالات البث المباشر')}
       action={{label:menu.back,onPress:back}} dock={nav()}>
       {index&&<HubRows items={[{label:appText('وكالتي'),onPress:()=>go('myAgency')}]}/>}
-      <AgencyScreen key={user.uid+page} request={mediaRequest} ownerActions={index?(
-        <HubRows items={[
-          {label:appText('وكالات البث المباشر'),onPress:()=>openOwnerAgency('liveHostAgencies')},
-          {label:appText('وكلاء شحن الألماس'),onPress:()=>openOwnerAgency('rechargeAgentAccess')},
-        ]}/>
-      ):null}/>
+      <RoomFailureBoundary key={user.uid+page} label={menu.agencies}>
+        <AgencyScreen request={mediaRequest} ownerActions={index?(
+          <HubRows items={[
+            {label:appText('وكالات البث المباشر'),onPress:()=>openOwnerAgency('liveHostAgencies')},
+            {label:appText('وكلاء شحن الألماس'),onPress:()=>openOwnerAgency('rechargeAgentAccess')},
+          ]}/>
+        ):null}/>
+      </RoomFailureBoundary>
     </HubScreen>;
   }
   const profilePages={
@@ -3089,11 +3093,13 @@ export default function App(){
     action={{label:menu.settings,onPress:()=>go('accountSettings')}} dock={nav()}>
     <AccountHub onPhoto={pickAccountPhoto} photoLabel={appText('اختيار صورة من الاستوديو')} name={name||user.displayName}
       avatar={avatar} number={visibleNumber?.number||supervision?.number} socialProfile={socialProfile(user.uid)} copy={menu}/>
-    <ProfileCommunity key={user.uid} page="profileShowcase" request={supportRequest} uid={user.uid}/>
+    <RoomFailureBoundary key={user.uid} label={appText('الشارات')}>
+      <ProfileCommunity page="profileShowcase" request={supportRequest} uid={user.uid}/>
+    </RoomFailureBoundary>
     <HubRows items={[{label:appText('تفاصيل الملف الشخصي'),onPress:()=>go('profileDetails')}]}/>
     <ClipiProfileMenu balance={funded?.diamonds} onNavigate={profileNavigate} adminItems={[
       ...(supervision?.manage||supervision?.supervise?[{label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف'),onPress:()=>go('supervisors')}]:[]),
-      ...(supervision?.manage?[{label:appText('شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')},{label:menu.agencies,onPress:()=>go('agencies')}]:[]),
+      ...(supervision?.manage?[{label:appText('شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')}]:[]),
       ...(DIRECT_ANDROID&&supervision?.rechargeAgent?[{label:appText('شحن الألماس للزبائن'),onPress:()=>go('rechargeAgentTransfer')}]:[]),
     ]}/>
   </HubScreen>;

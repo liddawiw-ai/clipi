@@ -141,7 +141,8 @@ export default function ProfileCommunity({page,request,uid,owner,isOwn=true,room
     }catch(cause){if(active.current)setError(uiError(cause));}
     finally{lock.current=false;if(active.current)setBusy(false);}
   }
-  if(page==='profileShowcase')return data?.featured.length?<BadgeStrip items={data.featured.filter(id=>badges[id])}/>:null;
+  if(page==='profileShowcase')return Array.isArray(data?.featured)&&data.featured.length
+    ? <BadgeStrip items={data.featured.filter(id=>badges[id])}/> : null;
   return <View style={s.body}>
     {!!error&&<><Note>{error}</Note><Action label="إعادة المحاولة" press={()=>refresh(value=>value+1)}/></>}
     {!data&&!error&&<Note>{t('جارٍ التحميل…')}</Note>}
