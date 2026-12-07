@@ -2753,8 +2753,6 @@ export default function App(){
   if(registrationAge.form)return registrationAge.form;
   if(page==='loading'||(!user&&!['login','verify'].includes(page)))return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>{appText("Clipi · تحميل الحساب...")}</Text></View>;
   if(page==='diamondShop'){
-    if(PLAY_STORE_TEST)return layout(appText('شراء الماس'),
-      <Text style={S.muted}>{appText('شراء الألماس غير متاح في النسخة التجريبية.')}</Text>,back);
     const config=Constants.expoConfig?.extra;
     const iosPreview=Platform.OS==='ios'&&config?.internalIosCheckout===true;
     const directAndroid=Platform.OS==='android'&&config?.internalAndroidApk===true;
