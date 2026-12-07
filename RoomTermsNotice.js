@@ -1,21 +1,31 @@
 import React from 'react';
-import {StyleSheet,Text,TouchableOpacity,View} from 'react-native';
+import {StyleSheet,Text,View} from 'react-native';
 
-export function RoomTermsNotice({onRead}){
-  return <View pointerEvents="box-none" style={styles.position}>
-    <TouchableOpacity testID="room-guidelines" accessibilityRole="link"
-      accessibilityLabel="Terms of Service · شروط الخدمة" onPress={()=>onRead('terms')} style={styles.link}>
-      <Text style={[styles.text,styles.english]}>Terms of Service</Text>
-      <Text style={[styles.text,styles.arabic]}>شروط الخدمة</Text>
-    </TouchableOpacity>
+export function RoomTermsNotice({onRead,obscured}){
+  if(obscured)return null;
+  return <View pointerEvents="box-none" testID="room-guidelines" style={styles.position}>
+    <View pointerEvents="box-none" style={styles.notice}>
+      <Text style={styles.english}>
+        <Text accessibilityRole="link" onPress={()=>onRead('terms')} style={styles.heading}>Terms of Service</Text>
+        {'\n'}Respect participants and share only what you have permission to broadcast.
+        {'\n'}<Text accessibilityRole="link" onPress={()=>onRead('privacy')} style={styles.heading}>Privacy Policy</Text>
+        {'\n'}LiveKit carries the audio and video you choose to share. Clipi processes room activity and chat.
+      </Text>
+      <Text style={styles.arabic}>
+        <Text accessibilityRole="link" onPress={()=>onRead('terms')} style={styles.heading}>شروط الخدمة</Text>
+        {'\n'}احترم المشاركين وشارك فقط ما تملك إذنًا ببثّه.
+        {'\n'}<Text accessibilityRole="link" onPress={()=>onRead('privacy')} style={styles.heading}>سياسة الخصوصية</Text>
+        {'\n'}ينقل LiveKit الصوت والفيديو اللذين تختار مشاركتهما. ويعالج كليبي نشاط الغرف ورسائل الدردشة.
+      </Text>
+    </View>
   </View>;
 }
 
+const language={color:'#fff',fontSize:13,lineHeight:18,fontWeight:'600',textAlign:'center'};
 const styles=StyleSheet.create({
-  position:{position:'absolute',top:'54%',left:0,right:0,alignItems:'center'},
-  link:{minHeight:44,justifyContent:'center',paddingHorizontal:14,paddingVertical:4},
-  text:{color:'#fff',fontSize:16,fontWeight:'800',textAlign:'center',textDecorationLine:'underline',
-    textShadowColor:'#000',textShadowOffset:{width:0,height:1},textShadowRadius:5},
-  english:{writingDirection:'ltr'},
-  arabic:{writingDirection:'rtl'},
+  position:{position:'absolute',top:'52%',left:12,right:12,alignItems:'center',zIndex:3},
+  notice:{width:'100%',maxWidth:440,paddingHorizontal:10,paddingVertical:6,borderRadius:8,backgroundColor:'rgba(0,0,0,0.72)'},
+  heading:{fontSize:14,fontWeight:'800',textDecorationLine:'underline'},
+  english:{...language,writingDirection:'ltr'},
+  arabic:{...language,writingDirection:'rtl',marginTop:5},
 });

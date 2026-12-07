@@ -1,0 +1,16 @@
+name: Update Clipi Android 66 live rooms
+on:
+  push:
+    branches: ['release/android-66-photo-upload']
+    paths: ['.eas/workflows/update-android-66-live-room.yml']
+  workflow_dispatch: {}
+jobs:
+  publish_android:
+    name: Publish Android 66 live room update
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+    params:
+      platform: android
+      channel: production
