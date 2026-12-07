@@ -380,6 +380,8 @@ export default {
       if(typeof input?.op==='string'&&input.op.startsWith('agency'))return agencyAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       if(input?.op==='shortDelete')return deleteShort(qAccount,uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA);
       if(typeof input?.op==='string'&&input.op.startsWith('short'))return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile);
+      if(input?.op==='externalStoreAccount'&&input.store==='PLAY_STORE'&&!mobile)
+        return json({error:'الشراء عبر Google Play متاح في تطبيق أندرويد'},403);
       if(['externalCreate','externalOrders','externalStoreAccount'].includes(input?.op))return accountCheckout(env,uid,input,new URL(request.url).origin);
       if(['caseCreate','caseList','caseQueue','caseReviewed','caseReply','caseDecision','caseLift'].includes(input?.op)){
         const readLegacy=async(room,id,reportedUid)=>{

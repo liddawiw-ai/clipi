@@ -1,6 +1,11 @@
 import {boundedRequestText,RequestBodyTooLarge} from './http-safety.mjs';
 import {roomStore} from './room-controls.mjs';
 const multipliers=[1,2,5,10,20,50,100];
+const playDiamonds=[670,3350,6700,20100,40200,67000];
+function playBillingReady(env){
+  return env.PI_GIFTS_NETWORK==='mainnet'&&env.RC_PLAY_CHECKOUT_ENABLED==='true'&&
+    !!env.RC_ANDROID_APP_ID&&!!env.RC_WEBHOOK_SECRET&&/^goog_[a-zA-Z0-9]+$/.test(env.RC_GOOGLE_PUBLIC_KEY||'');
+}
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 const cannot=(message,status=409)=>Object.assign(new Error(message),{status});
@@ -78,7 +83,8 @@ export async function accountCheckout(env,uid,input,origin){
   const q=await store(env);
   if(input.op==='externalStoreAccount'){
    const app={PLAY_STORE:env.RC_ANDROID_APP_ID,APP_STORE:env.RC_APPLE_APP_ID}[input.store];
-   if(!app||!env.RC_WEBHOOK_SECRET)return json({error:'لم يُفعّل ربط المتجر بعد'},503);
+   if(!app||!env.RC_WEBHOOK_SECRET||(input.store==='PLAY_STORE'&&!playBillingReady(env)))
+    return json({error:'لم يُفعّل ربط المتجر بعد'},503);
    await q('INSERT OR IGNORE INTO native_store_account(id,uid) VALUES(?,?)',crypto.randomUUID(),uid).run();
    const account=await q('SELECT id FROM native_store_account WHERE uid=?',uid).first();
    const key=input.store==='PLAY_STORE'?env.RC_GOOGLE_PUBLIC_KEY:env.RC_APPLE_PUBLIC_KEY;
@@ -113,8 +119,10 @@ export async function accountCheckout(env,uid,input,origin){
 }
 export async function externalPayment(request,env){
  try{
-  if(env.PI_GIFTS_NETWORK!=='mainnet'||request.method!=='POST')return json({},404);
   const path=new URL(request.url).pathname;
+  if(path==='/external-checkout/availability'&&request.method==='GET')
+   return json({play:playBillingReady(env),usd:false});
+  if(env.PI_GIFTS_NETWORK!=='mainnet'||request.method!=='POST')return json({},404);
   if(path==='/external-checkout/store-webhook'){
    const header=request.headers.get('Authorization')||'',secret=env.RC_WEBHOOK_SECRET;
    if(!secret||header.length!==secret.length+7||!header.startsWith('Bearer '))return json({},401);
@@ -126,7 +134,8 @@ export async function externalPayment(request,env){
    const expected={PLAY_STORE:env.RC_ANDROID_APP_ID,APP_STORE:env.RC_APPLE_APP_ID}[e.store];
    if(!expected||e.app_id!==expected)return json({},403);
    const diamonds=Number(/^clipi_diamonds_(\d+)$/.exec(e.product_id)?.[1]);
-   if(!multipliers.includes(diamonds/1000))return json({ok:true});
+   const accepted=e.store==='PLAY_STORE'?playDiamonds.includes(diamonds):multipliers.includes(diamonds/1000);
+   if(!accepted)return json({ok:true});
    if(typeof e.transaction_id!=='string'||!e.transaction_id||e.transaction_id.length>250)return json({},400);
    const q=await store(env);
    const account=await q('SELECT uid FROM native_store_account WHERE id=?',e.app_user_id).first();
