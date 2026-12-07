@@ -18,7 +18,10 @@ export const phoneTrialSchema=[
 ];
 
 export const phoneTrialBalance=`(SELECT COALESCE(SUM(diamonds),0) FROM phone_trial_grant WHERE uid=?)
-  - (SELECT COALESCE(SUM(cost),0) FROM phone_trial_gift WHERE sender=?)
+  - (SELECT COALESCE(SUM(cost),0) FROM (
+    SELECT sender,cost FROM phone_trial_gift
+    UNION ALL SELECT uid,trial_delta FROM phone_diamond_balance_reset
+  ) WHERE sender=?)
   + (SELECT COALESCE(SUM(CASE WHEN b.sector=r.winner THEN b.stake*r.multiplier ELSE 0 END-b.stake),0)
       FROM phone_wheel_bet b LEFT JOIN phone_wheel_round r ON r.round=b.round WHERE b.uid=?)`;
 

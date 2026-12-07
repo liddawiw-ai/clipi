@@ -22,6 +22,10 @@ export const walletSchema=[
     actor TEXT NOT NULL, nonce TEXT PRIMARY KEY NOT NULL, uid TEXT NOT NULL, number TEXT NOT NULL,
     diamonds INTEGER NOT NULL CHECK(diamonds>0), created INTEGER NOT NULL DEFAULT(unixepoch()))`,
   'CREATE INDEX IF NOT EXISTS owner_diamond_deduction_uid ON owner_diamond_deduction(uid)',
+  `CREATE TABLE IF NOT EXISTS phone_diamond_balance_reset(
+    uid TEXT NOT NULL, reset_id TEXT NOT NULL,
+    paid_delta INTEGER NOT NULL, store_delta INTEGER NOT NULL, trial_delta INTEGER NOT NULL,
+    created INTEGER NOT NULL DEFAULT(unixepoch()), PRIMARY KEY(uid,reset_id))`,
   'CREATE INDEX IF NOT EXISTS diamond_purchase_user ON diamond_purchase(uid)',
   'CREATE INDEX IF NOT EXISTS paid_room_gift_host ON paid_room_gift(host)',
   `CREATE TRIGGER IF NOT EXISTS announce_paid_gift AFTER INSERT ON paid_room_gift BEGIN INSERT INTO room_chat(room,uid,name,text) VALUES(NEW.room,NEW.sender,(SELECT name FROM room_member WHERE room=NEW.room AND uid=NEW.sender),'🎁 '||NEW.gift||' · '||NEW.cost||' 💎 → '||(SELECT name FROM room_member WHERE room=NEW.room AND uid=NEW.host)); END`
@@ -124,7 +128,8 @@ export function diamondBalance(mobile, storeOnly = false) {
     - (SELECT COALESCE(SUM(cost),0) FROM (
       SELECT g.sender,g.cost FROM paid_room_gift g WHERE (${giftWalletScope})='${scope}'
       UNION ALL SELECT c.uid,c.cost FROM game_cosmetic_purchase c WHERE (${cosmeticScope})='${scope}'
-      ${mobile?'UNION ALL SELECT uid,diamonds FROM owner_diamond_deduction':''}
+      ${mobile?`UNION ALL SELECT uid,diamonds FROM owner_diamond_deduction
+        UNION ALL SELECT uid,${storeOnly?'store_delta':'paid_delta'} FROM phone_diamond_balance_reset`:''}
     ) WHERE sender=?)`;
 }
 export const paidBalance=diamondBalance(false);

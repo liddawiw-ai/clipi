@@ -92,3 +92,33 @@ test('wallet-funded wheel enforces available balance and six sectors and settles
     outcome.winner>=1&&outcome.winner<=5?10*outcome.multiplier:0;
   assert.equal((await q('SELECT '+phoneTrialBalance+' AS diamonds','host','host','host').first()).diamonds,30+payout);
 });
+
+test('bulk Android reset preserves Pi, history and credits after the reset',async t=>{
+  const {q,now}=await fixture(t);
+  const {apply,preview}=await import('./phone-diamond-reset.mjs');
+  const {nativeGameBalance}=await import('./diamond-wallet.mjs');
+  await q("INSERT INTO diamond_purchase VALUES('owner-recharge:old','host',500,'old'),('store:PLAY_STORE:x','host',50,'store'),('pi-payment','host',300,'pi')").run();
+  await q("INSERT INTO phone_trial_grant(actor,nonce,uid,number,diamonds) VALUES('owner','seed','host','9525144',100)").run();
+  const round=Math.floor(now.seconds/40);
+  const play={op:'phoneWheelBet',round,sector:0,stake:10,nonce:nonce(401)};
+  await phoneWheelAccount(q,'host',play,json,now.seconds*1000);
+  await q(apply).run();
+  assert.equal((await q(preview).first()).reset_entries,0);
+
+  now.seconds=round*40+30;
+  await q('INSERT INTO phone_wheel_round VALUES(?,?,?)',round,0,5).run();
+  await q(apply).run();
+  const report=await q(preview).first();
+  assert.equal(report.reset_entries,1);
+  assert.equal(report.paid_accounts+report.store_accounts+report.trial_accounts,0);
+  assert.equal((await readWallet(q,'host','owner',false)).diamonds,300);
+  assert.equal((await readWallet(q,'host','owner',true)).purchases.length,2);
+  assert.equal((await phoneWheelAccount(q,'host',play,json,now.seconds*1000)).data.receipt.nonce,play.nonce);
+
+  await q("INSERT INTO diamond_purchase VALUES('store:PLAY_STORE:new','host',600,'new')").run();
+  await q("INSERT INTO phone_trial_grant(actor,nonce,uid,number,diamonds) VALUES('owner','next','host','9525144',200)").run();
+  await q(apply).run();
+  assert.equal((await readWallet(q,'host','owner',true)).diamonds,600);
+  assert.equal((await q(`SELECT ${nativeGameBalance} AS diamonds`,'host','host').first()).diamonds,600);
+  assert.equal((await phoneWheelAccount(q,'host',{op:'phoneWheelState'},json,now.seconds*1000)).data.diamonds,200);
+});
