@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
+import {generateKeyPairSync} from 'node:crypto';
 import {communityPath} from './community-path.mjs';
 import {roomStore,roomControls} from './room-controls.mjs';
 import {shortAccount,receiveShort,serveShort,deleteShort} from './short-videos.mjs';
@@ -160,5 +161,66 @@ test('Android post deletion accepts the author and app owners while rejecting ot
     assert.deepEqual(removed,['video.mp4',['photos/test/upload/0.jpg','photos/test/upload/1.jpg'],'own.mp4']);
     assert.equal(sql.prepare('SELECT count(*) AS count FROM short_clip').get().count,0);
     assert.equal(sql.prepare('SELECT count(*) AS count FROM short_album').get().count,0);
+  }finally{sql.close();}
+});
+
+test('only the Android app owner can replace a profile photo and clear its public copies',async t=>{
+  const {db,sql}=fixture();
+  try{
+    const project='fixture';
+    const signedInProfile={avatar:{stringValue:'private-photo'},displayName:{stringValue:'Author'}};
+    const env={PI_GIFTS_DB:db,FIREBASE_PROJECT_ID:project,PI_GIFTS_NETWORK:'mainnet',CLIPI_OWNER_UID:'owner',
+      PI_FIREBASE_SIGNER_EMAIL:'test@example.test',
+      PI_FIREBASE_SIGNER_KEY:generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({format:'pem',type:'pkcs8'})};
+    let writes=0;
+    t.mock.method(globalThis,'fetch',async(url,{body,headers})=>{
+      if(url.includes('accounts:lookup?')){
+        const token=JSON.parse(body).idToken;
+        const {sub}=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));
+        return Response.json({users:[{localId:sub,createdAt:'1609459200000'}]});
+      }
+      if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'test-service'});
+      assert.equal(headers.Authorization,'Bearer test-service');
+      if(url.endsWith(':beginTransaction'))return Response.json({transaction:'test-transaction'});
+      if(url.endsWith(':batchGet')){
+        assert.ok(JSON.parse(body).documents[0].endsWith('/documents/users/author'));
+        return Response.json([{found:{fields:signedInProfile}}]);
+      }
+      assert.ok(url.endsWith(':commit'));
+      const [write]=JSON.parse(body).writes;
+      assert.deepEqual(write.updateMask,{fieldPaths:['avatar']});
+      Object.assign(signedInProfile,write.update.fields);
+      writes++;
+      return Response.json({});
+    });
+    const token=crypto.randomUUID();
+    function post(user,op,fields={}){
+      const claims={sub:user,iss:'https://securetoken.google.com/'+project,aud:project,firebase:{sign_in_provider:'google.com'}};
+      const id='header.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.signature';
+      const body={op,uid:'author',token,...fields};
+      return worker.fetch(new Request('https://clipi.test'+communityPath('/account-number',body),{
+        method:'POST',headers:{Authorization:'Bearer '+id,'Content-Type':'application/json'},body:JSON.stringify(body),
+      }),env);
+    }
+    await roomStore(db);
+    sql.exec("INSERT INTO public_numbers(number,uid,cost) VALUES ('1234567','author',0)");
+    sql.exec("INSERT INTO short_profile(uid,name,avatar) VALUES ('author','Author','public-photo')");
+    sql.exec("INSERT INTO gift_avatar(uid,avatar) VALUES ('author','room-photo')");
+    sql.exec("INSERT INTO platform_supervisor(uid,assigned_by,assigned_at) VALUES ('moderator','owner',unixepoch())");
+    assert.equal((await (await post('owner','supervisorAccountState')).json()).canRemoveProfilePhoto,true);
+    assert.equal((await (await post('moderator','supervisorAccountState')).json()).canRemoveProfilePhoto,false);
+    assert.equal((await post('moderator','ownerRemoveProfilePhoto',{manage:true})).status,403);
+    assert.equal((await post('viewer','ownerRemoveProfilePhoto')).status,403);
+    assert.equal(writes,0);
+    assert.equal((await post('owner','ownerRemoveProfilePhoto',{uid:'missing'})).status,404);
+    assert.equal((await (await post('owner','ownerRemoveProfilePhoto')).json()).removed,true);
+    assert.deepEqual(signedInProfile,{avatar:{stringValue:'👤'},displayName:{stringValue:'Author'}});
+    assert.deepEqual({...sql.prepare("SELECT name,avatar FROM short_profile WHERE uid='author'").get()},{name:'Author',avatar:''});
+    assert.equal(sql.prepare("SELECT avatar FROM gift_avatar WHERE uid='author'").get(),undefined);
+    assert.equal(sql.prepare("SELECT target FROM supervisor_event WHERE action='profilePhotoRemove'").get().target,'author');
+    signedInProfile.avatar={stringValue:'replacement'};
+    assert.equal((await post('owner','ownerRemoveProfilePhoto')).status,200);
+    assert.equal(writes,1);
+    assert.equal(signedInProfile.avatar.stringValue,'replacement');
   }finally{sql.close();}
 });

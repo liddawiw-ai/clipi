@@ -42,6 +42,7 @@ import {linkHostWallet,unlinkHostWallet,readWallet,readPiPurchaseHistory} from '
 import {account} from './identity.mjs';
 import {roomStore,roomControls,helpRoomId,helpRoomName} from './room-controls.mjs';
 import { piLogin,revokeAccountSessions } from './pi-login.mjs';
+import {removeProfilePhoto} from './profile-photo-moderation.mjs';
 import {linkStore,linkedPi,linkedEmail} from './pi-account-link.mjs';
 import { piGifts } from './pi-gifts.mjs';
 
@@ -240,6 +241,8 @@ export default {
         const selected=await qAccount('SELECT number FROM selected_number WHERE uid=?',uid).first();
         return json({...await result.json(),number:selected?.number||standard?.number,rechargeAgent:await hasRechargeAgentAccess(qAccount,uid)});
       }
+      if(input?.op==='ownerRemoveProfilePhoto')
+        return mobile?removeProfilePhoto(qAccount,uid,input,json,env):json({error:'غير مصرح'},403);
       if(['supervisorAccountState','supervisorAccountAction'].includes(input?.op)){
         if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))return json({error:'غير مصرح'},403);
         const result=await supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);

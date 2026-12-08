@@ -77,7 +77,7 @@ export async function supervisorAccount(q,actor,owner,input,json){
     const protectedSupervisor=!access.manage&&await roomRemovalProtected(q,person.uid,owner);
     const canAct=!accountOwner&&!protectedSupervisor&&person.uid!==actor&&(access.manage||!person.freezeId||person.freezer===actor);
     delete person.freezer;
-    if(input.op==='supervisorAccountState')return json({person,canAct});
+    if(input.op==='supervisorAccountState')return json({person,canAct,canRemoveProfilePhoto:access.manage});
     if(!canAct)return reject(json);
     const {action,token,hours}=input;
     const reason=reasonOf(input),freeze=action==='accountFreeze';
