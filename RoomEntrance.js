@@ -35,13 +35,14 @@ export function RoomEntrance({person,host,muted,onDone}){
   const callback=useRef(onDone),entrant=useRef(person);
   callback.current=onDone;
   const [area,setArea]=useState(null),[loaded,setLoaded]=useState(false);
+  const [soundReady,setSoundReady]=useState(false),[waitExpired,setWaitExpired]=useState(false);
   const poses=useMemo(()=>art?ticks.map(t=>entrancePose(art.poses,t)):null,[art]);
-  const ready=!!area&&(!art||loaded);
+  const ready=!!area&&(!art||waitExpired||(loaded&&(muted||soundReady)));
   useEffect(()=>{
-    if(!art||loaded)return;
-    const timer=setTimeout(()=>setLoaded(true),1400);
+    if(!art)return;
+    const timer=setTimeout(()=>setWaitExpired(true),1400);
     return ()=>clearTimeout(timer);
-  },[art,loaded]);
+  },[art]);
   useEffect(()=>{
     if(!ready)return;
     const animation=Animated.timing(timeline,{toValue:1,duration:art?.ms||2050,easing:Easing.linear,useNativeDriver:Platform.OS!=='web',isInteraction:false});
@@ -63,9 +64,9 @@ export function RoomEntrance({person,host,muted,onDone}){
 
   return <View pointerEvents="none" testID={ready&&art?'room-entrance-'+ride:undefined} style={styles.overlay}
     onLayout={({nativeEvent:{layout:{width:w,height:h}}})=>{if(w>1&&h>1)setArea(old=>old?.w===w&&old?.h===h?old:{w,h});}}>
+    {art&&<EntranceSound file={art.sound} active={ready} muted={muted} onReady={setSoundReady}/>}
     {area&&<>
       {art&&<>
-        {ready&&<EntranceSound source={asset(art.sound)} muted={muted}/>}
         <Animated.View style={[StyleSheet.absoluteFill,{backgroundColor:'#080C17',opacity:interpolate([0,.38,.36,0],[0,.2,.78,1])}]}/>
         {royal&&<Animated.View style={[styles.surface,{top:surfaceY-8,height:sea?height-surfaceY+8:18,opacity:glow,
           transform:sea?[]:[{rotate:'-3deg'}]}]}>
