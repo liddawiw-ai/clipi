@@ -1,9 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {MusicLibrary} from './MusicLibrary';
-import {ui} from './interface-language.mjs';
 
-export default function LiveRoomMusic({anchor,participant,trackSource,request,getToken,available}){
+export default function LiveRoomMusic({control,participant,trackSource,request,getToken,available}){
   const [open,setOpen]=useState(false),[current,setCurrent]=useState(null);
   const session=useRef(null),mounted=useRef(true),attempt=useRef(0);
   function release(value){
@@ -22,6 +21,11 @@ export default function LiveRoomMusic({anchor,participant,trackSource,request,ge
     return()=>{mounted.current=false;stop(false)};
   },[participant]);
   useEffect(()=>{if(!available){stop();setOpen(false)}},[available]);
+  useEffect(()=>{
+    if(!available)return;
+    control.current=()=>setOpen(true);
+    return()=>{control.current=null};
+  },[available,control]);
   async function play(choice){
     stop();
     const sequence=attempt.current;
@@ -49,14 +53,10 @@ export default function LiveRoomMusic({anchor,participant,trackSource,request,ge
       stop();throw Error(e.message||'تعذّر تشغيل الموسيقى في البث');
     }
   }
-  if(!available||!anchor)return null;
-  return <>
-    {createPortal(<button type="button" className="clipi-live-music" aria-label={ui('مكتبة الأغاني')} aria-pressed={!!current}
-      onClick={()=>setOpen(true)}>♫</button>,anchor)}
-    {open&&createPortal(<MusicLibrary live request={request} getToken={getToken} initial={current}
+  if(!available||!open)return null;
+  return createPortal(<MusicLibrary live request={request} getToken={getToken} initial={current}
       onClose={()=>setOpen(false)} onChoose={play} onStop={()=>stop()} onVolume={volume=>{
         if(session.current)session.current.gain.gain.value=volume;
         setCurrent(old=>old?{...old,volume}:null);
-      }}/>,document.body)}
-  </>;
+      }}/>,document.body);
 }

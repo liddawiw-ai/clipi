@@ -9,8 +9,6 @@
 .clipi-music-preview,.clipi-music-owner,.clipi-music-panel label{display:grid;gap:7px}
 .clipi-music-panel audio,.clipi-music-panel input{width:100%;max-width:100%}
 .clipi-music-panel p{margin:0;color:#8d2630}
-.clipi-live-music{min-width:38px;min-height:38px;border:1px solid #ffffff70;border-radius:12px;background:#132723df;color:white;font-size:21px;cursor:pointer}
-.clipi-live-music[aria-pressed=true]{background:#155f57}
 .clipi-music-editor {max-height:min(82dvh,680px);background:#162330;color:#f3f9fc;box-shadow:0 -18px 70px #08121ab0;border:1px solid #4b616c;border-bottom:0}
 .clipi-music-editor header {font-size:19px}
 .clipi-music-editor button {background:#243947;color:#edf9fc;min-height:44px}
