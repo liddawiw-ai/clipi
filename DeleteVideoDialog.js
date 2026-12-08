@@ -2,15 +2,15 @@ import {ui as appText} from './interface-language.mjs';
 import React,{useEffect} from 'react';
 import {BackHandler,Pressable,StyleSheet,Text,View} from 'react-native';
 
-export default function DeleteVideoDialog({translate,busy,error,onCancel,onConfirm}){
+export default function DeleteVideoDialog({translate,isPhotoPost,busy,error,onCancel,onConfirm}){
   useEffect(()=>{
     const handler=BackHandler.addEventListener('hardwareBackPress',()=>{if(!busy)onCancel();return true;});
     return ()=>handler.remove();
   },[busy,onCancel]);
   return <View accessibilityViewIsModal importantForAccessibility="yes" style={s.overlay}>
     <View style={s.card}>
-      <Text accessibilityRole="header" style={s.title}>{translate('حذف الفيديو؟')}</Text>
-      <Text style={s.note}>{translate('سيُحذف المقطع وتعليقاته نهائيًا.')}</Text>
+      <Text accessibilityRole="header" style={s.title}>{translate(isPhotoPost?'حذف منشور الصور؟':'حذف الفيديو؟')}</Text>
+      <Text style={s.note}>{translate(isPhotoPost?'سيُحذف منشور الصور وتعليقاته نهائيًا.':'سيُحذف المقطع وتعليقاته نهائيًا.')}</Text>
       {!!error&&<Text accessibilityRole="alert" style={s.error}>{appText(error)}</Text>}
       <View style={s.actions}>
         <Pressable accessibilityRole="button" disabled={busy} onPress={onCancel} style={s.button}><Text style={s.label}>{translate('إلغاء')}</Text></Pressable>

@@ -87,6 +87,7 @@ function Clip({item,isCurrent,onSettled,playback,onHide,liveRooms,onVisitLive,on
   const caption=useShortCaption(playerRef,stats?.cues,isCurrent&&playable);
   const liveRoom=ownerUid&&liveRooms?.find(room=>room.ownerUid===ownerUid);
   const canDelete=stats?.canDelete ?? item.canDelete ?? (!!viewer?.uid && ownerUid===viewer.uid);
+  const isPhotoPost=!!item.photoCount;
   function openDelete(){
     if(!canDelete)return;
     setMessage('');setDialog('delete');setViewMode('delete');
@@ -99,9 +100,12 @@ function Clip({item,isCurrent,onSettled,playback,onHide,liveRooms,onVisitLive,on
     deleting.current=true;setBusyDelete(true);setMessage('');
     try{
       await api('shortDelete');
-      onDeleted(item.id);
+      onDeleted(item.id,{isPhotoPost});
     }catch(error){
-      if(alive.current)setMessage(uiError(error,'تعذّر حذف الفيديو. حاول مجددًا'));
+      if(alive.current){
+        const fallback=isPhotoPost?'تعذّر حذف منشور الصور. حاول مجددًا':'تعذّر حذف الفيديو. حاول مجددًا';
+        setMessage(error.status===503?translate(fallback):uiError(error,fallback));
+      }
     }finally{
       deleting.current=false;
       if(alive.current)setBusyDelete(false);
@@ -212,14 +216,14 @@ function Clip({item,isCurrent,onSettled,playback,onHide,liveRooms,onVisitLive,on
       
       {!!message&&!dialog&&<Text accessibilityLiveRegion="polite" style={s.label}>{appText(message)}</Text>}</View>
     {dialog==='more'&&<VideoSettings closeLabel={translate('إغلاق')} onClose={()=>setDialog('')} actions={[
+      ...(canDelete?[{label:translate(isPhotoPost?'حذف منشور الصور':'حذف الفيديو'),onPress:openDelete,destructive:true}]:[]),
       {label:translate('نسخ رابط الفيديو'),onPress:copyLink},
       {label:translate('إهداء الفيديو'),onPress:openGifts},
-      ...(canDelete?[{label:translate('حذف الفيديو'),onPress:openDelete,destructive:true}]:[]),
       ...(canDelete?[{label:translate('إحصاءات الفيديو'),onPress:()=>setDialog('insights')}]:onHide?[{label:translate('غير مهتم'),onPress:hide}]:[]),
         ...(onReport?[{label:translate('إبلاغ عن الفيديو'),onPress:()=>{setDialog('');onReport(item.id);}}]:[])
     ]}/>}
     </>}
-    {dialog==='delete'&&<DeleteVideoDialog translate={translate} busy={busyDelete} error={message} onCancel={cancelDelete} onConfirm={confirmDelete}/>}
+    {dialog==='delete'&&<DeleteVideoDialog translate={translate} isPhotoPost={isPhotoPost} busy={busyDelete} error={message} onCancel={cancelDelete} onConfirm={confirmDelete}/>}
     {dialog==='insights'&&isCurrent&&<VideoInsights request={request} clip={item.id} onClose={()=>setDialog('')}/>}
     {showing&&<ShortCommentsSheet onProfile={onCommentAuthor?row=>{
       closeComments();
@@ -371,17 +375,20 @@ export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],on
   }
   function hideFromFeed(id){
     if(fromProfile)profileFeed.onClose();
-    else onDeleted(id,true);
+    else onDeleted(id,{hidden:true});
     onHiddenClip?.(id);
   }
-  function onDeleted(id,hidden=false){
+  function onDeleted(id,{hidden=false,isPhotoPost=false}={}){
     if(fromProfile){profileFeed.onDeleted(id);return;}
     removed.current.add(id);
     if(!mounted.current)return;
     const next=items.filter(c=>c.id!==id);
     const index=Math.max(0,Math.min(active,next.length-1));
-    setViewMode('');setActive(index);
-    setItems(old=>old.filter(c=>c.id!==id));setNotice(translate(hidden?'تم إخفاء الفيديو من الرئيسية':'تم حذف الفيديو'));
+    setViewMode('');
+    playback.select(next[index]?.id);
+    setActiveIndex(index);
+    setItems(old=>old.filter(c=>c.id!==id));
+    setNotice(translate(hidden?'تم إخفاء الفيديو من الرئيسية':isPhotoPost?'تم حذف منشور الصور':'تم حذف الفيديو'));
     if(index!==active)requestAnimationFrame(()=>list.current?.scrollToOffset({offset:index*height,animated:false}));
   }
   const paging=useAndroidVideoPaging({list,active,setActive,height,count:items.length,locked,onLeavePage:()=>playback.select(null),onPull:canRefresh?refresh:null});
