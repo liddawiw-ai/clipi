@@ -3136,7 +3136,9 @@ export default function App(){
   const reportSection=page.startsWith('hostReport:')?page.slice('hostReport:'.length):null;
   if(Platform.OS==='android'&&Object.hasOwn(hostReports,reportSection))return <HubScreen title={appText(hostReports[reportSection])}
     action={{label:menu.back,onPress:back}} dock={nav()}>
-    <HostCenterReport key={user.uid+page} section={reportSection} request={supportRequest}/>
+    <RoomFailureBoundary key={user.uid+page} label={appText(hostReports[reportSection])} onExit={back}>
+      <HostCenterReport section={reportSection} request={supportRequest}/>
+    </RoomFailureBoundary>
     {reportSection==='gifts'&&<HubRows items={[{label:appText('محفظة الأرباح'),onPress:()=>go('earningsWallet')}]}/>}
     {reportSection==='agency'&&<HubRows items={[{label:appText('وكالتي'),onPress:()=>go('myAgency')}]}/>}
   </HubScreen>;

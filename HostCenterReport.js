@@ -38,11 +38,27 @@ export default function HostCenterReport({section,request}){
   const [result,setResult]=useState(null);
   useEffect(()=>{
     const controller=new AbortController();
-    request('hostCenterReport',{month},undefined,controller.signal)
-      .then(report=>{if(!controller.signal.aborted)setResult({month,revision,report});})
-      .catch(error=>{if(!controller.signal.aborted)setResult({month,revision,error});});
-    return ()=>controller.abort();
-  },[month,request,revision]);
+    const timer=setTimeout(()=>{
+      controller.abort();
+      setResult({month,revision,error:new Error(t('تعذّر تحميل بيانات البث'))});
+    },12000);
+    async function load(){
+      try{
+        const report=await request('hostCenterReport',{month},undefined,controller.signal);
+        if(!report||typeof report!=='object'||
+          (section==='gifts'&&!Array.isArray(report.gifts))||
+          ((section==='audio'||section==='video')&&!Array.isArray(report[section]?.days)))
+          throw new Error(t('تعذّر تحميل بيانات البث'));
+        if(!controller.signal.aborted)setResult({month,revision,report});
+      }catch(error){
+        if(!controller.signal.aborted)setResult({month,revision,error});
+      }finally{
+        clearTimeout(timer);
+      }
+    }
+    void load();
+    return ()=>{clearTimeout(timer);controller.abort();};
+  },[month,request,revision,section]);
 
   const selected=result?.month===month&&result?.revision===revision?result:null;
   if(selected?.error)return <View style={styles.wrapper}>
@@ -62,8 +78,8 @@ export default function HostCenterReport({section,request}){
 
   const number=value=>value.toLocaleString(interfaceLocale());
   const daily=period==='today';
-  const gifts=report.gifts.filter(item=>!daily||item.date===today);
-  const activity=report[section];
+  const gifts=section==='gifts'?report.gifts.filter(item=>!daily||item.date===today):[];
+  const activity=section==='gifts'?null:report[section];
   const days=activity?.days.filter(day=>!daily||day.date===today)??[];
   return <View style={styles.wrapper}>
     <View style={[styles.options,isRTL()&&styles.rtlRow]}>
