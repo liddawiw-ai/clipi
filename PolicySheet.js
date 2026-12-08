@@ -2,17 +2,23 @@ import {ui as appText} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
 import React,{useState} from 'react';
 import {Clipboard,Modal,Platform,ScrollView,Share,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
+import Constants from 'expo-constants';
 import pages from './policy-content.json';
+import googlePlayPages from './policy-google-play.json';
+
+const googlePlayEdition=Platform.OS==='android'&&Constants.expoConfig?.extra?.playStore===true;
+const googlePlayPolicyOrigin='https://clipi-google-play-legal.corkybasket9.chatgpt.site';
 
 const languages=[['en','English'],['ar','العربية']];
 
 export function PolicySheet({page,endpoint,onClose}){
   const [status,setStatus]=useState('');
   const [language,setLanguage]=useState('en');
-  const lines=pages[page]?.[language];
+  const googlePlayPage=googlePlayEdition&&googlePlayPages[page];
+  const lines=(googlePlayPage||pages[page])?.[language];
   if(!lines)return null;
   const rtl=language==='ar';
-  const url=endpoint+'/'+page;
+  const url=googlePlayPage?`${googlePlayPolicyOrigin}/${page}/`:`${endpoint}/${page}`;
   async function copy(){
     try{
       if(Platform.OS==='web'){
