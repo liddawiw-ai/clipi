@@ -23,7 +23,7 @@ const call=name=>async payload=>{
  return functions().httpsCallable(name)(payload);
 };
 const android=Platform.OS==='android';
-async function walletRequest(request,op,payload,signal){
+async function walletAppCheckToken(){
  try{await initializeAttestation();}
  catch{throw Object.assign(new Error('App Check initialization failed'),{code:'wallet/app-check-init'});}
  let token;
@@ -33,22 +33,31 @@ async function walletRequest(request,op,payload,signal){
   throw Object.assign(new Error('App Check token unavailable'),{code:rejected?'wallet/app-check-rejected':'wallet/app-check-token'});
  }
  if(!token)throw Object.assign(new Error('App Check token unavailable'),{code:'wallet/app-check-token'});
- try{return await request(op,payload,token,signal);}
+ return token;
+}
+async function walletRequest(request,op,payload,signal,deviceUnlock=false){
+ const token=deviceUnlock
+  ?await readWalletWithDeadline(walletAppCheckToken,30000,'wallet/app-check-token')
+  :await walletAppCheckToken();
+ try{
+  const send=signal=>request(op,payload,token,signal);
+  return await (deviceUnlock?readWalletWithDeadline(send):send(signal));
+ }
  catch(error){
   if(error instanceof TypeError&&!error.status)
    throw Object.assign(new Error('Wallet network request failed'),{code:'wallet/network'});
   throw error;
  }
 }
-async function readWalletWithDeadline(read){
+async function readWalletWithDeadline(read,deadline=12000,code='wallet/network'){
  const controller=new AbortController();
  let timer;
  try{
   const timeout=new Promise((_,reject)=>{
    timer=setTimeout(()=>{
-    reject(Object.assign(new Error('Wallet read timed out'),{code:'wallet/network'}));
+    reject(Object.assign(new Error('Wallet request timed out'),{code}));
     controller.abort();
-   },12_000);
+   },deadline);
   });
   return await Promise.race([
    timeout,
@@ -108,7 +117,7 @@ export default function EarningsWalletScreen({request,playStore=false,onBack}){
   const input={device:payload};
   if(payload.op==='securityUnlockPin')return readPhoneWallet(request,payload);
   if(['securityDeviceStart','securityDeviceUnlock','securityDeviceLock'].includes(payload.op))
-   return readWalletWithDeadline(signal=>walletRequest(request,'walletManageDevice',input,signal));
+   return walletRequest(request,'walletManageDevice',input,undefined,true);
   try{return await walletRequest(request,'walletManageDevice',input);}
   catch(error){
    if(payload.op==='securitySetPin'&&error?.code?.startsWith('wallet/app-check-'))
