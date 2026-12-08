@@ -1,0 +1,46 @@
+{
+  "terms": {
+    "en": [
+      "Terms of Service",
+      "These terms apply to Clipi Live for Android distributed through Google Play (com.walid.clipi).",
+      "You must be 18 or older to register. Enter the correct date of birth during registration and keep your sign-in credentials secure.",
+      "Respect other participants. Threats, harassment, scams, impersonation, disclosure of private information and child sexual abuse or exploitation are prohibited. Nudity, smoking and showing anyone under 18 on camera are prohibited in live video. Use the report and block controls or contact support. Violations may result in content removal or account restrictions.",
+      "Share only audio, video, images and music that you have the right to share, and obtain permission where required. By publishing content, you allow Clipi to store and display it and make it available for sharing or download where the feature is provided.",
+      "When diamond packs are available in the Android app, checkout is handled by Google Play. The checkout screen shows the price before you confirm. Diamonds can be used for eligible features in this edition of Clipi. The app shows the diamond cost before you send a gift. Where available, keep your transaction reference and contact support if you see an unexpected charge or a missing purchase. For purchases through Google Play, you can also use Google Play’s refund request process. Your statutory rights apply.",
+      "Any host or agency rewards depend on the eligibility rules displayed in the Android app. Sending or receiving a gift does not guarantee a cash payment. Test balances and simulated transactions are for testing.",
+      "To close your account, use Request account deletion in Clipi settings. For purchase, account or content issues, contact Liddawiw@gmail.com."
+    ],
+    "ar": [
+      "بنود الخدمة",
+      "تسري هذه البنود على تطبيق Clipi Live لأندرويد الموزّع عبر Google Play ‏(com.walid.clipi).",
+      "يجب أن يكون عمرك ١٨ سنة أو أكثر لإنشاء حساب. أدخل تاريخ ميلادك الصحيح أثناء التسجيل وحافظ على أمان بيانات الدخول.",
+      "احترم المشاركين. يُحظر التهديد والتحرش والاحتيال وانتحال الهوية وكشف المعلومات الخاصة والاستغلال أو الاعتداء الجنسي على الأطفال. يُمنع التعري والتدخين وظهور أي شخص دون ١٨ عامًا أمام الكاميرا في البث المباشر. استخدم أدوات الإبلاغ والحظر أو تواصل مع الدعم. قد تؤدي المخالفة إلى إزالة المحتوى أو تقييد الحساب.",
+      "شارك فقط الصوت والفيديو والصور والموسيقى التي تملك حق مشاركتها، واحصل على الإذن عند الحاجة. بنشر المحتوى تسمح لكليبي بتخزينه وعرضه وإتاحته للمشاركة أو التنزيل عند توفّر الميزة.",
+      "عند إتاحة باقات الألماس في تطبيق أندرويد، تتم عملية الشراء عبر Google Play. يظهر السعر في شاشة الدفع قبل التأكيد. يمكن استخدام الألماس للميزات المؤهلة في هذه النسخة من كليبي، وتظهر تكلفة الهدية قبل إرسالها. احتفظ بمرجع العملية عند توفره وتواصل مع الدعم عند وجود خصم غير متوقع أو عملية شراء لم تصل. يمكنك أيضًا طلب استرداد مشتريات Google Play عبر آلية الاسترداد لدى Google Play، وتبقى حقوقك القانونية سارية.",
+      "تخضع أي مكافآت للمضيفين أو الوكالات لشروط الاستحقاق المعروضة في تطبيق أندرويد. إرسال هدية أو استلامها لا يضمن دفعة نقدية. الأرصدة التجريبية والعمليات المحاكية مخصّصة للاختبار.",
+      "لإغلاق حسابك، استخدم «طلب حذف الحساب» في إعدادات كليبي. لمشاكل الشراء أو الحساب أو المحتوى، راسل Liddawiw@gmail.com."
+    ]
+  },
+  "privacy": {
+    "en": [
+      "Privacy Policy",
+      "This policy describes how Clipi Live handles data in the Android app distributed through Google Play (com.walid.clipi). Clipi support and privacy contact: Liddawiw@gmail.com.",
+      "We process your account identifier, available sign-in details from the provider you choose, profile information and the age eligibility result. We use the date of birth you enter to check that you are at least 18. We use this information to sign you in, establish eligibility, operate accounts and protect the service.",
+      "Firebase services support sign-in, app verification and app data. Cloudflare services process service records and store selected uploaded media. LiveKit transmits audio and video that you choose to share in rooms. Android camera and microphone permissions support features you choose to use, such as broadcasting, speaking in rooms or recording content.",
+      "Clipi processes room activity, chat, comments, likes, reports and the files and descriptions you submit. Profile details, published clips and comments may be visible to others according to the feature. Viewers may share or download clips where available. Copies saved by others can remain after removal from Clipi. Agency participants with the relevant role may see the associated roster or statements where that feature is available.",
+      "Google Play handles checkout for Android in-app purchases. Clipi processes purchase references, items, purchase status, balances and gift transactions to credit purchases, operate gifts and investigate disputes. Clipi uses service providers to carry out these functions. Authorized support and moderation staff may access relevant information to respond to requests, enforce rules and protect users.",
+      "We keep account and activity data as needed to operate the service. To request deletion of your account and associated data, choose Request account deletion in Clipi settings or email Liddawiw@gmail.com with the subject Clipi Android account deletion and your Clipi user ID. If you cannot sign in, contact the same address. Do not send your password or payment card details. We may verify account ownership before processing. Certain transaction, fraud-prevention, security or dispute records may be retained as needed for these purposes or to meet legal obligations.",
+      "For privacy questions or to report content that exposes your information, contact Liddawiw@gmail.com."
+    ],
+    "ar": [
+      "سياسة الخصوصية",
+      "توضح هذه السياسة كيفية معالجة البيانات في تطبيق Clipi Live لأندرويد الموزّع عبر Google Play ‏(com.walid.clipi). للتواصل مع الدعم بشأن الخصوصية، راسل Liddawiw@gmail.com.",
+      "نعالج معرّف حسابك وبيانات تسجيل الدخول المتاحة من المزوّد الذي تختاره ومعلومات ملفك الشخصي ونتيجة التحقق من الأهلية العمرية. نستخدم تاريخ الميلاد الذي تدخله للتحقق من بلوغك ١٨ عامًا. نستخدم هذه المعلومات لتسجيل دخولك والتحقق من أهليتك وتشغيل الحسابات وحماية الخدمة.",
+      "تدعم خدمات Firebase تسجيل الدخول والتحقق من التطبيق وبياناته. تعالج خدمات Cloudflare سجلات الخدمة وتحفظ الوسائط المختارة التي ترفعها. ينقل LiveKit الصوت والفيديو اللذين تختار مشاركتهما في الغرف. تُستخدم أذونات الكاميرا والميكروفون لميزات تختار تشغيلها، مثل البث أو التحدث في الغرف أو تسجيل المحتوى.",
+      "يعالج كليبي نشاط الغرف والمحادثات والتعليقات والإعجابات والبلاغات والملفات والأوصاف التي ترسلها. قد تظهر بيانات الملف الشخصي والمقاطع المنشورة والتعليقات للآخرين بحسب الميزة. يمكن للمشاهدين مشاركة المقاطع أو تنزيلها عند توفّر ذلك. قد تبقى النسخ التي حفظها الآخرون بعد إزالة المقطع من كليبي. قد يطّلع أصحاب الصلاحية في الوكالة على قائمة الأعضاء أو الكشوف المرتبطة بها عند توفّر الميزة.",
+      "يتولى Google Play إتمام الدفع لمشتريات أندرويد داخل التطبيق. يعالج كليبي مراجع عمليات الشراء والعناصر وحالة الشراء والأرصدة ومعاملات الهدايا لإضافة المشتريات وتشغيل الهدايا ومعالجة النزاعات. يستعين كليبي بمزوّدي الخدمة لتنفيذ هذه الوظائف. قد يطّلع موظفو الدعم والإشراف المخوّلون على البيانات اللازمة للرد على الطلبات وتطبيق القواعد وحماية المستخدمين.",
+      "نحتفظ ببيانات الحساب والنشاط بالقدر اللازم لتشغيل الخدمة. لطلب حذف حسابك والبيانات المرتبطة به، اختر «طلب حذف الحساب» من إعدادات كليبي أو راسل Liddawiw@gmail.com بعنوان «طلب حذف حساب كليبي أندرويد» وأرفق معرّف المستخدم. إذا تعذّر تسجيل الدخول، راسل البريد نفسه. تجنّب إرسال كلمة المرور أو بيانات البطاقة. قد نتحقق من ملكية الحساب قبل تنفيذ الطلب. قد نحتفظ ببعض سجلات المعاملات أو مكافحة الاحتيال أو الأمان أو النزاعات بالقدر اللازم لهذه الأغراض أو للالتزام بالقانون.",
+      "لأسئلة الخصوصية أو للإبلاغ عن محتوى يكشف معلوماتك، راسل Liddawiw@gmail.com."
+    ]
+  }
+}
