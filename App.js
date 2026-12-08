@@ -53,6 +53,7 @@ import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption} from './RoomContr
 import {roomGiftRecipient} from './room-gift-recipient.mjs';
 import {PolicySheet,PolicyModal} from './PolicySheet';
 import RoomLiveChat from './RoomLiveChat';
+import {liveCameraRule} from './RoomTermsNotice';
 import {normalizeRoomNumber,AccountPhoto, AccountHub, ClipiDock, HubRows, HubScreen, RoomDiscovery} from './ClipiHub';
 import {choosePhoto} from './photo';
 import {Image} from 'react-native';
@@ -1690,7 +1691,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       onShop={ANDROID_TRIAL_DIAMONDS?undefined:()=>{setGiftOpen(false);onShop()}}
       onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}/>
     {!!giftNotice&&<Text accessibilityLiveRegion="polite" style={S.gold}>{giftNotice}</Text>}
-    <RoomLiveChat messages={roomMessages} roomHeight={roomHeight} bottom={chatBottom} visible={chatVisible}
+    <RoomLiveChat video={!audio} messages={roomMessages} roomHeight={roomHeight} bottom={chatBottom} visible={chatVisible}
       obscured={keyboardOn||minimized} compact={tableVisible&&!gameFinished} narrow={!audio&&Object.keys(guests).length>0}
       onRead={openRoomPolicy} onModerate={moderateMessage}/>
     <View style={[S.roomBottom,!audio&&S.videoChrome]}>
@@ -2037,6 +2038,14 @@ export default function App(){
   const [policy,setPolicy]=useState(null);
   const pickingPhoto=useRef(false);
   const selectedEmoji=useRef(null);
+  useEffect(()=>{
+    const uid=user?.uid;
+    if(!uid)return;
+    return firestore().collection('users').doc(uid).onSnapshot(snapshot=>{
+      if(!selectedEmoji.current&&auth().currentUser?.uid===uid)
+        setAvatar(snapshot.data()?.avatar||'👤');
+    },()=>{});
+  },[user?.uid]);
   async function pickAccountPhoto(){
     const account=auth().currentUser;
     if(!account||pickingPhoto.current)return;
@@ -2881,6 +2890,8 @@ export default function App(){
     onRooms={kind=>{setDiscoveryFilter(kind);setRoomSearch('');go('rooms');}}/></RoomFailureBoundary>;
   if(page==='reportShort')return <HelpCenter key={user.uid+'report'+initialShort} request={supportRequest} newId={Crypto.randomUUID} initialKind={reportComment?'comment':'video'} reportedComment={reportComment} initialSubject={reportComment?initialShort:MEDIA_ENDPOINT+'/#short='+initialShort} onBack={back}/>;
   const hostField=<View>
+    {(page==='create'?roomType:discoveryFilter)==='video'&&page!=='previousRooms'&&
+      <Text style={{color:theme.ink,fontWeight:'700'}}>{appText(liveCameraRule.ar)}</Text>}
     {((page==='create'?roomType:discoveryFilter)==='audio'||page==='previousRooms')&&<RoomGamePicker preview kind={draftGame} choose={setDraftGame}/>}
     <TouchableOpacity disabled={busy} accessibilityRole="button" accessibilityLabel={appText('غلاف البث')} onPress={chooseDraftCover} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:10}}>
       {!!draftCover&&<Image accessible={false} source={{uri:draftCover}} style={{width:76,height:47,borderRadius:8}} resizeMode="cover"/>}
@@ -3026,7 +3037,8 @@ export default function App(){
   if(canModerateAccounts&&(page==='accountModeration'||(page==='profileModeration'&&shortAuthor)))
     return <HubScreen title={appText('إدارة حسابات كليبي')} action={{label:menu.back,onPress:back}} dock={nav()}>
       <AccountModeration key={page==='profileModeration'?shortAuthor.uid:'directory'} target={page==='profileModeration'?shortAuthor:null}
-        request={supportRequest} newId={Crypto.randomUUID}/>
+        request={supportRequest} newId={Crypto.randomUUID}
+        onPhotoRemoved={uid=>setShortAuthor(current=>current?.uid===uid?{...current,avatar:'👤'}:current)}/>
     </HubScreen>;
   if(page==='shortAuthor' && shortAuthor)return <HubScreen scrollable={false} title={shortAuthor.name} action={{label:appText('رجوع'),onPress:backFromPerson}} dock={nav()}>
     <ProfileShorts header={<><AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>

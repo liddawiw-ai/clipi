@@ -13,7 +13,7 @@ function Action({label,onPress,disabled,selected}){
   </TouchableOpacity>;
 }
 
-export default function AccountModeration({target,request,newId}){
+export default function AccountModeration({target,request,newId,onPhotoRemoved}){
   const [number,setNumber]=useState('');
   const [data,setData]=useState(null);
   const [hours,setHours]=useState(24);
@@ -36,6 +36,20 @@ export default function AccountModeration({target,request,newId}){
     if(uid)void run(()=>read({uid}));
   },[uid]);
   const person=data?.person;
+  function confirmPhotoRemoval(){
+    if(!person||!data.canRemoveProfilePhoto||busy)return;
+    const key='profilePhoto:'+person.uid;
+    Alert.alert(ui('إزالة صورة الحساب'),ui('ستُستبدل صورة الحساب الحالية بالصورة الافتراضية.'),[
+      {text:ui('إلغاء'),style:'cancel'},
+      {text:ui('إزالة'),style:'destructive',onPress:()=>void run(async()=>{
+        if(retry.current?.key!==key)retry.current={key,token:newId()};
+        await request('ownerRemoveProfilePhoto',{uid:person.uid,token:retry.current.token});
+        retry.current=null;
+        onPhotoRemoved?.(person.uid);
+        setNotice(ui('تمت إزالة صورة الحساب'));
+      })},
+    ]);
+  }
   function confirm(action){
     if(!person||!data.canAct||busy||!reason.trim())return;
     const fields={action,uid:person.uid,reason:reason.trim(),...(action==='accountFreeze'?{hours}:{})};
@@ -68,6 +82,7 @@ export default function AccountModeration({target,request,newId}){
       <Text selectable style={styles.label}>{[person.name||target?.name,person.number].filter(Boolean).join(' · ')}</Text>
       <Text style={styles.label}>{ui(person.freezeId?'الحساب مجمّد':person.reportSuspended?'الحساب موقوف بقرار بلاغ':'الحساب نشط')}
         {person.expires?' · '+new Date(person.expires*1000).toLocaleString():person.freezeId?' · '+ui('تجميد دائم'):''}</Text>
+      {data.canRemoveProfilePhoto&&<Action label="إزالة صورة الحساب" disabled={busy} onPress={confirmPhotoRemoval}/>}
       {data.canAct&&<>
         <View style={styles.periods}>{periods.map(([value,label])=>
           <Action key={label} label={label} disabled={busy} selected={hours===value} onPress={()=>setHours(value)}/>)}</View>

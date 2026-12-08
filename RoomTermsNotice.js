@@ -1,17 +1,22 @@
 import React from 'react';
 import {Animated,StyleSheet,Text,View} from 'react-native';
 
-export function RoomTermsNotice({onRead,obscured,onLayout,shift}){
+export const liveCameraRule={
+  en:'Nudity, smoking, and anyone under 18 appearing on camera are prohibited in live video.',
+  ar:'يُمنع التعري والتدخين وظهور أي شخص دون 18 عامًا أمام الكاميرا في بث الفيديو المباشر.',
+};
+
+export function RoomTermsNotice({video,onRead,obscured,onLayout,shift}){
   if(obscured)return null;
   return <Animated.View pointerEvents="box-none" testID="room-guidelines" onLayout={onLayout}
     style={[styles.position,shift!=null&&{transform:[{translateY:shift}]}]}>
     <View pointerEvents="box-none" style={styles.notice}>
       <Text accessibilityRole="link" accessibilityLanguage="en" onPress={()=>onRead('terms')} style={styles.heading}>Terms of Service</Text>
-      <View pointerEvents="none"><Text accessibilityLanguage="en" style={styles.english}>Respect participants and share only what you have permission to broadcast.</Text></View>
+      <View pointerEvents="none"><Text accessibilityLanguage="en" style={styles.english}>{video?liveCameraRule.en:'Respect participants and share only what you have permission to broadcast.'}</Text></View>
       <Text accessibilityRole="link" accessibilityLanguage="en" onPress={()=>onRead('privacy')} style={styles.heading}>Privacy Policy</Text>
       <View pointerEvents="none"><Text accessibilityLanguage="en" style={styles.english}>LiveKit carries the audio and video you choose to share. Clipi processes room activity and chat.</Text></View>
       <Text accessibilityRole="link" accessibilityLanguage="ar" onPress={()=>onRead('terms')} style={[styles.heading,styles.arabicHeading]}>شروط الخدمة</Text>
-      <View pointerEvents="none"><Text accessibilityLanguage="ar" style={styles.arabic}>احترم المشاركين وشارك فقط ما تملك إذنًا ببثّه.</Text></View>
+      <View pointerEvents="none"><Text accessibilityLanguage="ar" style={styles.arabic}>{video?liveCameraRule.ar:'احترم المشاركين وشارك فقط ما تملك إذنًا ببثّه.'}</Text></View>
       <Text accessibilityRole="link" accessibilityLanguage="ar" onPress={()=>onRead('privacy')} style={[styles.heading,styles.rtl]}>سياسة الخصوصية</Text>
       <View pointerEvents="none"><Text accessibilityLanguage="ar" style={styles.arabic}>ينقل LiveKit الصوت والفيديو اللذين تختار مشاركتهما. ويعالج كليبي نشاط الغرف ورسائل الدردشة.</Text></View>
     </View>
