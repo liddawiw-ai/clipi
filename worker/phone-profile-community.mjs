@@ -12,6 +12,18 @@ export const profileCommunitySchema=[
   'CREATE INDEX IF NOT EXISTS phone_family_roster ON phone_family_member(family)',
   `CREATE TRIGGER IF NOT EXISTS phone_family_owner_join AFTER INSERT ON phone_family BEGIN
     INSERT INTO phone_family_member(uid,family) VALUES(NEW.owner,NEW.id); END`,
+  `CREATE TABLE IF NOT EXISTS phone_family_request(
+    id TEXT PRIMARY KEY, family TEXT NOT NULL REFERENCES phone_family(id), uid TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','rejected')),
+    created INTEGER NOT NULL DEFAULT(unixepoch()), UNIQUE(family,uid))`,
+  'CREATE INDEX IF NOT EXISTS phone_family_request_queue ON phone_family_request(family,status,created,id)',
+  `CREATE TRIGGER IF NOT EXISTS phone_family_accept_request AFTER UPDATE OF status ON phone_family_request
+    WHEN OLD.status='pending' AND NEW.status='accepted' BEGIN
+      INSERT INTO phone_family_member(uid,family) VALUES(NEW.uid,NEW.family);
+    END`,
+  `CREATE TRIGGER IF NOT EXISTS phone_family_clear_pending AFTER INSERT ON phone_family_member BEGIN
+    DELETE FROM phone_family_request WHERE uid=NEW.uid AND status='pending';
+  END`,
   `CREATE TABLE IF NOT EXISTS phone_moment(
     id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, nonce TEXT NOT NULL,
     body TEXT NOT NULL, created INTEGER NOT NULL DEFAULT(unixepoch()), UNIQUE(uid,nonce))`,
@@ -21,6 +33,7 @@ export const profileCommunitySchema=[
     uid TEXT NOT NULL, PRIMARY KEY(moment,uid))`,
 ];
 
+const familyMemberLimit=50;
 const validUid=value=>typeof value==='string'&&/^[A-Za-z0-9_:-]{1,128}$/.test(value);
 const validNonce=value=>typeof value==='string'&&/^[a-f0-9-]{36}$/i.test(value);
 const dayFormatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -57,18 +70,25 @@ async function readFamily(q,uid,now){
     FROM phone_family_member m JOIN phone_family f ON f.id=m.family WHERE m.uid=?`,uid).first();
   if(family){
     const day=dayFormatter.format(now);
-    const [{results:members},activity]=await Promise.all([
+    const canEdit=family.owner===uid;
+    const [{results:members},activity,requests]=await Promise.all([
       q('SELECT uid FROM phone_family_member WHERE family=? ORDER BY joined',family.id).all(),
       q(`SELECT COUNT(*) AS checkedIn FROM phone_family_member m
         JOIN phone_profile_checkin c ON c.uid=m.uid AND c.day=? WHERE m.family=?`,day,family.id).first(),
+      canEdit?q(`SELECT r.id,p.name,COALESCE((SELECT number FROM selected_number WHERE uid=r.uid),
+        (SELECT number FROM public_numbers WHERE uid=r.uid AND cost=0)) AS number
+        FROM phone_family_request r LEFT JOIN short_profile p ON p.uid=r.uid
+        WHERE r.family=? AND r.status='pending' ORDER BY r.created,r.id LIMIT 50`,family.id).all():null,
     ]);
-    return {family:{...family,canEdit:family.owner===uid,members:members.map(row=>row.uid),checkedIn:activity.checkedIn}};
+    return {memberLimit:familyMemberLimit,family:{...family,canEdit,members:members.map(row=>row.uid),
+      checkedIn:activity.checkedIn,...(canEdit?{requests:requests.results}:{})}};
 
   }
-  const {results:families}=await q(`SELECT f.id,f.name,
+  const {results:families}=await q(`SELECT f.id,f.name,r.status AS requestStatus,
     (SELECT COUNT(*) FROM phone_family_member WHERE family=f.id) AS memberCount
-    FROM phone_family f ORDER BY created DESC,id LIMIT 50`).all();
-  return {family:null,families};
+    FROM phone_family f LEFT JOIN phone_family_request r ON r.family=f.id AND r.uid=? AND r.status<>'accepted'
+    ORDER BY COALESCE(r.status='pending',0) DESC,COALESCE(r.status='rejected',0) DESC,f.created DESC,f.id LIMIT 50`,uid).all();
+  return {memberLimit:familyMemberLimit,family:null,families};
 }
 
 export async function phoneProfileCommunity(q,uid,input,json,now=Date.now()){
@@ -114,10 +134,38 @@ export async function phoneProfileCommunity(q,uid,input,json,now=Date.now()){
     }
     case 'familyJoin':{
       if(!validNonce(input.id))return fail('العائلة غير صالحة');
-      await q(`INSERT INTO phone_family_member(uid,family) SELECT ?,id FROM phone_family WHERE id=?
-        ON CONFLICT(uid) DO NOTHING`,uid,input.id).run();
+      await q(`INSERT INTO phone_family_request(id,family,uid)
+        SELECT ?,f.id,? FROM phone_family f WHERE f.id=?
+        AND NOT EXISTS(SELECT 1 FROM phone_family_member WHERE uid=?)
+        AND (SELECT COUNT(*) FROM phone_family_member WHERE family=f.id)<?
+        ON CONFLICT(family,uid) DO UPDATE SET id=excluded.id,status='pending',created=excluded.created
+        WHERE phone_family_request.status='accepted'`,crypto.randomUUID(),uid,input.id,uid,familyMemberLimit).run();
       const data=await readFamily(q,uid,now);
-      return data.family?.id===input.id?json(data):fail('تعذّر الانضمام إلى العائلة',409);
+      if(data.family)return data.family.id===input.id?json(data):fail('أنت عضو في عائلة أخرى',409);
+      if(await q("SELECT 1 FROM phone_family_request WHERE family=? AND uid=? AND status<>'accepted'",input.id,uid).first())
+        return json(data);
+      return await q('SELECT 1 FROM phone_family WHERE id=?',input.id).first()
+        ?fail('العائلة ممتلئة',409):fail('العائلة غير صالحة',404);
+    }
+    case 'familyDecision':{
+      const {id,decision}=input;
+      if(!validNonce(id)||!['accepted','rejected'].includes(decision))return fail('طلب غير صالح');
+      const request=await q(`SELECT r.status,f.owner FROM phone_family_request r JOIN phone_family f ON f.id=r.family
+        WHERE r.id=?`,id).first();
+      if(!request||request.owner!==uid)return fail('غير مصرح',403);
+      if(request.status===decision)return json(await readFamily(q,uid,now));
+      if(request.status!=='pending')return fail('تمت معالجة طلب الانضمام',409);
+      const updated=await q(`UPDATE phone_family_request SET status=? WHERE id=? AND status='pending'
+        AND EXISTS(SELECT 1 FROM phone_family WHERE id=family AND owner=?)
+        AND (?='rejected' OR (
+          NOT EXISTS(SELECT 1 FROM phone_family_member m WHERE m.uid=phone_family_request.uid)
+          AND (SELECT COUNT(*) FROM phone_family_member m WHERE m.family=phone_family_request.family)<?
+        ))`,decision,id,uid,decision,familyMemberLimit).run();
+      if(!updated.meta.changes){
+        const latest=await q('SELECT status FROM phone_family_request WHERE id=?',id).first();
+        if(latest?.status!==decision)return fail(latest?.status==='pending'?'العائلة ممتلئة':'تمت معالجة طلب الانضمام',409);
+      }
+      return json(await readFamily(q,uid,now));
     }
     case 'familyLeave':
       await q(`DELETE FROM phone_family_member WHERE uid=? AND NOT EXISTS(

@@ -5,7 +5,7 @@ import test from 'node:test';
 import {roomStore} from './room-controls.mjs';
 import {phoneProfileCommunity} from './phone-profile-community.mjs';
 
-test('profile actions keep family changes and badge selection account-scoped',async t=>{
+async function fixture(t){
   const database=new DatabaseSync(':memory:');
   t.after(()=>database.close());
   function prepare(sql,args=[]){
@@ -15,11 +15,27 @@ test('profile actions keep family changes and badge selection account-scoped',as
   const q=await roomStore({prepare,batch:statements=>statements.map(statement=>statement.all())});
   const call=(uid,action,fields={},date=Date.parse('2026-12-07T18:00Z'))=>
     phoneProfileCommunity(q,uid,{action,...fields},(data,status=200)=>({data,status}),date);
+  return {call,q};
+}
 
+test('profile actions keep family changes and badge selection account-scoped',async t=>{
+  const {call,q}=await fixture(t);
   const family=randomUUID();
   assert.equal((await call('owner','familyCreate',{name:'Clipi Family',nonce:family})).data.family.memberCount,1);
   await call('owner','familyCreate',{name:'Clipi Family',nonce:family});
-  assert.equal((await call('guest','familyJoin',{id:family})).data.family.memberCount,2);
+  const pending=await call('guest','familyJoin',{id:family});
+  assert.equal(pending.data.family,null);
+  assert.equal(pending.data.families[0].requestStatus,'pending');
+  await call('guest','familyJoin',{id:family});
+  const before=await call('owner','family');
+  assert.equal(before.data.family.memberCount,1);
+  assert.equal(before.data.family.requests.length,1);
+  const id=before.data.family.requests[0].id;
+  assert.equal((await call('guest','familyDecision',{id,decision:'accepted'})).status,403);
+  assert.equal((await call('owner','familyDecision',{id,decision:'accepted'})).data.family.memberCount,2);
+  assert.equal((await call('owner','familyDecision',{id,decision:'accepted'})).data.family.memberCount,2);
+  assert.equal((await call('guest','family')).data.family.id,family);
+  assert.equal((await call('guest','family')).data.family.requests,undefined);
   assert.equal((await call('guest','familyNotice',{notice:'unapproved'})).status,403);
   assert.equal((await call('owner','familyNotice',{notice:'Welcome'})).data.family.notice,'Welcome');
   assert.equal((await call('guest','familyLeave')).data.family,null);
@@ -48,4 +64,29 @@ test('profile actions keep family changes and badge selection account-scoped',as
   assert.equal((await call('guest','profile',{owner:'owner'})).status,404);
   await call('owner','momentDelete',{id:moments[0].id});
   assert.deepEqual((await call('owner','profile')).data.featured,[]);
+});
+
+test('only one approval can take the fiftieth family seat and rejection stays visible',async t=>{
+  const {call,q}=await fixture(t);
+  const family=randomUUID();
+  await call('owner','familyCreate',{name:'Capacity test',nonce:family});
+  for(let i=0;i<48;i++)await q('INSERT INTO phone_family_member(uid,family) VALUES(?,?)','existing-'+i,family).run();
+  await call('first','familyJoin',{id:family});
+  await call('second','familyJoin',{id:family});
+  const {data}=await call('owner','family');
+  assert.equal(data.memberLimit,50);
+  assert.equal(data.family.memberCount,49);
+  const [first,second]=data.family.requests;
+  const approvals=await Promise.all([first,second].map(request=>
+    call('owner','familyDecision',{id:request.id,decision:'accepted'})));
+  assert.deepEqual(approvals.map(result=>result.status).sort(),[200,409]);
+  assert.equal((await call('owner','family')).data.family.memberCount,50);
+  assert.equal((await call('late','familyJoin',{id:family})).status,409);
+  const remaining=(await call('owner','family')).data.family.requests[0];
+  assert.equal((await call('owner','familyDecision',{id:remaining.id,decision:'rejected'})).status,200);
+  assert.equal((await call('owner','familyDecision',{id:remaining.id,decision:'accepted'})).status,409);
+  const after=await Promise.all(['first','second'].map(uid=>call(uid,'family')));
+  const declined=after.find(result=>!result.data.family);
+  assert.equal(declined.data.families[0].requestStatus,'rejected');
+  assert.equal((await call('owner','family')).data.family.memberCount,50);
 });
