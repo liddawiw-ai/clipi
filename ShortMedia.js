@@ -78,6 +78,7 @@ export async function pickShort() {
 export async function uploadFile(url,file,token) {
   const res=await FS.uploadAsync(url,file.uri,{httpMethod:'PUT',uploadType:FS.FileSystemUploadType.BINARY_CONTENT,headers:{Authorization:'Bearer '+token,'Content-Type':'video/mp4'}});
   if(res.status<200||res.status>=300){let msg;try{msg=JSON.parse(res.body).error}catch{}throw Error(msg||'تعذّر رفع الفيديو');}
+  return JSON.parse(res.body);
 }
 export const releaseDraft=()=>{};
 export function shortVideoUrl(endpoint,id) {

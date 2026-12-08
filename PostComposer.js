@@ -178,6 +178,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       const photoMode=photos?photoUploadMode({hasJob:!!job.current,savedMode:savedPhotoMode.current,
         hasExporter:!!albumExporter,notes:captions,soundtrack}):null;
       let rendered;
+      let uploadResult;
       try{
         let images;
         if(photos){
@@ -208,11 +209,11 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
           const response=await fetch(url,{method:'PUT',headers:{Authorization:'Bearer '+token,
             'Content-Type':'application/json'},body:JSON.stringify(images)});
           if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'تعذّر رفع الصور');
-        }else await uploadFile(url,rendered?{uri:rendered}:cached.current||draft,token);
+        }else uploadResult=await uploadFile(url,rendered?{uri:rendered}:cached.current||draft,token);
       }finally{
         if(rendered)await FS.deleteAsync(rendered.slice(0,rendered.lastIndexOf('/')),{idempotent:true}).catch(()=>{});
       }
-      await clearShortDraft(uid).catch(()=>{});if(life.current)onDone(job.current);
+      await clearShortDraft(uid).catch(()=>{});if(life.current)onDone(job.current,uploadResult?.reviewStatus);
     },photos?'تعذّر رفع الصور. أعد المحاولة.':undefined);
   }
   useEffect(()=>{

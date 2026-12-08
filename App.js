@@ -614,6 +614,7 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
 function indexPublicName(name){
   if(name)void mediaRequest('/account-number',{op:'shortIndexProfile',name}).catch(()=>{});
 }
+const getShortMediaToken=()=>auth().currentUser?.getIdToken();
 async function mediaRequest(path,body,signal,appCheckToken){
   if(!MEDIA_CONFIGURED)throw new Error(appText('عنوان خدمة البث غير مضبوط'));
   const user=auth().currentUser;
@@ -2779,7 +2780,7 @@ export default function App(){
     if(own || uid===user.uid){go('profile');return;}
     setShortAuthor({uid,name:authorName,avatar:authorAvatar});go('shortAuthor',true);
   }
-  const shortPlayerProps={onAuthor:openShortAccount,translate:appText,liveRooms:rooms.filter(r=>!blockedUsers.includes(r.ownerUid)),onVisitLive:async room=>{
+  const shortPlayerProps={onAuthor:openShortAccount,getToken:getShortMediaToken,translate:appText,liveRooms:rooms.filter(r=>!blockedUsers.includes(r.ownerUid)),onVisitLive:async room=>{
     const uid=user?.uid;
     if(!uid)return;
     if(activeRoom?.id===room.id){setMini(false);return}
@@ -3284,7 +3285,16 @@ export default function App(){
     {captureVisible&&<View style={[StyleSheet.absoluteFill,{backgroundColor:'#101415'}]} accessibilityViewIsModal>
       <ShortUpload key={user.uid} viewer={shortPlayerProps.viewer} endpoint={MEDIA_ENDPOINT}
         request={mediaRequest} getToken={()=>auth().currentUser.getIdToken()}
-        onClose={closeUpload} onDone={id=>{closeUpload();setInitialShort(id);go('home')}}/>
+        onClose={closeUpload} onDone={(id,reviewStatus)=>{
+          closeUpload();
+          if(reviewStatus==='pending'||reviewStatus==='held'){
+            setInitialShort(null);
+            go('profileClips');
+          }else{
+            setInitialShort(id);
+            go('home');
+          }
+        }}/>
     </View>}
   </View>;
   if(!PLAY_STORE_TEST)return content;
