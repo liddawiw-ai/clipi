@@ -58,7 +58,7 @@ function Panel({onClose,children,closeLabel='إغلاق',busy=false}){
     </View>
   </Modal>;
 }
-function Clip({item,isCurrent,showDeleteButton,onSettled,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}){
+function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}){
   const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState('');
   const playerRef=useRef(null);
   const [paused,setPaused]=useState(false);
@@ -86,7 +86,8 @@ function Clip({item,isCurrent,showDeleteButton,onSettled,playback,onHide,liveRoo
   const ownerUid=item.owner || stats?.owner;
   const caption=useShortCaption(playerRef,stats?.cues,isCurrent&&playable);
   const liveRoom=ownerUid&&liveRooms?.find(room=>room.ownerUid===ownerUid);
-  const canDelete=stats?.canDelete ?? item.canDelete ?? (!!viewer?.uid && ownerUid===viewer.uid);
+  const isAuthor=stats?.canDelete ?? item.canDelete ?? (!!viewer?.uid && ownerUid===viewer.uid);
+  const canDelete=isAuthor||canDeleteAsAppOwner;
   const isPhotoPost=!!item.photoCount;
   const deleteLabel=translate(isPhotoPost?'حذف منشور الصور':'حذف الفيديو');
   function openDelete(){
@@ -200,7 +201,7 @@ function Clip({item,isCurrent,showDeleteButton,onSettled,playback,onHide,liveRoo
     {(!item.photoCount||stats?.music)&&<SoundControl belowHeader {...{playerRef,muted,setMuted}}/>}
     <View style={s.rail}>
       <View style={s.authorBadge}><Pressable accessibilityRole="button" accessibilityLabel={translate('عرض الملف الشخصي')+' · '+authorName}
-        disabled={!ownerUid} onPress={()=>onAuthor(ownerUid,authorName,item.id,canDelete,stats?.authorAvatar)}><ShortAvatar name={authorName} avatar={stats?.authorAvatar} size={40}/></Pressable>
+        disabled={!ownerUid} onPress={()=>onAuthor(ownerUid,authorName,item.id,isAuthor,stats?.authorAvatar)}><ShortAvatar name={authorName} avatar={stats?.authorAvatar} size={40}/></Pressable>
         {liveRoom&&onVisitLive&&<Pressable accessibilityRole="button" accessibilityLabel={appText('دخول البث المباشر')+' · '+authorName}
           style={{backgroundColor:'#992449',borderColor:'white',borderWidth:1,borderRadius:15,minHeight:44,marginBottom:6,paddingHorizontal:6,justifyContent:'center'}}
           onPress={()=>onVisitLive(liveRoom)}><Text style={{color:'white',fontSize:12}}>{appText('مباشر الآن')}</Text></Pressable>}
@@ -223,7 +224,7 @@ function Clip({item,isCurrent,showDeleteButton,onSettled,playback,onHide,liveRoo
       ...(canDelete?[{label:deleteLabel,onPress:openDelete,destructive:true}]:[]),
       {label:translate('نسخ رابط الفيديو'),onPress:copyLink},
       {label:translate('إهداء الفيديو'),onPress:openGifts},
-      ...(canDelete?[{label:translate('إحصاءات الفيديو'),onPress:()=>setDialog('insights')}]:onHide?[{label:translate('غير مهتم'),onPress:hide}]:[]),
+      ...(isAuthor?[{label:translate('إحصاءات الفيديو'),onPress:()=>setDialog('insights')}]:onHide?[{label:translate('غير مهتم'),onPress:hide}]:[]),
         ...(onReport?[{label:translate('إبلاغ عن الفيديو'),onPress:()=>{setDialog('');onReport(item.id);}}]:[])
     ]}/>}
     </>}
@@ -300,7 +301,7 @@ function useAndroidVideoPaging({list,active,setActive,height,count,locked,onPull
   return {manual,handlers:manual?responder.panHandlers:{}};
 }
 
-export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],onVisitLive,onAuthor,onCommentAuthor=onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onRooms,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,profileFeed}){
+export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],onVisitLive,onAuthor,onCommentAuthor=onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onRooms,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,profileFeed,canDeleteAsAppOwner=false}){
   const goLiveLabel=['ar','en'].includes(interfaceLocale())?'Go Live':roomLabels?.startBroadcast||translate('ابدأ البث');
   const fromProfile=!!profileFeed;
   const [homeItems,setItems]=useState(null),[active,setActiveIndex]=useState(0),[height,setHeight]=useState(0),[error,setError]=useState('');
@@ -404,13 +405,13 @@ export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],on
   }).current;
   const visibility=useRef({itemVisiblePercentThreshold:55}).current;
   return <View style={s.screen}><View style={s.screen} {...paging.handlers} onLayout={e=>{if(!locked.current)setHeight(Math.round(e.nativeEvent.layout.height));}}>
-    {height>0&&<FlatList ref={list} data={items} scrollEnabled={!viewMode&&!paging.manual} extraData={[active,muted,liveMenu,playable,viewMode]} keyExtractor={x=>x.id} pagingEnabled snapToInterval={height} decelerationRate="fast"
+    {height>0&&<FlatList ref={list} data={items} scrollEnabled={!viewMode&&!paging.manual} extraData={[active,muted,liveMenu,playable,viewMode,canDeleteAsAppOwner]} keyExtractor={x=>x.id} pagingEnabled snapToInterval={height} decelerationRate="fast"
       showsVerticalScrollIndicator={false} style={Platform.OS==='web'?{scrollSnapType:'y mandatory'}:null}
       getItemLayout={(_,i)=>({length:height,offset:i*height,index:i})} onViewableItemsChanged={visible} viewabilityConfig={visibility}
       refreshing={refreshing} onRefresh={!paging.manual&&canRefresh?refresh:undefined}
       onScroll={e=>{if(!locked.current&&Platform.OS==='web')setActive(Math.max(0,Math.min(items.length-1,Math.round(e.nativeEvent.contentOffset.y/height))));}}
       scrollEventThrottle={32} onEndReached={more} onEndReachedThreshold={0.5}
-      renderItem={({item,index})=><View style={[{height},Platform.OS==='web'&&{scrollSnapAlign:'start'}]}>{(index===active||(preloadNext&&index===active+1))&&<Clip key={item.id} showDeleteButton={!fromProfile} onSettled={setSettledClip} onHide={hideFromFeed} isCurrent={index===active} playback={playback} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}}/>}</View>}/>}
+      renderItem={({item,index})=><View style={[{height},Platform.OS==='web'&&{scrollSnapAlign:'start'}]}>{(index===active||(preloadNext&&index===active+1))&&<Clip key={item.id} showDeleteButton={!fromProfile} canDeleteAsAppOwner={canDeleteAsAppOwner} onSettled={setSettledClip} onHide={hideFromFeed} isCurrent={index===active} playback={playback} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}}/>}</View>}/>}
     {!fromProfile&&!viewMode&&viewer?.uid&&<OfficialFollow key={viewer.uid} {...{viewer,request,translate,onFollowChange}} onOpenProfile={()=>onAuthor(viewer.uid,viewer.name,items[active]?.id,true,viewer.avatar)} onError={setNotice}/>}
     {refreshing&&!viewMode&&<View pointerEvents="none" style={s.refreshStatus} accessibilityLiveRegion="polite">
       <ActivityIndicator color="#fff" size="small"/><Text style={{color:'#fff'}}>{translate('جارٍ تحميل الفيديوهات…')}</Text>
