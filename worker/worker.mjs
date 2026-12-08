@@ -35,7 +35,8 @@ import {trialAccount} from './trial-diamonds.mjs';
 import {agencyAccount} from './agencies.mjs';
 import {agencyMembership,agencyJoinOperations} from './agency-membership.mjs';
 import {agencyBroadcastOperation,agencyBroadcastReport} from './agency-broadcast.mjs';
-import {shortAccount,receiveShort,serveShort,deleteShort} from './short-videos.mjs';
+import {shortAccount,receiveShort,serveShort,serveStoredShort,deleteShort} from './short-videos.mjs';
+import {hasVideoReviewer,reviewPath,trustedVideoReview} from './android-video-review.mjs';
 import {supportCase} from './support-case.mjs';
 import {accountCheckout,externalPayment} from './external-checkout.mjs';
 import {linkHostWallet,unlinkHostWallet,readWallet,readPiPurchaseHistory} from './diamond-wallet.mjs';
@@ -90,6 +91,12 @@ export default {
       musicId.test(requestedPath.slice('/mobile-community'.length));
     const mobile=request.method==='POST'&&['/mobile-community/account-number','/mobile-community/token','/mobile-community/room-control'].includes(requestedPath);
     const path=mobile||mobileMusicUpload?requestedPath.slice('/mobile-community'.length):requestedPath;
+    const nativeMainnet=env.PI_GIFTS_NETWORK==='mainnet';
+    if(path===reviewPath||path.startsWith(reviewPath+'/')){
+      if(!nativeMainnet||!hasVideoReviewer(env))return json({error:'غير متاح'},404);
+      return trustedVideoReview(request,()=>roomStore(env.PI_GIFTS_DB),env,json,
+        key=>serveStoredShort(request,env.SHORT_VIDEOS,key,json,env.CLIP_MEDIA));
+    }
     if((mobile||mobileMusicUpload)&&env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);
     if(env.PI_GIFTS_NETWORK==='mainnet'){
       if(path.startsWith('/play-api/'))return json({error:'Sign in to Clipi'},401);
@@ -173,6 +180,8 @@ export default {
       return musicObject(env,music[1]).fetch('https://video.internal/music',{method:request.method,headers});
     }
     const shortFile=/^\/shorts\/media\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path);
+    const privateShort=nativeMainnet&&['GET','HEAD'].includes(request.method)&&
+      /^\/shorts\/private\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path);
     if (shortFile && ['GET','HEAD'].includes(request.method)) {
       // A published clip already has a catalog row. Cold playback does not need room migrations.
       const query = (sql,...args) => env.PI_GIFTS_DB.prepare(sql).bind(...args);
@@ -192,11 +201,11 @@ export default {
       return code?ageError(code,json):json({eligible:true});
     }
     const registration=path==='/registration/admit'&&request.method==='POST';
-    if(registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music||androidMusic)&&request.method==='PUT')){
+    if(registration||privateShort||(path==='/account-number'&&request.method==='POST')||((shortFile||music||androidMusic)&&request.method==='PUT')){
       const token=(request.headers.get('Authorization')||'').match(/^Bearer ([^ ]{1,8192})$/)?.[1];
       if(!token)return json({error:'سجل الدخول'},401);
       let input=null;
-      if(!registration&&!(shortFile||music||androidMusic)){
+      if(!registration&&!(privateShort||shortFile||music||androidMusic)){
         try{
           input=JSON.parse(await boundedRequestText(request,1_048_576));
           if(!input||typeof input!=='object'||Array.isArray(input))return json({error:'طلب غير صالح'},400);
@@ -211,6 +220,17 @@ export default {
       const uid=identity?.localId;
       if(!uid)return json({error:'سجل الدخول'},401);
       if(identity.disabled)return json({error:'انتهت جلسة الدخول.'},401);
+      if(privateShort){
+        if(!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))return json({error:'غير مصرح'},403);
+        const q=await roomStore(env.PI_GIFTS_DB);
+        if(await isSuspended(q,uid,env.CLIPI_OWNER_UID))return suspensionResponse(json);
+        if(!await admitted(q,uid,identity.createdAt))return ageError('AGE_REQUIRED',json);
+        const row=await q(`SELECT r.object_key FROM android_video_review r JOIN short_clip s ON s.id=r.clip
+          WHERE r.clip=? AND s.owner=? AND (r.state IN ('pending','held') OR
+            EXISTS(SELECT 1 FROM visible_short_clips v WHERE v.id=s.id))`,privateShort[1],uid).first();
+        return row?serveStoredShort(request,env.SHORT_VIDEOS,row.object_key,json,env.CLIP_MEDIA)
+          :json({error:'الفيديو غير موجود'},404);
+      }
       if(registration)input=await readRegistrationInput(request);
       if(mobile&&(communityPath(path,input)!==requestedPath||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)))
         return json({error:'غير مصرح'},403);
@@ -272,7 +292,11 @@ export default {
       if(env.PI_GIFTS_NETWORK==='mainnet'&&['dmInbox','dmThread','dmSend','dmBlock','dmBlockSync'].includes(input?.op))
         return directMessages(qAccount,uid,input,json);
       if(input?.op==='musicList'&&env.PI_GIFTS_NETWORK==='mainnet')return musicList(qAccount,uid,env,json);
-      if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA);
+      if(shortFile){
+        const reviewVideo=nativeMainnet&&env.ANDROID_VIDEO_REVIEW_ENABLED==='1'&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID);
+        if(reviewVideo&&!hasVideoReviewer(env))return json({error:'فحص الفيديو غير متاح مؤقتًا'},503);
+        return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA,reviewVideo);
+      }
       if(phoneWheelOperations.includes(input?.op)){
         if(!mobile)return json({error:'خيار غير متاح'},403);
         if(input.op==='phoneWheelBet'&&env.WALLET_WRITE_RATE&&!(await env.WALLET_WRITE_RATE.limit({key:'wheel:'+uid})).success)

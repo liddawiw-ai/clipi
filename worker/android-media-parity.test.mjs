@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {generateKeyPairSync} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {communityPath} from './community-path.mjs';
 import {roomStore,roomControls} from './room-controls.mjs';
 import {shortAccount,receiveShort,serveShort,deleteShort} from './short-videos.mjs';
@@ -15,6 +16,73 @@ function fixture(){
   }};},batch(statements){return statements.map(entry=>entry.all?entry.all():sql.exec(entry.query));}};
   return {db,sql,json:(data,status=200)=>({status,...data})};
 }
+
+test('Android videos under automated review are private and only the reviewer can publish or hold them',async t=>{
+  const {db,sql}=fixture();
+  t.after(()=>sql.close());
+  const project='fixture';
+  const reviewerKey='test-review-key-with-at-least-32-characters';
+  const objects=new Map();
+  const env={PI_GIFTS_DB:db,FIREBASE_PROJECT_ID:project,PI_GIFTS_NETWORK:'mainnet',CLIPI_OWNER_UID:'owner',
+    ANDROID_VIDEO_REVIEW_ENABLED:'1',ANDROID_VIDEO_REVIEW_KEY:reviewerKey,SHORT_VIDEOS:{
+      async put(key,bytes){objects.set(key,bytes);},
+      async delete(key){objects.delete(key);},
+      async head(key){return objects.has(key)?{size:objects.get(key).length}:null;},
+      async get(key){return {body:objects.get(key)};},
+    }};
+  t.mock.method(globalThis,'fetch',async(_url,{body})=>{
+    const id=JSON.parse(body).idToken;
+    const {sub}=JSON.parse(Buffer.from(id.split('.')[1],'base64url'));
+    return Response.json({users:[{localId:sub,createdAt:'1609459200000'}]});
+  });
+  function call(path,{uid,reviewer=false,method='GET',body}={}){
+    const headers={};
+    if(uid){
+      const claims={sub:uid,aud:project,iss:'https://securetoken.google.com/'+project,firebase:{sign_in_provider:'google.com'}};
+      headers.Authorization='Bearer test.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.signature';
+    }
+    if(reviewer)headers.Authorization='Bearer '+reviewerKey;
+    if(body&&typeof body==='string')headers['Content-Type']='application/json';
+    return worker.fetch(new Request('https://clipi.test'+path,{method,headers,body}),env);
+  }
+  const bytes=await readFile(new URL('./fixtures/short-180s.mp4',import.meta.url));
+  const scanner='/internal/android-video-review';
+  const account=(uid,op,fields={})=>call('/mobile-community/account-number',{uid,method:'POST',body:JSON.stringify({op,...fields})});
+  async function upload(){
+    const {id}=await (await account('author','shortPrepare',{title:'Video'})).json();
+    const response=await call('/shorts/media/'+id,{uid:'author',method:'PUT',body:bytes});
+    assert.deepEqual(await response.json(),{id,reviewStatus:'pending'});
+    return id;
+  }
+  const held=await upload();
+  assert.equal((await call('/shorts/media/'+held)).status,404);
+  assert.equal((await call('/shorts/private/'+held)).status,401);
+  assert.equal((await call('/shorts/private/'+held,{uid:'owner'})).status,404);
+  assert.equal((await call('/shorts/private/'+held,{uid:'author'})).status,200);
+  const gallery={owner:'author',includePhotos:true,includePrivateReviews:true};
+  assert.equal((await (await account('author','shortProfileList',gallery)).json()).clips[0].reviewStatus,'pending');
+  assert.deepEqual((await (await account('viewer','shortProfileList',gallery)).json()).clips,[]);
+  assert.equal((await call(scanner+'/'+held,{uid:'owner'})).status,403);
+  assert.equal((await call(scanner+'/'+held,{reviewer:true})).status,200);
+  async function verdict(id,state,reason){
+    return call(scanner+'/'+id,{reviewer:true,method:'POST',body:JSON.stringify({state,reason})});
+  }
+  assert.equal((await verdict(held,'held','unknown')).status,400);
+  assert.equal((await verdict(held,'held','smoking')).status,200);
+  assert.equal((await verdict(held,'held','smoking')).status,200);
+  assert.equal((await verdict(held,'approved')).status,409);
+  assert.equal((await call(scanner+'/'+held,{reviewer:true})).status,404);
+  assert.equal((await call('/shorts/media/'+held)).status,404);
+  assert.equal((await call('/shorts/private/'+held,{uid:'author'})).status,200);
+  assert.deepEqual((await (await account('viewer','shortList')).json()).clips,[]);
+  const approved=await upload();
+  assert.equal((await verdict(approved,'approved')).status,200);
+  assert.equal((await call('/shorts/media/'+approved)).status,200);
+  assert.equal((await call('/shorts/private/'+approved,{uid:'author'})).status,200);
+  assert.equal((await account('author','shortDelete',{clip:held})).status,200);
+  assert.equal((await call('/shorts/private/'+held,{uid:'author'})).status,404);
+  assert.equal(objects.size,1);
+});
 test('Android photo posts publish, preserve captions and music, and stay out of the legacy video-only feed',async()=>{
   const {db,sql,json}=fixture();
   try{

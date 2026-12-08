@@ -7,6 +7,7 @@ import {diamondGifts} from './diamond-gifts.mjs';
 import {validMusic} from './music-library.mjs';
 import {moderationSchema} from './moderation.mjs';
 import {isAppOwner} from './app-owners.mjs';
+import {androidVideoReviewSchema} from './android-video-review.mjs';
 const photoPath=(key,index)=>key+'/'+index+'.jpg';
 const photoObject=(videos,key,index)=>videos.getByName(photoPath(key,index));
 async function removeAlbum(videos,bucket,key,count){
@@ -63,7 +64,8 @@ export const shortSchema = [
     DELETE FROM short_comment_meta WHERE clip=OLD.id;
     DELETE FROM short_comment WHERE clip=OLD.id;
     DELETE FROM short_like WHERE clip=OLD.id;
-  END`
+  END`,
+  ...androidVideoReviewSchema
 ];
 export async function shortAccount(q, uid, input, json, hasStorage, mobile=false) {
   const {op,clip} = input;
@@ -109,8 +111,17 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     const before = input.before ?? Number.MAX_SAFE_INTEGER;
     if (typeof owner !== 'string' || !owner || owner.length > 128 ||
         !Number.isSafeInteger(before) || before < 1) return json({error:'طلب غير صالح'},400);
-    const {results} = await q(
-      `SELECT ${photos} rowid AS cursor,id,title FROM visible_short_clips WHERE owner=? AND object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<? ORDER BY rowid DESC LIMIT 31`,
+    const publicPosts=`SELECT ${photos} rowid AS cursor,id,title FROM visible_short_clips
+      WHERE owner=? AND object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<?`;
+    const {results}=mobile&&uid===owner&&input.includePhotos&&input.includePrivateReviews===true
+      ?await q(`SELECT * FROM (
+        SELECT *,NULL AS reviewStatus FROM (${publicPosts})
+        UNION ALL SELECT NULL,s.rowid,s.id,s.title,r.state FROM short_clip s
+        JOIN android_video_review r ON r.clip=s.id
+        WHERE s.owner=? AND r.state IN ('pending','held') AND s.rowid<?
+      ) ORDER BY cursor DESC LIMIT 31`,owner,before,owner,before).all()
+      :await q(
+      publicPosts+' ORDER BY rowid DESC LIMIT 31',
       owner,before
     ).all();
     const clips = results.slice(0,30);
@@ -207,7 +218,8 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
 
 export async function deleteShort(q, uid, id, json, bucket, videos, {mobile=false, configuredOwnerUid}={}) {
   if (typeof id !== 'string' || !publishedId.test(id)) return json({error:'لا يمكن حذف هذا الفيديو'},403);
-  const row = await q('SELECT owner,object_key FROM short_clip WHERE id=?',id).first();
+  const row = await q(`SELECT s.owner,COALESCE(s.object_key,r.object_key) AS object_key
+    FROM short_clip s LEFT JOIN android_video_review r ON r.clip=s.id WHERE s.id=?`,id).first();
   if (!row) return json({deleted:true});
   if (row.owner !== uid && !(mobile && await isAppOwner(q,uid,configuredOwnerUid)))
     return json({error:mobile?'غير مصرح':'يمكن لصاحب الفيديو فقط حذفه'},403);
@@ -224,18 +236,21 @@ export async function deleteShort(q, uid, id, json, bucket, videos, {mobile=fals
       if (!bucket) return json({error:'التخزين غير متاح'},503);
       await bucket.delete(row.object_key);
     }
-    await q('DELETE FROM short_clip WHERE id=? AND owner=? AND object_key=?',id,row.owner,row.object_key).run();
+    await q(`DELETE FROM short_clip WHERE id=? AND owner=? AND
+      COALESCE(object_key,(SELECT object_key FROM android_video_review WHERE clip=short_clip.id))=?`,id,row.owner,row.object_key).run();
     return json({deleted:true});
   } catch {
     return json({error:'تعذّر حذف الفيديو. حاول مجددًا'},503);
   }
 }
 
-export async function receiveShort(request, bucket, q, uid, id, json, videos) {
+export async function receiveShort(request, bucket, q, uid, id, json, videos, reviewVideo=false) {
   if (!bucket && !videos) return json({error:'تخزين الفيديوهات غير مفعّل بعد'},503);
   const row=await q('SELECT object_key FROM short_clip WHERE owner=? AND id=?',uid,id).first();
   if (!row) return json({error:'الفيديو غير موجود'},404);
   if (row.object_key) return json({id});
+  const previous=await q('SELECT state FROM android_video_review WHERE clip=?',id).first();
+  if(previous)return json({id,reviewStatus:previous.state});
   let key;
   const album=await q('SELECT count FROM short_album WHERE clip=?',id).first();
   if(album){
@@ -270,6 +285,18 @@ export async function receiveShort(request, bucket, q, uid, id, json, videos) {
     key = 'shorts/' + crypto.randomUUID() + '.mp4';
     await bucket.put(key, bytes, {httpMetadata: {contentType: 'video/mp4'}});
   }
+  if(reviewVideo&&!album){
+    const saved=await q(`INSERT INTO android_video_review(clip,object_key)
+      SELECT id,? FROM short_clip WHERE id=? AND owner=? AND object_key IS NULL
+      ON CONFLICT(clip) DO NOTHING RETURNING state`,key,id,uid).first();
+    if(saved)return json({id,reviewStatus:saved.state});
+    const current=await q('SELECT state,object_key FROM android_video_review WHERE clip=?',id).first();
+    if(current?.object_key!==key){
+      if(videos)await removeVideo(videos,key);
+      else await bucket.delete(key);
+    }
+    return current?json({id,reviewStatus:current.state}):json({error:'الفيديو غير موجود'},404);
+  }
   const outcome=await q('UPDATE short_clip SET object_key=? WHERE id=? AND owner=? AND object_key IS NULL',key,id,uid).run();
   if(album&&!outcome.meta.changes)await removeAlbum(videos,bucket,key,album.count);
   if (!album && !videos && !outcome.meta.changes) await bucket.delete(key);
@@ -280,30 +307,34 @@ export async function serveShort(request, bucket, q, id, json, videos) {
   if (!bucket && !videos) return json({error:'التخزين غير متاح'},503);
   const row=await q('SELECT object_key FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL',id).first();
   if (!row) return json({error:'الفيديو غير موجود'},404);
-  if(row.object_key.startsWith('photos/')){
+  return serveStoredShort(request,bucket,row.object_key,json,videos);
+}
+
+export async function serveStoredShort(request,bucket,objectKey,json,videos){
+  if(objectKey.startsWith('photos/')){
     const index=new URL(request.url).searchParams.get('photo')??'0';
     if(!/^[0-9]$/.test(index))return json({error:'الصورة غير متاحة'},404);
-    if(videos)return photoObject(videos,row.object_key,index)
+    if(videos)return photoObject(videos,objectKey,index)
       .fetch('https://video.internal/photo',{method:request.method});
-    const image=await bucket?.get(photoPath(row.object_key,index));
+    const image=await bucket?.get(photoPath(objectKey,index));
     if(!image)return json({error:'الصورة غير متاحة'},404);
     return new Response(request.method==='HEAD'?null:image.body,{headers:{
       'Content-Type':'image/jpeg','Content-Length':String(image.size),'Cache-Control':'private, no-store'
     }});
   }
-  if (row.object_key.startsWith('cloud/')) {
+  if (objectKey.startsWith('cloud/')) {
     if (!videos) return json({error:'التخزين غير متاح'},503);
-    const stored = await getVideo(videos, row.object_key, request);
+    const stored = await getVideo(videos,objectKey,request);
     const response = new Response(stored.body, stored);
     response.headers.set('Cache-Control', 'private, no-store');
     return response;
   }
   if (!bucket) return json({error:'التخزين غير متاح'},503);
-  const head = await bucket.head(row.object_key);
+  const head = await bucket.head(objectKey);
   if (!head) return json({error:'الفيديو غير موجود'},404);
   const spec = playback(request, head.size);
   if (spec instanceof Response) return spec;
   spec.headers.set('Cache-Control', 'private, no-store');
-  const response = await bucketPlayback(request,bucket,row.object_key,head,spec);
+  const response = await bucketPlayback(request,bucket,objectKey,head,spec);
   return response || json({error:'الفيديو غير موجود'},404);
 }
