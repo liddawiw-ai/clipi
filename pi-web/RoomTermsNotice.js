@@ -1,19 +1,24 @@
 import React from 'react';
 import {StyleSheet,Text,View} from 'react-native';
 
-export function RoomTermsNotice({onRead,obscured}){
+export const liveCameraRule={
+  en:'Nudity, smoking, and anyone under 18 appearing on camera are prohibited in live video.',
+  ar:'يُمنع التعري والتدخين وظهور أي شخص دون 18 عامًا أمام الكاميرا في بث الفيديو المباشر.',
+};
+
+export function RoomTermsNotice({video,onRead,obscured}){
   if(obscured)return null;
   return <View pointerEvents="box-none" testID="room-guidelines" style={styles.position}>
     <View pointerEvents="box-none" style={styles.notice}>
       <Text style={styles.english}>
         <Text accessibilityRole="link" onPress={()=>onRead('terms')} style={styles.heading}>Terms of Service</Text>
-        {'\n'}Respect participants and share only what you have permission to broadcast.
+        {'\n'}{video?liveCameraRule.en:'Respect participants and share only what you have permission to broadcast.'}
         {'\n'}<Text accessibilityRole="link" onPress={()=>onRead('privacy')} style={styles.heading}>Privacy Policy</Text>
         {'\n'}LiveKit carries the audio and video you choose to share. Clipi processes room activity and chat.
       </Text>
       <Text style={styles.arabic}>
         <Text accessibilityRole="link" onPress={()=>onRead('terms')} style={styles.heading}>شروط الخدمة</Text>
-        {'\n'}احترم المشاركين وشارك فقط ما تملك إذنًا ببثّه.
+        {'\n'}{video?liveCameraRule.ar:'احترم المشاركين وشارك فقط ما تملك إذنًا ببثّه.'}
         {'\n'}<Text accessibilityRole="link" onPress={()=>onRead('privacy')} style={styles.heading}>سياسة الخصوصية</Text>
         {'\n'}ينقل LiveKit الصوت والفيديو اللذين تختار مشاركتهما. ويعالج كليبي نشاط الغرف ورسائل الدردشة.
       </Text>

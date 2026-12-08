@@ -39,7 +39,7 @@ import {DiamondWallet} from './DiamondWallet';
 import DailyLoginRewards from './DailyLoginRewards';
 import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption} from './RoomControls';
 import {PolicySheet,PolicyModal} from './PolicySheet';
-import {RoomTermsNotice} from './RoomTermsNotice';
+import {liveCameraRule,RoomTermsNotice} from './RoomTermsNotice';
 import {normalizeRoomNumber,AccountPhoto, AccountHub, ClipiDock, HubRows, HubScreen, RoomDiscovery} from './ClipiHub';
 import {ui, setInterfaceLanguage} from './interface-language.mjs';
 import {LanguageDropdown} from './LanguagePicker';
@@ -1176,7 +1176,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       {!!giftIssue&&<Text accessibilityLiveRegion="polite" style={S.white}>{giftIssue}</Text>}
     </RoomGiftSheet>
     {!!giftNotice&&<Text accessibilityLiveRegion="polite" style={S.gold}>{giftNotice}</Text>}
-    <RoomTermsNotice onRead={openRoomPolicy} obscured={keyboardOn||minimized}/>
+    <RoomTermsNotice video={!audio} onRead={openRoomPolicy} obscured={keyboardOn||minimized}/>
     <View style={[S.roomBottom,!audio&&S.videoChrome]}>
       {!audio&&!keyboardOn&&!minimized&&canApprove&&activeVideoGuest&&<View style={S.roomSeatAction}>
         <Small title={ui('إدارة الضيف')} onPress={()=>setRoomMenu('guest')}/>
@@ -2076,6 +2076,8 @@ export default function App(){
   if(page==='uploadShort')return <ShortUpload viewer={{uid:user?.uid,name:name||user?.displayName||'مستخدم كليبي',avatar}} key={user?.uid} endpoint={MEDIA_ENDPOINT} request={mediaRequest} getToken={()=>auth().currentUser.getIdToken()}
     onClose={()=>go('home')} onDone={id=>{setInitialShort(id);go('home');}}/>;
   const hostField=<View>
+    {(page==='create'?roomType:discoveryFilter)==='video'&&page!=='previousRooms'&&
+      <Text style={{color:theme.ink,fontWeight:'700'}}>{locale==='ar'?liveCameraRule.ar:liveCameraRule.en}</Text>}
     {((page==='create'?roomType:discoveryFilter)==='audio'||page==='previousRooms')&&<RoomGamePicker preview kind={draftGame} choose={setDraftGame}/>}
     <TouchableOpacity disabled={busy} accessibilityRole="button" accessibilityLabel={appText('غلاف البث')} onPress={chooseDraftCover} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:10}}>
       {!!draftCover&&<Image accessible={false} source={{uri:draftCover}} style={{width:76,height:47,borderRadius:8}} resizeMode="cover"/>}
