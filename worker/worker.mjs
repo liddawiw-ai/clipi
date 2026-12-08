@@ -394,7 +394,9 @@ export default {
         return agencyMembership(qAccount,uid,input,json);
       }
       if(typeof input?.op==='string'&&input.op.startsWith('agency'))return agencyAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
-      if(input?.op==='shortDelete')return deleteShort(qAccount,uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA);
+      if(input?.op==='shortDelete')return deleteShort(qAccount,uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA,{
+        mobile,configuredOwnerUid:env.CLIPI_OWNER_UID,
+      });
       if(typeof input?.op==='string'&&input.op.startsWith('short'))return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile);
       if(input?.op==='externalStoreAccount'&&input.store==='PLAY_STORE'&&!mobile)
         return json({error:'الشراء عبر Google Play متاح في تطبيق أندرويد'},403);

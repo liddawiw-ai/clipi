@@ -6,6 +6,7 @@ import {diamondGifts} from './diamond-gifts.mjs';
 
 import {validMusic} from './music-library.mjs';
 import {moderationSchema} from './moderation.mjs';
+import {isAppOwner} from './app-owners.mjs';
 const photoPath=(key,index)=>key+'/'+index+'.jpg';
 const photoObject=(videos,key,index)=>videos.getByName(photoPath(key,index));
 async function removeAlbum(videos,bucket,key,count){
@@ -204,11 +205,12 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
   return json({error:'طلب غير صالح'},400);
 }
 
-export async function deleteShort(q, uid, id, json, bucket, videos) {
+export async function deleteShort(q, uid, id, json, bucket, videos, {mobile=false, configuredOwnerUid}={}) {
   if (typeof id !== 'string' || !publishedId.test(id)) return json({error:'لا يمكن حذف هذا الفيديو'},403);
   const row = await q('SELECT owner,object_key FROM short_clip WHERE id=?',id).first();
   if (!row) return json({deleted:true});
-  if (row.owner !== uid) return json({error:'يمكن لصاحب الفيديو فقط حذفه'},403);
+  if (row.owner !== uid && !(mobile && await isAppOwner(q,uid,configuredOwnerUid)))
+    return json({error:mobile?'غير مصرح':'يمكن لصاحب الفيديو فقط حذفه'},403);
   if (!row.object_key) return json({error:'الفيديو غير منشور'},409);
   try {
     if(row.object_key.startsWith('photos/')){
@@ -222,7 +224,7 @@ export async function deleteShort(q, uid, id, json, bucket, videos) {
       if (!bucket) return json({error:'التخزين غير متاح'},503);
       await bucket.delete(row.object_key);
     }
-    await q('DELETE FROM short_clip WHERE id=? AND owner=? AND object_key=?',id,uid,row.object_key).run();
+    await q('DELETE FROM short_clip WHERE id=? AND owner=? AND object_key=?',id,row.owner,row.object_key).run();
     return json({deleted:true});
   } catch {
     return json({error:'تعذّر حذف الفيديو. حاول مجددًا'},503);

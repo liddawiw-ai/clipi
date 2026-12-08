@@ -114,3 +114,51 @@ test('Android public music uploads require a verified native app owner',async t=
     assert.equal(sql.prepare('SELECT title FROM clipi_music WHERE id=?').get(id).title,'أغنية الاختبار');
   }finally{sql.close();}
 });
+
+test('Android post deletion accepts the author and app owners while rejecting other users and forged roles',async t=>{
+  const {db,sql}=fixture();
+  try{
+    const project='fixture';
+    const removed=[];
+    const env={PI_GIFTS_DB:db,FIREBASE_PROJECT_ID:project,PI_GIFTS_NETWORK:'mainnet',CLIPI_OWNER_UID:'owner',
+      SHORT_VIDEOS:{async delete(key){removed.push(key);}}};
+    t.mock.method(globalThis,'fetch',async(_url,{body})=>{
+      const token=JSON.parse(body).idToken;
+      const {sub}=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));
+      return Response.json({users:[{localId:sub,createdAt:'1609459200000'}]});
+    });
+    function remove(uid,clip,{provider='google.com',mobile=true}={}){
+      const claims={sub:uid,iss:'https://securetoken.google.com/'+project,aud:project,firebase:{sign_in_provider:provider}};
+      const token='header.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.signature';
+      const body={op:'shortDelete',clip,owner:'owner',manage:true};
+      const path=mobile?communityPath('/account-number',body):'/account-number';
+      return worker.fetch(new Request('https://clipi.test'+path,{
+        method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),
+      }),env);
+    }
+    await roomStore(db);
+    sql.exec("INSERT INTO clipi_app_owner(uid) VALUES ('second-owner'),('pi:owner')");
+    sql.exec("INSERT INTO platform_supervisor(uid,assigned_by,assigned_at) VALUES ('supervisor','owner',unixepoch())");
+    function publish(key){
+      const id=crypto.randomUUID();
+      sql.prepare('INSERT INTO short_clip(id,owner,title,object_key) VALUES (?,?,?,?)').run(id,'author','Post',key);
+      return id;
+    }
+    const video=publish('video.mp4');
+    const album=publish('photos/test/upload');
+    sql.prepare('INSERT INTO short_album(clip,notes,count) VALUES (?,?,?)').run(album,'["First","Second"]',2);
+    const ownVideo=publish('own.mp4');
+    assert.equal((await remove('viewer',video)).status,403);
+    assert.equal((await remove('supervisor',video)).status,403);
+    assert.equal((await remove('owner',video,{provider:'custom'})).status,403);
+    assert.equal((await remove('pi:owner',video,{provider:'custom',mobile:false})).status,403);
+    assert.deepEqual(removed,[]);
+    assert.equal((await remove('owner',video)).status,200);
+    assert.equal((await remove('second-owner',album)).status,200);
+    assert.equal((await remove('author',ownVideo)).status,200);
+    assert.equal((await remove('owner',video)).status,200);
+    assert.deepEqual(removed,['video.mp4',['photos/test/upload/0.jpg','photos/test/upload/1.jpg'],'own.mp4']);
+    assert.equal(sql.prepare('SELECT count(*) AS count FROM short_clip').get().count,0);
+    assert.equal(sql.prepare('SELECT count(*) AS count FROM short_album').get().count,0);
+  }finally{sql.close();}
+});
