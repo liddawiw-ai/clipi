@@ -22,7 +22,9 @@ export function useRoomEntrances(minimized,blocked){
 
 const royalAspect={9:1280/549,10:428/201,11:427/201,12:427/201,13:433/208,
   14:438/170,15:436/151,16:443/145,17:446/177};
-const shadows={
+const light=require('./assets/entrances/light.png');
+const colors={
+  sport:'#FF7562',sedan:'#B0D4FF',jet:'#A1DBFF',balloon:'#FFC880',rocket:'#FF9854',dragon:'#FF794B',
   'midnight-glow':'#C39AFF','terrain-dust':'#BB963E','pearl-lights':'#EAEEFF',
   'blackout-flash':'#C1CBE8','blue-reflection':'#6CC3FF','gold-reflection':'#FFBE64',
   'speed-trail':'#FF827C','brake-skid':'#DCC2FF','wake':'#B6EFFF'
@@ -58,25 +60,42 @@ export function RoomEntrance({person,host,muted,onDone}){
   const anchorY=royal?art.contact[1]*artHeight:height/2;
   const surfaceY=sea?entranceSurface('royal-sea',0)*height:height*.69;
   const [rearX,rearY,frontX,frontY]=art?.contact?.slice(2)??[];
-  const tilt=rearX===undefined?0:(Math.atan2((entranceSurface(art.style,1)-entranceSurface(art.style,0))*height,width)
-    -Math.atan2((frontY-rearY)*artHeight,(frontX-rearX)*width))*180/Math.PI;
-  const glow=interpolate([0,.72,.62,0],[0,.16,.80,1]);
+  const roadAngle=royal&&!sea?Math.atan2((entranceSurface(art.style,1)-entranceSurface(art.style,0))*height,width)*180/Math.PI:0;
+  const tilt=rearX===undefined?0:roadAngle-Math.atan2((frontY-rearY)*artHeight,(frontX-rearX)*width)*180/Math.PI;
+  const color=colors[art?.effect??art?.style];
+  const grounded=royal||art?.style==='sport'||art?.style==='sedan';
+  const rocket=art?.style==='rocket',jet=art?.style==='jet';
+  const sceneWidth=Math.min(width,height*1.25);
+  const x=poses&&interpolate(poses.map(p=>p[0]*width));
+  const y=poses&&interpolate(poses.map(p=>p[1]*height));
+  const lightY=royal?0:grounded?sceneWidth*.19:0;
+  const glow=interpolate([0,.36,.64,.53,0],[0,.18,.43,.75,1]);
+  const reflection=interpolate([0,.67,.83,.52,0],[0,.20,.46,.77,1]);
+  const trail=interpolate([0,.12,.04,.59,0],[0,.22,.55,.82,1]);
 
   return <View pointerEvents="none" testID={ready&&art?'room-entrance-'+ride:undefined} style={styles.overlay}
     onLayout={({nativeEvent:{layout:{width:w,height:h}}})=>{if(w>1&&h>1)setArea(old=>old?.w===w&&old?.h===h?old:{w,h});}}>
     {art&&<EntranceSound file={art.sound} active={ready} muted={muted} onReady={setSoundReady}/>}
     {area&&<>
       {art&&<>
-        <Animated.View style={[StyleSheet.absoluteFill,{backgroundColor:'#080C17',opacity:interpolate([0,.38,.36,0],[0,.2,.78,1])}]}/>
-        {royal&&<Animated.View style={[styles.surface,{top:surfaceY-8,height:sea?height-surfaceY+8:18,opacity:glow,
-          transform:sea?[]:[{rotate:'-3deg'}]}]}>
-          {sea?<Image accessible={false} source={asset(art.texture)} resizeMode="cover" style={StyleSheet.absoluteFillObject}/>:
-            <View style={styles.roadLine}/>}
+        <Animated.View style={[StyleSheet.absoluteFill,{backgroundColor:'#080C17',opacity:interpolate([0,.42,.40,0],[0,.2,.76,1])}]}/>
+        {sea&&<Animated.View style={[styles.water,{top:surfaceY,height:height-surfaceY,opacity:glow}]}>
+          <Image accessible={false} source={asset(art.texture)} resizeMode="cover" style={StyleSheet.absoluteFillObject}/>
         </Animated.View>}
-        {royal&&<Animated.View style={[styles.trail,{width:width*.44,top:0,left:-width*.33,backgroundColor:shadows[art.effect],
-          opacity:interpolate([0,.39,.28,0],[0,.3,.7,1]),transform:[
-            {translateX:interpolate(poses.map(p=>p[0]*width))},
-            {translateY:interpolate(poses.map(p=>p[1]*height))}]}]}/>}
+        <Animated.Image accessible={false} source={light} resizeMode="stretch"
+          style={[styles.light,{tintColor:color,width:sceneWidth*1.34,height:sceneWidth*.83,
+            left:-sceneWidth*.67,top:-sceneWidth*(royal ? .63 : .415),opacity:glow,
+            transform:[{translateX:x},{translateY:y},
+              {scale:interpolate([.72,1.12,1.24],[0,.48,1])}]}]}/>
+        {grounded&&<Animated.Image accessible={false} source={light} resizeMode="stretch"
+          style={[styles.light,{tintColor:color,width:sceneWidth*(sea ? 1.25 : .98),height:sceneWidth*(sea ? .16 : .075),
+            left:-sceneWidth*(sea ? .72 : .49),top:lightY-sceneWidth*.023,opacity:reflection,
+            transform:[{translateX:x},{translateY:y},{rotate:roadAngle+'deg'}]}]}/>}
+        {(grounded||jet||rocket)&&<Animated.Image accessible={false} source={light} resizeMode="stretch"
+          style={[styles.light,{tintColor:color,width:sceneWidth*.76,height:sceneWidth*(rocket ? .10 : .043),
+            left:-sceneWidth*(rocket ? .48 : .69),top:lightY+sceneWidth*(rocket ? .30 : jet ? .04 : .013),opacity:trail,
+            transform:[{translateX:x},{translateY:y},{rotate:(rocket ? -58 : jet ? -14 : roadAngle)+'deg'},
+              {scaleX:interpolate([.70,.87,1.55],[0,.58,1])}]}]}/>}
         <Animated.Image accessible={false} resizeMode="contain" source={asset(art.image)} onLoadEnd={()=>setLoaded(true)}
           style={[styles.subject,{width,height:artHeight,top:0,left:0,transformOrigin:[anchorX,anchorY,0],
             opacity:interpolate([0,1,1,0],[0,.07,.91,1]),transform:[
@@ -91,7 +110,6 @@ export function RoomEntrance({person,host,muted,onDone}){
 const styles=StyleSheet.create({
   overlay:{...StyleSheet.absoluteFillObject,zIndex:75,elevation:13,alignItems:'center',overflow:'hidden'},
   subject:{position:'absolute'},
-  surface:{position:'absolute',left:-14,right:-14,backgroundColor:'#091322',overflow:'hidden'},
-  roadLine:{position:'absolute',left:0,right:0,top:7,height:1,backgroundColor:'#CDA867'},
-  trail:{position:'absolute',height:4,borderRadius:999}
+  water:{position:'absolute',left:0,right:0,backgroundColor:'#091322',overflow:'hidden'},
+  light:{position:'absolute'}
 });
