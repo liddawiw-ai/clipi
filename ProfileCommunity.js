@@ -59,24 +59,44 @@ function BadgePanel({data,save,busy}){
     })}</View>
   </>;
 }
-function FamilyPanel({data,change,busy,rooms,enterRoom}){
+function FamilyPanel({data,change,busy,rooms,enterRoom,refresh}){
   const [name,setName]=useState(''),[notice,setNotice]=useState(null),[kind,setKind]=useState('audio');
   const nonce=useRef(null);
   const family=data.family;
+  const memberLimit=data.memberLimit??50;
   if(!family)return <>
     <Field label="اسم العائلة الجديدة" value={name} change={setName} maxLength={45}/>
     <Action label="إنشاء عائلة" disabled={busy||name.trim().length<2}
       press={()=>{nonce.current??=randomUUID();void change('familyCreate',{name,nonce:nonce.current});}}/>
     <Heading>{t('العائلات المتاحة')}</Heading>
+    <Action label="تحديث العائلات والطلبات" disabled={busy} press={refresh}/>
     {!data.families.length&&<Note>{t('لا توجد عائلات متاحة حاليًا')}</Note>}
     {data.families.map(item=><View style={s.card} key={item.id}>
-      <Heading>{item.name}</Heading><Note>{item.memberCount} · {t('الأعضاء')}</Note>
-      <Action label="انضمام" disabled={busy} press={()=>change('familyJoin',{id:item.id})}/>
+      <Heading>{item.name}</Heading><Note>{item.memberCount} / {memberLimit} · {t('الأعضاء')}</Note>
+      {item.requestStatus==='pending'?<Note>{t('بانتظار القبول')}</Note>:
+        item.requestStatus==='rejected'?<Note>{t('تم رفض طلب الانضمام')}</Note>:
+        item.memberCount>=memberLimit?<Note>{t('العائلة ممتلئة')}</Note>:
+        <Action label="طلب الانضمام" disabled={busy} press={()=>change('familyJoin',{id:item.id})}/>}
     </View>)}
   </>;
   const familyRooms=rooms.filter(room=>family.members.includes(room.ownerUid)&&(room.type==='video'?'video':'audio')===kind);
   return <>
-    <View style={s.card}><Heading>{family.name}</Heading><Note>{family.memberCount} · {t('الأعضاء')}</Note></View>
+    <View style={s.card}><Heading>{family.name}</Heading><Note>{family.memberCount} / {memberLimit} · {t('الأعضاء')}</Note></View>
+    {family.canEdit&&<View style={s.card}>
+      <Heading>{t('طلبات الانضمام للعائلة')}</Heading>
+      <Action label="تحديث العائلات والطلبات" disabled={busy} press={refresh}/>
+      {!family.requests?.length&&<Note>{t('لا توجد طلبات انضمام قيد الانتظار')}</Note>}
+      {family.requests?.map(item=><View key={item.id} style={s.request}>
+        <Note>{[item.name||t('مستخدم كليبي'),item.number].filter(Boolean).join(' · ')}</Note>
+        <View style={s.requestActions}>
+          <Action label="قبول الطلب" disabled={busy||family.memberCount>=memberLimit}
+            press={()=>change('familyDecision',{id:item.id,decision:'accepted'})}/>
+          <Action label="رفض الطلب" disabled={busy}
+            press={()=>change('familyDecision',{id:item.id,decision:'rejected'})}/>
+        </View>
+      </View>)}
+      {family.memberCount>=memberLimit&&<Note>{t('العائلة ممتلئة')}</Note>}
+    </View>}
     <View style={s.card}><Heading>{t('إعلان العائلة')}</Heading>
       <Note>{family.notice||t('لا يوجد إعلان حاليًا')}</Note>
       {family.canEdit&&<>
@@ -155,7 +175,8 @@ export default function ProfileCommunity({page,request,uid,owner,isOwn=true,room
     {data&&page==='profileGifts'&&<View style={s.card}><Heading>{t('ألماس الهدايا المستلم')}</Heading>
       <Text style={s.icon}>{data.gifts.toLocaleString(interfaceLocale())} ◆</Text><BadgeStrip items={data.badges.filter(item=>item.group==='gift'&&item.earned).map(item=>item.id)}/>
     </View>}
-    {data&&page==='profileFamily'&&<FamilyPanel data={data} change={change} busy={busy} rooms={rooms} enterRoom={enterRoom}/>}
+    {data&&page==='profileFamily'&&<FamilyPanel data={data} change={change} busy={busy} rooms={rooms} enterRoom={enterRoom}
+      refresh={()=>refresh(value=>value+1)}/>}
     {data&&page==='profileDetails'&&<ProfileDetails data={data} save={change} busy={busy} edit={edit}
       isOwn={isOwn} openFamily={openFamily} openBadges={openBadges} openInventory={openInventory} onMoments={onMoments}/>}
   </View>;
@@ -163,6 +184,8 @@ export default function ProfileCommunity({page,request,uid,owner,isOwn=true,room
 const s=StyleSheet.create({
   body:{gap:12,padding:14},card:{borderRadius:16,padding:13,gap:7,backgroundColor:theme.paper,borderWidth:1,borderColor:theme.line},
   heading:{fontSize:18,fontWeight:'800',color:theme.ink,textAlign:'auto'},
+  request:{gap:6,borderTopWidth:1,borderColor:theme.line,paddingTop:8},
+  requestActions:{flexDirection:'row',flexWrap:'wrap',gap:8},
   note:{color:theme.secondary,fontSize:14,lineHeight:21,textAlign:'auto'},
   badgeStrip:{flexDirection:'row',flexWrap:'wrap',gap:6},
   badge:{padding:8,gap:4,borderRadius:12,alignItems:'center',minWidth:86,flexGrow:1,borderWidth:1,borderColor:theme.line,backgroundColor:theme.sea},
