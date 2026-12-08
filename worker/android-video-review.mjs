@@ -1,6 +1,7 @@
 import {timingSafeEqual} from 'node:crypto';
 import {Buffer} from 'node:buffer';
 import {boundedRequestText} from './http-safety.mjs';
+import {hasVideoReviewEvidence} from './video-review-evidence.mjs';
 
 export const androidVideoReviewSchema=[
   `CREATE TABLE IF NOT EXISTS android_video_review (
@@ -44,11 +45,13 @@ export async function trustedVideoReview(request,loadStore,env,json,serveReviewM
   }
   if(request.method!=='POST'||!validId.test(id))return json({error:'طلب غير صالح'},400);
   let verdict;
-  try{verdict=JSON.parse(await boundedRequestText(request,1024));}
+  try{verdict=JSON.parse(await boundedRequestText(request,16_384));}
   catch{return json({error:'طلب غير صالح'},400);}
   const {state,reason=null}=verdict||{};
   if(!(state==='approved'&&reason===null)&&!(state==='held'&&reasons.has(reason)))
     return json({error:'نتيجة فحص غير صالحة'},400);
+  if(state==='held'&&!hasVideoReviewEvidence(reason,verdict.samples))
+    return json({error:'أدلة المخالفة غير كافية'},422);
   await q("UPDATE android_video_review SET state=?,reason=? WHERE clip=? AND state='pending'",state,reason,id).run();
   const saved=await q('SELECT state,reason FROM android_video_review WHERE clip=?',id).first();
   if(!saved)return json({error:'الفيديو غير موجود'},404);

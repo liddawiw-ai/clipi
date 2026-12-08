@@ -64,12 +64,18 @@ test('Android videos under automated review are private and only the reviewer ca
   assert.deepEqual((await (await account('viewer','shortProfileList',gallery)).json()).clips,[]);
   assert.equal((await call(scanner+'/'+held,{uid:'owner'})).status,403);
   assert.equal((await call(scanner+'/'+held,{reviewer:true})).status,200);
-  async function verdict(id,state,reason){
-    return call(scanner+'/'+id,{reviewer:true,method:'POST',body:JSON.stringify({state,reason})});
+  async function verdict(id,state,reason,samples){
+    return call(scanner+'/'+id,{reviewer:true,method:'POST',body:JSON.stringify({state,reason,samples})});
   }
   assert.equal((await verdict(held,'held','unknown')).status,400);
-  assert.equal((await verdict(held,'held','smoking')).status,200);
-  assert.equal((await verdict(held,'held','smoking')).status,200);
+  assert.equal((await verdict(held,'held','smoking')).status,422);
+  const evidence=[0,800].map(atMs=>({track:'item',atMs,confidence:.98,kind:'cigarette',
+    wholeObjectVisible:true,litTip:'glowingEmber'}));
+  const penEvidence=evidence.map(sample=>({...sample,kind:'pen'}));
+  assert.equal((await verdict(held,'held','smoking',penEvidence)).status,422);
+  assert.equal((await call(scanner+'/'+held,{reviewer:true})).status,200);
+  assert.equal((await verdict(held,'held','smoking',evidence)).status,200);
+  assert.equal((await verdict(held,'held','smoking',evidence)).status,200);
   assert.equal((await verdict(held,'approved')).status,409);
   assert.equal((await call(scanner+'/'+held,{reviewer:true})).status,404);
   assert.equal((await call('/shorts/media/'+held)).status,404);
