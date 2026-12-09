@@ -2819,6 +2819,7 @@ export default function App(){
     const directAndroid=Platform.OS==='android'&&config?.internalAndroidApk===true;
     return layout(appText('شحن الألماس'),<DiamondShop key={user.uid} uid={user.uid} balance={funded?.diamonds}
       isCurrentUser={isCurrentStoreUser} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
+      canReviewMarkets={PLAY_STORE_TEST&&visibleNumber?.canManageAppAdmins===true}
       externalAllowed={directAndroid||(iosPreview&&config?.directCheckout===true)}
       piAllowed={iosPreview&&config?.directCheckout===true}
       onRechargeAgents={directAndroid?()=>go('rechargeDirectory'):undefined}/>,back);
