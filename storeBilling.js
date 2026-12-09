@@ -17,7 +17,16 @@ export function storeBilling({request,uid,productId,productIds,buy,isCurrentUser
   if(!isCurrentUser(uid))throw Error(appText('أعد فتح المتجر بحسابك الحالي'));
   if(productIds)return Object.fromEntries(products.map(product=>[product.identifier,product.priceString]));
   const product=products.find(item=>item.identifier===productId);
-  if(!product||!isCurrentUser(uid))throw Error(appText('الباقة غير متاحة لهذا الحساب في المتجر.'));
+  if(!product){
+    const error=Error(appText('الباقة غير متاحة لهذا الحساب في المتجر.'));
+    if(Platform.OS==='android'){
+      const storefront=await Purchases.getStorefront().catch(()=>null);
+      if(!isCurrentUser(uid))throw Error(appText('أعد فتح المتجر بحسابك الحالي'));
+      const country=storefront?.countryCode;
+      error.playStoreDetails=productId+' · '+(/^[A-Z]{2}$/.test(country)?country:'—');
+    }
+    throw error;
+  }
   if(buy)await Purchases.purchaseStoreProduct(product);
   return product.priceString;
  };
