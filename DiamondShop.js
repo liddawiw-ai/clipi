@@ -70,7 +70,11 @@ export default function DiamondShop({request,externalAllowed,piAllowed,onRecharg
     if(!checkout.url?.startsWith('https://checkout.stripe.com/'))throw Error(appText('رابط الدفع غير متاح'));
     await Linking.openURL(checkout.url);attempt.current=null;
    }
-  }catch(e){if(e.status===409)reset();setError(e.userCancelled?appText('أُلغي الدفع.'):uiError(e))}
+  }catch(e){
+    if(e.status===409)reset();
+    const message=e.userCancelled?appText('أُلغي الدفع.'):uiError(e);
+    setError(e.playStoreDetails?message+'\n'+e.playStoreDetails:message);
+  }
   finally{lock.current=false;setBusy(false)}
  }
  return <View style={s.body}>
@@ -89,7 +93,7 @@ export default function DiamondShop({request,externalAllowed,piAllowed,onRecharg
     <TouchableOpacity accessibilityRole="button" disabled={busy||(pi&&!canPayWithPi)||(!pi&&externalAllowed&&!cardAvailable)} onPress={next} style={[s.cta,(busy||(pi&&!canPayWithPi))&&{opacity:.55}]}><Text style={s.dark}>{busy?appText('جارٍ الاتصال…'):pi?(offer?appText('متابعة في PI Browser'):appText('عرض سعر PI الآن')):nativeStore?(offer?appText('الشراء عبر ')+storeName:appText('عرض سعر ')+storeName):appText('متابعة إلى الدفع')}</Text></TouchableOpacity>
     {!pi&&externalAllowed&&!cardAvailable&&<Text style={s.desc}>{appText('الدفع بالدولار غير مفعّل حاليًا')}</Text>}
    </>}
-  {!!error&&<Text accessibilityLiveRegion="polite" style={s.error}>{appText(error)}</Text>}
+  {!!error&&<Text accessibilityLiveRegion="polite" style={s.error}>{error}</Text>}
   {canPayWithPi&&fallback&&<TouchableOpacity onPress={()=>Share.share({message:fallback})}><Text style={s.price}>{appText("نسخ أو مشاركة رابط الطلب لفتحه في Pi Browser")}</Text></TouchableOpacity>}
   {onRechargeAgents&&<TouchableOpacity accessibilityRole="button" onPress={onRechargeAgents} style={s.cta}>
     <Text style={s.dark}>{appText('وكالات الشحن')}</Text>
