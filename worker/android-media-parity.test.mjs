@@ -229,7 +229,7 @@ test('Android number purchases reserve one number and debit only the real phone 
   const {db,sql}=fixture();
   t.after(()=>sql.close());
   const project='fixture';
-  const env={PI_GIFTS_DB:db,FIREBASE_PROJECT_ID:project,PI_GIFTS_NETWORK:'mainnet'};
+  const env={PI_GIFTS_DB:db,FIREBASE_PROJECT_ID:project,PI_GIFTS_NETWORK:'mainnet',CLIPI_OWNER_UID:'configured-owner'};
   const q=await roomStore(db);
   const {diamondBalance}=await import('./diamond-wallet.mjs');
   await q("INSERT INTO public_numbers(number,uid,cost) VALUES('1122334','previous-owner',0)").run();
@@ -251,6 +251,10 @@ test('Android number purchases reserve one number and debit only the real phone 
   };
   const original=await request('buyer','read');
   assert.equal(original.status,200);
+  assert.equal(original.canReviewPlayMarkets,false);
+  await q("INSERT INTO clipi_app_owner(uid) VALUES('registered-owner')").run();
+  assert.equal((await request('configured-owner','read')).canReviewPlayMarkets,true);
+  assert.equal((await request('registered-owner','read')).canReviewPlayMarkets,true);
   assert.equal(original.offers.length,200);
   assert.ok(!original.offers.some(offer=>offer.number==='1122334'));
   assert.deepEqual([...new Set(original.offers.map(offer=>offer.cost))],[250,600,1250]);

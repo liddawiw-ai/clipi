@@ -519,6 +519,8 @@ export default {
       if(!input||!['read','buy','equip'].includes(input.op))return json({error:'طلب غير صالح'},400);
       const q=qAccount;
       const result=await account(q,uid,input,100+(env.CLIPI_OWNER_UID===uid?100000000:0),json,mobile||androidNumberStore);
+      if(androidNumberStore&&result.ok)
+        return json({...await result.json(),canReviewPlayMarkets:await isAppOwner(q,uid,env.CLIPI_OWNER_UID)});
       if(input.op!=='read'||!result.ok||env.PI_GIFTS_NETWORK!=='mainnet')return result;
       const owner=await q('SELECT 1 FROM clipi_app_owner WHERE uid=?',uid).first();
       if(!owner)return result;
