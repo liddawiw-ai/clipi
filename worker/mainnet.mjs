@@ -16,9 +16,15 @@ export default {
     let response;
     try {
       response = await worker.fetch(request, env, context);
-    } catch {
+    } catch (error) {
+      const path=new URL(request.url).pathname;
       const requestId = crypto.randomUUID();
-      console.error('Clipi Mainnet request failed', requestId);
+      const signature=typeof error?.message==='string'
+        ?error.message.replace(/https?:\/\/[^\s]+/g,'[url]').replace(/[\w.-]{30,}/g,'[value]').slice(0,200)
+        :'Unknown error';
+      if(path.endsWith('/account-number')||path.startsWith('/shorts/media/'))
+        console.error('Clipi content request failed',requestId,path.endsWith('/account-number')?'account-number':'short-media',signature);
+      else console.error('Clipi Mainnet request failed',requestId);
       response = Response.json({error: 'الخدمة غير متاحة مؤقتًا.', requestId}, {status: 503,
         headers: {'Cache-Control': 'no-store'}});
     }
