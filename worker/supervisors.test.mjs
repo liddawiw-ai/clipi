@@ -17,6 +17,7 @@ test('Pi and mobile supervisor assignment, scoped actions, auditable decisions a
   t.mock.method(globalThis,'fetch',async(url,opt)=>{
     if(url.includes('accounts:lookup')){const uid=[...tokens].find(([,v])=>v===JSON.parse(opt.body).idToken)?.[0];return uid?Response.json({users:[{localId:uid,createdAt:'1609459200000'}]}):new Response(null,{status:401})}
     if(url.includes('/documents/rooms/'))return Response.json({fields:{type:{stringValue:url.endsWith('video')?'video':'audio'},status:{stringValue:'open'},ownerUid:{stringValue:host}}});
+    if(url.endsWith('/GetParticipant'))return new Response(null,{status:404});
     assert.ok(url.endsWith('/RemoveParticipant'));disconnects.push(JSON.parse(opt.body));return Response.json({});
   });
   async function post(uid,path,body){

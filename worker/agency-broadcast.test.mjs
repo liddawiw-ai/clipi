@@ -111,5 +111,7 @@ test('host center reports independent hosting, useful days and only the signed-i
   assert.equal(report.video.qualifyingDays,0);
   assert.equal(report.qualifyingDaySeconds,1800);
   assert.deepEqual(report.gifts.map(gift=>[gift.date,gift.diamonds]),[['2026-12-06',120]]);
+  const piReport=await agencyBroadcastReport(q,independent,{op:'hostCenterReport',month:'2026-12'},json,now,true);
+  assert.deepEqual(piReport.data.gifts.map(gift=>[gift.date,gift.diamonds]),[['2026-12-06',500]]);
   assert.equal((await call({month:'2027-01'})).status,400);
 });

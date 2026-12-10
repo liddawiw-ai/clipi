@@ -20,7 +20,7 @@ export const myAgency = (q,uid) => q(`SELECT a.id,a.name,a.area,a.agent,a.audio,
 export const agencyJoinOperations = ['agencyMembership','agencyJoinRequest','agencyJoinDecision'];
 const validId = id => Number.isSafeInteger(id) && id>0;
 
-export async function agencyMembership(q,uid,input,json){
+export async function agencyMembership(q,uid,input,json,pi=false){
   const fail=(error,status=400)=>json({error},status);
   if(input.op==='agencyMembership'){
     const [membership,managed,inbox,application,directory]=await Promise.all([
@@ -32,7 +32,7 @@ export async function agencyMembership(q,uid,input,json){
         LEFT JOIN short_profile p ON p.uid=r.applicant
         WHERE a.agent=? AND r.status='pending' ORDER BY r.id LIMIT 100`,uid).all(),
       q('SELECT id,agency,name,status FROM clipi_agency_join WHERE applicant=? ORDER BY id DESC LIMIT 1',uid).first(),
-      q("SELECT id,name,area FROM clipi_agency WHERE agent<>? AND agent NOT GLOB 'pi:*' ORDER BY name,id",uid).all()
+      q("SELECT id,name,area FROM clipi_agency WHERE agent<>? AND (? OR agent NOT GLOB 'pi:*') ORDER BY name,id",uid,Number(pi)).all()
     ]);
     return json({membership:membership?{id:membership.id,name:membership.name,area:membership.area}:null,
       managed:managed.results,inbox:inbox.results,application:application??null,
@@ -44,9 +44,9 @@ export async function agencyMembership(q,uid,input,json){
       return fail('طلب الانضمام غير صالح.');
     const key=nonce.toLowerCase();
     await q(`INSERT INTO clipi_agency_join(applicant,agency,name,nonce)
-      SELECT ?,a.id,a.name,? FROM clipi_agency a WHERE a.id=? AND a.agent<>? AND a.agent NOT GLOB 'pi:*'
+      SELECT ?,a.id,a.name,? FROM clipi_agency a WHERE a.id=? AND a.agent<>? AND (? OR a.agent NOT GLOB 'pi:*')
       AND NOT EXISTS(SELECT 1 FROM clipi_agency_member WHERE uid=?) ON CONFLICT DO NOTHING`,
-      uid,key,agencyId,uid,uid).run();
+      uid,key,agencyId,uid,Number(pi),uid).run();
     const receipt=await q('SELECT id,agency,status FROM clipi_agency_join WHERE applicant=? AND nonce=?',uid,key).first();
     return receipt?.agency===agencyId?json({request:receipt}):fail('تعذّر إرسال الطلب. تأكّد من الوكالة وطلباتك الحالية.',409);
   }

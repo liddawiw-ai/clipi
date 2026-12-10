@@ -252,8 +252,8 @@ export default {
         return changePiPublicNumber(qAccount,input,json);
       }
       if(['supervisorAccountState','supervisorAccountAction'].includes(input?.op)){
-        if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))return json({error:'غير مصرح'},403);
-        const result=await supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+        if(mobile?!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID):env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير مصرح'},403);
+        const result=await supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json,!mobile);
         if(result.ok&&input.action==='accountFreeze'){
           const {eventId}=await result.clone().json();
           const current=await qAccount('SELECT target FROM account_freeze WHERE target=? AND event_id=? AND (expires IS NULL OR expires>unixepoch())',input.uid,eventId).first();
@@ -386,8 +386,9 @@ export default {
           return json({error:'خيار غير متاح'},403);
         return phoneProfileCommunity(qAccount,uid,input,json,Date.now(),true);
       }
-      if(input?.op==='phoneProfileCommunity'){
-        if(!mobile)return json({error:'خيار غير متاح'},403);
+      if(['phoneProfileCommunity','piProfileCommunity'].includes(input?.op)){
+        const piCommunity=input.op==='piProfileCommunity';
+        if(piCommunity?(mobile||env.PI_GIFTS_NETWORK!=='mainnet'):!mobile)return json({error:'خيار غير متاح'},403);
         if(input.action==='momentPost'&&await hasLimit(qAccount,uid,'limitComment',env.CLIPI_OWNER_UID))
           return json({error:'النشر غير متاح لهذا الحساب'},403);
         if(input.action==='momentReport'){
@@ -399,19 +400,19 @@ export default {
           return supportCase(qAccount,uid,env.CLIPI_OWNER_UID,{op:'caseCreate',kind:'help',id:input.nonce,
             subject:'لحظة '+moment.id+' · '+moment.uid,detail:moment.body.slice(0,400)},json);
         }
-        return phoneProfileCommunity(qAccount,uid,input,json);
+        return phoneProfileCommunity(qAccount,uid,input,json,Date.now(),piCommunity);
       }
       if([agencyBroadcastOperation,'hostCenterReport'].includes(input?.op)){
-        if(!mobile)return json({error:'خيار غير متاح'},403);
-        return agencyBroadcastReport(qAccount,uid,input,json);
+        if(!mobile&&env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'خيار غير متاح'},403);
+        return agencyBroadcastReport(qAccount,uid,input,json,Date.now(),!mobile);
       }
       if(agencyJoinOperations.includes(input?.op)){
-        if(!mobile)return json({error:'خيار غير متاح'},403);
-        return agencyMembership(qAccount,uid,input,json);
+        if(!mobile&&env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'خيار غير متاح'},403);
+        return agencyMembership(qAccount,uid,input,json,!mobile);
       }
       if(typeof input?.op==='string'&&input.op.startsWith('agency'))return agencyAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       if(input?.op==='shortDelete')return deleteShort(qAccount,uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA,{
-        mobile,configuredOwnerUid:env.CLIPI_OWNER_UID,
+        mobile,allowAppOwner:mobile||env.PI_GIFTS_NETWORK==='mainnet',configuredOwnerUid:env.CLIPI_OWNER_UID,
       });
       if(typeof input?.op==='string'&&input.op.startsWith('short'))return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile,
         env.PI_GIFTS_NETWORK==='mainnet'&&!mobile&&!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID));
@@ -699,7 +700,7 @@ export default {
         const updateParticipant=(identity,sources)=>manageParticipant(env,liveRoom,identity,claims.sub,{
           canSubscribe:true,canPublish:sources.length>0,canPublishData:false,canPublishSources:sources
         });
-        const sampleParticipant=mobile&&enhanced?async()=>{
+        const sampleParticipant=enhanced?async()=>{
           const token=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:claims.sub,nbf:now-5,exp:now+30,video:{roomAdmin:true,room:liveRoom}});
           const origin=new URL(env.LIVEKIT_URL.replace('wss:','https:')).origin;
           const response=await fetch(origin+'/twirp/livekit.RoomService/GetParticipant',{

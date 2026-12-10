@@ -81,7 +81,8 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     update();const timer=setInterval(update,150);return()=>clearInterval(timer);
   },[playable,stats?.cues]);
   const liveRoom=ownerUid&&liveRooms?.find(room=>room.ownerUid===ownerUid);
-  const canDelete=(stats?.canDelete ?? item.canDelete ?? (!!viewer?.uid && ownerUid===viewer.uid));
+  const ownPost=!!viewer?.uid&&ownerUid===viewer.uid;
+  const canDelete=viewer?.canModeratePosts===true||(stats?.canDelete ?? item.canDelete ?? ownPost);
   function openDelete(){
     if(!canDelete)return;
     setMessage('');setDialog('delete');setViewMode('delete');
@@ -199,7 +200,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     <div className="clipi-action-stack">
       <div className="clipi-author-badge"><button type="button" disabled={!ownerUid} aria-label={translate('عرض الملف الشخصي')+' · '+authorName}
         style={{border:0,padding:0,background:'transparent',borderRadius:'50%',color:'inherit',display:'inline-flex'}}
-        onClick={()=>onAuthor(ownerUid,authorName,item.id,canDelete,stats?.authorAvatar)}><ShortAvatar name={authorName} avatar={stats?.authorAvatar} size={40}/></button>
+        onClick={()=>onAuthor(ownerUid,authorName,item.id,ownPost,stats?.authorAvatar)}><ShortAvatar name={authorName} avatar={stats?.authorAvatar} size={40}/></button>
         {liveRoom&&onVisitLive&&<button type="button" aria-label={appText('دخول البث المباشر')+' · '+authorName}
           style={{color:'#fff',background:'#992449',border:'1px solid white',borderRadius:15,minHeight:44,marginBottom:6,padding:'2px 7px',fontSize:12,cursor:'pointer'}}
           onClick={()=>onVisitLive(liveRoom)}>{appText('مباشر الآن')}</button>}

@@ -116,7 +116,7 @@ test('Android public music uploads require a verified native app owner',async t=
   }finally{sql.close();}
 });
 
-test('Android post deletion accepts the author and app owners while rejecting other users and forged roles',async t=>{
+test('post deletion accepts authors and app owners on Android and Pi while rejecting forged roles',async t=>{
   const {db,sql}=fixture();
   try{
     const project='fixture';
@@ -149,16 +149,18 @@ test('Android post deletion accepts the author and app owners while rejecting ot
     const album=publish('photos/test/upload');
     sql.prepare('INSERT INTO short_album(clip,notes,count) VALUES (?,?,?)').run(album,'["First","Second"]',2);
     const ownVideo=publish('own.mp4');
+    const piVideo=publish('pi-owner.mp4');
     assert.equal((await remove('viewer',video)).status,403);
     assert.equal((await remove('supervisor',video)).status,403);
     assert.equal((await remove('owner',video,{provider:'custom'})).status,403);
-    assert.equal((await remove('pi:owner',video,{provider:'custom',mobile:false})).status,403);
+    assert.equal((await remove('pi:viewer',piVideo,{provider:'custom',mobile:false})).status,403);
     assert.deepEqual(removed,[]);
     assert.equal((await remove('owner',video)).status,200);
     assert.equal((await remove('second-owner',album)).status,200);
     assert.equal((await remove('author',ownVideo)).status,200);
+    assert.equal((await remove('pi:owner',piVideo,{provider:'custom',mobile:false})).status,200);
     assert.equal((await remove('owner',video)).status,200);
-    assert.deepEqual(removed,['video.mp4',['photos/test/upload/0.jpg','photos/test/upload/1.jpg'],'own.mp4']);
+    assert.deepEqual(removed,['video.mp4',['photos/test/upload/0.jpg','photos/test/upload/1.jpg'],'own.mp4','pi-owner.mp4']);
     assert.equal(sql.prepare('SELECT count(*) AS count FROM short_clip').get().count,0);
     assert.equal(sql.prepare('SELECT count(*) AS count FROM short_album').get().count,0);
   }finally{sql.close();}
@@ -408,12 +410,17 @@ test('only the verified Pi app owner can rename a public ID without changing And
   assert.equal((await post('pi:member',edit)).status,403);
   assert.equal((await post('pi:owner',edit)).number,'4');
   assert.equal((await post('pi:member',{op:'read'})).number,'4');
+  assert.equal((await post('pi:member',{op:'supervisorAccountState',number:'4'})).status,403);
+  assert.equal((await post('pi:owner',{op:'supervisorAccountState',number:'4'})).person.uid,'pi:member');
+  assert.equal((await post('pi:owner',{op:'supervisorAccountState',number:'4'})).person.number,'4');
   assert.equal((await post('pi:owner',{...edit,uid:'pi:owner'})).status,409);
   assert.equal((await post('pi:owner',{...edit,number:'5',uid:'pi:owner'})).number,'5');
   assert.equal((await post('pi:owner',{op:'supervisorAccess'})).manage,true);
   assert.equal((await q("SELECT number FROM public_numbers WHERE uid='pi:member' AND cost=0").first()).number,'7654132');
   assert.equal((await post('pi:member',{op:'piFamily',action:'family'})).memberLimit,50);
   assert.equal((await post('pi:member',{op:'piFamily',action:'momentDelete'})).status,403);
+  assert.equal((await post('pi:member',{op:'piProfileCommunity',action:'bio',bio:'قصة كليبي'})).bio,'قصة كليبي');
+  assert.equal((await post('pi:member',{op:'piProfileCommunity',action:'checkin'})).claimed,true);
 });
 
 test('Android owners can change only their public ID, including to one digit',async t=>{

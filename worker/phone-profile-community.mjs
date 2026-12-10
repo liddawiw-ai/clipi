@@ -42,13 +42,13 @@ const dayFormatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Amman',year:'
 const blocked=(peer='m.uid')=>`EXISTS(SELECT 1 FROM direct_block b WHERE b.blocked=1 AND
   ((b.uid=?1 AND b.peer=${peer}) OR (b.peer=?1 AND b.uid=${peer})))`;
 
-async function readProfile(q,owner){
+async function readProfile(q,owner,piNumbers){
   const profile=await q(`SELECT p.bio,p.badges,
     (SELECT COUNT(*) FROM phone_profile_checkin WHERE uid=?1) AS checkins,
     (SELECT COUNT(*) FROM phone_moment WHERE uid=?1) AS moments,
     (SELECT COUNT(*) FROM phone_family_member WHERE uid=?1) AS familyMember,
     (SELECT COUNT(*) FROM clipi_agency_member WHERE uid=?1) AS agencyMember,
-    (SELECT COALESCE(SUM(g.cost),0) FROM paid_room_gift g WHERE g.host=?1 AND g.wallet_scope='phone') AS gifts,
+    (SELECT COALESCE(SUM(g.cost),0) FROM paid_room_gift g WHERE g.host=?1 AND ${piNumbers?"COALESCE(g.wallet_scope,'pi')='pi'":"g.wallet_scope='phone'"}) AS gifts,
     (SELECT COUNT(DISTINCT s.room) FROM agency_broadcast_sample s WHERE s.uid=?1 AND s.host=1 AND s.observed IS NOT NULL) AS broadcasts
     FROM (SELECT 1) LEFT JOIN phone_profile_details p ON p.uid=?1`,owner).first();
   const badges=[
@@ -101,22 +101,22 @@ export async function phoneProfileCommunity(q,uid,input,json,now=Date.now(),piNu
       const owner=input.owner??uid;
       if(!validUid(owner))return fail('الحساب غير صالح');
       if(owner!==uid&&await q(`SELECT 1 WHERE ${blocked('?2')}`,uid,owner).first())return fail('الملف غير متاح',404);
-      return json(await readProfile(q,owner));
+      return json(await readProfile(q,owner,piNumbers));
     }
     case 'bio':{
       if(typeof input.bio!=='string'||input.bio.length>350)return fail('النبذة أطول من الحد المسموح');
       await q(`INSERT INTO phone_profile_details(uid,bio) VALUES(?,?)
         ON CONFLICT(uid) DO UPDATE SET bio=excluded.bio`,uid,input.bio.trim()).run();
-      return json(await readProfile(q,uid));
+      return json(await readProfile(q,uid,piNumbers));
     }
     case 'badges':{
       const {featured}=input;
-      const {badges}=await readProfile(q,uid);
+      const {badges}=await readProfile(q,uid,piNumbers);
       if(!Array.isArray(featured)||featured.length>3||new Set(featured).size!==featured.length||
         featured.some(id=>!badges.some(badge=>badge.earned&&badge.id===id)))return fail('اختر حتى ثلاث شارات مكتسبة');
       await q(`INSERT INTO phone_profile_details(uid,badges) VALUES(?,?)
         ON CONFLICT(uid) DO UPDATE SET badges=excluded.badges`,uid,JSON.stringify(featured)).run();
-      return json(await readProfile(q,uid));
+      return json(await readProfile(q,uid,piNumbers));
     }
     case 'daily':case 'checkin':{
       const day=dayFormatter.format(now);

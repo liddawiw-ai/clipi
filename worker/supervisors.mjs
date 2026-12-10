@@ -1,4 +1,5 @@
 import {appOwnerSql,isAppOwner} from './app-owners.mjs';
+import {piDisplayNumber} from './pi-number-store.mjs';
 
 const abuseKinds="('video','comment','room','message','participant')";
 const ownerGate='(?=coalesce(?,char(0)) OR EXISTS(SELECT 1 FROM clipi_app_owner WHERE uid=?))';
@@ -57,7 +58,7 @@ const invalid=json=>json({error:'طلب غير صالح'},400);
 const conflict=json=>json({error:'تغيّرت حالة الطلب. حدّث القائمة.'},409);
 const validToken=t=>typeof t==='string'&&/^[a-f0-9-]{36}$/i.test(t);
 function reasonOf(input){return typeof input.reason==='string'?input.reason.trim():''}
-export async function supervisorAccount(q,actor,owner,input,json){
+export async function supervisorAccount(q,actor,owner,input,json,pi=false){
   if(input.op==='supervisorStart'){
     return await hasLimit(q,actor,'limitLive',owner)?json({error:limitedLive},403):json({ok:true});
   }
@@ -66,18 +67,22 @@ export async function supervisorAccount(q,actor,owner,input,json){
   if(!access.manage&&!access.supervise)return reject(json);
   if(['supervisorAccountState','supervisorAccountAction'].includes(input.op)){
     const {uid,number}=input;
-    if(uid!==undefined?(typeof uid!=='string'||!uid||uid.length>128):typeof number!=='string'||!/^\d{3,15}$/.test(number))return invalid(json);
-    const person=await q(`SELECT n.uid,n.number,p.name, f.event_id AS freezeId,f.expires,(SELECT actor FROM supervisor_event WHERE id=f.event_id) AS freezer,
+    if(uid!==undefined?(typeof uid!=='string'||!uid||uid.length>128):typeof number!=='string'||!(pi?/^\d{1,15}$/:/^\d{3,15}$/).test(number))return invalid(json);
+    const publicId=pi?piDisplayNumber('n.uid'):'n.number';
+    const person=await q(`SELECT n.uid,n.number,${publicId} AS displayNumber,p.name, f.event_id AS freezeId,f.expires,(SELECT actor FROM supervisor_event WHERE id=f.event_id) AS freezer,
       EXISTS(SELECT 1 FROM case_action c WHERE c.target=n.uid AND c.action='suspend' AND c.lifted_by IS NULL) AS reportSuspended
       FROM public_numbers n LEFT JOIN short_profile p ON p.uid=n.uid LEFT JOIN account_freeze f
       ON f.target=n.uid AND (f.expires IS NULL OR f.expires>unixepoch())
-      WHERE ${uid===undefined?'n.number=?':'n.uid=?'} ORDER BY n.cost,n.number LIMIT 1`,uid??number).first();
+      WHERE ${uid===undefined?publicId+'=?':'n.uid=?'} ${pi?'AND n.cost=0':''} ORDER BY n.cost,n.number LIMIT 1`,uid??number).first();
     if(!person)return json({error:'الحساب غير موجود'},404);
     const accountOwner=await isAppOwner(q,person.uid,owner);
     const protectedSupervisor=!access.manage&&await roomRemovalProtected(q,person.uid,owner);
     const canAct=!accountOwner&&!protectedSupervisor&&person.uid!==actor&&(access.manage||!person.freezeId||person.freezer===actor);
     delete person.freezer;
-    if(input.op==='supervisorAccountState')return json({person,canAct,canRemoveProfilePhoto:access.manage});
+    if(input.op==='supervisorAccountState'){
+      const {displayNumber,...profile}=person;
+      return json({person:{...profile,number:displayNumber},canAct,canRemoveProfilePhoto:access.manage});
+    }
     if(!canAct)return reject(json);
     const {action,token,hours}=input;
     const reason=reasonOf(input),freeze=action==='accountFreeze';

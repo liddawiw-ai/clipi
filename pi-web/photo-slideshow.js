@@ -1,6 +1,7 @@
 import {checkShortVideo,maxShortSeconds} from './short-upload-limits.mjs';
 
 import {changedLook,faceLook,getFaceDetector,renderLookImage} from './camera-look.mjs';
+import {drawPhotoCaption} from './photo-caption.mjs';
 
 export const photoSeconds=3;
 export const maxPhotos=Math.floor(maxShortSeconds/photoSeconds);
@@ -43,6 +44,7 @@ export function makePhotoVideo(photos,signal,progress){
         const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
         ctx.fillStyle='#f5f6f3';ctx.fillRect(0,0,width,height);
         ctx.drawImage(rendered,(width-w)/2,(height-h)/2,w,h);
+        drawPhotoCaption(ctx,photos[data.index].caption,width,height);
         const pixels=ctx.getImageData(0,0,width,height).data.buffer;
         progress(data.index);
         worker.postMessage({pixels},[pixels]);

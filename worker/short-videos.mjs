@@ -213,11 +213,11 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
   return json({error:'طلب غير صالح'},400);
 }
 
-export async function deleteShort(q, uid, id, json, bucket, videos, {mobile=false, configuredOwnerUid}={}) {
+export async function deleteShort(q, uid, id, json, bucket, videos, {mobile=false, allowAppOwner=mobile, configuredOwnerUid}={}) {
   if (typeof id !== 'string' || !publishedId.test(id)) return json({error:'لا يمكن حذف هذا الفيديو'},403);
   const row = await q('SELECT owner,object_key FROM short_clip WHERE id=?',id).first();
   if (!row) return json({deleted:true});
-  if (row.owner !== uid && !(mobile && await isAppOwner(q,uid,configuredOwnerUid)))
+  if (row.owner !== uid && !(allowAppOwner && await isAppOwner(q,uid,configuredOwnerUid)))
     return json({error:mobile?'غير مصرح':'يمكن لصاحب الفيديو فقط حذفه'},403);
   if (!row.object_key) return json({error:'الفيديو غير منشور'},409);
   try {

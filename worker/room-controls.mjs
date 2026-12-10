@@ -282,7 +282,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       return json({error:'تغيرت صلاحية الدخول، أعد المحاولة',pinRequired:!host&&Boolean(currentPolicy?.protected)},403);
     }
   } else if(!member||member.visit!==visit||member.seen<cutoff)return json({error:'انتهت جلسة الغرفة'},403);
-  if(mobile&&room!==helpRoomId&&(op==='join'||(op==='poll'&&sampleParticipant))){
+  if((mobile||sampleParticipant)&&room!==helpRoomId&&(op==='join'||(op==='poll'&&sampleParticipant))){
     const activity=op==='join'
       ?recordAgencyRoomEntry(q,{uid:user,kind:type,time:now,host})
       :recordAgencyBroadcast(q,{uid:user,room,visit,kind:type,host,readParticipant:sampleParticipant});

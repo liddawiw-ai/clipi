@@ -42,7 +42,7 @@ export async function recordAgencyBroadcast(q,{uid,room,visit,kind,host,readPart
     now(),peer.sid,findTrack('MICROPHONE',2),findTrack('CAMERA',1),uid,slot,uid,uid,room,visit).run();
 }
 
-export async function agencyBroadcastReport(q,uid,input,json,now=Date.now()){
+export async function agencyBroadcastReport(q,uid,input,json,now=Date.now(),pi=false){
   const agency=await myAgency(q,uid);
   const hostCenter=input.op==='hostCenterReport';
   if(!agency&&!hostCenter)return json({error:'بيانات البث متاحة بعد قبول عضويتك في وكالة.'},403);
@@ -103,7 +103,7 @@ export async function agencyBroadcastReport(q,uid,input,json,now=Date.now()){
     const {results:gifts}=await q(`SELECT strftime('%Y-%m-%d',c.stamp,'unixepoch') AS date,
       SUM(g.cost) AS diamonds FROM paid_room_gift g
       JOIN pk_gift_clock c ON c.sender=g.sender AND c.nonce=g.nonce
-      WHERE g.host=? AND g.wallet_scope='phone' AND g.room NOT LIKE 'short/%'
+      WHERE g.host=? AND ${pi?"COALESCE(g.wallet_scope,'pi')='pi'":"g.wallet_scope='phone'"} AND g.room NOT LIKE 'short/%'
         AND g.room NOT LIKE 'dm/%' AND c.stamp>=? AND c.stamp<?
       GROUP BY date ORDER BY date DESC`,uid,start,until).all();
     return json({month,timeZone:'UTC',audio,video,gifts,qualifyingDaySeconds,
