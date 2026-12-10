@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createShortPlayback,stopShortPlayback,shortBufferReady} from '../short-playback.mjs';
+import {createShortPlayback,stopShortPlayback,shortBufferReady,shortBufferTarget} from '../short-playback.mjs';
 
 test('a swipe or a route change silences the old player before a successor starts',()=>{
   const feed=createShortPlayback(),profile=createShortPlayback(),events=[];
@@ -31,4 +31,10 @@ test('Android requires buffered frames before starting or resuming a video',()=>
   assert.equal(ready({buffered:20,position:19.4,target:2.5}),true);
   assert.equal(ready({buffered:0.7,waited:4500}),true);
   assert.equal(ready({buffered:0,waited:10000}),false);
+});
+
+test('fast connections can start earlier while slow connections and refills keep a reserve',()=>{
+  assert.equal(shortBufferTarget({resuming:false,measuredRate:2}),0.8);
+  assert.equal(shortBufferTarget({resuming:false,measuredRate:0.9}),1.75);
+  assert.equal(shortBufferTarget({resuming:true,measuredRate:2}),2.5);
 });
