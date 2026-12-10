@@ -1,35 +1,14 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Animated,ScrollView,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
+import {ScrollView,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
 import {theme} from './ClipiTheme';
 import {ui as appText} from './interface-language.mjs';
-import {RoomTermsNotice} from './RoomTermsNotice';
 import {roomChatLayout} from './room-chat-layout.mjs';
 
-export default function RoomLiveChat({video,messages,roomHeight,bottom,visible,obscured,compact,narrow,onRead,onModerate}) {
-  const [noticeHeight,setNoticeHeight]=useState(0);
+export default function RoomLiveChat({messages,roomHeight,bottom,visible,obscured,compact,narrow,onModerate}) {
   const [contentHeight,setContentHeight]=useState(0);
-  const [commentHeight,setCommentHeight]=useState(0);
-  const [dismissed,setDismissed]=useState(false);
-  const measured=useRef(new Set());
   const scroll=useRef(null);
-  const lift=useRef(new Animated.Value(0)).current;
-  const currentLift=useRef(0);
-  const {chatHeight,lift:target,noticeGone}=roomChatLayout(roomHeight,bottom,noticeHeight,commentHeight,compact?48:Infinity);
+  const {chatHeight}=roomChatLayout(roomHeight,bottom,0,0,compact?48:Infinity);
   const shown=visible&&!obscured&&chatHeight>0;
-
-  function measureRow(id,height){
-    if(dismissed||height<=0||measured.current.has(id))return;
-    measured.current.add(id);
-    setCommentHeight(total=>total+height);
-  }
-
-  useEffect(()=>{
-    if(!shown||compact||dismissed||target<=currentLift.current)return;
-    currentLift.current=target;
-    Animated.timing(lift,{toValue:-target,duration:220,useNativeDriver:true})
-      .start(({finished})=>{if(finished&&noticeGone)setDismissed(true);});
-  },[compact,dismissed,lift,noticeGone,shown,target]);
-  useEffect(()=>()=>lift.stopAnimation(),[lift]);
 
   const latest=messages.at(-1)?.key;
   useEffect(()=>{
@@ -44,15 +23,13 @@ export default function RoomLiveChat({video,messages,roomHeight,bottom,visible,o
         contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
         onContentSizeChange={(_,height)=>setContentHeight(height)}>
         <Text style={styles.hint}>{appText('اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.')}</Text>
-        {messages.map(({key,message})=><View key={key} onLayout={e=>measureRow(key,e.nativeEvent.layout.height)} style={styles.row}>
+        {messages.map(({key,message})=><View key={key} style={styles.row}>
           <TouchableOpacity onLongPress={()=>onModerate(message)} style={styles.bubble}>
             <Text style={styles.message}><Text style={styles.author}>{message.userName||appText('مستخدم')}: </Text>{message.text}</Text>
           </TouchableOpacity>
         </View>)}
       </ScrollView>
     </View>}
-    {!dismissed&&<RoomTermsNotice video={video} onRead={onRead} obscured={obscured}
-      onLayout={e=>setNoticeHeight(e.nativeEvent.layout.height)} shift={lift}/>}
   </>;
 }
 
