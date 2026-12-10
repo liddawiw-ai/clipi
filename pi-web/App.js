@@ -1199,7 +1199,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       {!!giftIssue&&<Text accessibilityLiveRegion="polite" style={S.white}>{giftIssue}</Text>}
     </RoomGiftSheet>
     {!!giftNotice&&<Text accessibilityLiveRegion="polite" style={S.gold}>{giftNotice}</Text>}
-    <RoomTermsNotice video={!audio} onRead={openRoomPolicy} obscured={keyboardOn||minimized||pkPickerOpen}/>
+    <RoomTermsNotice video={!audio} onRead={openRoomPolicy} obscured={Boolean(keyboardOn||minimized||roomMenu||pkPickerOpen||pk||(!audio&&(callChooserOpen||requested||(canApprove&&requests.length))))}/>
     {practiceWheelOpen&&!minimized&&<Modal visible transparent animationType="fade" onRequestClose={()=>setPracticeWheelOpen(false)}>
       <View style={S.hostSettingsShade}><View style={S.hostSettingsPanel}>
         <Small title={ui('إغلاق')} onPress={()=>setPracticeWheelOpen(false)}/>
