@@ -1,0 +1,13 @@
+name: Update Clipi Android 66 Stream videos
+on:
+  workflow_dispatch: {}
+jobs:
+  publish_android:
+    name: Play adaptive Cloudflare Stream videos on Android 66
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+    params:
+      platform: android
+      channel: production

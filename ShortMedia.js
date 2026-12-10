@@ -13,7 +13,7 @@ export function Player(props) {
   return <ShortVideoPlayer key={props.source} {...props}/>;
 }
 
-function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurface = true, muted = true, playerRef, onPlayingChange, fit = 'cover'}) {
+function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurface = true, muted = true, playerRef, onPlayingChange, onPlaybackError, fit = 'cover'}) {
   const bufferBeforePlay=Platform.OS==='android'&&!!clipId;
   const [rendered,setRendered]=useState(false),[playing,setPlaying]=useState(false);
   const player = useVideoPlayer(source, p => {
@@ -26,7 +26,7 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
   });
   useImperativeHandle(playerRef, () => player, [player]);
   const audio=useRef(null), latest=useRef(null);
-  latest.current={muted,onPlayingChange};
+  latest.current={muted,onPlayingChange,onPlaybackError};
   useLayoutEffect(() => {
     let foreground=AppState.currentState!=='background'&&AppState.currentState!=='inactive';
     let refillTimer, waitingSince=null, firstSample=null, hasPlayed=false;
@@ -50,7 +50,7 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
     const control={stop,start(){
       if(!foreground||!playback.owns(control)){stop();return;}
       if(!bufferBeforePlay){applyVolume();player.play();return;}
-      if(player.status==='error'){clearRefill();return;}
+      if(player.status==='error'){clearRefill();latest.current.onPlaybackError?.();return;}
       const now=Date.now();
       waitingSince??=now;
       const ready=player.status==='readyToPlay';
@@ -84,7 +84,10 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
       else if(bufferBeforePlay&&status==='loading'){
         player.pause();
         control.start();
-      }else if(status==='error')clearRefill();
+      }else if(status==='error'){
+        clearRefill();
+        latest.current.onPlaybackError?.();
+      }
     });
     const life=AppState.addEventListener('change',state=>{
       foreground=state==='active';
@@ -119,6 +122,9 @@ export async function uploadFile(url,file,token) {
   if(res.status<200||res.status>=300){let msg;try{msg=JSON.parse(res.body).error}catch{}throw Error(msg||'تعذّر رفع الفيديو');}
 }
 export const releaseDraft=()=>{};
+export function shortStreamUrl(endpoint,id) {
+  return endpoint.replace(/\/+$/,'')+'/shorts/stream/'+encodeURIComponent(id)+'.m3u8';
+}
 export function shortVideoUrl(endpoint,id) {
   return endpoint.replace(/\/+$/,'')+'/shorts/media/'+encodeURIComponent(id);
 }
