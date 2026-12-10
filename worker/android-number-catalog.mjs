@@ -61,3 +61,14 @@ export async function androidNumberOffers(q){
   }));
   return stock.flat();
 }
+
+export function customAndroidNumberOffer(number){
+  if(typeof number!=='string'||!/^[1-9][0-9]{2,6}$/.test(number))return null;
+  const length=number.length;
+  if(length<=5)return {number,cost:{3:5000,4:3000,5:2000}[length],days:length<=4?7:14};
+  const distinct=new Set(number).size;
+  const sequence='0123456789'.includes(number)||'9876543210'.includes(number);
+  const palindrome=number===number.split('').reverse().join('');
+  const rare=distinct<=2||sequence;
+  return {number,cost:rare?1000:palindrome||distinct===3?750:500,days:rare?7:14};
+}

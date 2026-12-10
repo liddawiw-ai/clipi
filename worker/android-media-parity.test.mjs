@@ -240,12 +240,12 @@ test('Android number purchases reserve one number and debit only the real phone 
     const claims=JSON.parse(Buffer.from(JSON.parse(body).idToken.split('.')[1],'base64url'));
     return Response.json({users:[{localId:claims.sub,createdAt:'1609459200000'}]});
   });
-  const request=async(uid,op,number,days)=>{
+  const request=async(uid,op,number,days,customPrice)=>{
     const claims={sub:uid,iss:'https://securetoken.google.com/'+project,aud:project,firebase:{sign_in_provider:'password'}};
     const token='header.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.signature';
     const response=await worker.fetch(new Request('https://clipi.test/account-number',{
       method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify({op,number,days})
+      body:JSON.stringify({op,number,days,...(customPrice===undefined?{}:{custom:true,cost:customPrice})})
     }),env);
     return {status:response.status,...await response.json()};
   };
@@ -294,6 +294,30 @@ test('Android number purchases reserve one number and debit only the real phone 
   assert.ok(rare.expiries['7777777']>=Math.floor(Date.now()/1000)+7*86400-1);
   assert.equal(rare.offers.filter(offer=>offer.days===7).length,25);
   assert.equal((await q('SELECT '+diamondBalance(false)+' AS balance','buyer','buyer').first()).balance,500);
+  assert.equal((await request('buyer','customNumberQuote','12')).status,400);
+  assert.equal((await request('buyer','customNumberQuote','0123')).status,400);
+  assert.equal((await request('buyer','customNumberQuote','345678')).status,409);
+  assert.deepEqual((await request('buyer','customNumberQuote','246')).quote,{number:'246',cost:5000,days:7});
+  assert.deepEqual((await request('buyer','customNumberQuote','9832')).quote,{number:'9832',cost:3000,days:7});
+  assert.deepEqual((await request('buyer','customNumberQuote','85421')).quote,{number:'85421',cost:2000,days:14});
+  assert.deepEqual((await request('buyer','customNumberQuote','111111')).quote,{number:'111111',cost:1000,days:7});
+  assert.deepEqual((await request('buyer','customNumberQuote','923329')).quote,{number:'923329',cost:750,days:14});
+  assert.deepEqual((await request('buyer','customNumberQuote','907415')).quote,{number:'907415',cost:500,days:14});
+  assert.equal((await request('buyer','customNumberQuote','8888')).quote.cost,1250);
+  assert.equal((await request('buyer','buy','246',7,100)).status,409);
+  assert.equal((await request('buyer','buy','246',7,5000)).status,409);
+  for(const uid of ['buyer','other']){
+    await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)',
+      'store:custom:'+uid,uid,6000,'custom:'+uid).run();
+  }
+  const balances=await Promise.all(['buyer','other'].map(uid=>request(uid,'read')));
+  const customPurchases=await Promise.all(['buyer','other'].map(uid=>request(uid,'buy','246',7,5000)));
+  assert.deepEqual(customPurchases.map(result=>result.status).sort(),[200,409]);
+  const customBuyer=customPurchases[0].status===200?'buyer':'other';
+  const granted=await request(customBuyer,'buy','246',7,5000);
+  assert.equal(granted.number,'246');
+  assert.equal(granted.balance,balances[customBuyer==='buyer'?0:1].balance-5000);
+  assert.equal((await request('buyer','customNumberQuote','246')).status,409);
 });
 
 test('Pi temporary numbers use only Pi diamonds and stay out of Android identity',async t=>{

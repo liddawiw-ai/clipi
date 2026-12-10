@@ -1,6 +1,6 @@
 import {piDisplayNumber,isReservedPiNumber,piNumberOffers} from './pi-number-store.mjs';
 import {diamondBalance} from './diamond-wallet.mjs';
-import {androidNumberOffers,isReservedNumber} from './android-number-catalog.mjs';
+import {androidNumberOffers,customAndroidNumberOffer,isReservedNumber} from './android-number-catalog.mjs';
 import {releaseExpiredAndroidNumbers} from './android-number-lease.mjs';
 
 export const offers=['1234567','7777777','121212','345678','12221','12345','8888','1234','777','909','1122334','456789','67890','5656','787'];
@@ -20,21 +20,46 @@ export async function standardNumber(q,uid){
   }
   return normal;
 }
+async function quotedAndroidNumber(q,number){
+  const custom=customAndroidNumberOffer(number);
+  if(!custom||isReservedPiNumber(number))return null;
+  if(isReservedNumber(number)){
+    const listed=(await androidNumberOffers(q)).find(offer=>offer.number===number);
+    if(listed)return listed;
+  }
+  return custom;
+}
+
+async function quoteAndroidNumber(q,number,json){
+  if(!customAndroidNumberOffer(number))
+    return json({error:'أدخل رقمًا من 3 إلى 7 خانات يبدأ من 1 إلى 9.'},400);
+  const offer=await quotedAndroidNumber(q,number);
+  if(!offer||await q(`SELECT 1 WHERE EXISTS(SELECT 1 FROM public_numbers WHERE number=?)
+    OR EXISTS(SELECT 1 FROM android_number_lease WHERE number=?)
+    OR EXISTS(SELECT 1 FROM pi_number_lease WHERE number=?)`,number,number,number).first())
+    return json({error:'هذا الرقم لم يعد متاحًا للبيع'},409);
+  return json({quote:offer});
+}
+
 async function buyAndroidNumber(q,uid,input,json,now){
   const id=input.number;
-  if(typeof id!=='string'||!isReservedNumber(id))return json({error:'رقم غير متاح'},400);
+  const custom=input.custom===true;
+  if(typeof id!=='string'||(custom?!customAndroidNumberOffer(id):!isReservedNumber(id)))return json({error:'رقم غير متاح'},400);
   const current=await q('SELECT uid,expires_at,released FROM android_number_lease WHERE number=?',id).first();
   if(current){
     if(current.uid===uid&&!current.released&&current.expires_at>now)return null;
     return json({error:'هذا الرقم لم يعد متاحًا للبيع'},409);
   }
-  const offer=(await androidNumberOffers(q)).find(({number})=>number===id);
+  const offer=custom?await quotedAndroidNumber(q,id):
+    (await androidNumberOffers(q)).find(({number})=>number===id);
   if(!offer)return json({error:'هذا الرقم لم يعد متاحًا للبيع'},409);
+  if(custom&&input.cost!==offer.cost)return json({error:'أعد عرض سعر الرقم قبل الشراء.'},409);
   if(input.days!==offer.days)return json({error:'حدّث التطبيق وافتح متجر الأرقام لتأكيد مدة صلاحية الرقم قبل الشراء.'},409);
   await q(`INSERT OR IGNORE INTO android_number_lease(number,uid,cost,expires_at)
     SELECT ?,?,?,? WHERE (${diamondBalance(true)}) >= ?
-      AND NOT EXISTS(SELECT 1 FROM public_numbers WHERE number=?)`,
-    id,uid,offer.cost,now+offer.days*86400,uid,uid,offer.cost,id).run();
+      AND NOT EXISTS(SELECT 1 FROM public_numbers WHERE number=?)
+      AND NOT EXISTS(SELECT 1 FROM pi_number_lease WHERE number=?)`,
+    id,uid,offer.cost,now+offer.days*86400,uid,uid,offer.cost,id,id).run();
   const awarded=await q('SELECT uid FROM android_number_lease WHERE number=?',id).first();
   if(awarded?.uid===uid)return null;
   return json({error:awarded?'هذا الرقم مباع':'رصيد الماس غير كافٍ أو الرقم لم يعد متاحًا'},409);
@@ -78,6 +103,7 @@ async function piNumberAccount(q,uid,input,json,normalNumber){
 export async function account(q,uid,input,allowance,json,mobile=false,piStore=false){
   const now=Math.floor(Date.now()/1000);
   await releaseExpiredAndroidNumbers(q,now);
+  if(input.op==='customNumberQuote')return mobile?quoteAndroidNumber(q,input.number,json):json({error:'غير مصرح'},403);
   const normal=await standardNumber(q,uid);
   if(!normal)return json({error:'تعذّر تخصيص رقم الآن'},503);
   if(piStore)return piNumberAccount(q,uid,input,json,normal.number);
