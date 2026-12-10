@@ -2024,7 +2024,10 @@ export default function App(){
     if(auth().currentUser?.uid===who.uid){setIdentity({...data,uid:who.uid});setNumberError('')}
   }
   useEffect(()=>{if(user?.uid)numbers().catch(e=>setNumberError(uiError(e)));else setIdentity(null)},[user?.uid,page]);
-  const numberAction=(op,n,days)=>numbers(op,n,days).catch(e=>Alert.alert(appText('أرقام كليبي'),uiError(e)));
+  const numberAction=(op,n,days)=>numbers(op,n,days).catch(e=>{
+    if(op==='read')setNumberError(uiError(e));
+    else Alert.alert(appText('أرقام كليبي'),uiError(e));
+  });
 
   const [nameStyle,setNameStyle]=useState(defaultNameStyle);
   const [savingProfileEdit,setSavingProfileEdit]=useState(false);
@@ -2819,7 +2822,7 @@ export default function App(){
     const directAndroid=Platform.OS==='android'&&config?.internalAndroidApk===true;
     return layout(appText('شحن الألماس'),<DiamondShop key={user.uid} uid={user.uid} balance={funded?.diamonds}
       isCurrentUser={isCurrentStoreUser} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
-      canReviewMarkets={PLAY_STORE_TEST&&visibleNumber?.canManageAppAdmins===true}
+      canReviewMarkets={PLAY_STORE_TEST&&visibleNumber?.canReviewPlayMarkets===true}
       externalAllowed={directAndroid||(iosPreview&&config?.directCheckout===true)}
       piAllowed={iosPreview&&config?.directCheckout===true}
       onRechargeAgents={directAndroid?()=>go('rechargeDirectory'):undefined}/>,back);
@@ -3026,12 +3029,12 @@ export default function App(){
     return layout(title,<PremiumBenefits key={user.uid+'|'+page} request={mediaRequest} name={name||user.displayName}
       avatar={avatar} locale={locale} vip={vip} catalogOnly={catalogOnly} onAppearanceChange={onFollowChange}/>,back);
   }
-  if(page==='store'||page==='inventory')return <HubScreen title={appText(page==='inventory'?'حقيبتي':'المتجر')} action={{label:appText("رجوع"),onPress:back}} dock={nav()}>
+  if(['store','inventory','premiumNumbers'].includes(page))return <HubScreen title={appText(page==='premiumNumbers'?'أرقام مميزة':page==='inventory'?'حقيبتي':'المتجر')} action={{label:appText("رجوع"),onPress:back}} dock={nav()}>
     <HubRows items={[
       {label:appText(page==='inventory'?'المتجر':'حقيبتي'),onPress:()=>go(page==='inventory'?'store':'inventory')},
       {label:appText('معاينة المقتنيات ومؤثرات الدخول'),onPress:()=>go('royalPreviews')},
     ]}/>
-    <ClipiCollection key={page} inventoryOnly={page==='inventory'} copy={{store:"المتجر",frame:"إطارات",ride:"مؤثرات الدخول",numbers:"أرقام مميزة",owned:"مقتنياتي",buy:"شراء",equip:"تفعيل",remove:"إزالة",retry:"إعادة تحميل الأرقام",translate:appText}}
+    <ClipiCollection key={page} initialTab={page==='premiumNumbers'?'numbers':undefined} inventoryOnly={page==='inventory'} copy={{store:"المتجر",frame:"إطارات",ride:"مؤثرات الدخول",numbers:"أرقام مميزة",owned:"مقتنياتي",buy:"شراء",equip:"تفعيل",remove:"إزالة",retry:"إعادة تحميل الأرقام",translate:appText}}
       goods={GOODS} identity={visibleNumber} inventory={inventory} equipped={equipped} error={numberError}
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
   </HubScreen>;
@@ -3153,6 +3156,7 @@ export default function App(){
         {icon:'♛',label:appText('العضوية الملكية'),onPress:()=>go('vipBenefits')},
         {icon:'✧',label:appText('خدمات كليبي'),onPress:()=>go('premiumBenefits')},
         {icon:'#',label:menu.shop,onPress:()=>go('store')},
+        ...(PLAY_STORE_TEST?[{icon:'#',label:appText('أرقام مميزة'),onPress:()=>go('premiumNumbers')}]:[]),
         {icon:'♫',label:menu.rooms,onPress:()=>go('rooms')},
         {icon:'✦',label:menu.host,onPress:()=>go('hostCenter')},
         {icon:'🎮',label:menu.games,onPress:()=>go('profileGames')},
