@@ -1,0 +1,10 @@
+name: Build Clipi Android 67 with native screen awake
+on:
+  workflow_dispatch: {}
+jobs:
+  build_android:
+    name: Build the Android 67 bundle for internal testing
+    type: build
+    params:
+      platform: android
+      profile: production

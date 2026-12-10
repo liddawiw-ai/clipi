@@ -59,7 +59,7 @@ import {choosePhoto} from './photo';
 import {Image} from 'react-native';
 import {useRoomSession} from './useRoomSession';
 import React,{useEffect,useRef,useState,useSyncExternalStore,useCallback} from 'react';
-import {View,Text,TextInput,TouchableOpacity,ScrollView,StyleSheet,Alert,Animated,BackHandler,Keyboard,KeyboardAvoidingView,Platform,SafeAreaView,StatusBar,Dimensions,useWindowDimensions,Easing,Share,Modal,InteractionManager,Linking,PermissionsAndroid} from 'react-native';
+import {AppState,View,Text,TextInput,TouchableOpacity,ScrollView,StyleSheet,Alert,Animated,BackHandler,Keyboard,KeyboardAvoidingView,Platform,SafeAreaView,StatusBar,Dimensions,useWindowDimensions,Easing,Share,Modal,InteractionManager,Linking,PermissionsAndroid} from 'react-native';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 import {SafeAreaProvider, SafeAreaView as InsetsView} from 'react-native-safe-area-context';
@@ -1920,7 +1920,38 @@ function UpcomingRooms({events,uid,locale,onRemind,onStart,onCancel}){
     </View>)}</View>;
 }
 
+function useAndroidScreenAwake(){
+  useEffect(()=>{
+    if(Platform.OS!=='android')return;
+    let subscription,sync;
+    const task=InteractionManager.runAfterInteractions(()=>{
+      try{
+        const {activateKeepAwakeAsync,deactivateKeepAwake}=require('expo-keep-awake');
+        const tag='clipi-foreground';
+        let queue=Promise.resolve();
+        sync=state=>{
+          queue=queue.then(()=>state==='active'
+            ?activateKeepAwakeAsync(tag)
+            :deactivateKeepAwake(tag)).catch(error=>{
+              if(state==='active')console.warn('Could not keep the screen awake',error.message);
+            });
+        };
+        subscription=AppState.addEventListener('change',sync);
+        sync(AppState.currentState??'active');
+      }catch(error){
+        console.warn('Screen wake lock unavailable',error.message);
+      }
+    });
+    return ()=>{
+      task.cancel();
+      subscription?.remove();
+      sync?.('background');
+    };
+  },[]);
+}
+
 export default function App(){
+  useAndroidScreenAwake();
   const [locale,setLocale] = useState('ar');
   const [loginLanguages,setLoginLanguages]=useState(false);
   const languageField=useRef(null);
