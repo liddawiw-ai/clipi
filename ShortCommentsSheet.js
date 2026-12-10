@@ -1,6 +1,7 @@
 import {ui as appText,interfaceLocale} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {Image,Keyboard,Modal,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Image as AnimatedSticker} from 'expo-image';
 import {choosePhoto,shortProfile} from './photo';
 import {nonce} from './ShortMedia';
 import {CommentKeyboard} from './CommentKeyboard';
@@ -34,8 +35,11 @@ function relativeTime(value) {
 }
 function Media({value}) {
   if(!value)return null;
-  const source=stickers[value]||{uri:value};
-  return <Image accessibilityLabel={appText(stickerNames[value]||'صورة التعليق')} resizeMode="contain" style={stickers[value]?s.sticker:s.picture} source={source}/>;
+  if(Object.hasOwn(stickers,value)){
+    return <AnimatedSticker accessibilityLabel={appText(stickerNames[value])} contentFit="contain"
+      style={s.sticker} source={stickers[value]} autoplay/>;
+  }
+  return <Image accessibilityLabel={appText('صورة التعليق')} resizeMode="contain" style={s.picture} source={{uri:value}}/>;
 }
 function CommentRow({row,owner,nested,social,onReply,onLike,onToggle,open,onFlag,onProfile}) {
   const author=row.name||appText('مستخدم كليبي');
