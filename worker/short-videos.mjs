@@ -10,35 +10,6 @@ import {moderationSchema} from './moderation.mjs';
 import {isAppOwner} from './app-owners.mjs';
 const compatibleClipId='840715e8-739e-401c-824d-059ca0b8e210';
 const compatibleClipKey='android-h264-v1/'+compatibleClipId;
-const compatibleClipSize=9748876;
-const compatibleClipChecksum='512e579ccdaeee260939508dfb485aa0d43a18ef540ee0ebc26b968d0831bc71';
-const importTokenChecksum='bacd982a3dec61d26b06671616e34b83007d074355eb32338cfe87987af263c2';
-
-async function checksum(bytes) {
-  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
-    byte=>byte.toString(16).padStart(2,'0')).join('');
-}
-
-export async function importCompatibleShort(request,q,id,json,videos) {
-  const token=request.headers.get('X-Clipi-Import-Token');
-  if(id!==compatibleClipId || !videos || !/^[a-f0-9]{64}$/.test(token??'') ||
-      Date.now()>Date.parse('2026-12-12T00:00:00Z') ||
-      await checksum(new TextEncoder().encode(token))!==importTokenChecksum)
-    return json({error:'Not found'},404);
-  if(request.headers.get('Content-Length')!==String(compatibleClipSize))
-    return json({error:'Unexpected video length'},400);
-  const clip=await q('SELECT object_key FROM visible_short_clips WHERE id=?',id).first();
-  if(clip?.object_key!=='cloud/'+id)return json({error:'Not found'},404);
-  const stored=await getVideo(videos,compatibleClipKey,new Request(request.url,{method:'HEAD'}));
-  if(stored.ok)return new Response(null,{status:204});
-  const bytes=await readMp4(request);
-  if(bytes instanceof Response)return bytes;
-  if(await checksum(bytes)!==compatibleClipChecksum)return json({error:'Unexpected video contents'},400);
-  const result=await putVideo(videos,compatibleClipKey,new Request(request.url,{
-    method:'PUT',headers:{'Content-Length':String(bytes.byteLength)},body:bytes
-  }));
-  return result.ok ? new Response(null,{status:204}) : result;
-}
 
 function useAndroidPlayback(request) {
   const agent=request.headers.get('User-Agent')??'';

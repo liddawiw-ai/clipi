@@ -35,7 +35,7 @@ import {trialAccount} from './trial-diamonds.mjs';
 import {agencyAccount} from './agencies.mjs';
 import {agencyMembership,agencyJoinOperations} from './agency-membership.mjs';
 import {agencyBroadcastOperation,agencyBroadcastReport} from './agency-broadcast.mjs';
-import {shortAccount,receiveShort,serveShort,deleteShort,importCompatibleShort} from './short-videos.mjs';
+import {shortAccount,receiveShort,serveShort,deleteShort} from './short-videos.mjs';
 import {supportCase} from './support-case.mjs';
 import {accountCheckout,externalPayment} from './external-checkout.mjs';
 import {linkHostWallet,unlinkHostWallet,readWallet,readPiPurchaseHistory} from './diamond-wallet.mjs';
@@ -173,11 +173,6 @@ export default {
       return musicObject(env,music[1]).fetch('https://video.internal/music',{method:request.method,headers});
     }
     const shortFile=/^\/shorts\/media\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path);
-    if (shortFile && request.method==='PUT' && env.PI_GIFTS_NETWORK==='mainnet' &&
-        new URL(request.url).searchParams.get('compat')==='stage') {
-      const query=(sql,...args)=>env.PI_GIFTS_DB.prepare(sql).bind(...args);
-      return importCompatibleShort(request,query,shortFile[1],json,env.CLIP_MEDIA);
-    }
     if (shortFile && ['GET','HEAD'].includes(request.method)) {
       // A published clip already has a catalog row. Cold playback does not need room migrations.
       const query = (sql,...args) => env.PI_GIFTS_DB.prepare(sql).bind(...args);
