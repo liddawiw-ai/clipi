@@ -1,3 +1,4 @@
+import {syncShortStream} from './short-stream.mjs';
 import {releaseExpiredAndroidNumbers} from './android-number-lease.mjs';
 import worker from './worker.mjs';
 import {secureResponse} from './http-safety.mjs';
@@ -10,7 +11,7 @@ export {ClipiWalletRecovery} from './wallet-service.mjs';
 export default {
   async scheduled(controller,env){
     const q=await roomStore(env.PI_GIFTS_DB);
-    await Promise.all([settlePhoneWheel(q,controller.scheduledTime),releaseExpiredAndroidNumbers(q)]);
+    await Promise.all([settlePhoneWheel(q,controller.scheduledTime),releaseExpiredAndroidNumbers(q),syncShortStream(q,env.CLIPI_STREAM)]);
   },
   async fetch(request, env, context) {
     let response;

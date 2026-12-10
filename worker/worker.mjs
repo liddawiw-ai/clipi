@@ -1,3 +1,4 @@
+import {shortStreamPlayback} from './short-stream.mjs';
 import {recordedEntrances,recordedEntrancePath} from './android-entrance-catalog.mjs';
 import {phoneProfileCommunity} from './phone-profile-community.mjs';
 import {boundedRequestText,RequestBodyTooLarge} from './http-safety.mjs';
@@ -175,6 +176,12 @@ export default {
       const headers=new Headers();
       if(request.headers.has('Range'))headers.set('Range',request.headers.get('Range'));
       return musicObject(env,music[1]).fetch('https://video.internal/music',{method:request.method,headers});
+    }
+    const adaptive=/^\/shorts\/stream\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.m3u8$/.exec(path);
+    if(adaptive&&['GET','HEAD'].includes(request.method)){
+      const q=(sql,...args)=>env.PI_GIFTS_DB.prepare(sql).bind(...args);
+      try{return await shortStreamPlayback(q,env.CLIPI_STREAM,adaptive[1])??json({error:'الفيديو غير متاح'},404);}
+      catch{return json({error:'الفيديو غير متاح مؤقتًا'},503);}
     }
     const shortFile=/^\/shorts\/media\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path);
     if (shortFile && ['GET','HEAD'].includes(request.method)) {

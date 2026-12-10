@@ -1,3 +1,4 @@
+import {shortStreamSchema} from './short-stream.mjs';
 import {piDisplayNumber} from './pi-number-store.mjs';
 import {bucketPlayback} from './bucket-playback.mjs';
 import {getVideo,putVideo,removeVideo,readMp4,playback} from './video-storage.mjs';
@@ -41,6 +42,7 @@ async function readAlbumBody(request){
 }
 const publishedId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const shortSchema = [
+  ...shortStreamSchema,
   'CREATE TABLE IF NOT EXISTS short_clip(id TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT NOT NULL, object_key TEXT)',
   'CREATE INDEX IF NOT EXISTS published_shorts_by_owner ON short_clip(owner) WHERE object_key IS NOT NULL',
   'CREATE TABLE IF NOT EXISTS short_like(clip TEXT NOT NULL, uid TEXT NOT NULL, PRIMARY KEY(clip,uid))',
@@ -82,6 +84,9 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     await saveShortProfile(q,uid,{name:input.name});
     return json({updated:true});
   }
+  const stream=mobile
+    ? "EXISTS(SELECT 1 FROM short_stream WHERE clip=visible_short_clips.id AND state='ready') AS streamReady,"
+    : '';
   const photos=input.includePhotos===true
     ? '(SELECT count FROM short_album WHERE clip=visible_short_clips.id) AS photoCount,'
     : '';
@@ -118,7 +123,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     if (typeof owner !== 'string' || !owner || owner.length > 128 ||
         !Number.isSafeInteger(before) || before < 1) return json({error:'طلب غير صالح'},400);
     const {results} = await q(
-      `SELECT ${photos} rowid AS cursor,id,title FROM visible_short_clips WHERE owner=? AND object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<? ORDER BY rowid DESC LIMIT 31`,
+      `SELECT ${photos}${stream} rowid AS cursor,id,title FROM visible_short_clips WHERE owner=? AND object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<? ORDER BY rowid DESC LIMIT 31`,
       owner,before
     ).all();
     const clips = results.slice(0,30);
@@ -126,7 +131,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
   }
   if (op === 'shortList') {
     const before = Number(input.before) || Number.MAX_SAFE_INTEGER;
-    const rows = await q(`SELECT ${photos} rowid AS cursor,id,title,owner FROM visible_short_clips
+    const rows = await q(`SELECT ${photos}${stream} rowid AS cursor,id,title,owner FROM visible_short_clips
       WHERE object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<?
         AND NOT EXISTS(SELECT 1 FROM short_hidden WHERE viewer=? AND clip=visible_short_clips.id)
       ORDER BY rowid DESC LIMIT 30`, before,uid).all();
@@ -137,7 +142,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     if (exclude !== '' && (typeof exclude !== 'string' || !publishedId.test(exclude)))
       return json({error:'طلب غير صالح'},400);
     const row = await q(`SELECT * FROM (
-      SELECT ${photos} rowid AS cursor,id,title,owner FROM visible_short_clips
+      SELECT ${photos}${stream} rowid AS cursor,id,title,owner FROM visible_short_clips
       WHERE object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND id<>?
         AND NOT EXISTS(SELECT 1 FROM short_hidden WHERE viewer=? AND clip=visible_short_clips.id)
       ORDER BY rowid DESC LIMIT 30
@@ -145,7 +150,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     return json({clip:row ? {...row,canDelete:row.owner === uid} : null});
   }
   if (op === 'shortLookup') {
-    const row = publishedId.test(clip) && await q(`SELECT ${photos} id,title,owner FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL ${mediaFilter}`,clip).first();
+    const row = publishedId.test(clip) && await q(`SELECT ${photos}${stream} id,title,owner FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL ${mediaFilter}`,clip).first();
     return json({clip: row ? {...row,canDelete:row.owner === uid} : null});
   }
   if (op === 'shortPrepare') {
