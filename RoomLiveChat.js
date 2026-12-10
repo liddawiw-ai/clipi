@@ -5,7 +5,7 @@ import {ui as appText} from './interface-language.mjs';
 import {RoomTermsNotice} from './RoomTermsNotice';
 import {roomChatLayout} from './room-chat-layout.mjs';
 
-export default function RoomLiveChat({video,messages,roomHeight,bottom,visible,obscured,compact,narrow,onRead,onModerate}) {
+export default function RoomLiveChat({video,messages,roomHeight,bottom,visible,obscured,policyObscured,compact,narrow,onRead,onModerate}) {
   const [noticeHeight,setNoticeHeight]=useState(0);
   const [contentHeight,setContentHeight]=useState(0);
   const [commentHeight,setCommentHeight]=useState(0);
@@ -51,7 +51,7 @@ export default function RoomLiveChat({video,messages,roomHeight,bottom,visible,o
         </View>)}
       </ScrollView>
     </View>}
-    {!dismissed&&<RoomTermsNotice video={video} onRead={onRead} obscured={obscured}
+    {!dismissed&&<RoomTermsNotice video={video} onRead={onRead} obscured={obscured||policyObscured}
       onLayout={e=>setNoticeHeight(e.nativeEvent.layout.height)} shift={lift}/>}
   </>;
 }

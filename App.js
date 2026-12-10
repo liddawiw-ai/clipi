@@ -1692,7 +1692,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}/>
     {!!giftNotice&&<Text accessibilityLiveRegion="polite" style={S.gold}>{giftNotice}</Text>}
     <RoomLiveChat video={!audio} messages={roomMessages} roomHeight={roomHeight} bottom={chatBottom} visible={chatVisible}
-      obscured={keyboardOn||minimized} compact={tableVisible&&!gameFinished} narrow={!audio&&Object.keys(guests).length>0}
+      obscured={keyboardOn||minimized} policyObscured={Boolean(roomMenu||pkOpen||pk||showStageRequests||(!audio&&(requested||(canApprove&&requests.length))))}
+      compact={tableVisible&&!gameFinished} narrow={!audio&&Object.keys(guests).length>0}
       onRead={openRoomPolicy} onModerate={moderateMessage}/>
     <View style={[S.roomBottom,!audio&&S.videoChrome]}>
       {!audio&&isHost&&!officialHelp&&<PkChallenges activePk={pk} uid={userId} invitationCount={pkRequests}
