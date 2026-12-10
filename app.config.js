@@ -81,14 +81,15 @@ module.exports = {
     },
     android: {
       package: androidPackage,
-      versionCode: playStore ? 67 : directFacebook63 ? 63 : directWallet62 ? 62 : directWallet61 ? 61 : directWallet60 ? 60 : apk57Ota ? 57 : 59,
+      versionCode: playStore ? 68 : directFacebook63 ? 63 : directWallet62 ? 62 : directWallet61 ? 61 : directWallet60 ? 60 : apk57Ota ? 57 : 59,
       runtimeVersion: {policy: 'nativeVersion'},
       googleServicesFile: './google-services.json',
       permissions: ['CAMERA', 'RECORD_AUDIO'],
       ...(playStore ? {blockedPermissions: [
         'android.permission.SYSTEM_ALERT_WINDOW',
         'android.permission.READ_EXTERNAL_STORAGE',
-        'android.permission.WRITE_EXTERNAL_STORAGE'
+        'android.permission.WRITE_EXTERNAL_STORAGE',
+        'com.google.android.gms.permission.AD_ID'
       ]} : {})
     },
     extra: {

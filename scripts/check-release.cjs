@@ -21,7 +21,10 @@ assert(/export default function App\s*\(/.test(source), 'Expo AppEntry needs App
 assert(eas.build.preview.android.buildType==='apk');
 assert(eas.build.production.android.buildType==='app-bundle', 'Play Store production requires AAB');
 const configured=require('../app.config.js').expo;
-assert(configured.android.versionCode===(configured.extra.playStore ? 67 : process.env.EAS_BUILD_PROFILE === "facebookDirect63" ? 63 : process.env.EAS_BUILD_PROFILE === "walletDirect62" ? 62 : process.env.EAS_BUILD_PROFILE === "walletDirect61" ? 61 : process.env.EAS_BUILD_PROFILE === "walletDirect60" ? 60 : configured.extra.internalAndroidApk && process.env.CLIPI_APK_57_OTA === "1" ? 57 : 59), 'Incorrect Android versionCode for distribution');
+assert(configured.android.versionCode===(configured.extra.playStore ? 68 : process.env.EAS_BUILD_PROFILE === "facebookDirect63" ? 63 : process.env.EAS_BUILD_PROFILE === "walletDirect62" ? 62 : process.env.EAS_BUILD_PROFILE === "walletDirect61" ? 61 : process.env.EAS_BUILD_PROFILE === "walletDirect60" ? 60 : configured.extra.internalAndroidApk && process.env.CLIPI_APK_57_OTA === "1" ? 57 : 59), 'Incorrect Android versionCode for distribution');
+if (configured.extra.playStore) {
+  assert(configured.android.blockedPermissions.includes('com.google.android.gms.permission.AD_ID'), 'Google Play build must exclude the advertising ID permission');
+}
 if(['production', 'walletDirect62', 'facebookDirect63'].includes(process.env.EAS_BUILD_PROFILE)){
   assert(configured.extra.facebookConfigured===true, 'Android release must enable Facebook login');
   assert(configured.plugins.some(plugin=>Array.isArray(plugin)&&plugin[0]==='react-native-fbsdk-next'),
