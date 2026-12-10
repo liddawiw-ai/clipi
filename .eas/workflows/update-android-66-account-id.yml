@@ -1,0 +1,13 @@
+name: Publish Clipi Android 66 account ID controls
+on:
+  workflow_dispatch: {}
+jobs:
+  publish_android:
+    name: Publish account ID controls for installed Android 66 builds
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+    params:
+      platform: android
+      channel: production
