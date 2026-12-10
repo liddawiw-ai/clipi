@@ -8,6 +8,44 @@ import {diamondGifts} from './diamond-gifts.mjs';
 import {validMusic} from './music-library.mjs';
 import {moderationSchema} from './moderation.mjs';
 import {isAppOwner} from './app-owners.mjs';
+const compatibleClipId='840715e8-739e-401c-824d-059ca0b8e210';
+const compatibleClipKey='android-h264-v1/'+compatibleClipId;
+const compatibleClipSize=9748876;
+const compatibleClipChecksum='512e579ccdaeee260939508dfb485aa0d43a18ef540ee0ebc26b968d0831bc71';
+const importTokenChecksum='bacd982a3dec61d26b06671616e34b83007d074355eb32338cfe87987af263c2';
+
+async function checksum(bytes) {
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+    byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+
+export async function importCompatibleShort(request,q,id,json,videos) {
+  const token=request.headers.get('X-Clipi-Import-Token');
+  if(id!==compatibleClipId || !videos || !/^[a-f0-9]{64}$/.test(token??'') ||
+      Date.now()>Date.parse('2026-12-12T00:00:00Z') ||
+      await checksum(new TextEncoder().encode(token))!==importTokenChecksum)
+    return json({error:'Not found'},404);
+  if(request.headers.get('Content-Length')!==String(compatibleClipSize))
+    return json({error:'Unexpected video length'},400);
+  const clip=await q('SELECT object_key FROM visible_short_clips WHERE id=?',id).first();
+  if(clip?.object_key!=='cloud/'+id)return json({error:'Not found'},404);
+  const stored=await getVideo(videos,compatibleClipKey,new Request(request.url,{method:'HEAD'}));
+  if(stored.ok)return new Response(null,{status:204});
+  const bytes=await readMp4(request);
+  if(bytes instanceof Response)return bytes;
+  if(await checksum(bytes)!==compatibleClipChecksum)return json({error:'Unexpected video contents'},400);
+  const result=await putVideo(videos,compatibleClipKey,new Request(request.url,{
+    method:'PUT',headers:{'Content-Length':String(bytes.byteLength)},body:bytes
+  }));
+  return result.ok ? new Response(null,{status:204}) : result;
+}
+
+function useAndroidPlayback(request) {
+  const agent=request.headers.get('User-Agent')??'';
+  return new URL(request.url).searchParams.get('playback')==='android' ||
+    (!/^Mozilla\//i.test(agent) && /Android|ExoPlayer|Media3|ExpoVideo/i.test(agent));
+}
+
 const photoPath=(key,index)=>key+'/'+index+'.jpg';
 const photoObject=(videos,key,index)=>videos.getByName(photoPath(key,index));
 async function removeAlbum(videos,bucket,key,count){
@@ -217,6 +255,10 @@ export async function deleteShort(q, uid, id, json, bucket, videos, {mobile=fals
       if(album)await removeAlbum(videos,bucket,row.object_key,album.count);
     }else if (row.object_key.startsWith('cloud/')) {
       if (!videos) return json({error:'التخزين غير متاح'},503);
+      if (id===compatibleClipId) {
+        const compatible=await removeVideo(videos,compatibleClipKey);
+        if (!compatible.ok) return json({error:'تعذّر حذف الفيديو. حاول مجددًا'},503);
+      }
       const result = await removeVideo(videos, row.object_key);
       if (!result.ok) return json({error:'تعذّر حذف الفيديو. حاول مجددًا'},503);
     } else {
@@ -292,6 +334,15 @@ export async function serveShort(request, bucket, q, id, json, videos) {
   }
   if (row.object_key.startsWith('cloud/')) {
     if (!videos) return json({error:'التخزين غير متاح'},503);
+    if (id===compatibleClipId && useAndroidPlayback(request)) {
+      const compatible=await getVideo(videos,compatibleClipKey,request);
+      if (compatible.ok || compatible.status===416) {
+        const response=new Response(compatible.body,compatible);
+        response.headers.set('Cache-Control','private, no-store');
+        response.headers.set('X-Clipi-Video-Codec','avc1');
+        return response;
+      }
+    }
     const stored = await getVideo(videos, row.object_key, request);
     const response = new Response(stored.body, stored);
     response.headers.set('Cache-Control', 'private, no-store');
