@@ -172,7 +172,7 @@ function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premiu
       <View style={{flex:1}}>
         <Text style={[s.profileName,nameStyle]} numberOfLines={2}>{name}</Text>
         {premium?.vip&&<Text style={s.followText}>{appText('الشارة الملكية')} · VIP</Text>}
-        {(number!=null||onPhoto)&&<CopyableId id={number} style={s.profileId}>{appText('معرّف الحساب')} · {number??'…'}</CopyableId>}
+        {(number!=null||onPhoto)&&<CopyableId id={number} style={s.profileId} showCopyButton>{'ID · '+(number??'…')}</CopyableId>}
         {!!onChangeNumber&&<OwnerNumberEditor number={number} onChangeNumber={onChangeNumber}/>}
       </View>
     </View>
