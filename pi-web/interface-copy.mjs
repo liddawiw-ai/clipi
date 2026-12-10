@@ -2,6 +2,8 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "طلبات الاتصال": "Call requests",
+  "لا توجد طلبات اتصال": "No call requests",
   "عجلة الفواكه التدريبية": "Fruit practice wheel",
   "رصيد التدريب": "Practice balance",
   "اختر الفاكهة": "Choose a fruit",
