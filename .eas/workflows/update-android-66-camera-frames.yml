@@ -1,0 +1,13 @@
+name: Update Clipi Android 66 live camera frames
+on:
+  workflow_dispatch: {}
+jobs:
+  publish_android:
+    name: Verify live camera frames before switching on Android 66
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+    params:
+      platform: android
+      channel: production

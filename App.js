@@ -75,8 +75,9 @@ function loadRoomMediaRuntime(){
   if(!roomMediaRuntime){
     const livekit=require('@livekit/react-native');
     livekit.registerGlobals();
-    const {AudioPresets,ConnectionState,Track,TrackEvent,createLocalVideoTrack}=require('livekit-client');
-    roomMediaRuntime={...livekit,ConnectionState,Track,TrackEvent,createLocalVideoTrack,voiceRoomOptions:{publishDefaults:{audioPreset:AudioPresets.speech,red:true}}};
+    const {AudioPresets,ConnectionState,Track,createLocalVideoTrack}=require('livekit-client');
+    const {RTCView}=require('@livekit/react-native-webrtc');
+    roomMediaRuntime={...livekit,RTCView,ConnectionState,Track,createLocalVideoTrack,voiceRoomOptions:{publishDefaults:{audioPreset:AudioPresets.speech,red:true}}};
   }
   return roomMediaRuntime;
 }
@@ -927,6 +928,17 @@ function ConnectedMedia({onGiftPacket,onMediaControls,room,canPublish,guestMedia
   const facing=useRef('user');
   const flipping=useRef(false);
   const [cameraBusy,setCameraBusy]=useState(false);
+  const [cameraProbe,setCameraProbe]=useState(null);
+  const probeRef=useRef(null);
+  const cameraAvailable=useRef(false);
+  cameraAvailable.current=canPublish&&cameraAllowed&&state===ConnectionState.Connected;
+  function waitForCameraFrames(stream){
+    return new Promise(resolve=>{
+      const probe={url:stream.toURL(),resolve};
+      probeRef.current=probe;
+      setCameraProbe(probe);
+    });
+  }
   const mediaMounted=useRef(false);
   useEffect(()=>{
     mediaMounted.current=true;
@@ -948,11 +960,12 @@ function ConnectedMedia({onGiftPacket,onMediaControls,room,canPublish,guestMedia
     setCameraBusy(true);
     try{
       if(Platform.OS==='android'){
-        const {TrackEvent}=loadRoomMediaRuntime();
         await switchAndroidLiveCamera({
-          track,isCurrent,
+          track,isCurrent,canContinue:()=>mediaMounted.current&&cameraAvailable.current,
           getUserMedia:constraints=>navigator.mediaDevices.getUserMedia(constraints),
-          onReplaced:()=>track.emit(TrackEvent.Restarted,track)
+          waitForFrames:waitForCameraFrames,
+          publish:cameraTrack=>localParticipant.publishTrack(cameraTrack,{source:Track.Source.Camera}),
+          unpublish:(cameraTrack,stop)=>localParticipant.unpublishTrack(cameraTrack,stop)
         });
       }else{
         const current=track.mediaStreamTrack?.getSettings?.().facingMode||facing.current;
@@ -961,10 +974,12 @@ function ConnectedMedia({onGiftPacket,onMediaControls,room,canPublish,guestMedia
         facing.current=next;
       }
     }catch{
-      if(isCurrent())Alert.alert(appText('تعذّر تبديل الكاميرا'));
+      if(mediaMounted.current&&cameraAvailable.current)Alert.alert(appText('تعذّر تبديل الكاميرا'));
     }finally{
+      probeRef.current?.resolve();
+      probeRef.current=null;
       flipping.current=false;
-      if(mediaMounted.current)setCameraBusy(false);
+      if(mediaMounted.current){setCameraProbe(null);setCameraBusy(false);}
     }
   }
   const canControl=canPublish&&state===ConnectionState.Connected;
@@ -976,7 +991,14 @@ function ConnectedMedia({onGiftPacket,onMediaControls,room,canPublish,guestMedia
       mic:()=>actions.current.mic(),camera:()=>actions.current.camera(),flip:()=>actions.current.flip()});
     return ()=>onMediaControls(null);
   },[onMediaControls,canControl,microphoneReady,isCameraEnabled,busy,cameraBusy]);
+  const {RTCView}=loadRoomMediaRuntime();
   return <>
+    {cameraProbe&&<View pointerEvents="none" style={mediaStyles.cameraProbe}>
+      <RTCView streamURL={cameraProbe.url} style={StyleSheet.absoluteFill}
+        onDimensionsChange={({nativeEvent:{width,height}})=>{
+          if(width>0&&height>0&&probeRef.current===cameraProbe)cameraProbe.resolve();
+        }}/>
+    </View>}
     {!audio&&!showingHost&&state!==ConnectionState.Connected&&<Text accessibilityLiveRegion="polite"
       style={[mediaStyles.status,mediaStyles.videoStatus]}>{appText('جارٍ الاتصال بالبث…')}</Text>}
     {!audio&&showingHost&&<VideoTrack trackRef={camera} style={StyleSheet.absoluteFillObject}/>}
@@ -990,6 +1012,7 @@ function ConnectedMedia({onGiftPacket,onMediaControls,room,canPublish,guestMedia
 }
 
 const mediaStyles=StyleSheet.create({
+  cameraProbe:{position:'absolute',top:0,left:0,width:2,height:2,opacity:.01},
   status:{textAlign:'center',color:theme.ink,padding:10},
   videoStatus:{marginTop:140,color:'#FFF',textShadowColor:'#10241D',textShadowOffset:{width:0,height:1},textShadowRadius:3},
   notice:{alignItems:'center'},
