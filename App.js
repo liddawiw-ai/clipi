@@ -3,6 +3,7 @@ import {enforceAccountSuspension} from './account-suspension';
 import AccountModeration from './AccountModeration';
 import AndroidAppUpdate,{getAndroidUpdates} from './AndroidAppUpdate';
 import {startVideoPreview} from './video-broadcast-startup.mjs';
+import {switchAndroidLiveCamera} from './live-camera-switch.mjs';
 import {ClipiSearch,ActivityList} from './DiscoveryScreens';
 import {stopShortPlayback} from './short-playback.mjs';
 import {communityPath} from './community-path.mjs';
@@ -74,8 +75,8 @@ function loadRoomMediaRuntime(){
   if(!roomMediaRuntime){
     const livekit=require('@livekit/react-native');
     livekit.registerGlobals();
-    const {AudioPresets,ConnectionState,Track,createLocalVideoTrack}=require('livekit-client');
-    roomMediaRuntime={...livekit,ConnectionState,Track,createLocalVideoTrack,voiceRoomOptions:{publishDefaults:{audioPreset:AudioPresets.speech,red:true}}};
+    const {AudioPresets,ConnectionState,Track,TrackEvent,createLocalVideoTrack}=require('livekit-client');
+    roomMediaRuntime={...livekit,ConnectionState,Track,TrackEvent,createLocalVideoTrack,voiceRoomOptions:{publishDefaults:{audioPreset:AudioPresets.speech,red:true}}};
   }
   return roomMediaRuntime;
 }
@@ -908,7 +909,7 @@ function ConnectedMedia({onGiftPacket,onMediaControls,room,canPublish,guestMedia
     return()=>{active=false;};
   },[canPublish,state,audio,localParticipant,room.startup,Track]);
   async function toggle(source, enabled){
-    if(state!==ConnectionState.Connected||pending.current||(source==='camera'?!cameraAllowed:!micAllowed))return;
+    if(state!==ConnectionState.Connected||pending.current||(source==='camera'?(!cameraAllowed||flipping.current):!micAllowed))return;
     if(source==='microphone'&&enabled!==false&&isMicrophoneEnabled&&!microphoneReady){await retryMicrophone();return;}
     pending.current=true;
     setBusy(true);
@@ -924,33 +925,57 @@ function ConnectedMedia({onGiftPacket,onMediaControls,room,canPublish,guestMedia
     }
   }
   const facing=useRef('user');
+  const flipping=useRef(false);
+  const [cameraBusy,setCameraBusy]=useState(false);
+  const mediaMounted=useRef(false);
+  useEffect(()=>{
+    mediaMounted.current=true;
+    return()=>{mediaMounted.current=false;};
+  },[]);
   useEffect(()=>{
     if(state!==ConnectionState.Connected||!localParticipant)return;
     if(!cameraAllowed&&isCameraEnabled)void localParticipant.setCameraEnabled(false).catch(()=>{});
     if(localSeat?.videoMicLocked&&isMicrophoneEnabled)void localParticipant.setMicrophoneEnabled(false).catch(()=>{});
   },[cameraAllowed,localSeat?.videoMicLocked,isCameraEnabled,isMicrophoneEnabled,state,localParticipant,ConnectionState.Connected]);
   async function switchCamera(){
-    if(pending.current||!canPublish||!isCameraEnabled)return;
-    const track=localParticipant.getTrackPublication(Track.Source.Camera)?.track;
+    if(pending.current||flipping.current||!canPublish||!cameraAllowed||!isCameraEnabled||
+      state!==ConnectionState.Connected)return;
+    const getCamera=()=>localParticipant.getTrackPublication(Track.Source.Camera)?.track;
+    const track=getCamera();
     if(!track?.restartTrack)return Alert.alert(appText('تعذّر تبديل الكاميرا'));
-    pending.current=true;setBusy(true);
+    const isCurrent=()=>mediaMounted.current&&getCamera()===track;
+    flipping.current=true;
+    setCameraBusy(true);
     try{
-      const current=track.mediaStreamTrack?.getSettings?.().facingMode||facing.current;
-      const next=current==='user'?'environment':'user';
-      await track.restartTrack({facingMode:{exact:next}});
-      facing.current=next;
-    }catch{Alert.alert(appText('تعذّر تبديل الكاميرا'))}
-    finally{pending.current=false;setBusy(false)}
+      if(Platform.OS==='android'){
+        const {TrackEvent}=loadRoomMediaRuntime();
+        await switchAndroidLiveCamera({
+          track,isCurrent,
+          getUserMedia:constraints=>navigator.mediaDevices.getUserMedia(constraints),
+          onReplaced:()=>track.emit(TrackEvent.Restarted,track)
+        });
+      }else{
+        const current=track.mediaStreamTrack?.getSettings?.().facingMode||facing.current;
+        const next=current==='user'?'environment':'user';
+        await track.restartTrack({facingMode:{exact:next}});
+        facing.current=next;
+      }
+    }catch{
+      if(isCurrent())Alert.alert(appText('تعذّر تبديل الكاميرا'));
+    }finally{
+      flipping.current=false;
+      if(mediaMounted.current)setCameraBusy(false);
+    }
   }
   const canControl=canPublish&&state===ConnectionState.Connected;
   const actions=useRef(null);
   actions.current={mic:()=>toggle('microphone'),camera:()=>toggle('camera'),flip:switchCamera};
   useEffect(()=>{
     if(!canControl)return;
-    onMediaControls({micOn:microphoneReady,cameraOn:isCameraEnabled,busy,
+    onMediaControls({micOn:microphoneReady,cameraOn:isCameraEnabled,busy,cameraBusy,
       mic:()=>actions.current.mic(),camera:()=>actions.current.camera(),flip:()=>actions.current.flip()});
     return ()=>onMediaControls(null);
-  },[onMediaControls,canControl,microphoneReady,isCameraEnabled,busy]);
+  },[onMediaControls,canControl,microphoneReady,isCameraEnabled,busy,cameraBusy]);
   return <>
     {!audio&&!showingHost&&state!==ConnectionState.Connected&&<Text accessibilityLiveRegion="polite"
       style={[mediaStyles.status,mediaStyles.videoStatus]}>{appText('جارٍ الاتصال بالبث…')}</Text>}
@@ -1502,9 +1527,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
               {isHost&&<RoomOption title={appText('مكتبة الأغاني')} onPress={openRoomMusic}/>}
               {micOption}
               {mediaControls&&<RoomOption title={mediaControls.cameraOn?appText("إغلاق الكاميرا"):appText("تشغيل الكاميرا")}
-                disabled={mediaControls.busy||!!self?.videoCameraLocked} onPress={mediaControls.camera}/>}
+                disabled={mediaControls.busy||mediaControls.cameraBusy||!!self?.videoCameraLocked} onPress={mediaControls.camera}/>}
               {mediaControls?.cameraOn&&<RoomOption title={appText("تبديل الكاميرا")}
-                disabled={mediaControls.busy||!!self?.videoCameraLocked} onPress={mediaControls.flip}/>}
+                disabled={mediaControls.busy||mediaControls.cameraBusy||!!self?.videoCameraLocked} onPress={mediaControls.flip}/>}
             </>}
             {audio&&isHost&&!officialHelp&&<RoomOption title={appText('نوع الغرفة')} onPress={()=>setRoomMenu('roomGames')}/>}
             <Text style={S.muted}>{appText(room.type==='video'?'معرّف البث':'معرّف الغرفة')}</Text>
