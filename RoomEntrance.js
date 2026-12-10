@@ -1,3 +1,5 @@
+import {recordedEntranceByRide} from './android-entrance-catalog.mjs';
+import RecordedRoomEntrance from './RecordedRoomEntrance';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Animated,Easing,Image,Platform,StyleSheet,View} from 'react-native';
 import EntranceRibbon from './EntranceRibbon';
@@ -31,7 +33,12 @@ const colors={
 };
 const ticks=Array.from({length:41},(_,index)=>index/40);
 
-export function RoomEntrance({person,host,muted,onDone}){
+export function RoomEntrance(props){
+  const recording=recordedEntranceByRide[Number(props.person.ride)];
+  return recording?<RecordedRoomEntrance {...props} recording={recording}/>:<AnimatedRoomEntrance {...props}/>;
+}
+
+function AnimatedRoomEntrance({person,host,muted,onDone}){
   const ride=Number(person.ride),art=entranceScenes[ride];
   const timeline=useRef(new Animated.Value(0)).current;
   const callback=useRef(onDone),entrant=useRef(person);

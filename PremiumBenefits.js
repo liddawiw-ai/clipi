@@ -1,3 +1,4 @@
+import {recordedEntranceByRide,recordedEntrancePath} from './android-entrance-catalog.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {AppState,Image,Pressable,StyleSheet,Text,View} from 'react-native';
 import {canEquipPremium,limitedOffer,premiumItems,serviceCatalog,vipTiers} from './premium-catalog.mjs';
@@ -37,6 +38,7 @@ export default function PremiumBenefits({request,locale,vip,catalogOnly,name,ava
   },[]);
 
   const meta=premiumItems[item],art=entranceScenes[meta.ride];
+  const recorded=recordedEntranceByRide[meta.ride];
   const equipped=state?.appearance?.[meta.slot]===item;
   const eligible=canEquipPremium(state,item);
   const currentEntitlement=[...(state?.owned??[]),...(state?.gifted??[])].find(
@@ -77,9 +79,9 @@ export default function PremiumBenefits({request,locale,vip,catalogOnly,name,ava
         setGroup(slot);choose(tier?tier.groups.flat().find(sku=>premiumItems[sku].slot===slot):slot==='frame'?'emerald-crown':'imperial-limousine');
       }}/>)}</View>
     <View style={s.showcase}>
-      {art?preview?
+      {(art||recorded)?preview?
         <RoomEntrance key={item} person={{ride:meta.ride,name:name||ui('مستخدم كليبي')}} muted={false} onDone={()=>setPreview(false)}/>:
-        <Image accessibilityLabel={ui(meta.label)} source={{uri:origin+entranceAsset(art.image)}} resizeMode="contain" style={s.ride}/>:
+        <Image accessibilityLabel={ui(meta.label)} source={{uri:origin+(recorded?recordedEntrancePath(recorded.id+'-still.webp'):entranceAsset(art.image))}} resizeMode="contain" style={s.ride}/>:
         <RoyalFrame key={item} id={item} size={166}>
           {avatar?.startsWith('data:image/')?<Image source={{uri:avatar}} style={StyleSheet.absoluteFillObject}/>:
             <Text style={s.initial}>{avatar||Array.from(name||'👤')[0]}</Text>}
@@ -87,7 +89,7 @@ export default function PremiumBenefits({request,locale,vip,catalogOnly,name,ava
     </View>
     <Text accessibilityRole="header" style={s.heading}>{ui(meta.label)}</Text>
     <View style={s.row}>
-      {!!art&&<Action label={ui('تشغيل المؤثر')} disabled={preview} onPress={()=>setPreview(true)}/>}
+      {!!(art||recorded)&&<Action label={ui('تشغيل المؤثر')} disabled={preview} onPress={()=>setPreview(true)}/>}
       {(eligible||equipped)&&<Action label={ui(equipped?'إزالة من مظهري':'استخدم في حسابي')} disabled={busy} onPress={equip}/>}
     </View>
     {currentEntitlement?.expires>0&&<Text style={s.detail}>{ui('متاحة حتى')+' '+new Date(currentEntitlement.expires*1000).toLocaleDateString(locale)}</Text>}

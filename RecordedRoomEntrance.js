@@ -1,0 +1,62 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {Animated,Easing,StyleSheet,View} from 'react-native';
+import {Image} from 'expo-image';
+import {useVideoPlayer} from 'expo-video';
+import EntranceRibbon from './EntranceRibbon';
+import {recordedEntrancePath} from './android-entrance-catalog.mjs';
+
+const source=(id,ext)=>'https://clipi-mainnet.liddawiw.workers.dev'+recordedEntrancePath(id+ext);
+
+export default function RecordedRoomEntrance({person,host,recording,muted,onDone}){
+  const image=useRef(null),done=useRef(onDone);
+  done.current=onDone;
+  const progress=useRef(new Animated.Value(0)).current;
+  const [area,setArea]=useState(null);
+  const [imageReady,setImageReady]=useState(false);
+  const [soundReady,setSoundReady]=useState(false);
+  const [soundDeadline,setSoundDeadline]=useState(false);
+  const player=useVideoPlayer(source(recording.id,'.mp3'),p=>{
+    p.audioMixingMode='mixWithOthers';
+    p.volume=.42;
+    p.muted=muted;
+  });
+  useEffect(()=>{player.muted=muted;},[player,muted]);
+  useEffect(()=>{
+    const status=({status})=>setSoundReady(status==='readyToPlay');
+    const subscription=player.addListener('statusChange',status);
+    status(player);
+    const deadline=setTimeout(()=>setSoundDeadline(true),2800);
+    return ()=>{subscription.remove();clearTimeout(deadline);};
+  },[player]);
+
+  const ready=!!area&&imageReady&&(muted||soundReady||soundDeadline);
+  const started=useRef(false),running=useRef(null);
+  useEffect(()=>()=>running.current?.stop(),[]);
+  useEffect(()=>{
+    const deadline=setTimeout(()=>{if(!started.current)done.current(person);},8000);
+    return ()=>clearTimeout(deadline);
+  },[person]);
+  useEffect(()=>{
+    if(!ready||started.current)return;
+    started.current=true;
+    void image.current?.startAnimating().catch(()=>{});
+    if(player.status==='readyToPlay')player.play();
+    const animation=Animated.timing(progress,{
+      toValue:1,duration:recording.ms,easing:Easing.linear,useNativeDriver:true,isInteraction:false
+    });
+    running.current=animation;
+    animation.start(({finished})=>{if(finished)done.current(person);});
+  },[ready,person,player,progress,recording.ms]);
+
+  return <View pointerEvents="none" style={styles.overlay}
+    onLayout={({nativeEvent:{layout:{width:w,height:h}}})=>{if(w>1&&h>1)setArea({w,h});}}>
+    <Image ref={image} accessible={false} autoplay={false} cachePolicy="disk" contentFit="contain"
+      source={source(recording.id,'.webp')} style={StyleSheet.absoluteFillObject}
+      onDisplay={()=>setImageReady(true)} onError={()=>done.current(person)}/>
+    {ready&&<EntranceRibbon name={person.name} role={host?'صاحب الغرفة':null} area={area} timeline={progress}/>}
+  </View>;
+}
+
+const styles=StyleSheet.create({
+  overlay:{...StyleSheet.absoluteFillObject,zIndex:75,elevation:13,overflow:'hidden'}
+});
