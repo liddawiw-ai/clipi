@@ -59,7 +59,7 @@ import {choosePhoto} from './photo';
 import {Image} from 'react-native';
 import {useRoomSession} from './useRoomSession';
 import React,{useEffect,useRef,useState,useSyncExternalStore,useCallback} from 'react';
-import {View,Text,TextInput,TouchableOpacity,ScrollView,StyleSheet,Alert,Animated,BackHandler,Keyboard,KeyboardAvoidingView,Platform,SafeAreaView,StatusBar,Dimensions,useWindowDimensions,Easing,Share,Modal,InteractionManager,Linking,PermissionsAndroid} from 'react-native';
+import {AppState,View,Text,TextInput,TouchableOpacity,ScrollView,StyleSheet,Alert,Animated,BackHandler,Keyboard,KeyboardAvoidingView,Platform,SafeAreaView,StatusBar,Dimensions,useWindowDimensions,Easing,Share,Modal,InteractionManager,Linking,PermissionsAndroid} from 'react-native';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 import {SafeAreaProvider, SafeAreaView as InsetsView} from 'react-native-safe-area-context';
@@ -979,6 +979,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const [gamePanel,setGamePanel]=useState(null);
   const [micBottom,setMicBottom]=useState(0);
   const [roomHeight,setRoomHeight]=useState(0);
+  const [roomStageBottom,setRoomStageBottom]=useState(0);
   const trainingGame=gamePanel==='training';
   const gameVisible=(gamePanel==='playing'||trainingGame)&&!minimized;
   const pickerVisible=gamePanel==='picker'&&!minimized;
@@ -1080,6 +1081,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     if(minimized||keyboardOn)closePkPanel();
   },[minimized,keyboardOn,closePkPanel]);
   const pkVideoHeight=roomHeight?Math.round(roomHeight*.54):250;
+  const pkPanelOpen=!audio&&isHost&&!officialHelp&&pkOpen&&!minimized&&!keyboardOn;
+  const pkNoticeFloor=pkSplit?Math.max(pkVideoHeight+36,roomStageBottom)+8:0;
   useEffect(()=>{
     for(const field of ['giftEvents','paidGiftEvents']){
       const events=membership.state?.[field];
@@ -1619,7 +1622,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     <MusicPlayback source={musicSource(MEDIA_ENDPOINT,membership.state?.music?.id)}
       startedAt={membership.state?.music?.started} active={!minimized&&!speakerMuted}/>
     {!!room.entryNotice&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{room.entryNotice}</Text>}
-    <View style={tableVisible&&!gameFinished&&{flex:1,minHeight:0}}>
+    <View style={tableVisible&&!gameFinished&&{flex:1,minHeight:0}}
+      onLayout={pkSplit?({nativeEvent:{layout}})=>setRoomStageBottom(Math.ceil(layout.y+layout.height)):undefined}>
     <View collapsable={false} testID="room-mic-stage" onLayout={rememberMicBottom}>
     <RoomHeader style={S.roomTop} testID="room-header">
       <View style={S.roomHeaderMain}>
@@ -1693,10 +1697,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {!!giftNotice&&<Text accessibilityLiveRegion="polite" style={S.gold}>{giftNotice}</Text>}
     <RoomLiveChat video={!audio} messages={roomMessages} roomHeight={roomHeight} bottom={chatBottom} visible={chatVisible}
       obscured={keyboardOn||minimized} compact={tableVisible&&!gameFinished} narrow={!audio&&Object.keys(guests).length>0}
+      noticeObscured={!audio&&(pkPanelOpen||pkRequests>0)} minimumNoticeTop={pkNoticeFloor}
       onRead={openRoomPolicy} onModerate={moderateMessage}/>
-    <View style={[S.roomBottom,!audio&&S.videoChrome]}>
+    <View style={[S.roomBottom,!audio&&S.videoChrome,pkPanelOpen&&S.pkPanelLayer]}>
       {!audio&&isHost&&!officialHelp&&<PkChallenges activePk={pk} uid={userId} invitationCount={pkRequests}
-        act={membership.act} open={pkOpen&&!minimized&&!keyboardOn} onClose={closePkPanel}/>}
+        act={membership.act} open={pkPanelOpen} onClose={closePkPanel}/>}
       {!audio&&!keyboardOn&&!minimized&&<View style={S.roomSeatAction}>
         {canApprove&&activeVideoGuest?<Small title={appText('إدارة الضيف')} onPress={()=>setRoomMenu('guest')}/>:stagePanel()}
       </View>}
@@ -1920,7 +1925,33 @@ function UpcomingRooms({events,uid,locale,onRemind,onStart,onCancel}){
     </View>)}</View>;
 }
 
+function useAndroidScreenAwake(){
+  useEffect(()=>{
+    if(Platform.OS!=='android')return;
+    let keepAwake;
+    try{keepAwake=require('expo-keep-awake');}
+    catch(error){console.warn('Screen wake lock unavailable',error.message);return;}
+
+    const tag='clipi-foreground';
+    let queue=Promise.resolve();
+    const sync=state=>{
+      queue=queue.then(()=>state==='active'
+        ?keepAwake.activateKeepAwakeAsync(tag)
+        :keepAwake.deactivateKeepAwake(tag)).catch(error=>{
+          if(state==='active')console.warn('Could not keep the screen awake',error.message);
+        });
+    };
+    const subscription=AppState.addEventListener('change',sync);
+    if(AppState.currentState!==null)sync(AppState.currentState);
+    return ()=>{
+      subscription.remove();
+      sync('background');
+    };
+  },[]);
+}
+
 export default function App(){
+  useAndroidScreenAwake();
   const [locale,setLocale] = useState('ar');
   const [loginLanguages,setLoginLanguages]=useState(false);
   const languageField=useRef(null);
@@ -3378,6 +3409,7 @@ const S=StyleSheet.create({
   micCaption:{color:'#123747',backgroundColor:'#F4FDFF',borderRadius:6,overflow:'hidden',paddingHorizontal:4},
   hostSeatName:{fontWeight:'900',color:theme.ink,marginTop:2,fontSize:15},
   videoChrome:{backgroundColor:theme.glass},
+  pkPanelLayer:{zIndex:5},
   pkDockGlyph:{color:theme.accent,fontWeight:'800',fontSize:18},
   pkDockBadge:{position:'absolute',top:1,end:0,minWidth:16,height:16,paddingHorizontal:3,alignItems:'center',justifyContent:'center',borderRadius:8,backgroundColor:'#a32232'},
   pkDockCount:{color:'#fff',fontSize:10,fontWeight:'800'},

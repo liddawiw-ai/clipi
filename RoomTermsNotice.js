@@ -6,10 +6,10 @@ export const liveCameraRule={
   ar:'يُمنع التعري والتدخين وظهور أي شخص دون 18 عامًا أمام الكاميرا في بث الفيديو المباشر.',
 };
 
-export function RoomTermsNotice({video,onRead,obscured,onLayout,shift}){
+export function RoomTermsNotice({video,onRead,obscured,onLayout,shift,top}){
   if(obscured)return null;
   return <Animated.View pointerEvents="box-none" testID="room-guidelines" onLayout={onLayout}
-    style={[styles.position,shift!=null&&{transform:[{translateY:shift}]}]}>
+    style={[styles.position,top!=null&&{top},shift!=null&&{transform:[{translateY:shift}]}]}>
     <View pointerEvents="box-none" style={styles.notice}>
       <Text accessibilityRole="link" accessibilityLanguage="en" onPress={()=>onRead('terms')} style={styles.heading}>Terms of Service</Text>
       <View pointerEvents="none"><Text accessibilityLanguage="en" style={styles.english}>{video?liveCameraRule.en:'Respect participants and share only what you have permission to broadcast.'}</Text></View>

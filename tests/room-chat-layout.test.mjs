@@ -24,3 +24,12 @@ test('notice does not move while there are no measured comments',()=>{
   assert.equal(roomChatLayout(800,550,180,0).lift,0);
   assert.equal(roomChatLayout(800,720,0,500).lift,0);
 });
+
+test('video rules are lower and stay below the PK score bar regardless of its height',()=>{
+  assert.equal(roomChatLayout(800,720,180,0).noticeTop,416);
+  assert.ok(roomChatLayout(800,720,180,0,Infinity,{video:true}).noticeTop>450);
+  const pk=roomChatLayout(800,720,180,40,Infinity,{video:true,minimumNoticeTop:487});
+  assert.equal(pk.noticeTop,487);
+  assert.equal(pk.lift,0);
+  assert.equal(pk.chatHeight,320);
+});

@@ -1,0 +1,13 @@
+name: Publish Clipi Android 66 PK layout and screen awake fixes
+on:
+  workflow_dispatch: {}
+jobs:
+  publish_android:
+    name: Publish live PK layout and screen awake fixes for Android 66
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+    params:
+      platform: android
+      channel: production

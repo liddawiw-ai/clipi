@@ -5,7 +5,7 @@ import {ui as appText} from './interface-language.mjs';
 import {RoomTermsNotice} from './RoomTermsNotice';
 import {roomChatLayout} from './room-chat-layout.mjs';
 
-export default function RoomLiveChat({video,messages,roomHeight,bottom,visible,obscured,compact,narrow,onRead,onModerate}) {
+export default function RoomLiveChat({video,messages,roomHeight,bottom,visible,obscured,compact,narrow,onRead,onModerate,noticeObscured=false,minimumNoticeTop=0}) {
   const [noticeHeight,setNoticeHeight]=useState(0);
   const [contentHeight,setContentHeight]=useState(0);
   const [commentHeight,setCommentHeight]=useState(0);
@@ -14,8 +14,12 @@ export default function RoomLiveChat({video,messages,roomHeight,bottom,visible,o
   const scroll=useRef(null);
   const lift=useRef(new Animated.Value(0)).current;
   const currentLift=useRef(0);
-  const {chatHeight,lift:target,noticeGone}=roomChatLayout(roomHeight,bottom,noticeHeight,commentHeight,compact?48:Infinity);
+  const {chatHeight,noticeTop,lift:target,noticeGone}=roomChatLayout(
+    roomHeight,bottom,noticeHeight,commentHeight,compact?48:Infinity,{video,minimumNoticeTop});
   const shown=visible&&!obscured&&chatHeight>0;
+  const protectPk=minimumNoticeTop>0;
+  const hideNotice=obscured||noticeObscured||
+    (protectPk&&bottom>0&&(noticeTop>=bottom||noticeHeight>bottom-noticeTop||(shown&&target>0)));
 
   function measureRow(id,height){
     if(dismissed||height<=0||measured.current.has(id))return;
@@ -24,11 +28,11 @@ export default function RoomLiveChat({video,messages,roomHeight,bottom,visible,o
   }
 
   useEffect(()=>{
-    if(!shown||compact||dismissed||target<=currentLift.current)return;
+    if(!shown||compact||dismissed||noticeObscured||protectPk||target<=currentLift.current)return;
     currentLift.current=target;
     Animated.timing(lift,{toValue:-target,duration:220,useNativeDriver:true})
       .start(({finished})=>{if(finished&&noticeGone)setDismissed(true);});
-  },[compact,dismissed,lift,noticeGone,shown,target]);
+  },[compact,dismissed,lift,noticeGone,noticeObscured,protectPk,shown,target]);
   useEffect(()=>()=>lift.stopAnimation(),[lift]);
 
   const latest=messages.at(-1)?.key;
@@ -51,8 +55,8 @@ export default function RoomLiveChat({video,messages,roomHeight,bottom,visible,o
         </View>)}
       </ScrollView>
     </View>}
-    {!dismissed&&<RoomTermsNotice video={video} onRead={onRead} obscured={obscured}
-      onLayout={e=>setNoticeHeight(e.nativeEvent.layout.height)} shift={lift}/>}
+    {!dismissed&&<RoomTermsNotice video={video} onRead={onRead} obscured={hideNotice} top={roomHeight>0?noticeTop:undefined}
+      onLayout={e=>setNoticeHeight(e.nativeEvent.layout.height)} shift={protectPk?undefined:lift}/>}
   </>;
 }
 
