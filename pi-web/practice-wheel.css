@@ -1,0 +1,9 @@
+.clipi-wheel{display:grid;gap:12px;padding:14px;color:#173e38;background:#fafbf8;border-radius:16px}
+.clipi-wheel-info,.clipi-wheel-stakes{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.clipi-wheel-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.clipi-wheel button{min-height:42px;padding:6px;border:1px solid #bfd6cc;border-radius:10px;color:#173e38;background:#edf6f1;cursor:pointer}
+.clipi-wheel-grid button{display:grid;place-items:center;gap:2px}
+.clipi-wheel-grid button span:first-child{font-size:25px}
+.clipi-wheel button[aria-pressed=true],.clipi-wheel button[data-winner=true]{background:#ffe9a7;border-color:#a47527}
+.clipi-wheel button:disabled{cursor:default}
+.clipi-wheel p{margin:0}

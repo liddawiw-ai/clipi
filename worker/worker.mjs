@@ -709,7 +709,7 @@ export default {
           });
           return response.ok?response.json():null;
         }:null;
-        const notifyGift=mobile&&enhanced?async event=>{
+        const notifyGift=enhanced?async event=>{
           const token=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:claims.sub,nbf:now-5,exp:now+30,video:{roomAdmin:true,room:liveRoom}});
           const origin=new URL(env.LIVEKIT_URL.replace('wss:','https:')).origin;
           const data=btoa(String.fromCharCode(...encoder.encode(JSON.stringify(event))));

@@ -2,10 +2,15 @@ import {VideoRoomPlayback} from './VideoSourceAudio';
 import React,{useEffect,useReducer} from 'react';
 import {Track,TrackEvent} from 'livekit-client';
 import {isFrontCamera} from './camera-facing.mjs';
-import {LiveKitRoom as BrowserRoom,RoomAudioRenderer,useAudioPlayback,VideoTrack as Video} from '@livekit/components-react';
+import {LiveKitRoom as BrowserRoom,RoomAudioRenderer,useAudioPlayback,useDataChannel,VideoTrack as Video} from '@livekit/components-react';
 export {useConnectionState,useLocalParticipant,useParticipants,useTracks,isTrackReference} from '@livekit/components-react';
 export {ConnectionState,Track} from 'livekit-client';
 export const AudioSession={startAudioSession:async()=>{},stopAudioSession:async()=>{}};
+
+export function GiftPacketListener({onPacket}){
+  useDataChannel('clipi.gift',onPacket);
+  return null;
+}
 
 function RoomSpeaker({muted,sources}){
   const {canPlayAudio,startAudio}=useAudioPlayback();

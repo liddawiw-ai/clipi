@@ -2,6 +2,11 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "عجلة الفواكه التدريبية": "Fruit practice wheel",
+  "رصيد التدريب": "Practice balance",
+  "اختر الفاكهة": "Choose a fruit",
+  "العجلة تدور": "The wheel is spinning",
+  "كمية ألماس التدريب": "Practice stake",
   "ما عندك عضوية وكالة حاليًا": "You are not a member of an agency yet.",
   "شهري": "Monthly",
   "السجل اليومي": "Daily history",

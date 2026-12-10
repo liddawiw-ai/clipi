@@ -595,7 +595,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     }else await debit.run();
     const sent=await q(`SELECT room,host,gift,cost,nonce,${balanceSql} AS senderDiamonds FROM paid_room_gift g WHERE sender=? AND nonce=? AND (${giftWalletScope})=?`,user,user,user,nonce,walletScope(mobile)).first();
     if(sent?.gift!==gift||sent.cost!==cost||sent.room!==room||sent.host!==recipient)return json({error:'Purchased diamonds insufficient or host offline'},409);
-    if(notifyGift)waitUntil?.(notifyGift({sender:user,nonce:sent.nonce,gift}).catch(()=>{}));
+    if(notifyGift)waitUntil?.(notifyGift({sender:user,nonce:sent.nonce,gift,scope:walletScope(mobile)}).catch(()=>{}));
     return json({senderDiamonds:sent.senderDiamonds,receipt:{nonce:sent.nonce,recipient:sent.host,gift:sent.gift,diamonds:sent.cost}});
   }
   if(op==='supportGift'||op==='catalogGift')return json({error:'حدّث كليبي لإرسال الهدية من الماس المشترى'},409);
