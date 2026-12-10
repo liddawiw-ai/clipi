@@ -13,7 +13,7 @@ import {AccessibilityInfo,ActivityIndicator,FlatList,Image,Linking,Modal,PanResp
 import ShortCommentsSheet,{ShortAvatar} from './ShortCommentsSheet';
 import VideoTapSurface from './VideoTapSurface';
 import DeleteVideoDialog from './DeleteVideoDialog';
-import {Player,shareShort,shortVideoUrl,copyShortLink,saveShort,nonce} from './ShortMedia';
+import {Player,shareShort,shortStreamUrl,shortVideoUrl,copyShortLink,saveShort,nonce} from './ShortMedia';
 import {RoomGiftSheet} from './RoomControls';
 
 const redHeart=require('./assets/actions/like-on.png');
@@ -114,6 +114,9 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
     }
   }
   const source=shortVideoUrl(endpoint,item.id);
+  const [streamFailed,setStreamFailed]=useState(false);
+  const useStream=Platform.OS==='android'&&!!item.streamReady&&!streamFailed;
+  const playbackSource=useStream?shortStreamUrl(endpoint,item.id):source;
   const [slide,setSlide]=useState(0);
   const shareUrl=item.photoCount||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
   const api=(op,body={})=>request('/account-number',{op,clip:item.id,...body});
@@ -191,7 +194,7 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
     return ()=>{current=false;};
   },[dialog,item.id]);
   return <View style={s.fill}>
-    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<><Player playback={playback} clipId={item.id} source={source} onPlayingChange={setPlaying} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={isCurrent&&playable&&!paused&&dialog!=='insights'} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/><Overlay text={stats?.overlay}/></>}</View>
+    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<><Player playback={playback} clipId={item.id} source={playbackSource} onPlaybackError={useStream?()=>setStreamFailed(true):undefined} onPlayingChange={setPlaying} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={isCurrent&&playable&&!paused&&dialog!=='insights'} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/><Overlay text={stats?.overlay}/></>}</View>
     {isCurrent&&!showing&&dialog!=='delete'&&<>
     <MusicPlayback source={musicSource(endpoint,stats?.music)} video={item.photoCount?null:playerRef}
       active={isCurrent&&playable&&!paused&&!muted&&dialog!=='insights'&&(!!item.photoCount||playing)}/>
