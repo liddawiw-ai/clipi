@@ -1,3 +1,5 @@
+import {recordedEntrances} from './android-entrance-catalog.mjs';
+
 // Proposed prices are integer millionths of Pi, never diamond balances.
 // The Worker quotes and verifies each available purchase.
 export const serviceCatalog=Object.freeze([
@@ -12,6 +14,7 @@ export const serviceCatalog=Object.freeze([
 ].map(product=>Object.freeze(product)));
 
 export const premiumItems = Object.freeze({
+  ...recordedEntrances,
   crown: {includedInVip:true, slot:'frame', label:'إطار التاج'},
   jade: {includedInVip:true, slot:'frame', label:'إطار اليشم'},
   'ember-dragon': {includedInVip:true, slot:'entrance', label:'دخول تنين الجمر', ride:8},
