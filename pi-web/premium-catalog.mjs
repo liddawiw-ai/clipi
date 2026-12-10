@@ -1,7 +1,7 @@
 // Proposed prices are integer millionths of Pi, never diamond balances.
 // The Worker quotes and verifies each available purchase.
 export const serviceCatalog=Object.freeze([
- {id:'vip',ar:'العضوية الملكية',en:'Royal VIP',price:500000,days:7,icon:'crown',arDetail:'شارة ملكية وإطار ومؤثرات حصرية لمدة أسبوع.',enDetail:'Exclusive badge, frame and entrance effects for seven days.'},
+ {id:'vip',ar:'العضوية الملكية',en:'Royal VIP',price:100_000_000,days:7,icon:'crown',arDetail:'شارة ملكية وإطار ومؤثرات حصرية لمدة أسبوع.',enDetail:'Exclusive badge, frame and entrance effects for seven days.'},
  {id:'rooms',ar:'الغرف الملكية',en:'Royal rooms',price:200000,days:1,icon:'room',arDetail:'تصميم غرفة فاخر لمدة يوم.',enDetail:'Premium room appearance for one day.'},
  {id:'collection',ar:'المقتنيات النادرة',en:'Rare collection',price:null,icon:'gem',arDetail:'إطارات ومؤثرات دخول وأرقام مميزة.',enDetail:'Frames, entrances and distinctive account numbers.'},
  {id:'equipment',ar:'معدات الألعاب',en:'Game studio',price:null,icon:'game',arDetail:'معدات تجميلية دون أي أفضلية تنافسية.',enDetail:'Cosmetic equipment with no competitive advantage.'},

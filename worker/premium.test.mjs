@@ -16,11 +16,13 @@ for(const network of ['Pi Testnet','Pi Network']){
     assert.equal((await invoke('premiumPrice',{sku:'jade',price:250000},'pi:owner')).status,200);
     assert.equal((await invoke('premiumEquip',{sku:'jade'})).status,403);
     assert.equal((await invoke('premiumQuote',{sku:'boost',price:300000})).status,400);
-    assert.equal((await invoke('premiumQuote',{sku:'vip',price:1})).status,409);
-    const quote=(await invoke('premiumQuote',{sku:'vip',price:500000})).data;
-    assert.equal((await invoke('premiumQuote',{sku:'vip',price:500000})).data.id,quote.id);
+    assert.equal((await invoke('premiumQuote',{sku:'vip',price:500_000})).status,409);
+    const quote=(await invoke('premiumQuote',{sku:'vip',price:100_000_000})).data;
+    assert.equal((await invoke('premiumQuote',{sku:'vip',price:100_000_000})).data.id,quote.id);
+    assert.equal(quote?.price,100_000_000);
+    assert.equal((await invoke('premiumState')).data.prices.vip,quote.price);
     let txid='d'.repeat(64);
-    let dto={identifier:'receipt',direction:'user_to_app',user_uid:'customer',amount:.5,network,metadata:{kind:'premium_service',order:quote.id,sku:'vip'},status:{}};
+    let dto={identifier:'receipt',direction:'user_to_app',user_uid:'customer',amount:100,network,metadata:{kind:'premium_service',order:quote.id,sku:'vip'},status:{}};
     let approved=0,completed=0,cancelCalls=0,cancelOutcome='reject';
     const state=()=>invoke('premiumState');
     t.mock.method(globalThis,'fetch',async(url,opts)=>{
@@ -41,7 +43,7 @@ for(const network of ['Pi Testnet','Pi Network']){
       return Response.json(dto);
     });
     const request={paymentId:'receipt',accessToken:'test'};
-    for(const [field,other] of [['amount',.1],['network','wrong'],['direction','app_to_user'],['user_uid','other']]){
+    for(const [field,other] of [['amount',.5],['network','wrong'],['direction','app_to_user'],['user_uid','other']]){
       const old=dto[field];dto[field]=other;assert.equal((await invoke('premiumApprove',request)).status,403);dto[field]=old;
     }
     assert.equal((await invoke('premiumApprove',request)).data.approved,true);
@@ -60,7 +62,7 @@ for(const network of ['Pi Testnet','Pi Network']){
       assert.equal((await invoke('premiumEquip',{sku})).status,403);
       assert.equal((await invoke('premiumQuote',{sku,price:1})).status,409);
     }
-    assert.equal((await invoke('premiumQuote',{sku:'vip',price:500000})).status,409);
+    assert.equal((await invoke('premiumQuote',{sku:'vip',price:100_000_000})).status,409);
     assert.equal((await invoke('premiumEquip',{sku:'jade'})).status,200);
     assert.equal((await premiumAppearance(q,'pi:customer')).frame,'jade');
     db.exec("UPDATE premium_order SET granted=unixepoch()-604801");
@@ -140,7 +142,7 @@ test('owner benefits use verified owner access and leave paid checkout open',asy
   assert.deepEqual(state.owned,[]);
   assert.equal(state.prices[ship.sku],50000000);
   assert.equal((await invoke('pi:configured','premiumQuote',{...ship,price:50000000})).status,200);
-  assert.equal((await invoke('pi:configured','premiumQuote',{sku:'vip',price:500000})).status,200);
+  assert.equal((await invoke('pi:configured','premiumQuote',{sku:'vip',price:100_000_000})).status,200);
   assert.equal((await invoke('pi:visitor','premiumEquip',ship)).status,403);
   assert.equal((await premiumAppearance(q,'pi:configured','pi:new-owner')).entrance,'');
 });
