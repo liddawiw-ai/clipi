@@ -1,4 +1,5 @@
 import {useMicrophoneRecovery} from './room-microphone';
+import {keepScreenAwake} from './screen-wake-lock.mjs';
 import {nameColors,nameSizes,validNameStyle,defaultNameStyle} from './profile-name-style.mjs';
 import DirectMessages from './DirectMessages';
 import {GamePlayerMic} from './RoomGameLayout';
@@ -1296,6 +1297,7 @@ function UpcomingRooms({events,uid,locale,onRemind,onStart,onCancel}){
 }
 
 export default function App(){
+  useEffect(()=>keepScreenAwake(document,navigator.wakeLock),[]);
   const [locale,setLocale]=useState(()=>readLocale(()=>window.localStorage)||'en');
   const words=languages[locale]||languages.en;
   const menu=accountLabels[locale]||accountLabels.en;
