@@ -26,3 +26,38 @@ for (const [price, count, featured, ...patterns] of tiers) {
     androidNumberPrices.set(number, price);
   }
 }
+
+// Reserve patterned replacements in each price tier. A sold number is never reissued.
+const replacements = [
+  pairs.flatMap(pair => Array.from({length:100}, (_,i) =>
+    pair + String(i).padStart(2,'0') + pair)),
+  pairs.flatMap(([a,b]) => Array.from('0123456789', c => a+b+c+c+b+a)),
+  pairs.flatMap(([a,b]) => [a.repeat(3)+b.repeat(3),a.repeat(3)+b+a.repeat(3),a.repeat(2)+b.repeat(3)+a.repeat(2)])
+];
+
+export const androidNumberTiers = tiers.map(([cost,slots],index)=>{
+  const initial=[...androidNumberPrices.keys()].filter(number=>androidNumberPrices.get(number)===cost);
+  const pool=replacements[index].filter(number=>{
+    if(reserved.has(number))return false;
+    reserved.add(number);
+    return true;
+  });
+  return {cost,slots,days:cost===1250?7:14,numbers:[...initial,...pool]};
+});
+
+export const isReservedNumber = number=>reserved.has(number);
+
+export async function androidNumberOffers(q){
+  const stock=await Promise.all(androidNumberTiers.map(async({cost,slots,days,numbers})=>{
+    const available=[];
+    for(let offset=0; offset<numbers.length&&available.length<slots; offset+=240){
+      const {results}=await q(`SELECT value AS number FROM json_each(?) AS pool
+        WHERE NOT EXISTS(SELECT 1 FROM public_numbers WHERE number=pool.value)
+          AND NOT EXISTS(SELECT 1 FROM android_number_lease WHERE number=pool.value)
+        ORDER BY pool.key LIMIT ?`,JSON.stringify(numbers.slice(offset,offset+240)),slots-available.length).all();
+      available.push(...results.map(({number})=>({number,cost,days})));
+    }
+    return available;
+  }));
+  return stock.flat();
+}

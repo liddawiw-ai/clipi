@@ -1,5 +1,6 @@
 import {diamondBalance} from './diamond-wallet.mjs';
-import {androidNumberPrices} from './android-number-catalog.mjs';
+import {androidNumberOffers,isReservedNumber} from './android-number-catalog.mjs';
+import {releaseExpiredAndroidNumbers} from './android-number-lease.mjs';
 
 export const offers=['1234567','7777777','121212','345678','12221','12345','8888','1234','777','909','1122334','456789','67890','5656','787'];
 export function price(id){
@@ -12,43 +13,68 @@ export async function standardNumber(q,uid){
   let normal=await q('SELECT number FROM public_numbers WHERE uid=? AND cost=0',uid).first();
   for(let i=0;!normal&&i<32;i++){
     const n=String(1000000+crypto.getRandomValues(new Uint32Array(1))[0]%9000000);
-    if(androidNumberPrices.has(n)||offers.includes(n))continue;
+    if(isReservedNumber(n)||offers.includes(n))continue;
     await q('INSERT OR IGNORE INTO public_numbers(number,uid,cost) VALUES(?,?,0)',n,uid).run();
     normal=await q('SELECT number FROM public_numbers WHERE uid=? AND cost=0',uid).first();
   }
   return normal;
 }
+async function buyAndroidNumber(q,uid,input,json,now){
+  const id=input.number;
+  if(typeof id!=='string'||!isReservedNumber(id))return json({error:'رقم غير متاح'},400);
+  const current=await q('SELECT uid,expires_at,released FROM android_number_lease WHERE number=?',id).first();
+  if(current){
+    if(current.uid===uid&&!current.released&&current.expires_at>now)return null;
+    return json({error:'هذا الرقم لم يعد متاحًا للبيع'},409);
+  }
+  const offer=(await androidNumberOffers(q)).find(({number})=>number===id);
+  if(!offer)return json({error:'هذا الرقم لم يعد متاحًا للبيع'},409);
+  if(input.days!==offer.days)return json({error:'حدّث التطبيق وافتح متجر الأرقام لتأكيد مدة صلاحية الرقم قبل الشراء.'},409);
+  await q(`INSERT OR IGNORE INTO android_number_lease(number,uid,cost,expires_at)
+    SELECT ?,?,?,? WHERE (${diamondBalance(true)}) >= ?
+      AND NOT EXISTS(SELECT 1 FROM public_numbers WHERE number=?)`,
+    id,uid,offer.cost,now+offer.days*86400,uid,uid,offer.cost,id).run();
+  const awarded=await q('SELECT uid FROM android_number_lease WHERE number=?',id).first();
+  if(awarded?.uid===uid)return null;
+  return json({error:awarded?'هذا الرقم مباع':'رصيد الماس غير كافٍ أو الرقم لم يعد متاحًا'},409);
+}
+
 export async function account(q,uid,input,allowance,json,mobile=false){
+  const now=Math.floor(Date.now()/1000);
+  await releaseExpiredAndroidNumbers(q,now);
   const normal=await standardNumber(q,uid);
   if(!normal)return json({error:'تعذّر تخصيص رقم الآن'},503);
-  const balanceSql=diamondBalance(mobile);
-  const catalog=mobile?androidNumberPrices:new Map(offers.map(number=>[number,price(number)]));
-  if(input.op==='buy'){
-    const id=input.number;
-    const cost=catalog.get(id);
-    if(cost===undefined)return json({error:'رقم غير متاح'},400);
-    if(mobile){
-      await q(`INSERT OR IGNORE INTO public_numbers(uid,number,cost,wallet_scope)
-        SELECT ?,?,?,'phone' WHERE (${balanceSql}) >= ?`,uid,id,cost,uid,uid,cost).run();
-    }else{
-      await q(`INSERT OR IGNORE INTO public_numbers(uid,number,cost)
-        SELECT ?,?,? WHERE ? >= ? + ${spend}`,uid,id,cost,allowance,cost,uid,uid,uid).run();
-    }
-    const bought=await q('SELECT uid FROM public_numbers WHERE number=?',id).first();
-    if(bought?.uid!==uid)return json({error:bought?'هذا الرقم مباع':'رصيد الماس غير كافٍ'},409);
+  if(input.op==='buy'&&mobile){
+    const declined=await buyAndroidNumber(q,uid,input,json,now);
+    if(declined)return declined;
   }
-  if(input.op==='buy'||input.op==='equip'){
-    const owned=await q('SELECT number FROM public_numbers WHERE uid=? AND number=?',uid,input.number).first();
-    if(!owned)return json({error:'الرقم غير مملوك للحساب'},403);
-    await q('INSERT INTO selected_number(uid,number) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET number=excluded.number',uid,input.number).run();
+  if(input.op==='buy'&&!mobile){
+    const id=input.number;
+    if(!offers.includes(id))return json({error:'رقم غير متاح'},400);
+    const cost=price(id);
+    await q(`INSERT OR IGNORE INTO public_numbers(uid,number,cost)
+      SELECT ?,?,? WHERE ? >= ? + ${spend}
+        AND NOT EXISTS(SELECT 1 FROM android_number_lease WHERE number=?)`,uid,id,cost,allowance,cost,uid,uid,uid,id).run();
+    const bought=await q('SELECT uid FROM public_numbers WHERE number=?',id).first();
+    if(bought?.uid!==uid)return json({error:bought?'هذا الرقم مباع':'رصيد الماس غير كافٍ أو الرقم غير متاح'},409);
+  }
+  if(input.op==='equip'||(input.op==='buy'&&!mobile)){
+    const active=await q(`INSERT INTO selected_number(uid,number)
+      SELECT uid,number FROM public_numbers WHERE uid=? AND number=?
+      ON CONFLICT(uid) DO UPDATE SET number=excluded.number RETURNING number`,uid,input.number).first();
+    if(!active)return json({error:'الرقم غير مملوك للحساب'},403);
   }
   const active=await q('SELECT number FROM selected_number WHERE uid=?',uid).first();
-  const owned=(await q('SELECT number FROM public_numbers WHERE uid=?',uid).all()).results.map(r=>r.number);
-  const taken=new Set((await q(`SELECT number FROM public_numbers
-    WHERE number IN (SELECT value FROM json_each(?))`,JSON.stringify([...catalog.keys()])).all()).results.map(row=>row.number));
-  const {purchasedDiamonds}=await q(`SELECT ${balanceSql} AS purchasedDiamonds`,uid,uid).first();
+  const owned=(await q(`SELECT n.number,l.expires_at FROM public_numbers n
+    LEFT JOIN android_number_lease l ON n.number=l.number AND l.released=0 WHERE n.uid=?`,uid).all()).results;
+  const {purchasedDiamonds}=await q(`SELECT ${diamondBalance(mobile)} AS purchasedDiamonds`,uid,uid).first();
   const balance=mobile?purchasedDiamonds:
     (await q(`SELECT ? - (${spend}) AS balance`,allowance,uid,uid,uid).first()).balance;
-  const available=[...catalog].filter(([number])=>!taken.has(number)).map(([number,cost])=>({number,cost}));
-  return json({number:active?.number||normal.number,owned,balance,purchasedDiamonds,offers:available});
+  const available=mobile?await androidNumberOffers(q):
+    (await q(`SELECT value AS number FROM json_each(?) AS pool
+      WHERE NOT EXISTS(SELECT 1 FROM public_numbers WHERE number=pool.value)
+        AND NOT EXISTS(SELECT 1 FROM android_number_lease WHERE number=pool.value)
+      ORDER BY pool.key`,JSON.stringify(offers)).all()).results.map(({number})=>({number,cost:price(number)}));
+  const expiries=Object.fromEntries(owned.filter(row=>row.expires_at!=null).map(row=>[row.number,row.expires_at]));
+  return json({number:active?.number||normal.number,owned:owned.map(row=>row.number),balance,purchasedDiamonds,offers:available,...(mobile?{expiries}:{})});
 }

@@ -1,3 +1,4 @@
+import {androidNumberLeaseTriggers} from './android-number-lease.mjs';
 import {profileCommunitySchema} from './phone-profile-community.mjs';
 import {moralSupportSchema,interactiveBalance,moralSupportBalance,sendMoralGift} from './moral-support.mjs';
 import {directMessageSchema} from './direct-messages.mjs';
@@ -85,6 +86,7 @@ const tables = [
   'CREATE TABLE IF NOT EXISTS room_host(room TEXT PRIMARY KEY,uid TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS room_lock(room TEXT,slot INTEGER,PRIMARY KEY(room,slot))',
   ...walletSchema,
+  ...androidNumberLeaseTriggers,
   ...ownerDiamondRechargeSchema,
   ...audioGameSchema,
   `CREATE TRIGGER IF NOT EXISTS pk_stamp_paid_gift AFTER INSERT ON paid_room_gift BEGIN INSERT OR IGNORE INTO pk_gift_clock(sender,nonce,stamp) VALUES(NEW.sender,NEW.nonce,unixepoch()); END`,

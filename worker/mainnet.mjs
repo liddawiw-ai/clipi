@@ -1,3 +1,4 @@
+import {releaseExpiredAndroidNumbers} from './android-number-lease.mjs';
 import worker from './worker.mjs';
 import {secureResponse} from './http-safety.mjs';
 import {roomStore} from './room-controls.mjs';
@@ -8,7 +9,8 @@ export {ClipiWalletRecovery} from './wallet-service.mjs';
 
 export default {
   async scheduled(controller,env){
-    await settlePhoneWheel(await roomStore(env.PI_GIFTS_DB),controller.scheduledTime);
+    const q=await roomStore(env.PI_GIFTS_DB);
+    await Promise.all([settlePhoneWheel(q,controller.scheduledTime),releaseExpiredAndroidNumbers(q)]);
   },
   async fetch(request, env, context) {
     let response;

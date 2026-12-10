@@ -240,30 +240,54 @@ test('Android number purchases reserve one number and debit only the real phone 
     const claims=JSON.parse(Buffer.from(JSON.parse(body).idToken.split('.')[1],'base64url'));
     return Response.json({users:[{localId:claims.sub,createdAt:'1609459200000'}]});
   });
-  const request=async(uid,op,number)=>{
+  const request=async(uid,op,number,days)=>{
     const claims={sub:uid,iss:'https://securetoken.google.com/'+project,aud:project,firebase:{sign_in_provider:'password'}};
     const token='header.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.signature';
     const response=await worker.fetch(new Request('https://clipi.test/account-number',{
       method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify({op,number})
+      body:JSON.stringify({op,number,days})
     }),env);
     return {status:response.status,...await response.json()};
   };
   const original=await request('buyer','read');
   assert.equal(original.status,200);
-  assert.equal(original.offers.length,199);
+  assert.equal(original.offers.length,200);
+  assert.ok(!original.offers.some(offer=>offer.number==='1122334'));
   assert.deepEqual([...new Set(original.offers.map(offer=>offer.cost))],[250,600,1250]);
   assert.equal(original.balance,670);
-  assert.equal((await request('buyer','buy','7777777')).status,409);
+  assert.equal(original.offers.find(offer=>offer.number==='7777777').days,7);
+  assert.equal((await request('buyer','buy','7777777',7)).status,409);
+  assert.equal((await request('buyer','buy','345678')).status,409);
   assert.equal((await request('buyer','buy','1122334')).status,409);
-  const results=await Promise.all(['buyer','other'].map(uid=>request(uid,'buy','345678')));
+  const results=await Promise.all(['buyer','other'].map(uid=>request(uid,'buy','345678',14)));
   assert.deepEqual(results.map(result=>result.status).sort(),[200,409]);
   const winner=results[0].status===200?'buyer':'other';
-  const purchased=await request(winner,'buy','345678');
+  const purchased=await request(winner,'buy','345678',14);
   assert.equal(purchased.balance,420);
   assert.equal(purchased.number,'345678');
   assert.ok(!purchased.offers.some(offer=>offer.number==='345678'));
+  assert.equal(purchased.offers.length,200);
+  assert.equal(purchased.offers.filter(offer=>offer.cost===250).length,110);
+  assert.ok(purchased.expiries['345678']>=Math.floor(Date.now()/1000)+14*86400-1);
   const standard=await q('SELECT number FROM public_numbers WHERE uid=? AND cost=0',winner).first();
   assert.equal((await request(winner,'equip',standard.number)).number,standard.number);
+  assert.equal((await request(winner,'equip','345678')).number,'345678');
+  const {releaseExpiredAndroidNumbers}=await import('./android-number-lease.mjs');
+  await releaseExpiredAndroidNumbers(q,purchased.expiries['345678']);
+  await releaseExpiredAndroidNumbers(q,purchased.expiries['345678']);
+  const expired=await request(winner,'read');
+  assert.equal(expired.number,standard.number);
+  assert.equal(expired.balance,420);
+  assert.ok(!expired.owned.includes('345678'));
+  assert.ok(!expired.offers.some(offer=>offer.number==='345678'));
+  assert.equal((await request(winner,'equip','345678')).status,403);
+  assert.equal((await request(winner,'buy','345678',14)).status,409);
+
+  await q(`INSERT INTO diamond_purchase(payment,uid,diamonds,txid)
+    VALUES('store:rare','buyer',1600,'store:rare')`).run();
+  const rare=await request('buyer','buy','7777777',7);
+  assert.equal(rare.status,200);
+  assert.ok(rare.expiries['7777777']>=Math.floor(Date.now()/1000)+7*86400-1);
+  assert.equal(rare.offers.filter(offer=>offer.days===7).length,25);
   assert.equal((await q('SELECT '+diamondBalance(false)+' AS balance','buyer','buyer').first()).balance,500);
 });

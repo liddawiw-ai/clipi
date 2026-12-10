@@ -1,3 +1,4 @@
+import {androidNumberLeaseSchema} from './android-number-lease.mjs';
 import {isAppOwner} from './app-owners.mjs';
 export const diamondsPerPi=1000;
 export const packs=[1000,2000,4000,8000,16000,32000,64000,100000];
@@ -8,6 +9,7 @@ export function validPack(metadata,amount,allowLegacy){
   return allowLegacy&&metadata.rate===undefined&&[10,100,500,1000].includes(metadata.diamonds)&&amount===metadata.diamonds/10;
 }
 export const walletSchema=[
+  ...androidNumberLeaseSchema,
   'CREATE TABLE IF NOT EXISTS pi_diamond_receipt(payment TEXT PRIMARY KEY, diamonds INTEGER NOT NULL, amount REAL NOT NULL, created INTEGER, cancelled INTEGER NOT NULL DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS game_cosmetic_purchase(uid TEXT NOT NULL,item TEXT NOT NULL,cost INTEGER NOT NULL CHECK(cost>0),PRIMARY KEY(uid,item))',
   'CREATE TABLE IF NOT EXISTS game_cosmetic_equipped(uid TEXT NOT NULL,kind TEXT NOT NULL,item TEXT NOT NULL,PRIMARY KEY(uid,kind))',
@@ -129,7 +131,9 @@ export function diamondBalance(mobile, storeOnly = false) {
     - (SELECT COALESCE(SUM(cost),0) FROM (
       SELECT g.sender,g.cost FROM paid_room_gift g WHERE (${giftWalletScope})='${scope}'
       UNION ALL SELECT c.uid,c.cost FROM game_cosmetic_purchase c WHERE (${cosmeticScope})='${scope}'
-      ${mobile?`UNION ALL SELECT uid,cost FROM public_numbers WHERE wallet_scope='phone'
+      ${mobile?`UNION ALL SELECT n.uid,n.cost FROM public_numbers n WHERE n.wallet_scope='phone'
+          AND NOT EXISTS(SELECT 1 FROM android_number_lease WHERE number=n.number)
+        UNION ALL SELECT uid,cost FROM android_number_lease
         UNION ALL SELECT uid,diamonds FROM owner_diamond_deduction
         UNION ALL SELECT uid,${storeOnly?'store_delta':'paid_delta'} FROM phone_diamond_balance_reset`:''}
     ) WHERE sender=?)`;
