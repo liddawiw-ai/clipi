@@ -1,6 +1,6 @@
 import {shortBufferReady} from './short-playback.mjs';
 import {ui as appText} from './interface-language.mjs';
-import React, {useLayoutEffect, useImperativeHandle, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useImperativeHandle, useRef, useState} from 'react';
 import {AppState, Clipboard, Platform, Share, StyleSheet} from 'react-native';
 import {VideoView, useVideoPlayer} from 'expo-video';
 import {launchImageLibraryAsync} from 'expo-image-picker';
@@ -13,8 +13,8 @@ export function Player(props) {
   return <ShortVideoPlayer key={props.source} {...props}/>;
 }
 
-function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurface = true, muted = true, playerRef, onPlayingChange, fit = 'cover'}) {
-  const bufferBeforePlay=Platform.OS==='android'&&!!clipId;
+function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurface = true, muted = true, playerRef, onPlayingChange, onPlaybackError, fit = 'cover'}) {
+  const bufferBeforePlay=Platform.OS==='android'&&!!clipId&&/^https?:/.test(source);
   const [rendered,setRendered]=useState(false),[playing,setPlaying]=useState(false);
   const player = useVideoPlayer(source, p => {
     p.loop = true;
@@ -26,7 +26,7 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
   });
   useImperativeHandle(playerRef, () => player, [player]);
   const audio=useRef(null), latest=useRef(null);
-  latest.current={muted,onPlayingChange};
+  latest.current={muted,onPlayingChange,onPlaybackError};
   useLayoutEffect(() => {
     let foreground=AppState.currentState!=='background'&&AppState.currentState!=='inactive';
     let refillTimer, waitingSince=null, hasPlayed=false;
@@ -72,12 +72,17 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
       setPlaying(isPlaying);latest.current.onPlayingChange?.(isPlaying);
     });
     const ready=player.addListener('statusChange',({status})=>{
+      if(status==='error'){
+        clearRefill();
+        latest.current.onPlaybackError?.();
+        return;
+      }
       if(!playback.owns(control))return;
       if(status==='readyToPlay')control.start();
       else if(bufferBeforePlay&&status==='loading'){
         player.pause();
         control.start();
-      }else if(status==='error')clearRefill();
+      }
     });
     const life=AppState.addEventListener('change',state=>{
       foreground=state==='active';
@@ -98,6 +103,70 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
   if (!mountedSurface) return null;
   return <VideoView accessible={!!clipId} accessibilityLabel={clipId?appText('تشغيل الفيديو'):undefined} testID={clipId&&active&&rendered&&playing?'short-frame-'+clipId:undefined} onFirstFrameRender={()=>setRendered(true)} style={StyleSheet.absoluteFill} player={player} contentFit={fit} surfaceType="textureView" nativeControls={false}/>;
 }
+// Give the first feed clip a complete local file before creating the player.
+export function useLocalFirstShort(source,enabled) {
+  const [attempt,retry]=useState(0);
+  const [result,setResult]=useState(null);
+  useEffect(()=>{
+    if(!enabled)return;
+    let current=true, finished=false, timedOut=false, idleTimer;
+    const path=FS.cacheDirectory+'clipi-first-'+nonce()+'.mp4';
+    const erase=()=>FS.deleteAsync(path,{idempotent:true}).catch(()=>{});
+    const url=source+'?playback=android';
+    const download=FS.createDownloadResumable(url,path,{},({totalBytesWritten,totalBytesExpectedToWrite})=>{
+      if(!current||timedOut)return;
+      restartIdleTimer();
+      if(totalBytesExpectedToWrite>0){
+        const percent=Math.min(99,Math.floor(totalBytesWritten/totalBytesExpectedToWrite*100));
+        setResult(previous=>previous?.percent===percent?previous:{source,attempt,percent});
+      }
+    });
+    const timeout=()=>{
+      if(finished||timedOut)return;
+      timedOut=true;
+      if(current)setResult({source,attempt,error:true});
+      void download.cancelAsync().catch(()=>{}).then(erase);
+    };
+    function restartIdleTimer(){
+      clearTimeout(idleTimer);
+      idleTimer=setTimeout(timeout,25000);
+    }
+    restartIdleTimer();
+    const deadline=setTimeout(timeout,150000);
+    void (async()=>{
+      try{
+        const response=await download.downloadAsync();
+        finished=true;
+        if(!current||timedOut){await erase();return;}
+        if(response?.status!==200)throw Error('Video download failed');
+        const info=await FS.getInfoAsync(path);
+        if(!current||timedOut)return;
+        const expected=Number(Object.entries(response.headers??{})
+          .find(([key])=>key.toLowerCase()==='content-length')?.[1]);
+        if(!info.exists||!info.size||(expected>0&&info.size!==expected))throw Error('Incomplete video');
+        setResult({source,attempt,uri:path});
+      }catch{
+        finished=true;
+        await erase();
+        if(current&&!timedOut)setResult({source,attempt,error:true});
+      }finally{
+        clearTimeout(idleTimer);
+        clearTimeout(deadline);
+      }
+    })();
+    return ()=>{
+      current=false;
+      clearTimeout(idleTimer);
+      clearTimeout(deadline);
+      if(finished)void erase();
+      else if(!timedOut)void download.cancelAsync().catch(()=>{}).then(erase);
+    };
+  },[source,enabled,attempt]);
+  const matching=result?.source===source&&result?.attempt===attempt?result:null;
+  return {uri:enabled?matching?.uri:source,error:matching?.error,percent:matching?.percent,
+    fail:()=>setResult({source,attempt,error:true}),retry:()=>retry(n=>n+1)};
+}
+
 export async function pickShort() {
   const result=await launchImageLibraryAsync({mediaTypes:['videos'],allowsEditing:false});
   if(result.canceled)return null;

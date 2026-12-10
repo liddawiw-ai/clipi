@@ -1,0 +1,13 @@
+name: Update Clipi Android 67 first short playback
+on:
+  workflow_dispatch: {}
+jobs:
+  publish_android:
+    name: Play the first short from a complete download on Android 67
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+    params:
+      platform: android
+      channel: production
