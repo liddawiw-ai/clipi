@@ -2,6 +2,7 @@ import {useMicrophoneRecovery} from './room-microphone';
 import {enforceAccountSuspension} from './account-suspension';
 import AccountModeration from './AccountModeration';
 import AndroidAppUpdate,{getAndroidUpdates} from './AndroidAppUpdate';
+import AndroidRoomsBanner from './AndroidRoomsBanner';
 import {startVideoPreview} from './video-broadcast-startup.mjs';
 import {switchAndroidLiveCamera} from './live-camera-switch.mjs';
 import {ClipiSearch,ActivityList} from './DiscoveryScreens';
@@ -3057,6 +3058,7 @@ export default function App(){
           createRoom(discoveryFilter,broadcastName);
         }} onEnter={enterRoom} onClose={closeMyRoom}/>
       <HubRows items={[{label:menu.previousRooms,onPress:()=>go('previousRooms')}]}/>
+      {PLAY_STORE_TEST&&!activeRoom&&<AndroidRoomsBanner locale={locale}/>}
     </HubScreen>;
   }
   if(page==='create')return <RoomStudio hostField={hostField} name={roomName} setName={setRoomName} kind={roomType} setKind={setRoomType} onStart={()=>createRoom(roomType,roomName)} onClose={back} busy={busy} copy={{close:"رجوع",title:appText("إنشاء غرفة"),name:"اسم الغرفة",mode:"نوع الغرفة",audio:"🎙 صوت",video:"📹 فيديو",start:"فتح الغرفة",note:appText("الغرفة عامة للمستخدمين المسجلين.")}}/>;

@@ -52,6 +52,10 @@ const plugins = [
   }]
 ];
 if (playStore) plugins.push('./plugins/withPlayAndroidGradle');
+if (process.env.EAS_BUILD_PLATFORM !== 'ios') plugins.push(['react-native-google-mobile-ads', {
+  androidAppId: playStore ? 'ca-app-pub-2822782804433613~2557535986' : 'ca-app-pub-3940256099942544~3347511713',
+  delayAppMeasurementInit: true
+}]);
 if (facebookConfigured) {
   plugins.push(['react-native-fbsdk-next', {
     appID: fbId,
@@ -96,6 +100,8 @@ module.exports = {
       internalIosCheckout: ['development','preview'].includes(process.env.EAS_BUILD_PROFILE) ||
         process.env.CLIPI_DISTRIBUTION === 'internal',
       directCheckout, internalAndroidApk, playStore, googleWebClientId,
+      androidBannerUnitId: playStore && process.env.CLIPI_ADMOB_LIVE === '1'
+        ? 'ca-app-pub-2822782804433613/8800821183' : null,
       facebookConfigured: facebookConfigured || apk57Ota,
       eas: {projectId:easProjectId}
     },
