@@ -2015,7 +2015,7 @@ export default function App(){
   },[user?.uid,page,walletRequest]);
   const [identity,setIdentity]=useState(null),[numberError,setNumberError]=useState('');
   const ownerNumberRevision=useRef(0);
-  async function numbers(op='read',number,days,cost,expectedUid){
+  async function numbers(op='read',number,days,cost,expectedUid,targetUid){
     const revision=ownerNumberRevision.current;
     const who=auth().currentUser;
     if(!who||expectedUid&&who.uid!==expectedUid){
@@ -2026,10 +2026,14 @@ export default function App(){
     if(auth().currentUser?.uid!==who.uid)throw Error(appText('تغيّر الحساب. حاول مرة أخرى.'));
     const res=await fetch(MEDIA_ENDPOINT+'/account-number',{method:'POST',
       headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify({op,number,days,...(cost===undefined?{}:{custom:true,cost})})});
+      body:JSON.stringify({op,number,days,targetUid,...(cost===undefined?{}:{custom:true,cost})})});
     const data=await res.json().catch(()=>null);
     if(auth().currentUser?.uid!==who.uid)throw Error(appText('تغيّر الحساب. حاول مرة أخرى.'));
     if(!res.ok||!data)throw Error(appText(data?.error||'تعذر فتح متجر الأرقام'));
+    if(op==='ownerChangeUserPublicNumber'){
+      if(data.uid!==targetUid||data.number!==number)throw Error(appText('تعذّر تغيير المعرّف.'));
+      return data.number;
+    }
     if(op==='customNumberQuote'){
       const quote=data.quote;
       if(quote?.number!==number||!Number.isSafeInteger(quote.cost)||quote.cost<=0||![7,14].includes(quote.days))
@@ -3071,7 +3075,9 @@ export default function App(){
         onPhotoRemoved={uid=>setShortAuthor(current=>current?.uid===uid?{...current,avatar:'👤'}:current)}/>
     </HubScreen>;
   if(page==='shortAuthor' && shortAuthor)return <HubScreen scrollable={false} title={shortAuthor.name} action={{label:appText('رجوع'),onPress:backFromPerson}} dock={nav()}>
-    <ProfileShorts header={<><AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>
+    <ProfileShorts header={<><AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}
+      onChangeNumber={Platform.OS==='android'&&visibleNumber?.canChangeUserNumber===true&&shortAuthor.uid!==user.uid&&!/^(pi:|clipi:)/.test(shortAuthor.uid)
+        ? number=>numbers('ownerChangeUserPublicNumber',number,undefined,undefined,user.uid,shortAuthor.uid):undefined}/>
       {Platform.OS==='android'&&<ProfileCommunity key={shortAuthor.uid} page="profileShowcase" request={supportRequest} uid={user.uid} owner={shortAuthor.uid}/>}
       {canModerateAccounts&&shortAuthor.uid!==user.uid&&<HubRows items={[{label:appText('إدارة الحساب'),onPress:()=>go('profileModeration')}]}/>}</>} playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid}/>
   </HubScreen>;

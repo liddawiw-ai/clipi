@@ -180,10 +180,11 @@ function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premiu
   </View>;
 }
 
-function SocialAccountCard({socialProfile,labels,...identity}){
+function SocialAccountCard({socialProfile,labels,onChangeNumber,...identity}){
   const {request,owner,viewer,followRevision,onFollowChange}=socialProfile;
   const [state,setState]=useState(null),[error,setError]=useState(''),[saving,setSaving]=useState(false);
   const [attempt,setAttempt]=useState(0),[list,setList]=useState(null);
+  const [managedNumber,setManagedNumber]=useState(null);
   const {viewerName,viewerAvatar}=socialProfile;
   const generation=useRef(0),mounted=useRef(false),writing=useRef(false);
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
@@ -228,8 +229,13 @@ function SocialAccountCard({socialProfile,labels,...identity}){
     </>}
   </>;
   const nameStyle=validNameStyle(state)?{color:state.color,fontSize:state.fontSize}:null;
+  async function changePublicNumber(number){
+    const result=await onChangeNumber(number);
+    if(owner!==viewer&&mounted.current)setManagedNumber(result);
+  }
   return <IdentityCard {...identity} name={state?.displayName||identity.name} nameStyle={nameStyle}
-    number={identity.number??state?.number} premium={state?.premium} followAction={followAction}>
+    number={managedNumber??identity.number??state?.number} premium={state?.premium} followAction={followAction}
+    onChangeNumber={onChangeNumber?changePublicNumber:undefined}>
     <View style={s.socialCounts}>{['friends','followers','followingCount'].map(key=><TouchableOpacity key={key} accessibilityRole="button" onPress={()=>setList(key)}
       accessibilityLabel={labels[key]+' '+(state?.[key]??'…')} style={s.socialCount}>
       <Text style={s.socialValue}>{state?.[key]??'…'}</Text><Text style={s.socialLabel}>{labels[key]}</Text>
