@@ -142,6 +142,9 @@ export async function checkNavigation(browser) {
       lang
     );
     const errors = [];
+    let numberOrder;
+    const numberOffer={number:'2455403',cost:1250,days:7};
+    const replacement={number:'2455503',cost:1250,days:7};
     p.on('pageerror', (e) => {
       errors.push(e.message);
     });
@@ -163,13 +166,16 @@ export async function checkNavigation(browser) {
       if(name==='/shorts/media/navigation-fixture')return send('video/mp4',readFileSync(new URL('fixtures/playback.mp4',import.meta.url)));
       if(name.startsWith('/game-art/'))return send('image/jpeg',readFileSync(new URL('../../assets/arena/'+path.basename(name),import.meta.url)));
       if(name.startsWith('/room-covers/'))return send('image/jpeg',readFileSync(new URL('../../assets/arena/ludo.jpg',import.meta.url)));
-      const op = route.request().postDataJSON()?.op;
+      const input = route.request().postDataJSON();
+      const op = input?.op;
+      if(op==='buy')numberOrder=input;
       const fixtures = {
         shortList: { clips: [{id:'navigation-fixture',owner:'creator',name:'Test creator'}] },
         shortState: { social: true, likes: 0, commentCount: 0 },
         shortProfileList: { clips: [], nextCursor: null },
         roomInviteInbox: { invites: [] },
-        read: { number: '1234567' },
+        read: {number:'1234567',balance:1500,offers:[numberOffer]},
+        buy: {number:numberOffer.number,balance:250,offers:[replacement]},
         wallet: { diamonds: 0, history: [] },
         dmInbox: { threads: [], next: null },
         shortSocialStats: {},
@@ -275,6 +281,17 @@ export async function checkNavigation(browser) {
         assert.equal(await root.getByRole('button',{name:inboxLabel,exact:true}).count(),0);
         await root.getByRole('button',{name:shopLabel}).click();
         await pageFull('store');
+        await root.getByRole('tab',{name:lang==='ar'?'أرقام مميزة':'Special IDs'}).click();
+        const buy=lang==='ar'?'شراء':'Buy';
+        const offer=root.getByText(numberOffer.number,{exact:true});
+        await offer.locator('..').getByRole('button',{name:buy,exact:true}).click();
+        const confirmation=root.getByText(lang==='ar'?/تأكيد شراء الرقم.*7 أيام/:/Confirm ID purchase.*Valid for 7 days/);
+        await confirmation.waitFor();
+        assert.equal(numberOrder,undefined);
+        await confirmation.locator('..').getByRole('button',{name:buy,exact:true}).click();
+        await root.getByText(replacement.number,{exact:true}).waitFor();
+        assert.deepEqual(numberOrder,{op:'buy',number:numberOffer.number,days:7});
+        assert.equal(await offer.count(),0);
       }
       if(name==='rooms'){
         await root.getByRole('button',{name:lang==='ar'?/غرفة أدمن كليبي/:/Clipi Admin Room/}).waitFor();

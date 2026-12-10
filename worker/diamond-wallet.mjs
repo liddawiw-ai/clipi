@@ -1,3 +1,4 @@
+import {piNumberSchema} from './pi-number-store.mjs';
 import {androidNumberLeaseSchema} from './android-number-lease.mjs';
 import {isAppOwner} from './app-owners.mjs';
 export const diamondsPerPi=1000;
@@ -10,6 +11,7 @@ export function validPack(metadata,amount,allowLegacy){
 }
 export const walletSchema=[
   ...androidNumberLeaseSchema,
+  ...piNumberSchema,
   'CREATE TABLE IF NOT EXISTS pi_diamond_receipt(payment TEXT PRIMARY KEY, diamonds INTEGER NOT NULL, amount REAL NOT NULL, created INTEGER, cancelled INTEGER NOT NULL DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS game_cosmetic_purchase(uid TEXT NOT NULL,item TEXT NOT NULL,cost INTEGER NOT NULL CHECK(cost>0),PRIMARY KEY(uid,item))',
   'CREATE TABLE IF NOT EXISTS game_cosmetic_equipped(uid TEXT NOT NULL,kind TEXT NOT NULL,item TEXT NOT NULL,PRIMARY KEY(uid,kind))',
@@ -135,7 +137,7 @@ export function diamondBalance(mobile, storeOnly = false) {
           AND NOT EXISTS(SELECT 1 FROM android_number_lease WHERE number=n.number)
         UNION ALL SELECT uid,cost FROM android_number_lease
         UNION ALL SELECT uid,diamonds FROM owner_diamond_deduction
-        UNION ALL SELECT uid,${storeOnly?'store_delta':'paid_delta'} FROM phone_diamond_balance_reset`:''}
+        UNION ALL SELECT uid,${storeOnly?'store_delta':'paid_delta'} FROM phone_diamond_balance_reset`:'UNION ALL SELECT uid,cost FROM pi_number_lease'}
     ) WHERE sender=?)`;
 }
 export const paidBalance=diamondBalance(false);

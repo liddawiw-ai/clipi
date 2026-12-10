@@ -1,3 +1,4 @@
+import {piDisplayNumber} from './pi-number-store.mjs';
 import {bucketPlayback} from './bucket-playback.mjs';
 import {getVideo,putVideo,removeVideo,readMp4,playback} from './video-storage.mjs';
 import {authorState,profilePeople,profileSocial,saveShortProfile,socialComments,socialSchema} from './short-social.mjs';
@@ -65,7 +66,7 @@ export const shortSchema = [
     DELETE FROM short_like WHERE clip=OLD.id;
   END`
 ];
-export async function shortAccount(q, uid, input, json, hasStorage, mobile=false) {
+export async function shortAccount(q, uid, input, json, hasStorage, mobile=false, piNumbers=false) {
   const {op,clip} = input;
   if(op==='shortIndexProfile'){
     if(typeof input.name!=='string'||!input.name.trim())return json({error:'اسم غير صالح'},400);
@@ -90,20 +91,18 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     if(!query||!Number.isSafeInteger(offset)||offset<0||offset>10000||
       !['accounts','videos'].includes(input.kind))return json({error:'طلب غير صالح'},400);
     const term=query.replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15));
+    const number=piNumbers?piDisplayNumber('p.uid'):`COALESCE((SELECT number FROM selected_number WHERE uid=p.uid),
+      (SELECT number FROM public_numbers WHERE uid=p.uid AND cost=0))`;
     const result=input.kind==='accounts'?
-      await q(`SELECT p.uid,p.name,p.avatar,
-        COALESCE((SELECT number FROM selected_number WHERE uid=p.uid),
-          (SELECT number FROM public_numbers WHERE uid=p.uid AND cost=0)) AS number
-        FROM short_profile p WHERE instr(lower(p.name),lower(?))>0 OR
-          COALESCE((SELECT number FROM selected_number WHERE uid=p.uid),
-            (SELECT number FROM public_numbers WHERE uid=p.uid AND cost=0))=?
+      await q(`SELECT p.uid,p.name,p.avatar,${number} AS number
+        FROM short_profile p WHERE instr(lower(p.name),lower(?))>0 OR ${number}=?
         ORDER BY p.name,p.uid LIMIT 21 OFFSET ?`,query,term,offset).all():
       await q(`SELECT id,title,owner FROM visible_short_clips WHERE instr(lower(title),lower(?))>0 ${mediaFilter}
         ORDER BY rowid DESC LIMIT 21 OFFSET ?`,query,offset).all();
     return json({items:result.results.slice(0,20),next:result.results.length>20?offset+20:null});
   }
-  if(op==='shortProfilePeople')return profilePeople(q,uid,input,json);
-  if(op==='shortFriend'||op==='shortProfileSocial'||op==='shortProfileFollow')return profileSocial(q,uid,input,json);
+  if(op==='shortProfilePeople')return profilePeople(q,uid,input,json,piNumbers);
+  if(op==='shortFriend'||op==='shortProfileSocial'||op==='shortProfileFollow')return profileSocial(q,uid,input,json,piNumbers);
   if (op === 'shortProfileList') {
     const owner = input.owner ?? uid;
     const before = input.before ?? Number.MAX_SAFE_INTEGER;

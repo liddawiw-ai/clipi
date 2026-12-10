@@ -402,7 +402,8 @@ export default {
       if(input?.op==='shortDelete')return deleteShort(qAccount,uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA,{
         mobile,configuredOwnerUid:env.CLIPI_OWNER_UID,
       });
-      if(typeof input?.op==='string'&&input.op.startsWith('short'))return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile);
+      if(typeof input?.op==='string'&&input.op.startsWith('short'))return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile,
+        env.PI_GIFTS_NETWORK==='mainnet'&&!mobile&&!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID));
       if(input?.op==='externalStoreAccount'&&input.store==='PLAY_STORE'&&!mobile)
         return json({error:'الشراء عبر Google Play متاح في تطبيق أندرويد'},403);
       if(['externalCreate','externalOrders','externalStoreAccount'].includes(input?.op))return accountCheckout(env,uid,input,new URL(request.url).origin);
@@ -518,7 +519,9 @@ export default {
       }
       if(!input||!['read','buy','equip'].includes(input.op))return json({error:'طلب غير صالح'},400);
       const q=qAccount;
-      const result=await account(q,uid,input,100+(env.CLIPI_OWNER_UID===uid?100000000:0),json,mobile||androidNumberStore);
+      const phoneNumbers=mobile||androidNumberStore;
+      const result=await account(q,uid,input,100+(env.CLIPI_OWNER_UID===uid?100000000:0),json,phoneNumbers,
+        env.PI_GIFTS_NETWORK==='mainnet'&&!phoneNumbers);
       if(androidNumberStore&&result.ok)
         return json({...await result.json(),canReviewPlayMarkets:await isAppOwner(q,uid,env.CLIPI_OWNER_UID)});
       if(input.op!=='read'||!result.ok||env.PI_GIFTS_NETWORK!=='mainnet')return result;

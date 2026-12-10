@@ -1,3 +1,4 @@
+import {piDisplayNumber,isReservedPiNumber,piNumberOffers} from './pi-number-store.mjs';
 import {diamondBalance} from './diamond-wallet.mjs';
 import {androidNumberOffers,isReservedNumber} from './android-number-catalog.mjs';
 import {releaseExpiredAndroidNumbers} from './android-number-lease.mjs';
@@ -13,7 +14,7 @@ export async function standardNumber(q,uid){
   let normal=await q('SELECT number FROM public_numbers WHERE uid=? AND cost=0',uid).first();
   for(let i=0;!normal&&i<32;i++){
     const n=String(1000000+crypto.getRandomValues(new Uint32Array(1))[0]%9000000);
-    if(isReservedNumber(n)||offers.includes(n))continue;
+    if(isReservedNumber(n)||isReservedPiNumber(n)||offers.includes(n))continue;
     await q('INSERT OR IGNORE INTO public_numbers(number,uid,cost) VALUES(?,?,0)',n,uid).run();
     normal=await q('SELECT number FROM public_numbers WHERE uid=? AND cost=0',uid).first();
   }
@@ -39,11 +40,47 @@ async function buyAndroidNumber(q,uid,input,json,now){
   return json({error:awarded?'هذا الرقم مباع':'رصيد الماس غير كافٍ أو الرقم لم يعد متاحًا'},409);
 }
 
-export async function account(q,uid,input,allowance,json,mobile=false){
+async function piNumberAccount(q,uid,input,json,normalNumber){
+  const now=Math.floor(Date.now()/1000);
+  if(input.op==='buy'){
+    if(typeof input.number!=='string'||!isReservedPiNumber(input.number))return json({error:'رقم غير متاح'},400);
+    const prior=await q('SELECT uid,expires_at FROM pi_number_lease WHERE number=?',input.number).first();
+    if(prior&&(prior.uid!==uid||prior.expires_at<=now))return json({error:'هذا الرقم لم يعد متاحًا للبيع'},409);
+    if(!prior){
+      const offer=(await piNumberOffers(q)).find(item=>item.number===input.number);
+      if(!offer||input.days!==offer.days)return json({error:'أعد فتح المتجر وأكّد صلاحية الرقم'},409);
+      const awarded=await q(`INSERT OR IGNORE INTO pi_number_lease(number,uid,cost,expires_at)
+        SELECT ?,?,?,? WHERE (${diamondBalance(false)})>=?
+          AND NOT EXISTS(SELECT 1 FROM public_numbers WHERE number=?)
+        RETURNING number`,offer.number,uid,offer.cost,now+offer.days*86400,uid,uid,offer.cost,offer.number).first();
+      if(!awarded){
+        const retry=await q('SELECT uid FROM pi_number_lease WHERE number=?',offer.number).first();
+        if(retry?.uid!==uid)return json({error:'رصيد ألماس Pi غير كافٍ أو الرقم لم يعد متاحًا'},409);
+      }
+    }
+  }
+  if(input.op==='equip'){
+    const owned=await q(`SELECT number FROM pi_number_lease WHERE uid=? AND number=? AND expires_at>unixepoch()
+      UNION ALL SELECT number FROM public_numbers WHERE uid=? AND number=? AND wallet_scope IS NOT 'phone'`,
+      uid,input.number,uid,input.number).first();
+    if(!owned)return json({error:'الرقم غير مملوك للحساب أو انتهت صلاحيته'},403);
+    await q(`INSERT INTO pi_selected_number(uid,number) VALUES(?,?)
+      ON CONFLICT(uid) DO UPDATE SET number=excluded.number`,uid,input.number).run();
+  }
+  const {number,balance}=await q(`SELECT COALESCE(${piDisplayNumber('subject.uid')},?) AS number,
+      ${diamondBalance(false)} AS balance FROM (SELECT ? AS uid) subject`,normalNumber,uid,uid,uid).first();
+  const owned=(await q(`SELECT number,expires_at FROM pi_number_lease WHERE uid=? AND expires_at>unixepoch()
+    UNION ALL SELECT number,NULL FROM public_numbers WHERE uid=? AND wallet_scope IS NOT 'phone'`,uid,uid).all()).results;
+  const expiries=Object.fromEntries(owned.filter(item=>item.expires_at!=null).map(item=>[item.number,item.expires_at]));
+  return json({number,balance,purchasedDiamonds:balance,owned:owned.map(item=>item.number),expiries,offers:await piNumberOffers(q)});
+}
+
+export async function account(q,uid,input,allowance,json,mobile=false,piStore=false){
   const now=Math.floor(Date.now()/1000);
   await releaseExpiredAndroidNumbers(q,now);
   const normal=await standardNumber(q,uid);
   if(!normal)return json({error:'تعذّر تخصيص رقم الآن'},503);
+  if(piStore)return piNumberAccount(q,uid,input,json,normal.number);
   if(input.op==='buy'&&mobile){
     const declined=await buyAndroidNumber(q,uid,input,json,now);
     if(declined)return declined;
