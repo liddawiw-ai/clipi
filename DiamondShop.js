@@ -9,7 +9,7 @@ const units=[1,2,5,10,20,50,100];
 const playUnits=[1,5,10,30,60,100];
 const androidDiamondsPerDollar=670;
 const fmt=n=>n.toLocaleString(interfaceLocale());
-export default function DiamondShop({request,externalAllowed,piAllowed,onRechargeAgents,balance,endpoint,uid,isCurrentUser,canReviewMarkets}){
+export default function DiamondShop({request,externalAllowed,piAllowed,onRechargeAgents,balance,endpoint,uid,isCurrentUser,canReviewMarkets,previewOnly=false}){
  const googlePayOnly=Platform.OS==='android'&&externalAllowed;
  const playStore=Platform.OS==='android'&&!externalAllowed;
  const [playAvailable,setPlayAvailable]=useState(null);
@@ -89,7 +89,12 @@ export default function DiamondShop({request,externalAllowed,piAllowed,onRecharg
   }
   finally{lock.current=false;setBusy(false)}
  }
+ const marketPreview=playStore&&canReviewMarkets&&isCurrentUser(uid)?<OwnerPlayMarkets
+   quantities={playUnits.map(n=>n*androidDiamondsPerDollar)} devicePrices={prices} onRefresh={refreshPrices}
+   busy={busy||(playAvailable!==false&&catalogStatus==='loading')} initiallyExpanded={previewOnly}/>:null;
+ if(previewOnly)return <View style={s.body}>{marketPreview}</View>;
  return <View style={s.body}>
+  {marketPreview}
   {canPayWithPi&&<View style={s.segment}>{[['pi','عملة PI'],['card','USD']].map(([key,label])=><TouchableOpacity key={key} disabled={busy} accessibilityRole="tab" accessibilityState={{selected:method===key}} onPress={()=>{methodTo(key);reset()}} style={[s.tab,method===key&&s.on]}><Text style={[s.tabText,method===key&&s.dark]}>{appText(label)}</Text></TouchableOpacity>)}</View>}
   <View style={s.summary}><Text style={s.eyebrow}>{pi?appText('الدفع من PI Browser'):nativeStore?storeName:googlePayOnly?'Google Pay':'USD'}</Text><Text style={s.amount}>💎 {Number.isSafeInteger(balance)?fmt(balance):'…'}</Text><Text style={s.eyebrow}>{appText('رصيد الألماس')}</Text><Text style={s.desc}>{pi?appText('بقيمة ')+count+appText(' USD حسب سعر PI عند الطلب'):nativeStore?appText('السعر حسب بلد حسابك في ')+storeName:googlePayOnly?count+' USD':count+appText(' USD عبر Visa أو Google Pay عند توفره')}</Text></View>
   {!!availablePackages.length&&<><Text style={s.title}>{appText("اختر الباقة")}</Text>
@@ -113,8 +118,6 @@ export default function DiamondShop({request,externalAllowed,piAllowed,onRecharg
   {onRechargeAgents&&<TouchableOpacity accessibilityRole="button" onPress={onRechargeAgents} style={s.cta}>
     <Text style={s.dark}>{appText('وكالات الشحن')}</Text>
   </TouchableOpacity>}
-  {playStore&&canReviewMarkets&&isCurrentUser(uid)&&<OwnerPlayMarkets quantities={playUnits.map(n=>n*androidDiamondsPerDollar)}
-    devicePrices={prices} onRefresh={refreshPrices} busy={busy||(playAvailable!==false&&catalogStatus==='loading')}/>}
  </View>;
 }
 const s=StyleSheet.create({body:{gap:14},segment:{flexDirection:'row-reverse',borderRadius:15,backgroundColor:theme.paper,padding:4},tab:{minHeight:45,justifyContent:'center',flex:1,padding:12,alignItems:'center',borderRadius:11,backgroundColor:'transparent'},on:{backgroundColor:theme.paper},tabText:{fontWeight:'800',color:theme.ink},dark:{fontWeight:'900',color:theme.ink,fontSize:16},summary:{borderWidth:1,borderColor:theme.line,backgroundColor:theme.sea,padding:20,borderRadius:18,gap:7},eyebrow:{color:theme.ink,textAlign:'right',fontWeight:'700'},amount:{color:theme.ink,fontSize:35,fontWeight:'900',textAlign:'right'},desc:{writingDirection:'rtl',color:theme.secondary,fontSize:15,textAlign:'right',lineHeight:23},title:{color:theme.ink,fontSize:19,fontWeight:'800',textAlign:'right'},grid:{flexDirection:'row-reverse',flexWrap:'wrap',gap:9},pack:{width:'31%',minHeight:68,justifyContent:'center',paddingVertical:10,alignItems:'center',gap:3,borderRadius:13,borderWidth:1,borderColor:theme.line,backgroundColor:theme.paper},chosen:{borderColor:theme.accent,backgroundColor:theme.mint},number:{fontWeight:'800',fontSize:15,color:theme.ink},price:{fontSize:13,color:theme.secondary},cta:{minHeight:42,alignSelf:'center',maxWidth:'100%',justifyContent:'center',alignItems:'center',borderRadius:13,backgroundColor:theme.mint,paddingVertical:10,paddingHorizontal:16},error:{color:theme.danger,textAlign:'right'}});

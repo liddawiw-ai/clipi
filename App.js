@@ -2744,6 +2744,7 @@ export default function App(){
   }
   function layout(title,children,back){return <View style={S.page}><StatusBar barStyle="dark-content"/>{header(title,back)}<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.content}>{children}</ScrollView>{nav()}</View>}
   const visibleNumber=identity?.uid===user?.uid?identity:null;
+  const canReviewPlayMarkets=PLAY_STORE_TEST&&(visibleNumber?.canReviewPlayMarkets===true||supervision?.manage===true);
   const onFollowChange=()=>setFollowRevision(n=>n+1);
   function openOwnProfileEdit(){
     const uid=user.uid;
@@ -2816,13 +2817,14 @@ export default function App(){
   if(page==='loading'||(!user&&!['login','verify'].includes(page)))return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>{appText("Clipi · تحميل الحساب...")}</Text></View>;
   if(page==='rechargeDirectory'&&DIRECT_ANDROID)
     return layout(appText('وكالات الشحن'),<RechargeAgents key={user.uid} request={mediaRequest}/>,back);
-  if(page==='diamondShop'){
+  if(page==='diamondShop'||page==='playMarketPreview'&&canReviewPlayMarkets){
     const config=Constants.expoConfig?.extra;
     const iosPreview=Platform.OS==='ios'&&config?.internalIosCheckout===true;
     const directAndroid=Platform.OS==='android'&&config?.internalAndroidApk===true;
-    return layout(appText('شحن الألماس'),<DiamondShop key={user.uid} uid={user.uid} balance={funded?.diamonds}
+    const previewOnly=page==='playMarketPreview';
+    return layout(appText(previewOnly?'معاينة الشحن حسب البلد':'شحن الألماس'),<DiamondShop key={user.uid+'|'+page} uid={user.uid} balance={funded?.diamonds}
       isCurrentUser={isCurrentStoreUser} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
-      canReviewMarkets={PLAY_STORE_TEST&&visibleNumber?.canReviewPlayMarkets===true}
+      canReviewMarkets={canReviewPlayMarkets} previewOnly={previewOnly}
       externalAllowed={directAndroid||(iosPreview&&config?.directCheckout===true)}
       piAllowed={iosPreview&&config?.directCheckout===true}
       onRechargeAgents={directAndroid?()=>go('rechargeDirectory'):undefined}/>,back);
@@ -3134,7 +3136,11 @@ export default function App(){
     <RoomFailureBoundary key={user.uid} label={appText('الشارات')}>
       <ProfileCommunity page="profileShowcase" request={supportRequest} uid={user.uid}/>
     </RoomFailureBoundary>
-    <HubRows items={[{label:appText('تفاصيل الملف الشخصي'),onPress:()=>go('profileDetails')}]}/>
+    <HubRows items={[
+      ...(PLAY_STORE_TEST?[{label:appText('أرقام مميزة'),onPress:()=>go('premiumNumbers')}]:[]),
+      ...(canReviewPlayMarkets?[{label:appText('معاينة الشحن حسب البلد'),onPress:()=>go('playMarketPreview')}]:[]),
+      {label:appText('تفاصيل الملف الشخصي'),onPress:()=>go('profileDetails')},
+    ]}/>
     <ClipiProfileMenu balance={funded?.diamonds} onNavigate={profileNavigate} adminItems={[
       ...(supervision?.manage||supervision?.supervise?[{label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف'),onPress:()=>go('supervisors')}]:[]),
       ...(supervision?.manage?[{label:appText('شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')}]:[]),
@@ -3156,7 +3162,6 @@ export default function App(){
         {icon:'♛',label:appText('العضوية الملكية'),onPress:()=>go('vipBenefits')},
         {icon:'✧',label:appText('خدمات كليبي'),onPress:()=>go('premiumBenefits')},
         {icon:'#',label:menu.shop,onPress:()=>go('store')},
-        ...(PLAY_STORE_TEST?[{icon:'#',label:appText('أرقام مميزة'),onPress:()=>go('premiumNumbers')}]:[]),
         {icon:'♫',label:menu.rooms,onPress:()=>go('rooms')},
         {icon:'✦',label:menu.host,onPress:()=>go('hostCenter')},
         {icon:'🎮',label:menu.games,onPress:()=>go('profileGames')},

@@ -17,8 +17,8 @@ function MarketAction({label,onPress,disabled}){
     style={[styles.action,disabled&&styles.disabled]}><Text style={styles.actionText}>{ui(label)}</Text></TouchableOpacity>;
 }
 
-export default function OwnerPlayMarkets({quantities,devicePrices,onRefresh,busy}){
-  const [expanded,setExpanded]=useState(false);
+export default function OwnerPlayMarkets({quantities,devicePrices,onRefresh,busy,initiallyExpanded=false}){
+  const [expanded,setExpanded]=useState(initiallyExpanded);
   const [picking,setPicking]=useState(false);
   const [query,setQuery]=useState('');
   const [market,setMarket]=useState(markets.find(country=>country.name==='الأردن'));
