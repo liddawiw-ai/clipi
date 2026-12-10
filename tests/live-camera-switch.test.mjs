@@ -2,74 +2,87 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {switchAndroidLiveCamera} from '../live-camera-switch.mjs';
 
-function setup({facingMode = 'environment', openCamera, isCurrent = () => true, timeout} = {}) {
-  const previous = {
-    enabled: true,
-    readyState: 'live',
-    getSettings: () => ({facingMode: 'user', width: 640, height: 480, frameRate: 24}),
-    release() { this.released = true; }
+function setup({facingMode='environment',previousFacing='user',open,frames,publishNew,timeout=50}={}){
+  let joined=true,publication;
+  const calls=[];
+  const previous={
+    enabled:true,readyState:'live',
+    getSettings:()=>({facingMode:previousFacing,width:1280,height:720,frameRate:30}),
+    release(){this.released=true;}
   };
-  const replacement = {getSettings: () => ({facingMode})};
-  const stream = {
-    getVideoTracks: () => [replacement],
-    release(releaseTracks = true) { this.releasedTracks = releaseTracks; }
+  const replacement={getSettings:()=>({facingMode})};
+  const stream={
+    getVideoTracks:()=>[replacement],
+    release(releaseTracks=true){this.releasedTracks=releaseTracks;}
   };
-  const track = {
-    mediaStreamTrack: previous,
-    async replaceTrack(next, providedByUser) {
-      assert.equal(providedByUser, false);
-      this.mediaStreamTrack = next;
-    }
-  };
-  const run = () => switchAndroidLiveCamera({
-    track, timeout, isCurrent,
-    getUserMedia: constraints => {
-      assert.equal(previous.enabled, false);
-      assert.deepEqual(constraints, {
-        audio: false, video: {facingMode: 'environment', width: 640, height: 480, frameRate: 24}
+  const track={mediaStreamTrack:previous,stop(){previous.enabled=false;}};
+  publication=track;
+  const run=()=>switchAndroidLiveCamera({
+    track,timeout,
+    isCurrent:()=>joined&&publication===track,canContinue:()=>joined,
+    getUserMedia:constraints=>{
+      assert.equal(previous.enabled,false);
+      assert.deepEqual(constraints,{
+        audio:false,video:{facingMode:previousFacing==='environment'?'user':'environment',width:640,height:480,frameRate:24}
       });
-      return openCamera ? openCamera(stream) : Promise.resolve(stream);
+      return open?open(stream):Promise.resolve(stream);
     },
-    onReplaced: () => { track.previewUpdated = true; }
+    waitForFrames:()=>frames?frames():Promise.resolve(),
+    async unpublish(value,stop){
+      assert.equal(stop,false);
+      assert.equal(value,track);
+      calls.push('unpublish old');
+      publication=null;
+    },
+    async publish(value){
+      calls.push(value===replacement?'publish new':'restore old');
+      if(value===replacement&&publishNew)await publishNew();
+      publication=value;
+      return {track:value};
+    }
   });
-  return {run, track, previous, replacement, stream};
+  return {run,previous,stream,calls,close:()=>{joined=false;}};
 }
 
-test('replaces the video on the existing publication and refreshes the local preview', async () => {
-  const {run, track, previous, replacement, stream} = setup();
-  await run();
-  assert.equal(track.mediaStreamTrack, replacement);
-  assert.equal(track.previewUpdated, true);
-  assert.equal(previous.released, true);
-  assert.equal(stream.releasedTracks, false);
+test('verifies actual frames before swapping the publication in either direction',async()=>{
+  for(const [previousFacing,facingMode] of [['user','environment'],['environment','user']]){
+    let firstFrame;
+    const {run,previous,stream,calls}=setup({previousFacing,facingMode,frames:()=>new Promise(resolve=>{firstFrame=resolve;})});
+    const switching=run();
+    await Promise.resolve();
+    assert.deepEqual(calls,[]);
+    firstFrame();
+    await switching;
+    assert.deepEqual(calls,['unpublish old','publish new']);
+    assert.equal(previous.released,true);
+    assert.equal(stream.releasedTracks,false);
+  }
 });
 
-test('restores the initial camera when Android opens the wrong camera', async () => {
-  const {run, track, previous, stream} = setup({facingMode: 'user'});
-  await assert.rejects(run(), /unavailable/);
-  assert.equal(track.mediaStreamTrack, previous);
-  assert.equal(stream.releasedTracks, true);
-  assert.equal(previous.enabled, true);
+test('does not publish a black camera and restores the original capture on timeout',async()=>{
+  const {run,previous,stream,calls}=setup({timeout:5,frames:()=>new Promise(()=>{})});
+  await assert.rejects(run(),/timed out/);
+  assert.deepEqual(calls,[]);
+  assert.equal(previous.enabled,true);
+  assert.equal(stream.releasedTracks,true);
 });
 
-test('restores the initial camera after timeout and disposes late acquisitions', async () => {
-  let completeOpening;
-  const {run, track, previous, stream} = setup({
-    timeout: 5,
-    openCamera: capture => new Promise(resolve => { completeOpening = () => resolve(capture); })
-  });
-  await assert.rejects(run(), /timed out/);
-  assert.equal(track.mediaStreamTrack, previous);
-  assert.equal(previous.enabled, true);
-  completeOpening();
-  await Promise.resolve();
-  assert.equal(stream.releasedTracks, true);
+test('rolls back the camera publication when publishing the replacement fails',async()=>{
+  const {run,previous,stream,calls}=setup({publishNew:()=>Promise.reject(Error('publish failed'))});
+  await assert.rejects(run(),/publish failed/);
+  assert.deepEqual(calls,['unpublish old','publish new','restore old']);
+  assert.equal(previous.enabled,true);
+  assert.equal(stream.releasedTracks,true);
 });
 
-test('discards a capture after the room has closed', async () => {
-  const {run, track, previous, stream} = setup({isCurrent: () => false});
-  await run();
-  assert.equal(track.mediaStreamTrack, previous);
-  assert.equal(stream.releasedTracks, true);
-  assert.equal(previous.enabled, false);
+test('discards a late camera capture after the room closes',async()=>{
+  let complete;
+  const {run,close,previous,stream,calls}=setup({open:value=>new Promise(resolve=>{complete=()=>resolve(value);})});
+  const switching=run();
+  close();
+  complete();
+  await switching;
+  assert.deepEqual(calls,[]);
+  assert.equal(previous.enabled,false);
+  assert.equal(stream.releasedTracks,true);
 });
