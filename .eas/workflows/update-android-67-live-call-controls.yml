@@ -1,0 +1,13 @@
+name: Update Clipi Android 67 live call controls
+on:
+  workflow_dispatch: {}
+jobs:
+  publish_android:
+    name: Update the live policy links and call requests on Android 67
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+    params:
+      platform: android
+      channel: production
