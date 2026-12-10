@@ -2014,17 +2014,17 @@ export default function App(){
     return ()=>{active=false;clearTimeout(timer)};
   },[user?.uid,page,walletRequest]);
   const [identity,setIdentity]=useState(null),[numberError,setNumberError]=useState('');
-  async function numbers(op='read',number){
+  async function numbers(op='read',number,days){
     const who=auth().currentUser;
     if(!who)return;
     const token=await who.getIdToken();
-    const res=await fetch(MEDIA_ENDPOINT+'/account-number',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,number})});
+    const res=await fetch(MEDIA_ENDPOINT+'/account-number',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,number,days})});
     const data=await res.json();
     if(!res.ok)throw Error(appText(data.error)||appText('تعذر فتح متجر الأرقام'));
     if(auth().currentUser?.uid===who.uid){setIdentity({...data,uid:who.uid});setNumberError('')}
   }
   useEffect(()=>{if(user?.uid)numbers().catch(e=>setNumberError(uiError(e)));else setIdentity(null)},[user?.uid,page]);
-  const numberAction=(op,n)=>numbers(op,n).catch(e=>Alert.alert(appText('أرقام كليبي'),uiError(e)));
+  const numberAction=(op,n,days)=>numbers(op,n,days).catch(e=>Alert.alert(appText('أرقام كليبي'),uiError(e)));
 
   const [nameStyle,setNameStyle]=useState(defaultNameStyle);
   const [savingProfileEdit,setSavingProfileEdit]=useState(false);
