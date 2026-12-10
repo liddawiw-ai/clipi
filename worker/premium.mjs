@@ -1,7 +1,9 @@
-import {serviceCatalog,premiumItems,premiumItemDays,limitedOffer} from '../pi-web/premium-catalog.mjs';
+import {recordedEntrances} from './android-entrance-catalog.mjs';
+import {serviceCatalog,premiumItems as sharedPremiumItems,premiumItemDays,limitedOffer} from '../pi-web/premium-catalog.mjs';
 import {isAppOwner} from './app-owners.mjs';
 import {linkedPi,linkStore} from './pi-account-link.mjs';
 
+const premiumItems={...sharedPremiumItems,...recordedEntrances};
 const vip=serviceCatalog.find(p=>p.id==='vip');
 const week=vip.days*86400;
 const rentalSkus=[limitedOffer.id,...Object.keys(premiumItems)]
@@ -140,7 +142,7 @@ export async function premiumAccount(q,uid,input,env,json){
   }
   if(op==='premiumPrice'){
     if(!await isAppOwner(q,uid,env.CLIPI_OWNER_UID))return json({error:'غير مصرح'},403);
-    if(!Object.hasOwn(premiumItems,sku)||premiumItems[sku].limitedOnly||!Number.isSafeInteger(input.price)||input.price<1||input.price>1000000000000)
+    if(!Object.hasOwn(sharedPremiumItems,sku)||premiumItems[sku].limitedOnly||!Number.isSafeInteger(input.price)||input.price<1||input.price>1000000000000)
       return json({error:'سعر غير صالح'},400);
     await q('INSERT INTO premium_price(sku,price) VALUES(?,?) ON CONFLICT(sku) DO UPDATE SET price=excluded.price',sku,input.price).run();
     return json({saved:true});

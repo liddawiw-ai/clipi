@@ -1,3 +1,4 @@
+import {recordedEntrances,recordedEntrancePath} from './android-entrance-catalog.mjs';
 import {phoneProfileCommunity} from './phone-profile-community.mjs';
 import {boundedRequestText,RequestBodyTooLarge} from './http-safety.mjs';
 import {dailyLoginReward,interactiveBalance,moralSupportBalance} from './moral-support.mjs';
@@ -46,7 +47,10 @@ import {removeProfilePhoto} from './profile-photo-moderation.mjs';
 import {linkStore,linkedPi,linkedEmail} from './pi-account-link.mjs';
 import { piGifts } from './pi-gifts.mjs';
 
-const entranceAssets=new Set(Array.from(entranceFiles,entranceAsset));
+const entranceAssets=new Set([
+  ...Array.from(entranceFiles,entranceAsset),
+  ...Object.keys(recordedEntrances).flatMap(id=>['.mp3','.webp','-still.webp'].map(ext=>recordedEntrancePath(id+ext)))
+]);
 
 async function approvalKey(secret) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));

@@ -60,3 +60,5 @@ for(const file of entranceFiles)
 
 await cp('assets/royal-frames','dist/royal-frames',{recursive:true});
 await cp('assets/gift-scenes','dist/gift-scenes',{recursive:true});
+
+await cp('assets/android-entrances','dist/entrance-fx/android-v1',{recursive:true});

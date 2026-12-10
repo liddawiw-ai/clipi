@@ -1,3 +1,4 @@
+import {recordedEntrances} from './android-entrance-catalog.mjs';
 import {androidNumberLeaseTriggers} from './android-number-lease.mjs';
 import {profileCommunitySchema} from './phone-profile-community.mjs';
 import {moralSupportSchema,interactiveBalance,moralSupportBalance,sendMoralGift} from './moral-support.mjs';
@@ -267,7 +268,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     }
     const look=await premiumAppearance(q,user,env.CLIPI_OWNER_UID);
     const legacyRide=input.ride===true?1:Number.isInteger(input.ride)&&[0,1,2,3,4,6].includes(input.ride)?input.ride:0;
-    const ride=premiumItems[look.entrance]?.ride??legacyRide;
+    const ride=premiumItems[look.entrance]?.ride??(mobile?recordedEntrances[look.entrance]?.ride:undefined)??legacyRide;
     const entered=await q(`INSERT INTO room_member(room,uid,visit,name,frame,ride,joined,seen,seat)
       SELECT ?,?,?,?,?,?,?,?,CASE WHEN ? AND (
         EXISTS(SELECT 1 FROM room_lock WHERE room=? AND slot=0) OR

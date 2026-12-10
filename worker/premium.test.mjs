@@ -145,6 +145,12 @@ test('owner benefits use verified owner access and leave paid checkout open',asy
   assert.equal((await invoke('pi:configured','premiumQuote',{sku:'vip',price:100_000_000})).status,200);
   assert.equal((await invoke('pi:visitor','premiumEquip',ship)).status,403);
   assert.equal((await premiumAppearance(q,'pi:configured','pi:new-owner')).entrance,'');
+  for(const sku of ['legend-fury','inferno-dragon','royal-fire-tiger']){
+    assert.equal((await invoke('pi:visitor','premiumEquip',{sku})).status,403);
+    assert.equal((await invoke('pi:configured','premiumEquip',{sku})).status,200);
+    assert.equal((await premiumAppearance(q,'pi:configured',env.CLIPI_OWNER_UID)).entrance,sku);
+    assert.equal((await invoke('pi:configured','premiumQuote',{sku,price:1000000})).status,409);
+  }
 });
 
 
