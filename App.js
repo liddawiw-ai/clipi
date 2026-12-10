@@ -2010,7 +2010,13 @@ export default function App(){
     return ()=>sub.remove();
   },[]);
   const [user,setUser]=useState(null);
-  const {access:supervision,retry:retryAccess}=useSupervisorAccess(user?.uid,page,supportRequest);
+  const [homeReadyUid,setHomeReadyUid]=useState(null);
+  const homePending=Platform.OS==='android'&&page==='home'&&!!user?.uid&&homeReadyUid!==user.uid;
+  const settleHome=useCallback(()=>{
+    const uid=user?.uid;
+    if(uid&&auth().currentUser?.uid===uid)setHomeReadyUid(uid);
+  },[user?.uid]);
+  const {access:supervision,retry:retryAccess}=useSupervisorAccess(user?.uid,page,supportRequest,!homePending);
   const [verifiedAgencyOwner,setVerifiedAgencyOwner]=useState(null);
   const canOpenOwnerAgencies=Boolean(user?.uid&&(supervision?.manage||verifiedAgencyOwner===user.uid));
 
@@ -2068,7 +2074,10 @@ export default function App(){
       setIdentity({...data,uid:who.uid});setNumberError('');
     }
   }
-  useEffect(()=>{if(user?.uid)numbers().catch(e=>setNumberError(uiError(e)));else setIdentity(null)},[user?.uid,page]);
+  useEffect(()=>{
+    if(!user?.uid)setIdentity(null);
+    else if(!homePending)numbers().catch(e=>setNumberError(uiError(e)));
+  },[user?.uid,page,homePending]);
   const numberAction=(op,n,days)=>numbers(op,n,days).catch(e=>{
     if(op==='read')setNumberError(uiError(e));
     else Alert.alert(appText('أرقام كليبي'),uiError(e));
@@ -2205,6 +2214,7 @@ export default function App(){
   const myTags={...tags,language:tags.language||locale};
   useEffect(()=>{
     if(!user?.uid){setEvents([]);announced.current.clear();return}
+    if(homePending)return;
     let active=true,loading=false;
     async function refresh(){
       if(loading)return;loading=true;
@@ -2231,7 +2241,7 @@ export default function App(){
       }catch{}finally{loading=false}
     }
     refresh();const timer=setInterval(refresh,20000);return()=>{active=false;clearInterval(timer)};
-  },[user?.uid,eventRevision]);
+  },[user?.uid,eventRevision,homePending]);
   async function changeEvent(op,e,enabled){
     if(eventBusy.current)return;eventBusy.current=true;
     try{await mediaRequest('/account-number',{op,event:e.id,enabled});setEventRevision(v=>v+1)}
@@ -2350,6 +2360,7 @@ export default function App(){
       if(currentSessionUidRef.current!==u?.uid){
         itinerary.current={entries:[],index:-1,session:0};
         currentSessionUidRef.current=u?.uid;
+        setHomeReadyUid(null);
         setInitialShort(null);setShortAuthor(null);setMessagePeer(null);setReportComment(null);
         searchMemory.current={};
         leaveOpeningRoom();
@@ -2380,11 +2391,8 @@ export default function App(){
       if(u){
         // Account creation or SMS confirmation owns profile creation and navigation until it finishes.
         if(profileSetupRef.current)return;
-        // A signed-in viewer can start the local first clip while their profile loads.
         go(returnToWallet.current?'wallet':(pageRef.current==='profile'?'profile':accountLanding()));
         returnToWallet.current=false;
-        try{await loadAccountProfile(u,()=>active);}
-        catch(e){console.warn('Profile load failed',e.message)}
 
       }else{
         setConfirmation(null);setSmsCode('');setAvatar('👤');setBlockedUsers([]);
@@ -2398,8 +2406,22 @@ export default function App(){
     }
     return ()=>{active=false;unsub?.()};
   },[]);
+  const loadedProfile=useRef(null);
   useEffect(()=>{
-    if(!user?.uid)return;
+    if(!user?.uid){loadedProfile.current=null;return;}
+    if(homePending||loadedProfile.current===user.uid)return;
+    let active=true;
+    loadAccountProfile(user,()=>active).then(()=>{
+      if(active)loadedProfile.current=user.uid;
+    }).catch(error=>console.warn('Profile load failed',error.message));
+    return ()=>{active=false;};
+  },[user?.uid,homePending]);
+
+  // Room discovery only runs on screens that display its live directory.
+  const needsRoomDirectory=Platform.OS!=='android'||
+    ['rooms','clipiSearch','hostCenter','profileFamily','profileDetails','shortAuthor','profileClips'].includes(page);
+  useEffect(()=>{
+    if(!user?.uid||!needsRoomDirectory)return;
     setRooms([]);setRoomError('');
     let candidates=[],live=new Set(),liveTags={},mounted=true,pending=false;
     const display=()=>setRooms(candidates.filter(r=>r.id!==helpRoom.id&&r.status==='open'&&live.has(r.id)).map(r=>({...r,...liveTags[r.id],coverUrl:liveTags[r.id]?.cover?MEDIA_ENDPOINT+'/room-covers/'+encodeURIComponent(r.id)+'/'+liveTags[r.id].cover+'.jpg':null})));
@@ -2423,8 +2445,8 @@ export default function App(){
     const unsub=firestore().collection('rooms').orderBy('createdAt','desc').limit(50).onSnapshot(snapshot=>{
       candidates=snapshot.docs.map(d=>({id:d.id,...d.data()}));display();
     },e=>{setRooms([]);setRoomError('تعذر تحميل الغرف: '+e.message)});
-    return ()=>{mounted=false;clearInterval(interval);unsub()};
-  },[user?.uid]);
+    return ()=>{mounted=false;clearInterval(interval);unsub();};
+  },[user?.uid,needsRoomDirectory]);
   useEffect(()=>{
     if(!user?.uid){setBlockedUsers([]);return;}
     const unsub=firestore().collection('users').doc(user.uid).collection('blocked').onSnapshot(
@@ -2940,6 +2962,7 @@ export default function App(){
     action={{label:menu.back,onPress:back}} dock={nav()}><ActivityList key={page} audit={page==='adminDecisions'} request={mediaRequest} openVideo={playFoundVideo}/></HubScreen>;
   if(page==='home'&&user?.uid&&!PLAY_STORE_TEST&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={()=>setWelcomeSeen(user.uid)}/>;
   if(page==='home')return <RoomFailureBoundary key={user?.uid} label={appText('الفيديوهات')}><ShortVideoHome onSearch={()=>{searchMemory.current={};go('clipiSearch');}} roomLabels={menu} {...shortPlayerProps} canDeleteAsAppOwner={Platform.OS==='android'&&supervision?.manage===true} dock={nav()} initialId={initialShort} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
+    homePending={homePending} onHomeSettled={settleHome}
     onRooms={kind=>{setDiscoveryFilter(kind);setRoomSearch('');go('rooms');}}/></RoomFailureBoundary>;
   if(page==='reportShort')return <HelpCenter key={user.uid+'report'+initialShort} request={supportRequest} newId={Crypto.randomUUID} initialKind={reportComment?'comment':'video'} reportedComment={reportComment} initialSubject={reportComment?initialShort:MEDIA_ENDPOINT+'/#short='+initialShort} onBack={back}/>;
   const hostField=<View>
