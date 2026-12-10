@@ -103,29 +103,61 @@ async function piNumberAccount(q,uid,input,json,normalNumber){
   return json({number,balance,purchasedDiamonds:balance,owned:owned.map(item=>item.number),expiries,offers:await piNumberOffers(q)});
 }
 
+const validPublicNumber=number=>typeof number==='string'&&/^[1-9][0-9]{0,6}$/.test(number);
+const invalidPublicNumber=json=>json({error:'أدخل من خانة واحدة إلى 7 خانات، بدءًا من 1 إلى 9.'},400);
+
+async function selectOwnedNumber(q,uid,number){
+  return q(`INSERT INTO selected_number(uid,number)
+    SELECT uid,number FROM public_numbers WHERE uid=? AND number=?
+    ON CONFLICT(uid) DO UPDATE SET number=excluded.number RETURNING number`,uid,number).first();
+}
+
+async function selectManagedAndroidNumber(q,uid,id,standard){
+  if(id===standard){
+    await q(`INSERT OR IGNORE INTO pi_selected_number(uid,number)
+      SELECT s.uid,s.number FROM selected_number s JOIN public_numbers n ON n.uid=s.uid AND n.number=s.number
+      WHERE s.uid=? AND n.wallet_scope IS NOT 'phone'`,uid).run();
+    return selectOwnedNumber(q,uid,id);
+  }
+  if(isReservedNumber(id)||isReservedPiNumber(id)||offers.includes(id))return null;
+  return q(`INSERT INTO android_owner_number(uid,number) SELECT ?,?
+    WHERE NOT EXISTS(SELECT 1 FROM public_numbers WHERE number=?)
+      AND NOT EXISTS(SELECT 1 FROM android_number_lease WHERE number=?)
+      AND NOT EXISTS(SELECT 1 FROM pi_number_lease WHERE number=?)
+      AND NOT EXISTS(SELECT 1 FROM android_owner_number WHERE number=? AND uid<>?)
+    ON CONFLICT(uid) DO UPDATE SET number=excluded.number RETURNING number`,uid,id,id,id,id,id,uid).first();
+}
+
+const unavailablePublicNumber=json=>json({error:'المعرّف غير متاح. اختر رقمًا آخر.'},409);
+
+export async function manageUserPublicNumber(q,actor,input,json,androidOwner){
+  if(!androidOwner)return json({error:'غير مصرح'},403);
+  const {targetUid,number}=input;
+  if(typeof targetUid!=='string'||!targetUid.trim()||targetUid.length>128||
+    targetUid===actor||/^(pi:|clipi:)/.test(targetUid))return json({error:'طلب غير صالح'},400);
+  if(!validPublicNumber(number))return invalidPublicNumber(json);
+  const target=await q(`SELECT 1 WHERE EXISTS(SELECT 1 FROM public_numbers WHERE uid=? AND cost=0)
+    OR EXISTS(SELECT 1 FROM short_profile WHERE uid=?)`,targetUid,targetUid).first();
+  if(!target)return json({error:'الحساب غير موجود'},404);
+  const normal=await standardNumber(q,targetUid);
+  if(!normal)return json({error:'تعذّر تخصيص رقم الآن'},503);
+  const selected=await selectManagedAndroidNumber(q,targetUid,number,normal.number);
+  return selected?json({uid:targetUid,number:selected.number}):unavailablePublicNumber(json);
+}
+
 export async function account(q,uid,input,allowance,json,mobile=false,piStore=false,canChangeOwnerNumber=false){
   const changeOwnerNumber=input.op==='ownerChangePublicNumber';
   if(changeOwnerNumber&&(!mobile||!canChangeOwnerNumber))return json({error:'غير مصرح'},403);
-  if(changeOwnerNumber&&(typeof input.number!=='string'||!/^[1-9][0-9]{0,6}$/.test(input.number)))
-    return json({error:'أدخل من خانة واحدة إلى 7 خانات، بدءًا من 1 إلى 9.'},400);
+  if(changeOwnerNumber&&!validPublicNumber(input.number))return invalidPublicNumber(json);
   const now=Math.floor(Date.now()/1000);
   await releaseExpiredAndroidNumbers(q,now);
   if(input.op==='customNumberQuote')return mobile?quoteAndroidNumber(q,input.number,json):json({error:'غير مصرح'},403);
   const normal=await standardNumber(q,uid);
   if(!normal)return json({error:'تعذّر تخصيص رقم الآن'},503);
   if(piStore)return piNumberAccount(q,uid,input,json,normal.number);
-  const restoreStandard=changeOwnerNumber&&input.number===normal.number;
-  if(changeOwnerNumber&&!restoreStandard){
-    const id=input.number;
-    if(isReservedNumber(id)||isReservedPiNumber(id)||offers.includes(id))
-      return json({error:'المعرّف غير متاح. اختر رقمًا آخر.'},409);
-    const selected=await q(`INSERT INTO android_owner_number(uid,number) SELECT ?,?
-      WHERE NOT EXISTS(SELECT 1 FROM public_numbers WHERE number=?)
-        AND NOT EXISTS(SELECT 1 FROM android_number_lease WHERE number=?)
-        AND NOT EXISTS(SELECT 1 FROM pi_number_lease WHERE number=?)
-        AND NOT EXISTS(SELECT 1 FROM android_owner_number WHERE number=? AND uid<>?)
-      ON CONFLICT(uid) DO UPDATE SET number=excluded.number RETURNING number`,uid,id,id,id,id,id,uid).first();
-    if(!selected)return json({error:'المعرّف غير متاح. اختر رقمًا آخر.'},409);
+  if(changeOwnerNumber){
+    const selected=await selectManagedAndroidNumber(q,uid,input.number,normal.number);
+    if(!selected)return unavailablePublicNumber(json);
   }
   if(input.op==='buy'&&mobile){
     const declined=await buyAndroidNumber(q,uid,input,json,now);
@@ -141,10 +173,8 @@ export async function account(q,uid,input,allowance,json,mobile=false,piStore=fa
     const bought=await q('SELECT uid FROM public_numbers WHERE number=?',id).first();
     if(bought?.uid!==uid)return json({error:bought?'هذا الرقم مباع':'رصيد الماس غير كافٍ أو الرقم غير متاح'},409);
   }
-  if(input.op==='equip'||restoreStandard||(input.op==='buy'&&!mobile)){
-    const active=await q(`INSERT INTO selected_number(uid,number)
-      SELECT uid,number FROM public_numbers WHERE uid=? AND number=?
-      ON CONFLICT(uid) DO UPDATE SET number=excluded.number RETURNING number`,uid,input.number).first();
+  if(input.op==='equip'||(input.op==='buy'&&!mobile)){
+    const active=await selectOwnedNumber(q,uid,input.number);
     if(!active)return json({error:'الرقم غير مملوك للحساب'},403);
   }
   const active=await q('SELECT number FROM selected_number WHERE uid=?',uid).first();

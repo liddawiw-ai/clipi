@@ -39,7 +39,7 @@ import {shortAccount,receiveShort,serveShort,deleteShort} from './short-videos.m
 import {supportCase} from './support-case.mjs';
 import {accountCheckout,externalPayment} from './external-checkout.mjs';
 import {linkHostWallet,unlinkHostWallet,readWallet,readPiPurchaseHistory} from './diamond-wallet.mjs';
-import {account} from './identity.mjs';
+import {account,manageUserPublicNumber} from './identity.mjs';
 import {roomStore,roomControls,helpRoomId,helpRoomName} from './room-controls.mjs';
 import { piLogin,revokeAccountSessions } from './pi-login.mjs';
 import {removeProfilePhoto} from './profile-photo-moderation.mjs';
@@ -223,9 +223,11 @@ export default {
       const nativeOwnerAgency=env.PI_GIFTS_NETWORK==='mainnet'&&requestedPath==='/account-number'&&
         ['agencyList','agencyDetail','agencyCreate','agencyDelete','agencyEdit','agencyMemberAdd','agencyMemberRemove','agencyDecide'].includes(input?.op)&&
         nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID);
+      const changeUserNumber=input?.op==='ownerChangeUserPublicNumber';
       const androidNumberStore=env.PI_GIFTS_NETWORK==='mainnet'&&requestedPath==='/account-number'&&
-        ['read','buy','equip','customNumberQuote','ownerChangePublicNumber'].includes(input?.op)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID);
-      if(input?.op==='ownerChangePublicNumber'&&!androidNumberStore)return json({error:'غير مصرح'},403);
+        (changeUserNumber||['read','buy','equip','customNumberQuote','ownerChangePublicNumber'].includes(input?.op))&&
+        nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID);
+      if((changeUserNumber||input?.op==='ownerChangePublicNumber')&&!androidNumberStore)return json({error:'غير مصرح'},403);
       if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!nativeOwnerAgency&&!androidNumberStore&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await roomStore(env.PI_GIFTS_DB);
@@ -518,14 +520,15 @@ export default {
         const draft=await q('SELECT address FROM host_pi_wallet_draft WHERE uid=?',uid).first();
         return json({...wallet,...(moralBalance===null?{}:{moralBalance}),linkedPiUid,walletDraftAddress:draft?.address??null});
       }
-      if(!input||!['read','buy','equip','customNumberQuote','ownerChangePublicNumber'].includes(input.op))return json({error:'طلب غير صالح'},400);
       const q=qAccount;
+      if(changeUserNumber)return manageUserPublicNumber(q,uid,input,json,await isAppOwner(q,uid,env.CLIPI_OWNER_UID));
+      if(!input||!['read','buy','equip','customNumberQuote','ownerChangePublicNumber'].includes(input.op))return json({error:'طلب غير صالح'},400);
       const phoneNumbers=mobile||androidNumberStore;
       const androidOwner=androidNumberStore&&await isAppOwner(q,uid,env.CLIPI_OWNER_UID);
       const result=await account(q,uid,input,100+(env.CLIPI_OWNER_UID===uid?100000000:0),json,phoneNumbers,
         env.PI_GIFTS_NETWORK==='mainnet'&&!phoneNumbers,androidOwner);
       if(androidNumberStore&&result.ok)
-        return json({...await result.json(),canReviewPlayMarkets:androidOwner,canChangeOwnerNumber:androidOwner});
+        return json({...await result.json(),canReviewPlayMarkets:androidOwner,canChangeOwnerNumber:androidOwner,canChangeUserNumber:androidOwner});
       if(input.op!=='read'||!result.ok||env.PI_GIFTS_NETWORK!=='mainnet')return result;
       const owner=await q('SELECT 1 FROM clipi_app_owner WHERE uid=?',uid).first();
       if(!owner)return result;

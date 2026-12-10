@@ -377,12 +377,12 @@ test('Android owners can change only their public ID, including to one digit',as
     const claims=JSON.parse(Buffer.from(JSON.parse(body).idToken.split('.')[1],'base64url'));
     return Response.json({users:[{localId:claims.sub,createdAt:'1609459200000'}]});
   });
-  const post=async(uid,op,number,provider='password')=>{
+  const post=async(uid,op,number,provider='password',targetUid)=>{
     const claims={sub:uid,iss:'https://securetoken.google.com/'+project,aud:project,firebase:{sign_in_provider:provider}};
     const token='header.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.signature';
     const response=await worker.fetch(new Request('https://clipi.test/account-number',{
       method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify({op,number,uid:'member'})
+      body:JSON.stringify({op,number,uid:'member',targetUid,manage:true})
     }),env);
     return {status:response.status,...await response.json()};
   };
@@ -412,4 +412,27 @@ test('Android owners can change only their public ID, including to one digit',as
   assert.equal((await post('owner','read')).canChangeOwnerNumber,true);
   assert.equal((await q("SELECT uid FROM public_numbers WHERE number='9056366' AND cost=0").first()).uid,'owner');
   assert.equal((await post('member','read')).number,'7771209');
+
+  const changeOther=(actor,target,number,provider)=>post(actor,'ownerChangeUserPublicNumber',number,provider,target);
+  await q("INSERT INTO short_profile(uid,name,avatar) VALUES('member','Member','')").run();
+  await q("INSERT INTO short_follow(viewer,owner) VALUES('follower','member')").run();
+  await q("INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES('store:member','member',250,'member-tx')").run();
+  assert.equal((await post('owner','read')).canChangeUserNumber,true);
+  assert.equal((await post('member','read')).canChangeUserNumber,false);
+  assert.equal((await changeOther('member','owner','6')).status,403);
+  assert.equal((await changeOther('owner','member','6','custom')).status,403);
+  assert.equal((await changeOther('owner','pi:member','6')).status,400);
+  assert.equal((await changeOther('owner','missing','6')).status,404);
+  assert.equal((await changeOther('owner','member','581')).status,409);
+  assert.deepEqual(await changeOther('owner','member','6'),{status:200,uid:'member',number:'6'});
+  assert.deepEqual(await changeOther('owner','member','6'),{status:200,uid:'member',number:'6'});
+  assert.equal((await post('owner','read')).number,'9056366');
+  const member=await post('member','read');
+  assert.equal(member.number,'6');
+  assert.equal(member.balance,250);
+  assert.equal(member.canChangeUserNumber,false);
+  assert.equal((await q("SELECT owner FROM short_follow WHERE viewer='follower'").first()).owner,'member');
+  assert.equal((await shortAccount(q,'owner',{...search,query:'6'},json,true,true)).items[0].uid,'member');
+  assert.equal((await account(q,'member',{op:'read'},100,json,false,true)).number,'7771209');
+  assert.equal((await changeOther('other-owner','member','7771209')).number,'7771209');
 });
