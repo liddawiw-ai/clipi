@@ -15,11 +15,12 @@ function Person({p}){
   return <View style={s.row}>{p.avatar?.startsWith('data:image/')?<Image source={{uri:p.avatar}} style={s.photo}/>:<Text>{p.avatar||'👤'}</Text>}
     <CopyableId id={p.number} style={s.text}>{[p.name,p.number].filter(Boolean).join(' · ')||ui('مستخدم كليبي')}</CopyableId></View>;
 }
-export function useSupervisorAccess(uid,page,request){
+export function useSupervisorAccess(uid,page,request,enabled=true){
   const [status,setStatus]=useState(null),[tryAgain,retry]=useState(0);
   useEffect(()=>{
     let active=true,seq=0;
     if(!uid){setStatus(null);return}
+    if(!enabled)return;
     function refresh(){
       const key=++seq;
       request('supervisorAccess').then(data=>{if(active&&key===seq)setStatus({uid,...data})}).catch(()=>{if(active&&key===seq)setStatus({uid,failed:true})});
@@ -28,7 +29,7 @@ export function useSupervisorAccess(uid,page,request){
     const timer=['profile','accountSettings','supervisors'].includes(page)?setInterval(refresh,30000):null;
     const listener=AppState.addEventListener('change',state=>{if(state==='active')refresh()});
     return ()=>{active=false;clearInterval(timer);listener.remove()};
-  },[uid,page,request,tryAgain]);
+  },[uid,page,request,tryAgain,enabled]);
   return {access:status?.uid===uid?status:null,retry:()=>retry(i=>i+1)};
 }
 function useAction(){
