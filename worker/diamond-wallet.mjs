@@ -130,15 +130,20 @@ export function diamondBalance(mobile, storeOnly = false) {
   return `(SELECT COALESCE(SUM(p.diamonds-COALESCE(r.diamonds,0)),0)
     FROM diamond_purchase p LEFT JOIN native_purchase_reversal r ON r.payment=p.payment
     WHERE p.uid=? AND (${purchaseScope('p')})='${scope}' ${store})
-    - (SELECT COALESCE(SUM(cost),0) FROM (
-      SELECT g.sender,g.cost FROM paid_room_gift g WHERE (${giftWalletScope})='${scope}'
-      UNION ALL SELECT c.uid,c.cost FROM game_cosmetic_purchase c WHERE (${cosmeticScope})='${scope}'
-      ${mobile?`UNION ALL SELECT n.uid,n.cost FROM public_numbers n WHERE n.wallet_scope='phone'
-          AND NOT EXISTS(SELECT 1 FROM android_number_lease WHERE number=n.number)
-        UNION ALL SELECT uid,cost FROM android_number_lease
-        UNION ALL SELECT uid,diamonds FROM owner_diamond_deduction
-        UNION ALL SELECT uid,${storeOnly?'store_delta':'paid_delta'} FROM phone_diamond_balance_reset`:'UNION ALL SELECT uid,cost FROM pi_number_lease'}
-    ) WHERE sender=?)`;
+    - (SELECT
+      (SELECT COALESCE(SUM(g.cost),0) FROM paid_room_gift g
+        WHERE g.sender=account.uid AND (${giftWalletScope})='${scope}')
+      + (SELECT COALESCE(SUM(c.cost),0) FROM game_cosmetic_purchase c
+        WHERE c.uid=account.uid AND (${cosmeticScope})='${scope}')
+      ${mobile?`+ (SELECT COALESCE(SUM(n.cost),0) FROM public_numbers n
+        WHERE n.uid=account.uid AND n.wallet_scope='phone'
+          AND NOT EXISTS(SELECT 1 FROM android_number_lease WHERE number=n.number))
+      + (SELECT COALESCE(SUM(cost),0) FROM android_number_lease WHERE uid=account.uid)
+      + (SELECT COALESCE(SUM(diamonds),0) FROM owner_diamond_deduction WHERE uid=account.uid)
+      + (SELECT COALESCE(SUM(${storeOnly?'store_delta':'paid_delta'}),0)
+        FROM phone_diamond_balance_reset WHERE uid=account.uid)`
+      :'+ (SELECT COALESCE(SUM(cost),0) FROM pi_number_lease WHERE uid=account.uid)'}
+      FROM (SELECT ? AS uid) account)`;
 }
 export const paidBalance=diamondBalance(false);
 export const nativeGameBalance=diamondBalance(true,true);
