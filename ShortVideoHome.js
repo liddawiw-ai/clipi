@@ -314,7 +314,7 @@ export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],on
   },[profileClips,initialId,homeItems]);
   const playback=useShortPlayback(items[active]?.id,playable);
   const [settledClip,setSettledClip]=useState(null);
-  const preloadNext=playable&&settledClip===items[active]?.id;
+  const preloadNext=Platform.OS!=='android'&&playable&&settledClip===items[active]?.id;
   const latestItems=useRef(items);
   latestItems.current=items;
   const setActive=useCallback(index=>{

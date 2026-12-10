@@ -1,0 +1,13 @@
+name: Update Clipi Android 67 short video buffering
+on:
+  workflow_dispatch: {}
+jobs:
+  publish_android:
+    name: Improve short video loading and playback on Android 67
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+    params:
+      platform: android
+      channel: production

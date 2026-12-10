@@ -1,6 +1,7 @@
+import {shortBufferReady} from './short-playback.mjs';
 import {ui as appText} from './interface-language.mjs';
 import React, {useLayoutEffect, useImperativeHandle, useRef, useState} from 'react';
-import {AppState, Clipboard, Share, StyleSheet} from 'react-native';
+import {AppState, Clipboard, Platform, Share, StyleSheet} from 'react-native';
 import {VideoView, useVideoPlayer} from 'expo-video';
 import {launchImageLibraryAsync} from 'expo-image-picker';
 import * as FS from 'expo-file-system';
@@ -13,19 +14,29 @@ export function Player(props) {
 }
 
 function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurface = true, muted = true, playerRef, onPlayingChange, fit = 'cover'}) {
+  const bufferBeforePlay=Platform.OS==='android'&&!!clipId;
   const [rendered,setRendered]=useState(false),[playing,setPlaying]=useState(false);
   const player = useVideoPlayer(source, p => {
     p.loop = true;
     p.muted = true;
     p.volume = 0;
-    p.bufferOptions = {preferredForwardBufferDuration: 6, minBufferForPlayback: 0.5, maxBufferBytes: 6 * 1024 * 1024};
+    p.bufferOptions = bufferBeforePlay
+      ? {preferredForwardBufferDuration: 10, maxBufferBytes: 8 * 1024 * 1024, prioritizeTimeOverSizeThreshold: false}
+      : {preferredForwardBufferDuration: 6, minBufferForPlayback: 0.5, maxBufferBytes: 6 * 1024 * 1024};
   });
   useImperativeHandle(playerRef, () => player, [player]);
   const audio=useRef(null), latest=useRef(null);
   latest.current={muted,onPlayingChange};
   useLayoutEffect(() => {
     let foreground=AppState.currentState!=='background'&&AppState.currentState!=='inactive';
+    let refillTimer, waitingSince=null, hasPlayed=false;
+    function clearRefill(){
+      clearTimeout(refillTimer);
+      refillTimer=undefined;
+      waitingSince=null;
+    }
     function stop(){
+      clearRefill();
       player.muted=true;
       player.volume=0;
       player.pause();
@@ -37,6 +48,21 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
     }
     const control={stop,start(){
       if(!foreground||!playback.owns(control)){stop();return;}
+      if(!bufferBeforePlay){applyVolume();player.play();return;}
+      if(player.status==='error'){clearRefill();return;}
+      waitingSince??=Date.now();
+      if(player.status!=='readyToPlay'||!shortBufferReady({
+        buffered:player.bufferedPosition,position:player.currentTime,duration:player.duration,
+        waited:Date.now()-waitingSince,target:hasPlayed?2.5:1.75
+      })){
+        if(refillTimer==null)refillTimer=setTimeout(()=>{
+          refillTimer=undefined;
+          control.start();
+        },200);
+        return;
+      }
+      clearRefill();
+      hasPlayed=true;
       applyVolume();
       player.play();
     }};
@@ -46,7 +72,12 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
       setPlaying(isPlaying);latest.current.onPlayingChange?.(isPlaying);
     });
     const ready=player.addListener('statusChange',({status})=>{
-      if(status==='readyToPlay'&&playback.owns(control))control.start();
+      if(!playback.owns(control))return;
+      if(status==='readyToPlay')control.start();
+      else if(bufferBeforePlay&&status==='loading'){
+        player.pause();
+        control.start();
+      }else if(status==='error')clearRefill();
     });
     const life=AppState.addEventListener('change',state=>{
       foreground=state==='active';
@@ -57,11 +88,12 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
     setPlaying(false);latest.current.onPlayingChange?.(false);
     const detach=active?playback.attach(clipId??source,control):null;
     return ()=>{
+      clearRefill();
       changed.remove();ready.remove();life.remove();
       audio.current=null;
       detach?.();
     };
-  },[active,player,playback,clipId,source]);
+  },[active,player,playback,clipId,source,bufferBeforePlay]);
   useLayoutEffect(()=>{audio.current?.();},[muted]);
   if (!mountedSurface) return null;
   return <VideoView accessible={!!clipId} accessibilityLabel={clipId?appText('تشغيل الفيديو'):undefined} testID={clipId&&active&&rendered&&playing?'short-frame-'+clipId:undefined} onFirstFrameRender={()=>setRendered(true)} style={StyleSheet.absoluteFill} player={player} contentFit={fit} surfaceType="textureView" nativeControls={false}/>;

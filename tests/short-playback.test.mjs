@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createShortPlayback,stopShortPlayback} from '../short-playback.mjs';
+import {createShortPlayback,stopShortPlayback,shortBufferReady} from '../short-playback.mjs';
 
 test('a swipe or a route change silences the old player before a successor starts',()=>{
   const feed=createShortPlayback(),profile=createShortPlayback(),events=[];
@@ -21,4 +21,14 @@ test('a swipe or a route change silences the old player before a successor start
   assert.equal(events.at(-1),'play profile');
   profile.blur();
   assert.equal(events.at(-1),'stop profile');
+});
+
+test('Android requires buffered frames before starting or resuming a video',()=>{
+  const ready=options=>shortBufferReady({position:0,duration:20,waited:0,target:1.75,...options});
+  assert.equal(ready({buffered:0.5}),false);
+  assert.equal(ready({buffered:1.75}),true);
+  assert.equal(ready({buffered:7,position:6,target:2.5}),false);
+  assert.equal(ready({buffered:20,position:19.4,target:2.5}),true);
+  assert.equal(ready({buffered:0.7,waited:4500}),true);
+  assert.equal(ready({buffered:0,waited:10000}),false);
 });
