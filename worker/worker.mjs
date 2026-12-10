@@ -223,7 +223,9 @@ export default {
       const nativeOwnerAgency=env.PI_GIFTS_NETWORK==='mainnet'&&requestedPath==='/account-number'&&
         ['agencyList','agencyDetail','agencyCreate','agencyDelete','agencyEdit','agencyMemberAdd','agencyMemberRemove','agencyDecide'].includes(input?.op)&&
         nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!nativeOwnerAgency&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
+      const androidNumberStore=env.PI_GIFTS_NETWORK==='mainnet'&&requestedPath==='/account-number'&&
+        ['read','buy','equip'].includes(input?.op)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID);
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!nativeOwnerAgency&&!androidNumberStore&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await roomStore(env.PI_GIFTS_DB);
       if(nativeOwnerAgency&&!await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID))
@@ -516,7 +518,7 @@ export default {
       }
       if(!input||!['read','buy','equip'].includes(input.op))return json({error:'طلب غير صالح'},400);
       const q=qAccount;
-      const result=await account(q,uid,input,100+(env.CLIPI_OWNER_UID===uid?100000000:0),json,mobile);
+      const result=await account(q,uid,input,100+(env.CLIPI_OWNER_UID===uid?100000000:0),json,mobile||androidNumberStore);
       if(input.op!=='read'||!result.ok||env.PI_GIFTS_NETWORK!=='mainnet')return result;
       const owner=await q('SELECT 1 FROM clipi_app_owner WHERE uid=?',uid).first();
       if(!owner)return result;

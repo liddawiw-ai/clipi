@@ -21,7 +21,7 @@ test('two verified owner accounts share the email profile only after confirmatio
   const env={PI_GIFTS_NETWORK:'mainnet',PI_GIFTS_DB:db,PI_NETWORK_API_KEY:'fixture',PI_FIREBASE_SIGNER_EMAIL:'fixture@example.test',
     PI_FIREBASE_SIGNER_KEY:privateKey.export({type:'pkcs8',format:'pem'})};
   for(const [uid,n] of [['pi:original','1000100'],['email-author','1000101'],['pi:other','1000102'],['email-other','1000103']]){
-    sql.prepare('INSERT INTO public_numbers VALUES(?,?,0)').run(n,uid);
+    sql.prepare('INSERT INTO public_numbers(number,uid,cost) VALUES(?,?,0)').run(n,uid);
     sql.prepare('INSERT INTO clipi_app_owner VALUES(?)').run(uid);
   }
   sql.prepare('INSERT INTO selected_number VALUES(?,?)').run('email-author','8888');

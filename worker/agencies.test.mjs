@@ -12,7 +12,7 @@ test('agency directory, tenant permissions, monthly split snapshots and non-cash
   const q=await roomStore(db),owner='test-owner';
   const call=(uid,op,params={})=>agencyAccount(q,uid,owner,{op,...params},(body,status=200)=>({...body,status}));
   const members=['host','agent','unrelated'];
-  for(const [i,uid] of members.entries())await q('INSERT INTO public_numbers VALUES(?,?,0)',String(9000001+i),uid).run();
+  for(const [i,uid] of members.entries())await q('INSERT INTO public_numbers(number,uid,cost) VALUES(?,?,0)',String(9000001+i),uid).run();
   assert.equal((await call('public','agencyList')).agencies.length,0);
   assert.equal((await call('public','agencyCreate',{name:'A'})).status,403);
   const {id}=await call(owner,'agencyCreate',{name:'A',agentNumber:'9000002'});

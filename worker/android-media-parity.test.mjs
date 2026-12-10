@@ -224,3 +224,46 @@ test('only the Android app owner can replace a profile photo and clear its publi
     assert.equal(signedInProfile.avatar.stringValue,'replacement');
   }finally{sql.close();}
 });
+
+test('Android number purchases reserve one number and debit only the real phone diamond balance',async t=>{
+  const {db,sql}=fixture();
+  t.after(()=>sql.close());
+  const project='fixture';
+  const env={PI_GIFTS_DB:db,FIREBASE_PROJECT_ID:project,PI_GIFTS_NETWORK:'mainnet'};
+  const q=await roomStore(db);
+  const {diamondBalance}=await import('./diamond-wallet.mjs');
+  await q("INSERT INTO public_numbers(number,uid,cost) VALUES('1122334','previous-owner',0)").run();
+  for(const [payment,user,amount] of [['store:one','buyer',670],['pi-credit','buyer',500],['store:two','other',670]]){
+    await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)',payment,user,amount,payment).run();
+  }
+  t.mock.method(globalThis,'fetch',async(_url,{body})=>{
+    const claims=JSON.parse(Buffer.from(JSON.parse(body).idToken.split('.')[1],'base64url'));
+    return Response.json({users:[{localId:claims.sub,createdAt:'1609459200000'}]});
+  });
+  const request=async(uid,op,number)=>{
+    const claims={sub:uid,iss:'https://securetoken.google.com/'+project,aud:project,firebase:{sign_in_provider:'password'}};
+    const token='header.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.signature';
+    const response=await worker.fetch(new Request('https://clipi.test/account-number',{
+      method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify({op,number})
+    }),env);
+    return {status:response.status,...await response.json()};
+  };
+  const original=await request('buyer','read');
+  assert.equal(original.status,200);
+  assert.equal(original.offers.length,199);
+  assert.deepEqual([...new Set(original.offers.map(offer=>offer.cost))],[250,600,1250]);
+  assert.equal(original.balance,670);
+  assert.equal((await request('buyer','buy','7777777')).status,409);
+  assert.equal((await request('buyer','buy','1122334')).status,409);
+  const results=await Promise.all(['buyer','other'].map(uid=>request(uid,'buy','345678')));
+  assert.deepEqual(results.map(result=>result.status).sort(),[200,409]);
+  const winner=results[0].status===200?'buyer':'other';
+  const purchased=await request(winner,'buy','345678');
+  assert.equal(purchased.balance,420);
+  assert.equal(purchased.number,'345678');
+  assert.ok(!purchased.offers.some(offer=>offer.number==='345678'));
+  const standard=await q('SELECT number FROM public_numbers WHERE uid=? AND cost=0',winner).first();
+  assert.equal((await request(winner,'equip',standard.number)).number,standard.number);
+  assert.equal((await q('SELECT '+diamondBalance(false)+' AS balance','buyer','buyer').first()).balance,500);
+});

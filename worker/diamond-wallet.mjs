@@ -115,7 +115,8 @@ const legacyGiftScope = `CASE WHEN EXISTS(SELECT 1 FROM phone_gift_earnings e WH
 export const diamondSpendScopeMigrations = [
   ['paid_room_gift', `UPDATE paid_room_gift AS g SET wallet_scope=${legacyGiftScope} WHERE wallet_scope IS NULL`],
   ['game_cosmetic_purchase', `UPDATE game_cosmetic_purchase AS c SET wallet_scope=${legacyScope('c.uid')} WHERE wallet_scope IS NULL`],
-  ['audio_perk_order']
+  ['audio_perk_order'],
+  ['public_numbers']
 ];
 
 export const walletScope = mobile => mobile ? 'phone' : 'pi';
@@ -128,7 +129,8 @@ export function diamondBalance(mobile, storeOnly = false) {
     - (SELECT COALESCE(SUM(cost),0) FROM (
       SELECT g.sender,g.cost FROM paid_room_gift g WHERE (${giftWalletScope})='${scope}'
       UNION ALL SELECT c.uid,c.cost FROM game_cosmetic_purchase c WHERE (${cosmeticScope})='${scope}'
-      ${mobile?`UNION ALL SELECT uid,diamonds FROM owner_diamond_deduction
+      ${mobile?`UNION ALL SELECT uid,cost FROM public_numbers WHERE wallet_scope='phone'
+        UNION ALL SELECT uid,diamonds FROM owner_diamond_deduction
         UNION ALL SELECT uid,${storeOnly?'store_delta':'paid_delta'} FROM phone_diamond_balance_reset`:''}
     ) WHERE sender=?)`;
 }

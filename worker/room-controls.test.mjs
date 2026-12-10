@@ -206,7 +206,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     await act(recipient,'join');
     const first=await act('host','join');
     assert.equal(first.moralBalance,undefined);
-    await q('INSERT INTO public_numbers VALUES(?,?,0)','9056366','host').run();
+    await q('INSERT INTO public_numbers(number,uid,cost) VALUES(?,?,0)','9056366','host').run();
     await q("INSERT INTO clipi_app_owner VALUES('secondary-owner')").run();
     assert.equal((await act('host','poll',{},{})).moralBalance,undefined);
     assert.equal((await act('host','poll',{}, {...options,mobile:true})).moralBalance,undefined);

@@ -12,10 +12,10 @@ test('owner recharge binds the confirmed account and credits the live wallet onc
     for(const sql of [...walletSchema,appOwnerSchema,...ownerDiamondRechargeSchema])db.exec(sql);
     db.exec(`ALTER TABLE paid_room_gift ADD COLUMN wallet_scope TEXT;
       ALTER TABLE game_cosmetic_purchase ADD COLUMN wallet_scope TEXT;
-      CREATE TABLE public_numbers(number TEXT PRIMARY KEY,uid TEXT NOT NULL);
+      CREATE TABLE public_numbers(number TEXT PRIMARY KEY,uid TEXT NOT NULL,cost INTEGER NOT NULL,wallet_scope TEXT);
       CREATE TABLE short_profile(uid TEXT PRIMARY KEY,name TEXT);
       INSERT INTO clipi_app_owner VALUES('second-owner');
-      INSERT INTO public_numbers VALUES('1234567','host'),('2345678','other'),('3456789','pi:player');
+      INSERT INTO public_numbers(number,uid,cost) VALUES('1234567','host',0),('2345678','other',0),('3456789','pi:player',0);
       INSERT INTO short_profile VALUES('host','Host One');`);
     const q=(sql,...args)=>{
       const stmt=db.prepare(sql);

@@ -15,7 +15,7 @@ test('only an owner decision creates an agency and grants its applicant manageme
   const list=async uid=>(await call(uid,'agencyList')).data;
   const application={name:'Amman',requestKey:'host1-unique-request-key'};
   const decide=(uid,requestId,decision)=>call(uid,'agencyDecide',{requestId,decision});
-  await q('INSERT INTO public_numbers VALUES(?,?,0)','9040001','host1').run();
+  await q('INSERT INTO public_numbers(number,uid,cost) VALUES(?,?,0)','9040001','host1').run();
   await q('INSERT INTO clipi_app_admin(uid) VALUES(?)','admin').run();
   await q('INSERT INTO clipi_app_owner(uid) VALUES(?)','registered-owner').run();
   assert.equal((await list('host1')).canRequest,true);

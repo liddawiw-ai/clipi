@@ -10,7 +10,7 @@ test('verified owner number grants once, sandbox credits and game or gift retrie
   const q=await roomStore(db);let now=400000000;
   const api=(uid,op,more={})=>trialAccount(q,uid,'owner',{op,...more},(v,status=200)=>({...v,status}),now);
   assert.equal((await api('owner','trialRead')).owner,null);
-  await q('INSERT INTO public_numbers VALUES(?,?,0)','9056366','owner').run();
+  await q('INSERT INTO public_numbers(number,uid,cost) VALUES(?,?,0)','9056366','owner').run();
   assert.equal((await api('owner','trialRead')).owner,1000000);
   const gift={bucket:'owner',nonce:crypto.randomUUID(),gift:'وردة حمراء'};
   assert.equal((await api('guest','trialGift',gift)).status,403);assert.equal((await api('admin','trialRead',{number:'9056366'})).owner,null);

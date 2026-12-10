@@ -11,7 +11,7 @@ test('Pi and mobile supervisor assignment, scoped actions, auditable decisions a
   const owner='pi:owner',second='native-owner',mod='native-mod',reporter='pi:reporter',host='pi:host',other='pi:other';
   const env={CLIPI_OWNER_UID:owner,PI_GIFTS_DB:adapter,PI_GIFTS_NETWORK:'mainnet',FIREBASE_PROJECT_ID:'fixture',LIVEKIT_URL:'wss://example.test',LIVEKIT_API_KEY:'test',LIVEKIT_API_SECRET:'test'};
   q('INSERT INTO clipi_app_owner VALUES(?)',second).run();
-  q("INSERT INTO public_numbers VALUES('1000001',?,0),('1000002',?,0)",mod,second).run();
+  q("INSERT INTO public_numbers(number,uid,cost) VALUES('1000001',?,0),('1000002',?,0)",mod,second).run();
   const tokens=new Map([owner,second,mod,reporter,host,other,'anon'].map(uid=>[uid,'v.'+Buffer.from(JSON.stringify({sub:uid,aud:'fixture',iss:'https://securetoken.google.com/fixture',firebase:{sign_in_provider:uid.startsWith('pi:')?'custom':uid==='anon'?'anonymous':'google.com'}})).toString('base64url')+'.t']));
   const sessions=new Map(),disconnects=[];
   t.mock.method(globalThis,'fetch',async(url,opt)=>{
@@ -53,7 +53,7 @@ test('Pi and mobile supervisor assignment, scoped actions, auditable decisions a
   assert.equal((await account(mod,'supervisorAccess')).supervise,true);
   assert.equal((await account(mod,'supervisorRoster')).status,403);
   const moderated='test-managed-account';
-  q("INSERT INTO public_numbers VALUES('1000003',?,0)",moderated).run();
+  q("INSERT INTO public_numbers(number,uid,cost) VALUES('1000003',?,0)",moderated).run();
   const {supervisorAccount}=await import('./supervisors.mjs');
   const {isSuspended}=await import('./moderation.mjs');
   const action=(who,uid,fields)=>supervisorAccount(q,who,owner,{uid,op:'supervisorAccountAction',
