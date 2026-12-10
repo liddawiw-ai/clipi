@@ -361,3 +361,55 @@ test('Pi temporary numbers use only Pi diamonds and stay out of Android identity
   assert.equal((await pi('equip',offer.number)).status,403);
   assert.ok(!expired.offers.some(item=>item.number===offer.number));
 });
+
+test('Android owners can change only their public ID, including to one digit',async t=>{
+  const {db,sql,json}=fixture();
+  t.after(()=>sql.close());
+  const project='fixture';
+  const env={PI_GIFTS_DB:db,FIREBASE_PROJECT_ID:project,PI_GIFTS_NETWORK:'mainnet',CLIPI_OWNER_UID:'owner'};
+  const q=await roomStore(db);
+  await q("INSERT INTO clipi_app_owner(uid) VALUES('other-owner')").run();
+  await q("INSERT INTO public_numbers(number,uid,cost) VALUES('9056366','owner',0),('5557321','owner',80),('7771209','member',0)").run();
+  await q("INSERT INTO selected_number(uid,number) VALUES('owner','5557321')").run();
+  await q("INSERT INTO short_profile(uid,name,avatar) VALUES('owner','Clipi','')").run();
+  await q("INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES('store:owner','owner',670,'test')").run();
+  t.mock.method(globalThis,'fetch',async(_url,{body})=>{
+    const claims=JSON.parse(Buffer.from(JSON.parse(body).idToken.split('.')[1],'base64url'));
+    return Response.json({users:[{localId:claims.sub,createdAt:'1609459200000'}]});
+  });
+  const post=async(uid,op,number,provider='password')=>{
+    const claims={sub:uid,iss:'https://securetoken.google.com/'+project,aud:project,firebase:{sign_in_provider:provider}};
+    const token='header.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.signature';
+    const response=await worker.fetch(new Request('https://clipi.test/account-number',{
+      method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify({op,number,uid:'member'})
+    }),env);
+    return {status:response.status,...await response.json()};
+  };
+  const change=(uid,number,provider)=>post(uid,'ownerChangePublicNumber',number,provider);
+  assert.equal((await post('member','read')).canChangeOwnerNumber,false);
+  assert.equal((await change('member','4')).status,403);
+  assert.equal((await change('owner','4','custom')).status,403);
+  for(const invalid of ['0','04','12345678',4])assert.equal((await change('owner',invalid)).status,400);
+  assert.equal((await change('owner','7771209')).status,409);
+  assert.equal((await change('owner','777')).status,409);
+  const changed=await change('owner','4');
+  assert.equal(changed.status,200);
+  assert.equal(changed.number,'4');
+  assert.equal(changed.balance,670);
+  assert.equal(changed.canChangeOwnerNumber,true);
+  assert.equal((await change('other-owner','4')).status,409);
+  assert.equal((await change('owner','4')).number,'4');
+  const {shortAccount}=await import('./short-videos.mjs');
+  const search={op:'shortSearch',kind:'accounts',query:'4'};
+  assert.equal((await shortAccount(q,'member',search,json,true,true)).items[0].uid,'owner');
+  assert.deepEqual((await shortAccount(q,'member',search,json,true,false,true)).items,[]);
+  const {account}=await import('./identity.mjs');
+  assert.equal((await account(q,'owner',{op:'read'},100,json,false,true)).number,'5557321');
+  assert.equal((await change('owner','581')).number,'581');
+  assert.equal((await post('member','customNumberQuote','581')).status,409);
+  assert.equal((await change('owner','9056366')).number,'9056366');
+  assert.equal((await post('owner','read')).canChangeOwnerNumber,true);
+  assert.equal((await q("SELECT uid FROM public_numbers WHERE number='9056366' AND cost=0").first()).uid,'owner');
+  assert.equal((await post('member','read')).number,'7771209');
+});

@@ -48,6 +48,15 @@ const tables = [
   publicNumbersSchema,
   'CREATE UNIQUE INDEX IF NOT EXISTS one_standard_number ON public_numbers(uid) WHERE cost=0',
   'CREATE TABLE IF NOT EXISTS selected_number(uid TEXT PRIMARY KEY,number TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS android_owner_number(uid TEXT PRIMARY KEY NOT NULL,number TEXT NOT NULL UNIQUE)',
+  ...['INSERT','UPDATE'].map(event=>`CREATE TRIGGER IF NOT EXISTS android_owner_number_select_${event.toLowerCase()}
+    AFTER ${event} ON android_owner_number BEGIN
+      INSERT OR IGNORE INTO pi_selected_number(uid,number)
+        SELECT s.uid,s.number FROM selected_number s JOIN public_numbers n ON n.uid=s.uid AND n.number=s.number
+        WHERE s.uid=NEW.uid AND n.wallet_scope IS NOT 'phone';
+      INSERT INTO selected_number(uid,number) VALUES(NEW.uid,NEW.number)
+        ON CONFLICT(uid) DO UPDATE SET number=excluded.number;
+    END`),
   'CREATE TABLE IF NOT EXISTS audio_host_theme(uid TEXT PRIMARY KEY,theme TEXT NOT NULL,image TEXT)',
   'CREATE TABLE IF NOT EXISTS room_theme(room TEXT PRIMARY KEY,theme TEXT NOT NULL,image TEXT)',
   'CREATE TABLE IF NOT EXISTS room_policy (room TEXT PRIMARY KEY,pin TEXT NOT NULL DEFAULT \'\',locked INTEGER NOT NULL DEFAULT 0)',
