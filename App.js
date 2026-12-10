@@ -2014,7 +2014,9 @@ export default function App(){
     return ()=>{active=false;clearTimeout(timer)};
   },[user?.uid,page,walletRequest]);
   const [identity,setIdentity]=useState(null),[numberError,setNumberError]=useState('');
+  const ownerNumberRevision=useRef(0);
   async function numbers(op='read',number,days,cost,expectedUid){
+    const revision=ownerNumberRevision.current;
     const who=auth().currentUser;
     if(!who||expectedUid&&who.uid!==expectedUid){
       if(expectedUid)throw Error(appText('تغيّر الحساب. حاول مرة أخرى.'));
@@ -2034,7 +2036,13 @@ export default function App(){
         throw Error(appText('تعذر فتح متجر الأرقام'));
       return quote;
     }
-    setIdentity({...data,uid:who.uid});setNumberError('');
+    if(op==='ownerChangePublicNumber'){
+      if(data.number!==number)throw Error(appText('تعذّر تغيير المعرّف.'));
+      ownerNumberRevision.current++;
+    }
+    if(op==='ownerChangePublicNumber'||revision===ownerNumberRevision.current){
+      setIdentity({...data,uid:who.uid});setNumberError('');
+    }
   }
   useEffect(()=>{if(user?.uid)numbers().catch(e=>setNumberError(uiError(e)));else setIdentity(null)},[user?.uid,page]);
   const numberAction=(op,n,days)=>numbers(op,n,days).catch(e=>{
@@ -3146,7 +3154,9 @@ export default function App(){
   if(page==='profile'&&Platform.OS==='android')return <HubScreen title={menu.account}
     action={{label:menu.settings,onPress:()=>go('accountSettings')}} dock={nav()}>
     <AccountHub onPhoto={pickAccountPhoto} photoLabel={appText('اختيار صورة من الاستوديو')} name={name||user.displayName}
-      avatar={avatar} number={visibleNumber?.number||supervision?.number} socialProfile={socialProfile(user.uid)} copy={menu}/>
+      avatar={avatar} number={visibleNumber?.number||supervision?.number} socialProfile={socialProfile(user.uid)} copy={menu}
+      onChangeNumber={visibleNumber?.canChangeOwnerNumber===true?
+        number=>numbers('ownerChangePublicNumber',number,undefined,undefined,user.uid):undefined}/>
     <RoomFailureBoundary key={user.uid} label={appText('الشارات')}>
       <ProfileCommunity page="profileShowcase" request={supportRequest} uid={user.uid}/>
     </RoomFailureBoundary>

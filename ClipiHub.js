@@ -118,7 +118,54 @@ export function AccountPhoto({avatar,label,onPress,frame}){
   </TouchableOpacity>;
 }
 
-function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premium,nameStyle,children}){
+function OwnerNumberEditor({number,onChangeNumber}){
+  const [open,setOpen]=useState(false),[value,setValue]=useState('');
+  const [saving,setSaving]=useState(false),[error,setError]=useState('');
+  const savingRef=useRef(false);
+  const valid=/^[1-9][0-9]{0,6}$/.test(value)&&value!==number;
+  const title=appText('تغيير المعرّف');
+
+  async function save(){
+    if(savingRef.current||!valid)return;
+    savingRef.current=true;
+    setSaving(true);
+    setError('');
+    try{
+      await onChangeNumber(value);
+      setOpen(false);
+    }catch(failure){
+      setError(failure.message||appText('تعذّر تغيير المعرّف.'));
+    }finally{
+      savingRef.current=false;
+      setSaving(false);
+    }
+  }
+  if(!open)return <TouchableOpacity accessibilityRole="button" style={s.editNumberButton}
+    onPress={()=>{setValue(number||'');setError('');setOpen(true);}}>
+    <Text style={s.editNumberLabel}>{title}</Text>
+  </TouchableOpacity>;
+  return <View style={s.editNumberForm}>
+    <Text style={s.profileId}>{appText('أدخل من خانة واحدة إلى 7 خانات، بدءًا من 1 إلى 9.')}</Text>
+    <TextInput accessibilityLabel={appText('المعرّف الجديد')} style={s.editNumberInput}
+      value={value} editable={!saving} keyboardType="number-pad" selectTextOnFocus
+      onChangeText={text=>{
+        setValue(text.replace(/[٠-٩۰-۹]/g,digit=>String(digit.charCodeAt(0)&15)).replace(/[^0-9]/g,'').slice(0,7));
+        setError('');
+      }}/>
+    <View style={s.editNumberActions}>
+      <TouchableOpacity accessibilityRole="button" disabled={!valid||saving}
+        style={[s.editNumberButton,(!valid||saving)&&s.editNumberDisabled]} onPress={save}>
+        <Text style={s.editNumberLabel}>{appText('حفظ')}</Text>
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" disabled={saving} style={s.editNumberButton} onPress={()=>setOpen(false)}>
+        <Text style={s.editNumberLabel}>{appText('إلغاء')}</Text>
+      </TouchableOpacity>
+    </View>
+    {!!error&&<Text accessibilityRole="alert" style={s.profileId}>{error}</Text>}
+  </View>;
+}
+
+function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premium,nameStyle,onChangeNumber,children}){
   return <View style={s.account}><View pointerEvents="none" style={s.royalHalo}/><View pointerEvents="none" style={s.royalRing}/><View style={s.royalBrand}><Text style={s.royalCrown}>♛</Text><Text style={s.royalWordmark}>Clipi Live</Text></View>
     <View style={s.identity}>
       <View style={s.photoColumn}><AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel} frame={premium?.frame}/>{followAction}</View>
@@ -126,6 +173,7 @@ function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premiu
         <Text style={[s.profileName,nameStyle]} numberOfLines={2}>{name}</Text>
         {premium?.vip&&<Text style={s.followText}>{appText('الشارة الملكية')} · VIP</Text>}
         {(number!=null||onPhoto)&&<CopyableId id={number} style={s.profileId}>{appText('معرّف الحساب')} · {number??'…'}</CopyableId>}
+        {!!onChangeNumber&&<OwnerNumberEditor number={number} onChangeNumber={onChangeNumber}/>}
       </View>
     </View>
     {children}
@@ -197,8 +245,8 @@ function SocialAccountCard({socialProfile,labels,...identity}){
   </IdentityCard>;
 }
 
-export function AccountHub({children,onPhoto,photoLabel,name,avatar,number,balance,copy,shortcuts,settings,socialProfile,compactShortcuts=false,unit="💎"}) {
-  const identity={name,avatar,number,onPhoto,photoLabel:photoLabel||copy.photo};
+export function AccountHub({children,onPhoto,photoLabel,name,avatar,number,balance,copy,shortcuts,settings,socialProfile,onChangeNumber,compactShortcuts=false,unit="💎"}) {
+  const identity={name,avatar,number,onPhoto,photoLabel:photoLabel||copy.photo,onChangeNumber};
   return <>
     {socialProfile?<SocialAccountCard key={JSON.stringify([socialProfile.viewer,socialProfile.owner])}
       {...identity} labels={copy} socialProfile={socialProfile}/>:
@@ -232,6 +280,11 @@ const s = StyleSheet.create({
   socialValue:{color:'#F6D78A',fontSize:20,fontWeight:'800',textAlign:'center'},
   socialLabel:{color:'#F0E6FC',fontSize:14,textAlign:'center'},
   followAction:{minHeight:44,minWidth:52,alignItems:'center',justifyContent:'center',backgroundColor:'transparent'},
+  editNumberButton:{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:8},
+  editNumberLabel:{color:'#F8DC91',fontWeight:'700'},
+  editNumberForm:{gap:6},editNumberActions:{flexDirection:'row',flexWrap:'wrap',gap:8},
+  editNumberInput:{minHeight:44,paddingHorizontal:10,borderColor:'#D6C2E9',borderWidth:1,borderRadius:8,color:'#FFF6E0'},
+  editNumberDisabled:{opacity:.5},
   followText:{fontWeight:'700',color:'#F6D78A',textAlign:'center'},
   photoButton:{alignSelf:'center',position:'relative'},
   editBadge:{position:'absolute',bottom:-2,right:-2,width:23,height:23,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:theme.mint,borderWidth:2,borderColor:theme.paper},
