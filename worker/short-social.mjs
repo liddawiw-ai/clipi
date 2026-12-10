@@ -1,3 +1,4 @@
+import {piDisplayNumber} from './pi-number-store.mjs';
 import {validNameStyle} from '../pi-web/profile-name-style.mjs';
 const reactionIds = new Set(['heart','spark','clap']);
 const isJpeg = (s,limit) => typeof s==='string' && s.length<=limit && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(s);
@@ -53,7 +54,7 @@ const unresolved=`NOT (
 )`;
 
 // Use the same directed edges as profile totals and short-video follow actions.
-export async function profilePeople(q,viewer,input,json){
+export async function profilePeople(q,viewer,input,json,piNumbers=false){
   const owner=input.owner??viewer,after=input.after??'';
   if(typeof owner!=='string'||!owner||owner.length>128||typeof after!=='string'||after.length>128)
     return json({error:'طلب غير صالح'},400);
@@ -69,7 +70,7 @@ export async function profilePeople(q,viewer,input,json){
   const person=incoming?'f.viewer':'f.owner',account=incoming?'f.owner':'f.viewer';
   const mutual=input.kind==='friends'?'AND EXISTS(SELECT 1 FROM short_follow r WHERE r.viewer=f.owner AND r.owner=f.viewer)':'';
   const rows=await q(`SELECT ${person} AS uid,CASE WHEN ${person}='clipi:official' THEN 'clipi' ELSE p.name END AS name,
-    p.avatar,COALESCE(s.number,n.number) AS number FROM short_follow f
+    p.avatar,${piNumbers?piDisplayNumber(person):'COALESCE(s.number,n.number)'} AS number FROM short_follow f
     LEFT JOIN short_profile p ON p.uid=${person}
     LEFT JOIN selected_number s ON s.uid=${person}
     LEFT JOIN public_numbers n ON n.uid=${person} AND n.cost=0
@@ -78,7 +79,7 @@ export async function profilePeople(q,viewer,input,json){
   return json({people,next:rows.results.length>people.length?people.at(-1).uid:null});
 }
 
-export async function profileSocial(q,viewer,input,json) {
+export async function profileSocial(q,viewer,input,json,piNumbers=false) {
   const owner=input.owner??viewer;
   if(typeof owner!=='string'||!owner||owner.length>128)return json({error:'طلب غير صالح'},400);
   if(input.nameStyle!==undefined){
@@ -115,15 +116,18 @@ export async function profileSocial(q,viewer,input,json) {
     await saveShortProfile(q,viewer,input.profile);
     await setFollowing(q,viewer,owner,input.following);
   }
+  const displayedNumber=piNumbers?piDisplayNumber('subject.uid'):`COALESCE(
+    (SELECT number FROM selected_number WHERE uid=subject.uid),
+    (SELECT number FROM public_numbers WHERE uid=subject.uid AND cost=0))`;
   const state=await q(`SELECT
     (SELECT COUNT(*) FROM short_follow WHERE owner=?) AS followers,
     (SELECT COUNT(*) FROM short_follow WHERE viewer=?) AS followingCount,
     (SELECT COUNT(*) FROM short_follow a JOIN short_follow b ON b.viewer=a.owner AND b.owner=a.viewer
       WHERE a.viewer=?) AS friends,
     EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=?) AS following,
-    COALESCE((SELECT number FROM selected_number WHERE uid=?),
-      (SELECT number FROM public_numbers WHERE uid=? AND cost=0)) AS number, p.name AS displayName, ns.color, ns.fontSize
-    FROM (SELECT 1) LEFT JOIN short_profile p ON p.uid=? LEFT JOIN short_name_style ns ON ns.uid=?`,owner,owner,owner,viewer,owner,owner,owner,owner,owner).first();
+    ${displayedNumber} AS number, p.name AS displayName, ns.color, ns.fontSize
+    FROM (SELECT ? AS uid) subject LEFT JOIN short_profile p ON p.uid=subject.uid
+      LEFT JOIN short_name_style ns ON ns.uid=subject.uid`,owner,owner,owner,viewer,owner,owner).first();
   const relation=await q(`SELECT EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=?) AS reverse,
     EXISTS(SELECT 1 FROM short_friend_request WHERE sender=? AND recipient=?) AS incoming,
     EXISTS(SELECT 1 FROM short_friend_request WHERE sender=? AND recipient=?) AS outgoing`,owner,viewer,owner,viewer,viewer,owner).first();

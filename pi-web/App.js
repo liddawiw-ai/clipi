@@ -1344,11 +1344,11 @@ export default function App(){
     try{sessionStorage.setItem('clipi.welcome.user',user.uid)}catch{}
   }
   const [identity,setIdentity]=useState(null),[numberError,setNumberError]=useState('');
-  async function numbers(op='read',number){
+  async function numbers(op='read',number,days){
     const who=auth().currentUser;
     if(!who)return;
     const token=await who.getIdToken();
-    const res=await fetch(MEDIA_ENDPOINT+'/account-number',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,number})});
+    const res=await fetch(MEDIA_ENDPOINT+'/account-number',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,number,days})});
     const data=await res.json();
     if(data.code==='ACCOUNT_SUSPENDED'&&auth().currentUser?.uid===who.uid)setStoppedUid(who.uid);
     if(!res.ok)throw Error(ui(data.error)||ui("تعذر فتح متجر الأرقام"));
@@ -1365,7 +1365,7 @@ export default function App(){
     document.addEventListener('visibilitychange',refresh);
     return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh)};
   },[user?.uid]);
-  const numberAction=(op,n)=>numbers(op,n).catch(e=>Alert.alert(ui("أرقام كليبي"),uiError(e)));
+  const numberAction=(op,n,days)=>numbers(op,n,days).catch(e=>Alert.alert(ui("أرقام كليبي"),uiError(e)));
 
   const [name,setName]=useState(''),[phone,setPhone]=useState(''),[country,setCountry]=useState(0),[countriesOpen,setCountriesOpen]=useState(false),[accepted,setAccepted]=useState(false);
   const [confirmation,setConfirmation]=useState(null),[smsCode,setSmsCode]=useState(''),[busy,setBusy]=useState(false),[authError,setAuthError]=useState('');
