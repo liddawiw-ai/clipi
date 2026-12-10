@@ -1,0 +1,13 @@
+name: Update Clipi Android 66 progressive shorts
+on:
+  workflow_dispatch: {}
+jobs:
+  publish_android:
+    name: Stream the first short without a full download on Android 66
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+    params:
+      platform: android
+      channel: production

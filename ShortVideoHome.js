@@ -13,7 +13,7 @@ import {AccessibilityInfo,ActivityIndicator,FlatList,Image,Linking,Modal,PanResp
 import ShortCommentsSheet,{ShortAvatar} from './ShortCommentsSheet';
 import VideoTapSurface from './VideoTapSurface';
 import DeleteVideoDialog from './DeleteVideoDialog';
-import {Player,useLocalFirstShort,shareShort,shortVideoUrl,copyShortLink,saveShort,nonce} from './ShortMedia';
+import {Player,shareShort,shortVideoUrl,copyShortLink,saveShort,nonce} from './ShortMedia';
 import {RoomGiftSheet} from './RoomControls';
 
 const redHeart=require('./assets/actions/like-on.png');
@@ -58,7 +58,7 @@ function Panel({onClose,children,closeLabel='إغلاق',busy=false}){
     </View>
   </Modal>;
 }
-function Clip({item,isCurrent,downloadBeforePlayback,showDeleteButton,canDeleteAsAppOwner,onSettled,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}){
+function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}){
   const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState('');
   const playerRef=useRef(null);
   const [paused,setPaused]=useState(false);
@@ -114,8 +114,6 @@ function Clip({item,isCurrent,downloadBeforePlayback,showDeleteButton,canDeleteA
     }
   }
   const source=shortVideoUrl(endpoint,item.id);
-  const local=useLocalFirstShort(source,downloadBeforePlayback&&playable&&!item.photoCount);
-  const awaitingFirst=downloadBeforePlayback&&playable&&!item.photoCount&&!local.uri;
   const [slide,setSlide]=useState(0);
   const shareUrl=item.photoCount||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
   const api=(op,body={})=>request('/account-number',{op,clip:item.id,...body});
@@ -193,18 +191,11 @@ function Clip({item,isCurrent,downloadBeforePlayback,showDeleteButton,canDeleteA
     return ()=>{current=false;};
   },[dialog,item.id]);
   return <View style={s.fill}>
-    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<>{local.uri&&<Player playback={playback} clipId={item.id} source={local.uri} onPlayingChange={setPlaying} onPlaybackError={downloadBeforePlayback?local.fail:undefined} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={isCurrent&&playable&&!paused&&dialog!=='insights'} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>}<Overlay text={stats?.overlay}/></>}</View>
+    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<><Player playback={playback} clipId={item.id} source={source} onPlayingChange={setPlaying} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={isCurrent&&playable&&!paused&&dialog!=='insights'} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/><Overlay text={stats?.overlay}/></>}</View>
     {isCurrent&&!showing&&dialog!=='delete'&&<>
     <MusicPlayback source={musicSource(endpoint,stats?.music)} video={item.photoCount?null:playerRef}
       active={isCurrent&&playable&&!paused&&!muted&&dialog!=='insights'&&(!!item.photoCount||playing)}/>
-    {awaitingFirst&&<View pointerEvents="box-none" style={s.firstDownload} accessibilityLiveRegion="polite">
-      {local.error?<Button label={translate('إعادة المحاولة')} onPress={local.retry}/>:
-        <View pointerEvents="none" style={s.firstDownloadLabel}>
-          <ActivityIndicator color="#fff"/>
-          <Text style={s.label}>{translate('جارٍ تحميل الفيديوهات…')}{local.percent!=null?' '+local.percent+'%':''}</Text>
-        </View>}
-    </View>}
-    {!awaitingFirst&&!item.photoCount&&<VideoTapSurface clipId={item.id} paused={paused} playing={playing} onPlaybackPress={()=>setPaused(previous=>!previous)}
+    {!item.photoCount&&<VideoTapSurface clipId={item.id} paused={paused} playing={playing} onPlaybackPress={()=>setPaused(previous=>!previous)}
       playbackLabel={translate(paused?'استئناف الفيديو':'إيقاف الفيديو مؤقتًا')}
       onDoubleTap={confirm=>like(true,confirm)}/>}
     {(!item.photoCount||stats?.music)&&<SoundControl belowHeader {...{playerRef,muted,setMuted}}/>}
@@ -420,7 +411,7 @@ export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],on
       refreshing={refreshing} onRefresh={!paging.manual&&canRefresh?refresh:undefined}
       onScroll={e=>{if(!locked.current&&Platform.OS==='web')setActive(Math.max(0,Math.min(items.length-1,Math.round(e.nativeEvent.contentOffset.y/height))));}}
       scrollEventThrottle={32} onEndReached={more} onEndReachedThreshold={0.5}
-      renderItem={({item,index})=><View style={[{height},Platform.OS==='web'&&{scrollSnapAlign:'start'}]}>{(index===active||(preloadNext&&index===active+1))&&<Clip key={item.id} showDeleteButton={!fromProfile} canDeleteAsAppOwner={canDeleteAsAppOwner} onSettled={setSettledClip} onHide={hideFromFeed} isCurrent={index===active} downloadBeforePlayback={Platform.OS==='android'&&!fromProfile&&index===0} playback={playback} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}}/>}</View>}/>}
+      renderItem={({item,index})=><View style={[{height},Platform.OS==='web'&&{scrollSnapAlign:'start'}]}>{(index===active||(preloadNext&&index===active+1))&&<Clip key={item.id} showDeleteButton={!fromProfile} canDeleteAsAppOwner={canDeleteAsAppOwner} onSettled={setSettledClip} onHide={hideFromFeed} isCurrent={index===active} playback={playback} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}}/>}</View>}/>}
     {!fromProfile&&!viewMode&&viewer?.uid&&<OfficialFollow key={viewer.uid} {...{viewer,request,translate,onFollowChange}} onOpenProfile={()=>onAuthor(viewer.uid,viewer.name,items[active]?.id,true,viewer.avatar)} onError={setNotice}/>}
     {refreshing&&!viewMode&&<View pointerEvents="none" style={s.refreshStatus} accessibilityLiveRegion="polite">
       <ActivityIndicator color="#fff" size="small"/><Text style={{color:'#fff'}}>{translate('جارٍ تحميل الفيديوهات…')}</Text>
@@ -453,8 +444,6 @@ export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],on
 export {default as ShortUpload} from './PostComposer';
 
 const s=StyleSheet.create({
-  firstDownload:{...StyleSheet.absoluteFillObject,justifyContent:'center',alignItems:'center'},
-  firstDownloadLabel:{flexDirection:'row',alignItems:'center',gap:8,padding:12,backgroundColor:'#172023',borderRadius:16},
   refreshStatus:{position:'absolute',top:74,alignSelf:'center',flexDirection:'row',alignItems:'center',gap:8,paddingVertical:7,paddingHorizontal:14,borderRadius:16,backgroundColor:'#172023',zIndex:4},
   back:{position:'absolute',top:12,left:8,width:48,height:48,alignItems:'center',justifyContent:'center'},
   backIcon:{color:'white',fontSize:38,lineHeight:42,textShadowColor:'#151515',textShadowRadius:4},
