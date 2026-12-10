@@ -362,6 +362,60 @@ test('Pi temporary numbers use only Pi diamonds and stay out of Android identity
   assert.ok(!expired.offers.some(item=>item.number===offer.number));
 });
 
+test('custom Pi numbers use the quoted price, reserve the ID once and never spend phone diamonds',async t=>{
+  const {db,sql,json}=fixture();
+  t.after(()=>sql.close());
+  const q=await roomStore(db);
+  const {account}=await import('./identity.mjs');
+  const uid='pi:buyer';
+  const pi=(op,fields={})=>account(q,uid,{op,...fields},100,json,false,true);
+  const android=(op,fields={})=>account(q,uid,{op,...fields},100,json,true);
+  await q("INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES('store:phone',?,6000,'phone-tx')",uid).run();
+  const original=await android('read');
+  const {quote}=await pi('customNumberQuote',{number:'246'});
+  assert.deepEqual(quote,{number:'246',cost:5000,days:7});
+  const purchase={...quote,custom:true};
+  assert.equal((await pi('buy',purchase)).status,409);
+  await q("INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES('pi-payment',?,6000,'pi-tx')",uid).run();
+  assert.equal((await pi('buy',{...purchase,cost:10})).status,409);
+  assert.equal((await pi('buy',purchase)).number,'246');
+  assert.equal((await pi('buy',purchase)).balance,1000);
+  assert.equal((await pi('customNumberQuote',{number:'246'})).status,409);
+  assert.equal((await android('buy',purchase)).status,409);
+  assert.equal((await android('read')).number,original.number);
+  assert.equal((await android('read')).balance,6000);
+});
+
+test('only the verified Pi app owner can rename a public ID without changing Android identity',async t=>{
+  const {db,sql}=fixture();
+  t.after(()=>sql.close());
+  const env={PI_GIFTS_DB:db,FIREBASE_PROJECT_ID:'fixture',PI_GIFTS_NETWORK:'mainnet',CLIPI_OWNER_UID:'pi:owner'};
+  const q=await roomStore(db);
+  await q("INSERT INTO public_numbers(number,uid,cost) VALUES('9056366','pi:owner',0),('7654132','pi:member',0)").run();
+  t.mock.method(globalThis,'fetch',async(_url,{body})=>{
+    const claims=JSON.parse(Buffer.from(JSON.parse(body).idToken.split('.')[1],'base64url'));
+    return Response.json({users:[{localId:claims.sub,createdAt:'1609459200000'}]});
+  });
+  async function post(actor,input){
+    const claims={sub:actor,firebase:{sign_in_provider:'custom'}};
+    const token='header.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.signature';
+    const response=await worker.fetch(new Request('https://clipi.test/account-number',{
+      method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(input)
+    }),env);
+    return {status:response.status,...await response.json()};
+  }
+  const edit={op:'piOwnerChangePublicNumber',uid:'pi:member',number:'4'};
+  assert.equal((await post('pi:member',edit)).status,403);
+  assert.equal((await post('pi:owner',edit)).number,'4');
+  assert.equal((await post('pi:member',{op:'read'})).number,'4');
+  assert.equal((await post('pi:owner',{...edit,uid:'pi:owner'})).status,409);
+  assert.equal((await post('pi:owner',{...edit,number:'5',uid:'pi:owner'})).number,'5');
+  assert.equal((await post('pi:owner',{op:'supervisorAccess'})).manage,true);
+  assert.equal((await q("SELECT number FROM public_numbers WHERE uid='pi:member' AND cost=0").first()).number,'7654132');
+  assert.equal((await post('pi:member',{op:'piFamily',action:'family'})).memberLimit,50);
+  assert.equal((await post('pi:member',{op:'piFamily',action:'momentDelete'})).status,403);
+});
+
 test('Android owners can change only their public ID, including to one digit',async t=>{
   const {db,sql,json}=fixture();
   t.after(()=>sql.close());

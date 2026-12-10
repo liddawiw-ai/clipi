@@ -39,7 +39,7 @@ import {shortAccount,receiveShort,serveShort,deleteShort} from './short-videos.m
 import {supportCase} from './support-case.mjs';
 import {accountCheckout,externalPayment} from './external-checkout.mjs';
 import {linkHostWallet,unlinkHostWallet,readWallet,readPiPurchaseHistory} from './diamond-wallet.mjs';
-import {account} from './identity.mjs';
+import {account,changePiPublicNumber} from './identity.mjs';
 import {roomStore,roomControls,helpRoomId,helpRoomName} from './room-controls.mjs';
 import { piLogin,revokeAccountSessions } from './pi-login.mjs';
 import {removeProfilePhoto} from './profile-photo-moderation.mjs';
@@ -245,7 +245,12 @@ export default {
         return json({...await result.json(),number:selected?.number||standard?.number,rechargeAgent:await hasRechargeAgentAccess(qAccount,uid)});
       }
       if(input?.op==='ownerRemoveProfilePhoto')
-        return mobile?removeProfilePhoto(qAccount,uid,input,json,env):json({error:'غير مصرح'},403);
+        return mobile||env.PI_GIFTS_NETWORK==='mainnet'?removeProfilePhoto(qAccount,uid,input,json,env):json({error:'غير مصرح'},403);
+      if(input?.op==='piOwnerChangePublicNumber'){
+        if(mobile||env.PI_GIFTS_NETWORK!=='mainnet'||!await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID))
+          return json({error:'غير مصرح'},403);
+        return changePiPublicNumber(qAccount,input,json);
+      }
       if(['supervisorAccountState','supervisorAccountAction'].includes(input?.op)){
         if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))return json({error:'غير مصرح'},403);
         const result=await supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
@@ -376,6 +381,11 @@ export default {
       }
       if(typeof input?.op==='string'&&input.op.startsWith('table'))return profileTables(qAccount,uid,input,json,mobile);
       if(typeof input?.op==='string'&&input.op.startsWith('trial'))return trialAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+      if(input?.op==='piFamily'){
+        if(mobile||env.PI_GIFTS_NETWORK!=='mainnet'||!['family','familyCreate','familyJoin','familyDecision','familyLeave','familyNotice'].includes(input.action))
+          return json({error:'خيار غير متاح'},403);
+        return phoneProfileCommunity(qAccount,uid,input,json,Date.now(),true);
+      }
       if(input?.op==='phoneProfileCommunity'){
         if(!mobile)return json({error:'خيار غير متاح'},403);
         if(input.action==='momentPost'&&await hasLimit(qAccount,uid,'limitComment',env.CLIPI_OWNER_UID))

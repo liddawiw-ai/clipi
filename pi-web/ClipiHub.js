@@ -7,6 +7,7 @@ import {HostLevels} from './RoomHostCard';
 import {theme} from './ClipiTheme';
 import {FeedIcon} from './FeedControls';
 import GoldFrame from './GoldFrame';
+import CopyableId from './CopyableId';
 import React,{useEffect,useRef,useState} from 'react';
 import {Image, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 
@@ -109,7 +110,7 @@ export function AccountPhoto({avatar,label,onPress}){
   </TouchableOpacity>;
 }
 
-function IdentityCard({name,nameStyle,avatar,number,onPhoto,photoLabel,followAction,premium,children}){
+function IdentityCard({name,nameStyle,avatar,number,numberActions,onPhoto,photoLabel,followAction,premium,children}){
   const photo=<AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel}/>;
   return <View style={s.account}><View pointerEvents="none" style={s.royalHalo}/><View pointerEvents="none" style={s.royalRing}/><View style={s.royalBrand}><Text style={s.royalCrown}>♛</Text><View style={{alignItems:"center"}}><Text style={s.royalWordmark}>clipi</Text><Text style={s.royalSubtitle}>Live &amp; Clips</Text></View></View>
     <View style={s.identity}>
@@ -121,7 +122,8 @@ function IdentityCard({name,nameStyle,avatar,number,onPhoto,photoLabel,followAct
       <View style={{flex:1}}>
         <Text style={[s.profileName,nameStyle]} numberOfLines={2}>{name}</Text>
         {premium?.vip&&<span className="clipi-vip-badge">{appText('الشارة الملكية')} · VIP</span>}
-        {(number!=null||onPhoto)&&<Text style={s.profileId}>{appText('معرّف الحساب')} · {number??'…'}</Text>}
+        {(number!=null||onPhoto)&&<CopyableId key={number??''} value={number} textStyle={s.profileId}/>}
+        {numberActions}
       </View>
     </View>
     {children}
@@ -203,8 +205,8 @@ function SocialAccountCard({socialProfile,labels,...identity}){
   </IdentityCard>;
 }
 
-export function AccountHub({children,onPhoto,photoLabel,name,avatar,number,balance,copy,shortcuts,settings,socialProfile,compactShortcuts=false,unit="💎"}) {
-  const identity={name,avatar,number,onPhoto,photoLabel:photoLabel||copy.photo};
+export function AccountHub({children,onPhoto,photoLabel,name,avatar,number,numberActions,balance,copy,shortcuts,settings,socialProfile,compactShortcuts=false,unit="💎"}) {
+  const identity={name,avatar,number,numberActions,onPhoto,photoLabel:photoLabel||copy.photo};
   return <>
     {socialProfile?<SocialAccountCard key={JSON.stringify([socialProfile.viewer,socialProfile.owner])}
       {...identity} labels={copy} socialProfile={socialProfile}/>:

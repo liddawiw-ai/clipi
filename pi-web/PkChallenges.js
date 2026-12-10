@@ -3,7 +3,7 @@ import {RoomAction} from './RoomControls';
 import PkHostPicker from './PkHostPicker';
 import {ui} from './interface-language.mjs';
 
-export default function PkChallenges({act,uid,count=0,activePk}){
+export default function PkChallenges({act,uid,count=0,activePk,onOpenChange}){
  const [open,setOpen]=useState(false),[data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const anchor=useRef(null),action=useRef(act),lock=useRef(false),revision=useRef(0),alive=useRef(true);
  const portraits=useRef(new Map());
@@ -21,6 +21,10 @@ export default function PkChallenges({act,uid,count=0,activePk}){
  }
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;revision.current++}},[]);
  useEffect(()=>{started(activePk?.id)},[activePk?.id]);
+ useEffect(()=>{
+  onOpenChange?.(open);
+  return ()=>onOpenChange?.(false);
+ },[open,onOpenChange]);
  async function command(op,extra={}){
   if(lock.current)return;
   const read=op==='pkList',seq=++revision.current;

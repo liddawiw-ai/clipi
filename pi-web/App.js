@@ -1,5 +1,8 @@
 import {useMicrophoneRecovery} from './room-microphone';
 import {keepScreenAwake} from './screen-wake-lock.mjs';
+import CopyableId from './CopyableId';
+import FamilyScreen from './FamilyScreen';
+import OwnerProfileActions from './OwnerProfileActions';
 import {nameColors,nameSizes,validNameStyle,defaultNameStyle} from './profile-name-style.mjs';
 import DirectMessages from './DirectMessages';
 import {GamePlayerMic} from './RoomGameLayout';
@@ -473,6 +476,7 @@ const mediaStyles=StyleSheet.create({
 
 function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHostProfile,userId,username,avatar,equipped,diamonds,onExit,onMinimize,onWallet,minimized}){
   const [chatVisible,setChatVisible]=useState(true);
+  const [pkPickerOpen,setPkPickerOpen]=useState(false);
   const [micStageHeight,setMicStageHeight]=useState(0);
   const {height:roomViewport}=useWindowDimensions();
   const audio=room.type==='audio';
@@ -1035,7 +1039,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     <View style={S.hostSettingsShade}><View style={S.hostSettingsPanel}>
       <Text style={S.title}>{ui("مشاركة الغرفة")}</Text>
       <Text style={S.muted}>{ui(room.type==='video'?'معرّف البث':'معرّف الغرفة')}</Text>
-      <Text selectable style={S.muted}>{publicRoomNumber===null?appText('جارٍ تحميل الرقم…'):publicRoomNumber||appText('الرقم غير متاح حاليًا')}</Text>
+      {publicRoomNumber?<CopyableId key={publicRoomNumber} value={publicRoomNumber} textStyle={S.muted}/>:
+        <Text style={S.muted}>{publicRoomNumber===null?appText('جارٍ تحميل الرقم…'):appText('الرقم غير متاح حاليًا')}</Text>}
       <TextInput ref={shareInput} accessibilityLabel={ui("رابط دعوة الغرفة")} value={inviteUrl}
         editable={false} selectTextOnFocus style={[S.input,{textAlign:'left',writingDirection:'ltr'}]}/>
       {!!shareStatus&&<Text accessibilityLiveRegion="polite" style={S.muted}>{shareStatus}</Text>}
@@ -1177,7 +1182,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       {!!giftIssue&&<Text accessibilityLiveRegion="polite" style={S.white}>{giftIssue}</Text>}
     </RoomGiftSheet>
     {!!giftNotice&&<Text accessibilityLiveRegion="polite" style={S.gold}>{giftNotice}</Text>}
-    <RoomTermsNotice video={!audio} onRead={openRoomPolicy} obscured={keyboardOn||minimized}/>
+    <RoomTermsNotice video={!audio} onRead={openRoomPolicy} obscured={keyboardOn||minimized||pkPickerOpen}/>
     <View style={[S.roomBottom,!audio&&S.videoChrome]}>
       {!audio&&!keyboardOn&&!minimized&&canApprove&&activeVideoGuest&&<View style={S.roomSeatAction}>
         <Small title={ui('إدارة الضيف')} onPress={()=>setRoomMenu('guest')}/>
@@ -1204,7 +1209,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         </View>
         {!keyboardOn&&<>
           {canChangeRoomType&&<RoomAction icon="🎮" label={appText('نوع الغرفة')} active={!!roomGame} onPress={()=>setRoomMenu('roomGames')}/>}
-          {!audio&&isHost&&<PkChallenges act={membership.act} uid={userId} count={membership.pkInvitationCount} activePk={pk}/>}
+          {!audio&&isHost&&<PkChallenges act={membership.act} uid={userId} count={membership.pkInvitationCount} activePk={pk} onOpenChange={setPkPickerOpen}/>}
           {canApprove&&<RoomAction icon="👥" label={broadcast.invite} onPress={()=>setRoomMenu('friends')}/>}
           <RoomAction icon="▦" label={ui("إعدادات الغرفة")} onPress={()=>setRoomMenu('settings')}/>
           <RoomAction icon={speakerMuted?'🔇':'🔊'} label={speakerMuted?ui("تشغيل سماعة الغرفة"):ui("كتم سماعة الغرفة")}
@@ -1346,14 +1351,15 @@ export default function App(){
     try{sessionStorage.setItem('clipi.welcome.user',user.uid)}catch{}
   }
   const [identity,setIdentity]=useState(null),[numberError,setNumberError]=useState('');
-  async function numbers(op='read',number,days){
+  async function numbers(op='read',number,days,cost){
     const who=auth().currentUser;
     if(!who)return;
     const token=await who.getIdToken();
-    const res=await fetch(MEDIA_ENDPOINT+'/account-number',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,number,days})});
+    const res=await fetch(MEDIA_ENDPOINT+'/account-number',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,number,days,cost,custom:cost!==undefined})});
     const data=await res.json();
     if(data.code==='ACCOUNT_SUSPENDED'&&auth().currentUser?.uid===who.uid)setStoppedUid(who.uid);
     if(!res.ok)throw Error(ui(data.error)||ui("تعذر فتح متجر الأرقام"));
+    if(op==='customNumberQuote')return data.quote;
     if(auth().currentUser?.uid===who.uid)setStoppedUid(null);
     if(auth().currentUser?.uid===who.uid){setIdentity({...data,uid:who.uid});setNumberError('')}
   }
@@ -1367,7 +1373,7 @@ export default function App(){
     document.addEventListener('visibilitychange',refresh);
     return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh)};
   },[user?.uid]);
-  const numberAction=(op,n,days)=>numbers(op,n,days).catch(e=>Alert.alert(ui("أرقام كليبي"),uiError(e)));
+  const numberAction=(op,n,days,cost)=>numbers(op,n,days,cost).catch(e=>Alert.alert(ui("أرقام كليبي"),uiError(e)));
 
   const [name,setName]=useState(''),[phone,setPhone]=useState(''),[country,setCountry]=useState(0),[countriesOpen,setCountriesOpen]=useState(false),[accepted,setAccepted]=useState(false);
   const [confirmation,setConfirmation]=useState(null),[smsCode,setSmsCode]=useState(''),[busy,setBusy]=useState(false),[authError,setAuthError]=useState('');
@@ -2195,7 +2201,12 @@ export default function App(){
       else showPage(dmOrigin.current);
     }}/>;
   if(page==='shortAuthor' && shortAuthor)return <HubScreen title={shortAuthor.name} action={{label:ui('رجوع'),onPress:backFromListedProfile}} dock={nav()}>
-    <AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>
+    <AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}
+      numberActions={supervision?.manage&&shortAuthor.uid!=='clipi:official'&&<OwnerProfileActions key={shortAuthor.uid} uid={shortAuthor.uid} request={mediaRequest}
+      onNumberChanged={onFollowChange} onPhotoRemoved={()=>{
+        setShortAuthor(current=>current?.uid===shortAuthor.uid?{...current,avatar:'👤'}:current);
+        onFollowChange();
+      }}/>}/>
     <ProfileShorts playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid} translate={ui}/>
   </HubScreen>;
   if(page==='premiumGift'&&supervision?.manage)return <HubScreen title={ui('إهداء امتياز')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
@@ -2207,14 +2218,22 @@ export default function App(){
   </HubScreen>;
   if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><ProfileGames invitation={tableInvite} onDismissInvitation={dismissTableInvite} key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
   if(page==='agencies')return <HubScreen title={menu.agencies} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><AgencyScreen key={user.uid} request={mediaRequest}/></HubScreen>;
+  if(page==='family')return <HubScreen title={ui('عائلتي')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
+    <FamilyScreen key={user.uid} request={mediaRequest} rooms={rooms.filter(room=>!blockedUsers.includes(room.ownerUid))} onEnter={enterRoom}/>
+  </HubScreen>;
   if(page==='profile')return <HubScreen title={menu.account} backAction={profileTrail.current.length?{label:menu.back,onPress:backFromListedProfile}:null}
     action={{label:menu.settings,onPress:()=>go('accountSettings')}} dock={nav()}>
     <AccountHub onPhoto={pickAccountPhoto} photoLabel={ui("اختيار صورة من الاستوديو")} name={name||user?.displayName||ui('مستخدم')} avatar={avatar} number={visibleNumber?.number}
       socialProfile={socialProfile(user.uid)} copy={menu}
+      numberActions={supervision?.manage&&<OwnerProfileActions key={user.uid} uid={user.uid} request={mediaRequest} onNumberChanged={({number})=>{
+        setIdentity(current=>current?.uid===user.uid?{...current,number}:current);
+        onFollowChange();
+      }}/>}
       compactShortcuts
       shortcuts={[
         ...(supervision?.manage||supervision?.supervise?[{icon:'♔',label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')+(supervision.unread?' · '+supervision.unread:''),onPress:()=>go('supervisors')}]:[]),
         {icon:'♧',label:menu.agencies,onPress:()=>go('agencies')},
+        {icon:'♧',label:ui('عائلتي'),onPress:()=>go('family')},
         {icon:'◇',label:menu.wallet,onPress:()=>go('wallet')},
         {icon:'#',label:menu.shop,onPress:()=>go('store')},
         {icon:'♫',label:menu.rooms,onPress:()=>openBroadcastPage('rooms')},

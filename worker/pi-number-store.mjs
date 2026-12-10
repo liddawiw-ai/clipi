@@ -16,6 +16,11 @@ export const piNumberSchema=[
     cost INTEGER NOT NULL CHECK(cost>0),expires_at INTEGER NOT NULL)`,
   'CREATE INDEX IF NOT EXISTS pi_number_lease_owner ON pi_number_lease(uid,expires_at)',
   'CREATE TABLE IF NOT EXISTS pi_selected_number(uid TEXT PRIMARY KEY,number TEXT NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS pi_owner_number(uid TEXT PRIMARY KEY,number TEXT NOT NULL UNIQUE)',
+  ...['INSERT','UPDATE'].map(event=>`CREATE TRIGGER IF NOT EXISTS pi_owner_number_select_${event.toLowerCase()}
+    AFTER ${event} ON pi_owner_number BEGIN
+      DELETE FROM pi_selected_number WHERE uid=NEW.uid;
+    END`),
   `CREATE TRIGGER IF NOT EXISTS pi_number_lease_grant AFTER INSERT ON pi_number_lease BEGIN
     INSERT INTO pi_selected_number(uid,number) VALUES(NEW.uid,NEW.number)
       ON CONFLICT(uid) DO UPDATE SET number=excluded.number;
@@ -29,6 +34,7 @@ export const activePiNumber=uid=>`(SELECT l.number FROM pi_selected_number s JOI
 export const piDisplayNumber=uid=>`COALESCE(${activePiNumber(uid)},
   (SELECT s.number FROM pi_selected_number s JOIN public_numbers n ON s.uid=n.uid AND s.number=n.number
     WHERE s.uid=${uid} AND n.wallet_scope IS NOT 'phone'),
+  (SELECT number FROM pi_owner_number WHERE uid=${uid}),
   (SELECT s.number FROM selected_number s JOIN public_numbers n ON s.uid=n.uid AND s.number=n.number
     WHERE s.uid=${uid} AND n.wallet_scope IS NOT 'phone'
       AND NOT EXISTS(SELECT 1 FROM pi_selected_number ps WHERE ps.uid=s.uid)),

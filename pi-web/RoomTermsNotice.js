@@ -28,7 +28,7 @@ export function RoomTermsNotice({video,onRead,obscured}){
 
 const language={color:'#fff',fontSize:13,lineHeight:18,fontWeight:'600',textAlign:'center'};
 const styles=StyleSheet.create({
-  position:{position:'absolute',top:'52%',left:12,right:12,alignItems:'center',zIndex:3},
+  position:{position:'absolute',top:'57%',left:12,right:12,alignItems:'center',zIndex:3},
   notice:{width:'100%',maxWidth:440,paddingHorizontal:10,paddingVertical:6,borderRadius:8,backgroundColor:'rgba(0,0,0,0.72)'},
   heading:{fontSize:14,fontWeight:'800',textDecorationLine:'underline'},
   english:{...language,writingDirection:'ltr'},

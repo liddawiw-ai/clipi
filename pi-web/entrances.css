@@ -3,6 +3,10 @@
 .clipi-entry-body {position:absolute;left:0;top:0;opacity:0;transform-origin:center;will-change:transform,opacity}
 .clipi-entry-body>img,.clipi-entry-rig,.clipi-entry-rig canvas {position:absolute;inset:0;width:100%;height:100%;display:block}
 .clipi-entry-body>img {object-fit:contain}
+.clipi-entry-light {position:absolute;inset:-12% -8%;opacity:0;background:radial-gradient(ellipse,var(--entry-light,#ffbe64),transparent 64%);filter:blur(14px)}
+.clipi-entry-stage[data-playing] .clipi-entry-light {animation:clipi-entry-light var(--entry-duration) ease-in-out both}
+@keyframes clipi-entry-light {0%,100%{opacity:0;transform:scale(.85)}40%{opacity:.32;transform:scale(1.12)}74%{opacity:.17}}
+@media (prefers-reduced-motion: reduce){.clipi-entry-stage[data-playing] .clipi-entry-light{animation:none}}
 .clipi-entry-highlight {display:none;position:absolute;border-radius:50%}
 .clipi-entry-stage[data-playing] .clipi-entry-highlight {animation:clipi-entry-flare var(--entry-duration) linear both}
 .fx-sport .clipi-entry-highlight,.fx-sedan .clipi-entry-highlight,.fx-midnight .clipi-entry-highlight {

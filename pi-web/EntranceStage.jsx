@@ -7,6 +7,10 @@ import {effectsContext,unlockEffectsAudio} from './effect-audio.mjs';
 import {ui} from './interface-language.mjs';
 import './entrances.css';
 
+const entranceLight={sport:'#ff7562',sedan:'#b0d4ff',midnight:'#c39aff',jet:'#a1dbff',balloon:'#ffc880',
+  rocket:'#ff9854',dragon:'#ff794b','royal-road':'#ffbe64','royal-sea':'#b6efff',
+  'terrain-dust':'#bb963e','pearl-lights':'#eaefff','blue-reflection':'#6cc3ff','speed-trail':'#ff827c'};
+
 export default function EntranceStage({ride,muted=false,name,host=false,onDone}){
   const scene=entranceScenes[ride],root=useRef(null),body=useRef(null),bitmap=useRef(null),surface=useRef(null),trail=useRef(null);
   const done=useRef(onDone),silent=useRef(muted);done.current=onDone;silent.current=muted;
@@ -113,7 +117,9 @@ export default function EntranceStage({ride,muted=false,name,host=false,onDone})
     {scenery&&<div className={'clipi-entry-scenery scenery-'+scenery}
       style={scene.texture?{'--entry-sea-texture':'url('+entranceAsset(scene.texture)+')'}:undefined} aria-hidden="true"/>}
     {scene?.effect&&<div ref={trail} className={'clipi-entry-trail trail-'+scene.effect} aria-hidden="true"><i/><i/></div>}
-    {scene&&<div ref={body} className={'clipi-entry-body fx-'+scene.style+(scene.effect?' fx-'+scene.effect:'')} aria-hidden="true">
+    {scene&&<div ref={body} className={'clipi-entry-body fx-'+scene.style+(scene.effect?' fx-'+scene.effect:'')}
+      style={{'--entry-light':entranceLight[scene.effect]||entranceLight[scene.style]}} aria-hidden="true">
+      <span className="clipi-entry-light"/>
       <img ref={bitmap} alt="" draggable="false"/><span ref={surface} className="clipi-entry-rig"/>
       <i className="clipi-entry-highlight"/>
     </div>}

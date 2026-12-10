@@ -1,3 +1,5 @@
+import {piDisplayNumber} from './pi-number-store.mjs';
+
 export const profileCommunitySchema=[
   `CREATE TABLE IF NOT EXISTS phone_profile_details(
     uid TEXT PRIMARY KEY, bio TEXT NOT NULL DEFAULT '', badges TEXT NOT NULL DEFAULT '[]')`,
@@ -64,7 +66,9 @@ async function readProfile(q,owner){
     checkins:profile.checkins,gifts:profile.gifts,broadcasts:profile.broadcasts,games};
 }
 
-async function readFamily(q,uid,now){
+async function readFamily(q,uid,now,piNumbers){
+  const displayNumber=piNumbers?piDisplayNumber('r.uid'):`COALESCE((SELECT number FROM selected_number WHERE uid=r.uid),
+    (SELECT number FROM public_numbers WHERE uid=r.uid AND cost=0))`;
   const family=await q(`SELECT f.id,f.name,f.notice,f.owner,f.created,
     (SELECT COUNT(*) FROM phone_family_member WHERE family=f.id) AS memberCount
     FROM phone_family_member m JOIN phone_family f ON f.id=m.family WHERE m.uid=?`,uid).first();
@@ -75,8 +79,7 @@ async function readFamily(q,uid,now){
       q('SELECT uid FROM phone_family_member WHERE family=? ORDER BY joined',family.id).all(),
       q(`SELECT COUNT(*) AS checkedIn FROM phone_family_member m
         JOIN phone_profile_checkin c ON c.uid=m.uid AND c.day=? WHERE m.family=?`,day,family.id).first(),
-      canEdit?q(`SELECT r.id,p.name,COALESCE((SELECT number FROM selected_number WHERE uid=r.uid),
-        (SELECT number FROM public_numbers WHERE uid=r.uid AND cost=0)) AS number
+      canEdit?q(`SELECT r.id,p.name,${displayNumber} AS number
         FROM phone_family_request r LEFT JOIN short_profile p ON p.uid=r.uid
         WHERE r.family=? AND r.status='pending' ORDER BY r.created,r.id LIMIT 50`,family.id).all():null,
     ]);
@@ -91,7 +94,7 @@ async function readFamily(q,uid,now){
   return {memberLimit:familyMemberLimit,family:null,families};
 }
 
-export async function phoneProfileCommunity(q,uid,input,json,now=Date.now()){
+export async function phoneProfileCommunity(q,uid,input,json,now=Date.now(),piNumbers=false){
   const fail=(error,status=400)=>json({error},status);
   switch(input.action){
     case 'profile':{
@@ -122,14 +125,14 @@ export async function phoneProfileCommunity(q,uid,input,json,now=Date.now()){
         FROM phone_profile_checkin WHERE uid=?`,day,uid).first();
       return json({day,total:row.total,claimed:row.claimed===1});
     }
-    case 'family':return json(await readFamily(q,uid,now));
+    case 'family':return json(await readFamily(q,uid,now,piNumbers));
     case 'familyCreate':{
       const name=typeof input.name==='string'?input.name.trim():'';
       if(!validNonce(input.nonce)||name.length<2||name.length>45)return fail('أدخل اسم عائلة صالحًا');
       await q(`INSERT INTO phone_family(id,owner,name) SELECT ?,?,?
         WHERE NOT EXISTS(SELECT 1 FROM phone_family_member WHERE uid=?)
         ON CONFLICT DO NOTHING`,input.nonce,uid,name,uid).run();
-      const data=await readFamily(q,uid,now);
+      const data=await readFamily(q,uid,now,piNumbers);
       return data.family?json(data):fail('تعذّر إنشاء العائلة',409);
     }
     case 'familyJoin':{
@@ -140,7 +143,7 @@ export async function phoneProfileCommunity(q,uid,input,json,now=Date.now()){
         AND (SELECT COUNT(*) FROM phone_family_member WHERE family=f.id)<?
         ON CONFLICT(family,uid) DO UPDATE SET id=excluded.id,status='pending',created=excluded.created
         WHERE phone_family_request.status='accepted'`,crypto.randomUUID(),uid,input.id,uid,familyMemberLimit).run();
-      const data=await readFamily(q,uid,now);
+      const data=await readFamily(q,uid,now,piNumbers);
       if(data.family)return data.family.id===input.id?json(data):fail('أنت عضو في عائلة أخرى',409);
       if(await q("SELECT 1 FROM phone_family_request WHERE family=? AND uid=? AND status<>'accepted'",input.id,uid).first())
         return json(data);
@@ -153,7 +156,7 @@ export async function phoneProfileCommunity(q,uid,input,json,now=Date.now()){
       const request=await q(`SELECT r.status,f.owner FROM phone_family_request r JOIN phone_family f ON f.id=r.family
         WHERE r.id=?`,id).first();
       if(!request||request.owner!==uid)return fail('غير مصرح',403);
-      if(request.status===decision)return json(await readFamily(q,uid,now));
+      if(request.status===decision)return json(await readFamily(q,uid,now,piNumbers));
       if(request.status!=='pending')return fail('تمت معالجة طلب الانضمام',409);
       const updated=await q(`UPDATE phone_family_request SET status=? WHERE id=? AND status='pending'
         AND EXISTS(SELECT 1 FROM phone_family WHERE id=family AND owner=?)
@@ -165,16 +168,16 @@ export async function phoneProfileCommunity(q,uid,input,json,now=Date.now()){
         const latest=await q('SELECT status FROM phone_family_request WHERE id=?',id).first();
         if(latest?.status!==decision)return fail(latest?.status==='pending'?'العائلة ممتلئة':'تمت معالجة طلب الانضمام',409);
       }
-      return json(await readFamily(q,uid,now));
+      return json(await readFamily(q,uid,now,piNumbers));
     }
     case 'familyLeave':
       await q(`DELETE FROM phone_family_member WHERE uid=? AND NOT EXISTS(
         SELECT 1 FROM phone_family WHERE id=family AND owner=?)`,uid,uid).run();
-      return json(await readFamily(q,uid,now));
+      return json(await readFamily(q,uid,now,piNumbers));
     case 'familyNotice':{
       if(typeof input.notice!=='string'||input.notice.length>350)return fail('الإعلان أطول من الحد المسموح');
       const written=await q('UPDATE phone_family SET notice=? WHERE owner=?',input.notice.trim(),uid).run();
-      return written.meta.changes?json(await readFamily(q,uid,now)):fail('غير مصرح',403);
+      return written.meta.changes?json(await readFamily(q,uid,now,piNumbers)):fail('غير مصرح',403);
     }
     case 'moments':{
       const owner=input.owner??null;
