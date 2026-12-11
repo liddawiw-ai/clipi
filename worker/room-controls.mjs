@@ -217,7 +217,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const removeOther=async uid=>{
     if(!await roomRemovalProtected(q,uid,appOwner))await disconnect(uid);
   };
-  const limitsFor=uid=>q(`SELECT camera,mic,comments FROM room_video_limits WHERE room=? AND uid=? AND NOT ${ownerVideo}`,room,uid,appOwner).first();
+  const limitsFor=uid=>q(`SELECT camera,mic,CASE WHEN ${ownerVideo} THEN 0 ELSE comments END AS comments FROM room_video_limits WHERE room=? AND uid=? AND (?=1 OR NOT ${ownerVideo})`,appOwner,room,uid,Number(mobile),appOwner).first();
   async function refreshVideoPermissions(uid){
     for(let attempt=0;attempt<3;attempt++){
       const target=await q(`SELECT m.seat,m.muted,m.banned,COALESCE(l.camera,0) AS camera,COALESCE(l.mic,0) AS mic
@@ -227,7 +227,11 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       const sources=target.seat>0&&!target.muted?[...(!target.camera?['CAMERA']:[]),...(!target.mic?['MICROPHONE']:[])]:[];
       if(!updateParticipant)throw Error('Video permissions unavailable');
       try{await updateParticipant(uid,sources);}
-      catch{await removeOther(uid);return;}
+      catch(error){
+        if(await roomRemovalProtected(q,uid,appOwner))throw error;
+        await removeOther(uid);
+        return;
+      }
       const latest=await q(`SELECT m.seat,m.muted,m.banned,COALESCE(l.camera,0) AS camera,COALESCE(l.mic,0) AS mic
         FROM room_member m LEFT JOIN room_video_limits l ON l.room=m.room AND l.uid=m.uid
         WHERE m.room=? AND m.uid=?`,room,uid).first();
@@ -290,9 +294,10 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(waitUntil)waitUntil(settled);
     else await settled;
   }
-  if(mobile&&op==='join'&&input.fastVideoJoin===true&&type==='video'&&!host&&!member&&mediaToken){
+  if(host&&type==='video'&&op==='join')await q('INSERT OR REPLACE INTO pk_video_host(room,uid,title) VALUES(?,?,?)',room,user,String(roomTitle||'').slice(0,55)).run();
+  if(mobile&&op==='join'&&input.fastVideoJoin===true&&type==='video'&&!member&&mediaToken){
     const [media,people]=await Promise.all([
-      mediaToken(false),
+      mediaToken(host),
       q('SELECT uid,name,seat FROM room_member WHERE room=? AND banned=0 AND seen>=? AND uid IN (?,?)',room,cutoff,user,ownerUid).all()
     ]);
     return json({media,people:people.results,bootstrap:true});
@@ -312,7 +317,6 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(issue)return json({error:issue[0]},issue[1]);
     if(op==='audioMove'&&input.tableOnly===true)return json({audioTable:await audioSnapshot(q,room,user,ownerUid,now)});
   }
-  if(host&&type==='video'&&op==='join')await q('INSERT OR REPLACE INTO pk_video_host(room,uid,title) VALUES(?,?,?)',room,user,String(roomTitle||'').slice(0,55)).run();
   if(['pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return pkOperation({q,input,room,user,host,type,now,json});
   const roles=await q(`SELECT EXISTS(SELECT 1 FROM clipi_app_admin WHERE uid=?) AS admin, EXISTS(SELECT 1 FROM platform_supervisor WHERE uid=?) AS supervisor,
     EXISTS(SELECT 1 FROM room_admin WHERE uid=? AND room=COALESCE((SELECT root FROM room_continuation WHERE session=?),?)) AS roomAdmin`,
@@ -510,7 +514,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(op==='cancel')await q('UPDATE room_member SET waiting=0 WHERE room=? AND uid=?',room,user).run();
   if(['videoGuestControl','videoGuestEnd','videoCommentMute'].includes(op)){
-    if(type!=='video'||!moderator)return json({error:'غير مصرح'},403);
+    if(type!=='video'||!moderator||(mobile&&op!=='videoCommentMute'&&!host))return json({error:'غير مصرح'},403);
     const uid=input.uid;
     if(typeof uid!=='string'||!uid||uid.length>128||uid===user||uid===ownerUid)return json({error:'طلب غير صالح'},400);
     const seated=op!=='videoCommentMute';
@@ -523,12 +527,19 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     }else{
       const column=op==='videoCommentMute'?'comments':({camera:'camera',mic:'mic'})[input.source];
       if(!['camera','mic','comments'].includes(column)||typeof input.locked!=='boolean')return json({error:'طلب غير صالح'},400);
+      const hostMediaControl=mobile&&seated;
       const changed=await q(`INSERT INTO room_video_limits(room,uid,${column})
-        SELECT room,uid,? FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=? AND (?=0 OR seat>0) AND NOT ${ownerMember}
-        ON CONFLICT(room,uid) DO UPDATE SET ${column}=excluded.${column}`,Number(input.locked),room,uid,cutoff,Number(seated),appOwner).run();
-      if(!changed.meta.changes)return await isAppOwner(q,uid,appOwner)
+        SELECT room,uid,? FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=? AND (?=0 OR seat>0) AND (?=1 OR NOT ${ownerMember})
+        ON CONFLICT(room,uid) DO UPDATE SET ${column}=excluded.${column}`,Number(input.locked),room,uid,cutoff,Number(seated),Number(hostMediaControl),appOwner).run();
+      if(!changed.meta.changes)return !hostMediaControl&&await isAppOwner(q,uid,appOwner)
         ?json({error:'لا يمكن تقييد حساب مالك التطبيق'},403):json({error:'المشارك غير متاح'},404);
-      if(seated)await refreshVideoPermissions(uid);
+      if(seated){
+        try{await refreshVideoPermissions(uid);}
+        catch(error){
+          console.warn('Could not synchronize guest media permissions',error.message);
+          return json({error:'تعذّر تطبيق التحكم بوسائط الضيف. حاول مجددًا.'},502);
+        }
+      }
     }
   }
   if(['approve','reject','demote','ban','eject','kick','mute','unmute'].includes(op)){
@@ -648,8 +659,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(member&&now-member.seen>=20)await q('UPDATE room_member SET seen=? WHERE room=? AND uid=? AND visit=?',now,room,user,visit).run();
   const [people,settings,history,pinned,events,wallet,theme,locks,challenge,micFrames,moralBalance,moralEvents,paidWallet,paidEvents]=await Promise.all([
-    q(`SELECT m.uid,m.name,m.frame,CASE WHEN m.ride IN (5,7) THEN 0 ELSE m.ride END AS ride,m.seat,m.waiting,m.muted,m.joined,e.token AS entranceId,COALESCE(v.camera,0) AS videoCameraLocked,COALESCE(v.mic,0) AS videoMicLocked,COALESCE(v.comments,0) AS videoCommentsLocked,
-      ${roomRemovalProtectedSql('m.uid')} AS removalProtected FROM room_member m LEFT JOIN room_video_limits v ON v.room=m.room AND v.uid=m.uid AND NOT ${appOwnerSql('m.uid')} LEFT JOIN room_entrance_id e ON e.room=m.room AND e.uid=m.uid WHERE m.room=? AND m.banned=0 AND m.seen>=? ORDER BY m.joined,m.uid`,appOwner,appOwner,room,cutoff).all(),
+    q(`SELECT m.uid,m.name,m.frame,CASE WHEN m.ride IN (5,7) THEN 0 ELSE m.ride END AS ride,m.seat,m.waiting,m.muted,m.joined,e.token AS entranceId,COALESCE(v.camera,0) AS videoCameraLocked,COALESCE(v.mic,0) AS videoMicLocked,CASE WHEN ${appOwnerSql('m.uid')} THEN 0 ELSE COALESCE(v.comments,0) END AS videoCommentsLocked,
+      ${roomRemovalProtectedSql('m.uid')} AS removalProtected FROM room_member m LEFT JOIN room_video_limits v ON v.room=m.room AND v.uid=m.uid AND (?=1 OR NOT ${appOwnerSql('m.uid')}) LEFT JOIN room_entrance_id e ON e.room=m.room AND e.uid=m.uid WHERE m.room=? AND m.banned=0 AND m.seen>=? ORDER BY m.joined,m.uid`,appOwner,appOwner,Number(mobile),appOwner,room,cutoff).all(),
     q(`SELECT COALESCE((SELECT free FROM room_mic_mode WHERE room=r.room),1) AS micFree,p.locked,length(p.pin)>0 AS protected,COALESCE(a.revision,0) AS chatRevision,MAX(COALESCE(c.slow,0),10*EXISTS(SELECT 1 FROM room_shield WHERE room=r.room)) AS slow,EXISTS(SELECT 1 FROM room_shield WHERE room=r.room) AS shield,f.words
       FROM (SELECT ? AS room) r LEFT JOIN room_policy p ON p.room=r.room
       LEFT JOIN room_chat_activity a ON a.room=r.room LEFT JOIN room_chat_config c ON c.room=r.room LEFT JOIN room_chat_filter f ON f.room=r.room`,room).first(),
@@ -681,7 +692,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   if(!me)return json({error:'انتهت جلسة الغرفة'},403);
   const publisher=mayPublish(me,host,type);
   const changedSeat=member&&['move','stepDown','request'].includes(op)&&mayPublish(member,host,type)!==publisher;
-  const media=(op==='join'||changedSeat)&&mediaToken?await mediaToken(publisher,!me.muted&&!me.videoMicLocked,!me.videoCameraLocked):undefined;
+  const approvedVideoGuest=mobile&&type==='video'&&!host&&op==='poll'&&input.waitingForVideoGuest===true&&publisher;
+  const media=(op==='join'||changedSeat||approvedVideoGuest)&&mediaToken?await mediaToken(publisher,!me.muted&&!me.videoMicLocked,!me.videoCameraLocked):undefined;
   const pending=challenge?.state==='pending';
   const audioTable=type==='audio'&&room!==helpRoomId?await audioSnapshot(q,room,user,ownerUid,now):null;
   const music=mobile&&['audio','video'].includes(type)?await q('SELECT id,started FROM room_music WHERE room=?',room).first():null;

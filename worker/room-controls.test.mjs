@@ -153,6 +153,28 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     await call(guest,'join',{},'/room-control','mod-audio',owner,'audio');
     assert.equal((await call(owner,'videoCommentMute',{uid:guest},'/room-control','mod-audio',owner,'audio')).status,403);
   });
+  await t.test('Android host joins with media and can restrict either track of a seated app owner',async()=>{
+    const owner='android-video-owner',guest='host',room='android-host-media';
+    const act=(uid,op,extra={},path='/room-control')=>call(uid,op,extra,path,room,owner,'video',{mobile:true,network:'mainnet'});
+    const joined=await act(owner,'join',{fastVideoJoin:true});
+    assert.equal(joined.bootstrap,true);
+    assert.equal(joined.media.canPublish,true);
+    await act(guest,'join',{fastVideoJoin:true});
+    await act(guest,'request',{callMode:'video'});
+    assert.equal((await act(guest,'poll',{waitingForVideoGuest:true})).media,undefined);
+    await act(owner,'approve',{uid:guest});
+    assert.equal((await act(guest,'poll',{waitingForVideoGuest:true})).media.canPublish,true);
+    const camera=await act(owner,'videoGuestControl',{uid:guest,source:'camera',locked:true});
+    assert.equal(camera.people.find(p=>p.uid===guest).videoCameraLocked,1);
+    assert.equal((await act(guest,'poll',{},'/token')).cameraAllowed,false);
+    assert.equal((await act(guest,'poll',{},'/token')).micAllowed,true);
+    assert.deepEqual(permissions.at(-1),{uid:guest,sources:['MICROPHONE']});
+    await act(owner,'videoGuestControl',{uid:guest,source:'mic',locked:true});
+    assert.deepEqual(permissions.at(-1),{uid:guest,sources:[]});
+    await act(owner,'videoGuestControl',{uid:guest,source:'camera',locked:false});
+    assert.deepEqual(permissions.at(-1),{uid:guest,sources:['CAMERA']});
+    assert.equal((await act(owner,'videoGuestEnd',{uid:guest})).status,403);
+  });
   await t.test('a free audio seat grants the mic immediately and stepping down returns listener access',async()=>{
     const act=(uid,op,extra)=>call(uid,op,extra,'/room-control','quick-seats','seat-owner');
     assert.equal((await act('seat-owner','join')).media.canPublish,true);
