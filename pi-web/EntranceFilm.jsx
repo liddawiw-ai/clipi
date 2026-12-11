@@ -2,9 +2,11 @@ import React,{useEffect,useImperativeHandle,useRef,useState} from 'react';
 import EntranceRibbon from './EntranceRibbon';
 import {unlockEffectsAudio} from './effect-audio.mjs';
 import {ui} from './interface-language.mjs';
+import {paintEntranceMatte} from './entrance-matte.mjs';
 
 export default function EntranceFilm({scene,muted=false,name,ribbon,avatar,host,onEnd,onFailure,previewPlayer}){
- const video=useRef(null);
+ const video=useRef(null),canvas=useRef(null);
+ const matte=Boolean(scene.recording);
  const [playing,setPlaying]=useState(false),[locked,setLocked]=useState(false);
  const callbacks=useRef({onEnd,onFailure});
  callbacks.current={onEnd,onFailure};
@@ -26,6 +28,10 @@ export default function EntranceFilm({scene,muted=false,name,ribbon,avatar,host,
    element.pause();
   };
  },[scene.film,scene.duration]);
+ useEffect(()=>{
+  if(!matte||!canvas.current)return;
+  return paintEntranceMatte(video.current,canvas.current,()=>finish(false));
+ },[scene.film,matte]);
  async function begin(){
   const element=video.current;
   if(!element||document.hidden){finish(true);return;}
@@ -52,9 +58,10 @@ export default function EntranceFilm({scene,muted=false,name,ribbon,avatar,host,
   void element.play().then(()=>setLocked(false),()=>{element.muted=true;});
  }
  return <div className={'clipi-entry-stage'+(previewPlayer?' clipi-entry-preview':'')} data-playing={playing||undefined} style={{'--entry-duration':scene.duration+'ms'}}>
-  <video ref={video} src={scene.film} className={'clipi-entry-film'+(playing?' is-playing':'')}
+  <video ref={video} src={scene.film} className={'clipi-entry-film'+(!matte&&playing?' is-playing':'')}
    playsInline preload="auto" disablePictureInPicture aria-hidden="true"
    onPlaying={()=>setPlaying(true)} onEnded={()=>finish(true)} onError={()=>finish(false)}/>
+  {matte&&<canvas ref={canvas} className="clipi-entry-film clipi-entry-matte is-playing" aria-hidden="true"/>}
   {name&&<EntranceRibbon name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
   {locked&&playing&&!muted&&<button className="clipi-entry-enable" type="button" onClick={enable}>{ui('تشغيل الصوت')}</button>}
  </div>;

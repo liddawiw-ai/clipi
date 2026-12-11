@@ -133,6 +133,8 @@ export default {
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&path==='/gift-scenes/wedding-couple.webp')return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&entranceAssets.has(path))return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)){
+      const roomCar=/^\/entrance-cinema\/car-room-(?:[129]|1[0-6])\.(mp4|webp|mp3)$/.exec(path);
+      if(roomCar)return roomCar[1]==='mp4'?serveEntranceFilm(request,env.CLIPI_APP):env.CLIPI_APP.fetch(request);
       if(/^\/entrance-cinema\/[a-z-]+\.webp$/.test(path))return env.CLIPI_APP.fetch(request);
       if(/^\/entrance-cinema\/(?:royal-(?:car|ship)|road-(?:[129]|1[0-6])|legend-fury|inferno-dragon|royal-fire-tiger)\.mp4$/.test(path))
         return serveEntranceFilm(request,env.CLIPI_APP);
