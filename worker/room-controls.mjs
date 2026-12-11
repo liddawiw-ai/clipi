@@ -352,7 +352,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(op==='join'&&typeof input.avatar==='string'&&input.avatar.length>0&&input.avatar.length<=620000&&
       (/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(input.avatar)||Array.from(input.avatar).length<=4)){
-    await q('INSERT OR REPLACE INTO gift_avatar VALUES(?,?)',user,input.avatar).run();
+    await q(`INSERT INTO gift_avatar(uid,avatar) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM pi_profile_photo WHERE uid=?)
+      ON CONFLICT(uid) DO UPDATE SET avatar=excluded.avatar`,user,input.avatar,user).run();
   }
   if(op==='micPortraits'){
     const uids=input.uids;

@@ -227,6 +227,62 @@ test('only the Android app owner can replace a profile photo and clear its publi
   }finally{sql.close();}
 });
 
+test('a saved Pi profile photo survives a new session and stale social or room updates',async t=>{
+  const {db,sql,json}=fixture();
+  t.after(()=>sql.close());
+  const q=await roomStore(db);
+  const project='fixture',uid='pi:photo-author';
+  const env={PI_GIFTS_DB:db,FIREBASE_PROJECT_ID:project,PI_GIFTS_NETWORK:'mainnet',CLIPI_OWNER_UID:uid,
+    PI_FIREBASE_SIGNER_EMAIL:'test@example.test',
+    PI_FIREBASE_SIGNER_KEY:generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({format:'pem',type:'pkcs8'})};
+  await q("INSERT INTO public_numbers(number,uid,cost) VALUES('1923456',?,0)",uid).run();
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    if(url.includes('accounts:lookup?')){
+      const token=JSON.parse(body).idToken;
+      const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url'));
+      return Response.json({users:[{localId:claims.sub,createdAt:'1609459200000'}]});
+    }
+    if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'fixture'});
+    if(url.endsWith(':beginTransaction'))return Response.json({transaction:'fixture'});
+    if(url.endsWith(':batchGet'))return Response.json([{found:{fields:{avatar:{stringValue:'👤'}}}}]);
+    if(url.endsWith(':commit'))return Response.json({});
+    throw Error('Unexpected request');
+  });
+  const call=async(who,op,input={},mobile=false)=>{
+    const claims={sub:who,iss:'https://securetoken.google.com/'+project,aud:project,
+      firebase:{sign_in_provider:mobile?'google.com':'custom'}};
+    const token='header.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.signature';
+    const response=await worker.fetch(new Request('https://clipi.test'+(mobile?'/mobile-community':'')+'/account-number',{
+      method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,...input})
+    }),env);
+    return {status:response.status,...await response.json()};
+  };
+  const avatar='data:image/jpeg;base64,/9j/QUFBQQ==',thumbnail='data:image/jpeg;base64,/9j/QkJCQg==';
+  const old='data:image/jpeg;base64,/9j/Q0NDQw==';
+  const fields={name:'Author',avatar,thumbnail};
+  assert.equal((await call(uid,'profilePhotoRead')).avatar,null);
+  assert.equal((await call('android-user','profilePhotoSave',fields,true)).status,403);
+  assert.equal((await call(uid,'profilePhotoSave',{...fields,thumbnail:'data:image/svg+xml,invalid'})).status,400);
+  assert.equal((await call(uid,'profilePhotoSave',{...fields,uid:'pi:another'})).saved,true);
+  assert.equal((await call(uid,'profilePhotoRead')).avatar,avatar);
+  assert.equal((await call('pi:another','profilePhotoRead')).avatar,null);
+  await call(uid,'shortProfileSocial',{profile:{name:'Author',avatar:old}});
+  const room='photo-test';
+  const joined=await roomControls({env,input:{op:'join',name:'Author',avatar:old,session:crypto.randomUUID()},
+    room,user:uid,host:true,ownerUid:uid,type:'audio',path:'/room-control',json,disconnect:async()=>{}});
+  assert.equal(joined.status,200);
+  assert.equal((await call(uid,'profilePhotoRead')).avatar,avatar);
+  assert.equal((await call('pi:another','shortProfileSocial',{owner:uid})).avatar,thumbnail);
+  assert.equal((await q('SELECT avatar FROM gift_avatar WHERE uid=?',uid).first()).avatar,avatar);
+
+  assert.equal((await call(uid,'ownerRemoveProfilePhoto',{uid,token:crypto.randomUUID()})).removed,true);
+  await call(uid,'shortProfileSocial',{profile:{name:'Author',avatar:old}});
+  assert.equal((await call(uid,'profilePhotoRead')).avatar,'');
+  assert.equal((await call('pi:another','shortProfileSocial',{owner:uid})).avatar,'');
+  assert.equal((await call(uid,'profilePhotoSave',{name:'Author',avatar:'😎',thumbnail:'😎'})).saved,true);
+  assert.equal((await call(uid,'profilePhotoRead')).avatar,'😎');
+});
+
 test('Android number purchases reserve one number and debit only the real phone diamond balance',async t=>{
   const {db,sql}=fixture();
   t.after(()=>sql.close());

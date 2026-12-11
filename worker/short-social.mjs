@@ -1,10 +1,12 @@
 import {profileDisplayNumber} from './pi-number-store.mjs';
 import {differentAccountOwners,piLoginLinkSchema,sameAccountOwner} from './pi-account-link.mjs';
+import {profilePhotoSchema} from './profile-photo.mjs';
 import {validNameStyle} from '../pi-web/profile-name-style.mjs';
 const reactionIds = new Set(['heart','spark','clap']);
 const isJpeg = (s,limit) => typeof s==='string' && s.length<=limit && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(s);
 export const socialSchema = [
   piLoginLinkSchema,
+  profilePhotoSchema,
   'CREATE TABLE IF NOT EXISTS short_friend_request(sender TEXT NOT NULL,recipient TEXT NOT NULL,accepted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(sender,recipient),CHECK(sender<>recipient))',
   'CREATE UNIQUE INDEX IF NOT EXISTS short_friend_pair ON short_friend_request(min(sender,recipient),max(sender,recipient))',
   'CREATE INDEX IF NOT EXISTS short_friend_inbox ON short_friend_request(recipient,sender)',
@@ -37,7 +39,9 @@ export async function saveShortProfile(q,uid,profile) {
   if(!profile || typeof profile.name!=='string' || !profile.name.trim())return;
   const avatar=String(profile.avatar||'');
   const displayAvatar=isJpeg(avatar,36000) || (avatar.length<=16&&!avatar.startsWith('data:')) ? avatar : '';
-  await q(`INSERT INTO short_profile(uid,name,avatar) VALUES(?,?,?) ON CONFLICT(uid) DO UPDATE SET name=excluded.name,avatar=COALESCE(NULLIF(excluded.avatar,''),short_profile.avatar)`,uid,profile.name.trim().slice(0,35),displayAvatar).run();
+  await q(`INSERT INTO short_profile(uid,name,avatar) VALUES(?,?,?) ON CONFLICT(uid) DO UPDATE SET name=excluded.name,
+    avatar=CASE WHEN EXISTS(SELECT 1 FROM pi_profile_photo WHERE uid=excluded.uid) THEN short_profile.avatar
+      ELSE COALESCE(NULLIF(excluded.avatar,''),short_profile.avatar) END`,uid,profile.name.trim().slice(0,35),displayAvatar).run();
 }
 const counts = (q,clip) => q('SELECT COUNT(*) AS count FROM visible_short_comments WHERE clip=?',clip).first();
 export async function authorState(q,uid,clip,owner) {

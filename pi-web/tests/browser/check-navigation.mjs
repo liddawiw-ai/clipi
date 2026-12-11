@@ -116,9 +116,47 @@ async function checkRoomOpening(browser,bundle){
   }finally{await page.close()}
 }
 
+async function checkSavedPhoto(browser,bundle){
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,userAgent:'Mozilla/5.0 PiBrowser'});
+  let saved=null;
+  try{
+    await page.addInitScript(()=>localStorage.setItem('clipi.language.v2','en'));
+    await page.route('**/*',route=>{
+      const {hostname,pathname}=new URL(route.request().url());
+      if(!['clipi.local','clipi-mainnet.liddawiw.workers.dev'].includes(hostname))return route.abort();
+      if(pathname==='/room')return route.fulfill({contentType:'text/html',body:readFileSync(new URL('../../index.html',import.meta.url))});
+      if(bundle.has(pathname))return route.fulfill({contentType:pathname.endsWith('.js')?'application/javascript':'text/css',body:Buffer.from(bundle.get(pathname))});
+      const input=route.request().postDataJSON();
+      if(input?.op==='profilePhotoSave'){
+        assert.match(input.avatar,/^data:image\/jpeg;base64,/);
+        assert.ok(input.thumbnail.length<=36000);
+        saved=input.avatar;
+        return route.fulfill({json:{saved:true}});
+      }
+      if(input?.op==='profilePhotoRead')return route.fulfill({json:{avatar:saved}});
+      const fixtures={read:{number:'1234567'},shortList:{clips:[]},shortProfileList:{clips:[]}};
+      return route.fulfill({json:pathname==='/active-rooms'?{rooms:[]}:(fixtures[input?.op]??{})});
+    });
+    await page.goto('https://clipi.local/room?open=account');
+    const button=page.getByRole('button',{name:'Choose a photo',exact:true});
+    const selected=page.waitForEvent('filechooser');
+    await button.click();
+    await (await selected).setFiles(new URL('../../assets/live-studio.jpg',import.meta.url).pathname);
+    const picture=button.locator('img.clipi-account-portrait');
+    await picture.waitFor();
+    assert.equal(await picture.getAttribute('src'),saved);
+    await page.reload();
+    await page.locator('.clipi-dock').getByRole('tab').nth(4).click();
+    await picture.waitFor();
+    assert.equal(await picture.getAttribute('src'),saved);
+    console.log('PASS a Pi profile photo is saved and reloads from the server');
+  }finally{await page.close();}
+}
+
 export async function checkNavigation(browser) {
   const bundle=await buildAppFixture();
   await checkPiAccountGuide(browser,bundle);
+  await checkSavedPhoto(browser,bundle);
   await checkRoomOpening(browser,bundle);
   for (const [width, height, lang] of [
     [390, 844, 'ar'],

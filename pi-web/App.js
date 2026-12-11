@@ -53,7 +53,7 @@ import {normalizeRoomNumber,AccountPhoto, AccountHub, ClipiDock, HubRows, HubScr
 import {ui, setInterfaceLanguage} from './interface-language.mjs';
 import {LanguageDropdown} from './LanguagePicker';
 import {languages, readLocale, saveLocale} from './languages.mjs';
-import {choosePhoto} from './photo';
+import {choosePhoto,shortProfile} from './photo';
 import {Image} from 'react-native';
 import {useRoomSession} from './useRoomSession';
 import {copyRoomInvitation,roomInvitationId,roomInvitationUrl,shareRoomInvitation} from './room-invitations.mjs';
@@ -1434,23 +1434,28 @@ export default function App(){
   const [avatar,setAvatar]=useState('');
   const [policy,setPolicy]=useState(null);
   const pickingPhoto=useRef(false);
-  const selectedEmoji=useRef(null);
+  const [emojiDraft,setEmojiDraft]=useState(null);
+  const photoRevision=useRef(0);
+  async function saveAccountPhoto(account,photo,label){
+    const displayName=(label||account.displayName||ui("مستخدم")).trim()||ui("مستخدم");
+    const {avatar:thumbnail}=await shortProfile({name:displayName,avatar:photo});
+    if(auth().currentUser?.uid!==account.uid)return;
+    const result=await mediaRequest('/account-number',{op:'profilePhotoSave',name:displayName,avatar:photo,thumbnail});
+    if(!result.saved)throw Error(ui('تعذّر حفظ صورة الحساب'));
+    if(auth().currentUser?.uid===account.uid){
+      photoRevision.current++;
+      setAvatar(photo);
+      setEmojiDraft(null);
+      setFollowRevision(current=>current+1);
+    }
+  }
   async function pickAccountPhoto(){
     const account=auth().currentUser;
     if(!account||pickingPhoto.current)return;
     pickingPhoto.current=true;
     try{
       const photo=await choosePhoto(420);
-      if(!photo||auth().currentUser?.uid!==account.uid)return;
-      const db=firestore();
-      const profile=db.collection('users').doc(account.uid);
-      await db.runTransaction(async transaction=>{
-        const current=await transaction.get(profile);
-        const update={avatar:photo,updatedAt:firestore.FieldValue.serverTimestamp()};
-        if(!current.exists)update.displayName=(account.displayName||name||ui("مستخدم")).trim().slice(0,35)||ui("مستخدم");
-        transaction.set(profile,update,{merge:true});
-      });
-      if(auth().currentUser?.uid===account.uid){selectedEmoji.current=null;setAvatar(photo)}
+      if(photo)await saveAccountPhoto(account,photo,name);
     }catch(error){
       if(auth().currentUser?.uid===account.uid)Alert.alert(ui("الصورة"),uiError(error));
     }finally{pickingPhoto.current=false}
@@ -1544,7 +1549,7 @@ export default function App(){
   const pageRef=useRef('loading');
   const total=wallet.welcome+wallet.purchased+(ownerDemo?wallet.owner:0);
   const available=wallet.welcome+wallet.purchased+(ownerDemo?wallet.owner:0);
-  function showPage(p){pageRef.current=p;setPage(p)}
+  function showPage(p){if(p!=='profileEdit')setEmojiDraft(null);pageRef.current=p;setPage(p)}
   const go=p=>{
     if(!SHOW_UNRELEASED_DEMOS&&['earnings','payout','gifts'].includes(p))return;
     profileTrail.current=[];setPeopleList(null);showPage(p);
@@ -1624,7 +1629,7 @@ export default function App(){
         currentSessionUidRef.current=u?.uid;
         leaveOpeningRoom();
         setName(u?.displayName||'');
-        selectedEmoji.current=null;setAvatar('');
+        photoRevision.current++;setEmojiDraft(null);setAvatar('');
         setBalance({welcome:WELCOME,purchased:0,owner:0});
 
         setInventory(["👑 إطار فاخر","🏎️ دخول سيارة فاخرة"]);
@@ -1638,15 +1643,19 @@ export default function App(){
       if(u){
         // Account creation or SMS confirmation owns profile creation and navigation until it finishes.
         if(profileSetupRef.current)return;
-        try{
-          const doc=await firestore().collection('users').doc(u.uid).get();
-          if(!active||auth().currentUser?.uid!==u.uid)return;
-          if(doc.exists){
-            const d=doc.data()||{};
-            setName(d.displayName||u.displayName||ui("مستخدم"));
-            setAvatar(d.avatar||'');
-          }else if(u.displayName)setName(u.displayName);
-        }catch(e){console.warn('Profile load failed',e.message)}
+        const version=photoRevision.current;
+        const [profile,photo]=await Promise.allSettled([
+          firestore().collection('users').doc(u.uid).get(),
+          mediaRequest('/account-number',{op:'profilePhotoRead'})
+        ]);
+        if(!active||auth().currentUser?.uid!==u.uid)return;
+        const saved=profile.status==='fulfilled'&&profile.value.exists?profile.value.data():null;
+        if(saved?.displayName||u.displayName)setName(saved?.displayName||u.displayName);
+        if(version===photoRevision.current&&photo.status==='fulfilled'){
+          setAvatar(photo.value.avatar===null?(saved?.avatar||''):(photo.value.avatar||'👤'));
+        }else if(version===photoRevision.current&&saved?.avatar){
+          setAvatar(saved.avatar);
+        }
         await openRoomInvitation(u,()=>active);
       }else{
         setWelcomeSeen(null);setTableInvite(null);
@@ -1662,6 +1671,23 @@ export default function App(){
     }
     return ()=>{active=false;unsub?.()};
   },[]);
+  useEffect(()=>{
+    if(!user?.uid||!['profile','profileEdit','hostCenter'].includes(page))return;
+    const uid=user.uid;
+    let active=true;
+    async function refreshPhoto(){
+      if(document.hidden)return;
+      const version=photoRevision.current;
+      try{
+        const {avatar:saved}=await mediaRequest('/account-number',{op:'profilePhotoRead'});
+        if(active&&version===photoRevision.current&&auth().currentUser?.uid===uid&&typeof saved==='string')
+          setAvatar(saved||'👤');
+      }catch{}
+    }
+    void refreshPhoto();
+    document.addEventListener('visibilitychange',refreshPhoto);
+    return ()=>{active=false;document.removeEventListener('visibilitychange',refreshPhoto)};
+  },[user?.uid,page]);
   useEffect(()=>{
     if(!user?.uid)return;
     setRooms([]);setRoomError('');
@@ -1724,7 +1750,6 @@ export default function App(){
     const displayName=(label||u.displayName||ui("مستخدم")).trim();
     if(!displayName||displayName.length>35)throw new Error(ui("اسم المستخدم يجب أن يكون بين 1 و35 حرفًا"));
     const update={displayName,updatedAt:firestore.FieldValue.serverTimestamp()};
-    if(!editing||selectedEmoji.current)update.avatar=selectedEmoji.current||avatar;
     await firestore().collection('users').doc(u.uid).set(update,{merge:true});
     if(auth().currentUser?.uid===u.uid)setName(displayName);
   }
@@ -2060,7 +2085,7 @@ export default function App(){
     playable:!activeRoom,gifts:GIFTS,onWallet:()=>go('wallet'),onShop:()=>go('wallet'),
     onReport:(id,comment=null)=>{setReportComment(comment);setInitialShort(id);go('reportShort');}
   };
-  const myProfile=(draft,style)=><View style={S.card}><AccountPhoto avatar={avatar} onPress={pickAccountPhoto} label={ui("اختيار صورة من الاستوديو")}/><Text style={[S.title,{backgroundColor:"#28163F",padding:8,borderRadius:8},style]}>{draft||ui("مستخدم")} {ownerDemo?'👑':''}</Text><Text style={S.gold}>{appText('معرّف الحساب')}: {visibleNumber?.number||'…'}</Text>{SHOW_UNRELEASED_DEMOS&&<Text style={S.big}>💎 {fmt(total)}</Text>}<Text style={S.white}>{ui(equipped.frame)}</Text><Text style={S.white}>{ui(equipped.ride)}</Text>{SHOW_UNRELEASED_DEMOS&&<Text style={S.muted}>{appText("دعم تجريبي تم إرساله: ")}{fmt(spent)}{ui(" ماسة")}</Text>}</View>;
+  const myProfile=(draft,style)=><View style={S.card}><AccountPhoto avatar={emojiDraft||avatar} onPress={pickAccountPhoto} label={ui("اختيار صورة من الاستوديو")}/><Text style={[S.title,{backgroundColor:"#28163F",padding:8,borderRadius:8},style]}>{draft||ui("مستخدم")} {ownerDemo?'👑':''}</Text><Text style={S.gold}>{appText('معرّف الحساب')}: {visibleNumber?.number||'…'}</Text>{SHOW_UNRELEASED_DEMOS&&<Text style={S.big}>💎 {fmt(total)}</Text>}<Text style={S.white}>{ui(equipped.frame)}</Text><Text style={S.white}>{ui(equipped.ride)}</Text>{SHOW_UNRELEASED_DEMOS&&<Text style={S.muted}>{appText("دعم تجريبي تم إرساله: ")}{fmt(spent)}{ui(" ماسة")}</Text>}</View>;
 
   function policyLinks(privacy,terms){return <View style={S.row}>
     <Small title={privacy} onPress={()=>setPolicy('privacy')}/>
@@ -2371,8 +2396,9 @@ export default function App(){
   }
   if(page==='profileEdit')return layout(menu.edit,<><ProfileNameEditor key={user?.uid} uid={user?.uid} initialName={name||user?.displayName||''} ui={ui} preview={myProfile} onSave={async(label,style)=>{
     await saveProfile(user,label,true);
+    if(emojiDraft)await saveAccountPhoto(user,emojiDraft,label);
     await mediaRequest('/account-number',{op:'shortProfileSocial',owner:user.uid,profile:{name:label},nameStyle:style});
-  }}><Text style={S.label}>{ui("الصورة الرمزية")}</Text><View style={S.giftGrid}>{AVATARS.map(a=><TouchableOpacity key={a} style={S.avatarChoice} onPress={()=>{if(!pickingPhoto.current){selectedEmoji.current=a;setAvatar(a)}}}><Text style={{fontSize:29}}>{a}</Text></TouchableOpacity>)}</View></ProfileNameEditor><View style={S.panel}><Text style={S.title}>{ui("🚫 الحسابات المحظورة (")}{blockedUsers.length})</Text>{blockedUsers.length===0?<Text style={S.muted}>{ui("لا توجد حسابات محظورة")}</Text>:blockedUsers.map(uid=><View key={uid} style={{marginBottom:9}}><Text style={S.muted}>{ui("المستخدم: ")}{uid.slice(0,14)}...</Text><Btn title={ui("إلغاء الحظر")} color={theme.sea} onPress={()=>unblockUser(uid)}/></View>)}</View><Text style={S.muted}>{ui("حذف الحساب في هذه النسخة غير شامل للمحادثات والبلاغات القديمة، ويجب تشغيل خدمة حذف بيانات كاملة قبل إطلاق التطبيق للعامة.")}</Text><Btn title={ui("حذف حسابي")} color={theme.peach} onPress={deleteAccount}/><Btn title={ui("تسجيل الخروج")} color={theme.secondary} onPress={logout}/></>,()=>go('accountSettings'));
+  }}><Text style={S.label}>{ui("الصورة الرمزية")}</Text><View style={S.giftGrid}>{AVATARS.map(a=><TouchableOpacity key={a} style={S.avatarChoice} onPress={()=>{if(!pickingPhoto.current)setEmojiDraft(a)}}><Text style={{fontSize:29}}>{a}</Text></TouchableOpacity>)}</View></ProfileNameEditor><View style={S.panel}><Text style={S.title}>{ui("🚫 الحسابات المحظورة (")}{blockedUsers.length})</Text>{blockedUsers.length===0?<Text style={S.muted}>{ui("لا توجد حسابات محظورة")}</Text>:blockedUsers.map(uid=><View key={uid} style={{marginBottom:9}}><Text style={S.muted}>{ui("المستخدم: ")}{uid.slice(0,14)}...</Text><Btn title={ui("إلغاء الحظر")} color={theme.sea} onPress={()=>unblockUser(uid)}/></View>)}</View><Text style={S.muted}>{ui("حذف الحساب في هذه النسخة غير شامل للمحادثات والبلاغات القديمة، ويجب تشغيل خدمة حذف بيانات كاملة قبل إطلاق التطبيق للعامة.")}</Text><Btn title={ui("حذف حسابي")} color={theme.peach} onPress={deleteAccount}/><Btn title={ui("تسجيل الخروج")} color={theme.secondary} onPress={logout}/></>,()=>go('accountSettings'));
   if(page==='games'||page==='game')return <HubScreen title={menu.games} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><ProfileGames key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
   return <View style={S.page}><Btn title={ui("الرئيسية")} onPress={()=>go('home')}/></View>;
   }

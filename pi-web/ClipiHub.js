@@ -189,7 +189,8 @@ function SocialAccountCard({socialProfile,labels,...identity}){
           <Text style={s.followText}>{appText('الرسائل')}</Text></TouchableOpacity>}</>}
     </>}
   </>;
-  return <IdentityCard {...identity} name={owner===viewer?identity.name:(state?.displayName||identity.name)} nameStyle={state?.color?{color:state.color,fontSize:state.fontSize}:undefined} avatar={owner===viewer?(identity.avatar||state?.avatar):(state?.avatar||identity.avatar)} number={owner===viewer?(identity.number??state?.number):(state?.number??identity.number)} premium={state?.premium} followAction={followAction}>
+  const publicAvatar=state?.avatarManaged?state.avatar:state?.avatar||identity.avatar;
+  return <IdentityCard {...identity} name={owner===viewer?identity.name:(state?.displayName||identity.name)} nameStyle={state?.color?{color:state.color,fontSize:state.fontSize}:undefined} avatar={owner===viewer?(identity.avatar||state?.avatar):publicAvatar} number={owner===viewer?(identity.number??state?.number):(state?.number??identity.number)} premium={state?.premium} followAction={followAction}>
     <View style={s.socialCounts}>{['friends','followers','followingCount'].map(key=><TouchableOpacity key={key} accessibilityRole="button" onPress={()=>onList(key)}
       accessibilityLabel={labels[key]+' '+(state?.[key]??'…')} style={s.socialCount}>
       <Text style={s.socialValue}>{state?.[key]??'…'}</Text><Text style={s.socialLabel}>{labels[key]}</Text>

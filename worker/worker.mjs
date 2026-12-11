@@ -45,6 +45,7 @@ import {linkHostWallet,unlinkHostWallet,readWallet,readPiPurchaseHistory} from '
 import {account,changePiPublicNumber} from './identity.mjs';
 import {roomStore,roomControls,helpRoomId,helpRoomName} from './room-controls.mjs';
 import { piLogin,revokeAccountSessions } from './pi-login.mjs';
+import {profilePhoto} from './profile-photo.mjs';
 import {removeProfilePhoto} from './profile-photo-moderation.mjs';
 import { piGifts } from './pi-gifts.mjs';
 
@@ -256,6 +257,10 @@ export default {
         const selected=await qAccount('SELECT number FROM selected_number WHERE uid=?',uid).first();
         return json({...await result.json(),number:selected?.number||standard?.number,rechargeAgent:await hasRechargeAgentAccess(qAccount,uid)});
       }
+      if(input?.op==='profilePhotoRead'||input?.op==='profilePhotoSave'){
+        if(!piNumbers)return json({error:'غير مصرح'},403);
+        return profilePhoto(qAccount,env.PI_GIFTS_DB,uid,input,json);
+      }
       if(input?.op==='ownerRemoveProfilePhoto')
         return mobile||env.PI_GIFTS_NETWORK==='mainnet'?removeProfilePhoto(qAccount,uid,input,json,env):json({error:'غير مصرح'},403);
       if(input?.op==='piOwnerChangePublicNumber'){
@@ -337,9 +342,10 @@ export default {
         const [premium,portrait]=await Promise.all([
           premiumAppearance(q,owner,env.CLIPI_OWNER_UID),
           q(`SELECT COALESCE(NULLIF((SELECT avatar FROM short_profile WHERE uid=? AND avatar<>'👤'),''),
-            NULLIF((SELECT avatar FROM gift_avatar WHERE uid=?),'')) AS avatar`,owner,owner).first()
+            NULLIF((SELECT avatar FROM gift_avatar WHERE uid=?),'')) AS avatar,
+            EXISTS(SELECT 1 FROM pi_profile_photo WHERE uid=?) AS avatarManaged`,owner,owner,owner).first()
         ]);
-        return json({...await result.json(),premium,avatar:portrait?.avatar??''});
+        return json({...await result.json(),premium,avatar:portrait?.avatar??'',...(portrait?.avatarManaged?{avatarManaged:true}:{})});
       }
       if(['eventCreate','eventCancel','eventList','eventRemind','eventSeen'].includes(input?.op))return liveProgram(qAccount,uid,input,json);
       if(input?.op==='roomNumber'||input?.op==='findRoomNumber'){
