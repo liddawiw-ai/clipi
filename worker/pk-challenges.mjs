@@ -2,6 +2,7 @@
 import {inviteAvailablePkHost} from './pk-auto-search.mjs';
 import {settlePkInvites,liveSender,pkDirectory,incomingPk} from './pk-inbox.mjs';
 const roundLength=300;
+// The session stays active for media and gift eligibility. Polls expose the current round deadline.
 const seriesExpiry=253402300799;
 const liveHost=(room,uid)=>`EXISTS(SELECT 1 FROM room_member m WHERE m.room=${room} AND m.uid=${uid}
  AND m.seen>=? AND m.banned=0 AND m.seat>=0)`;
@@ -13,6 +14,7 @@ export const pkSchema=[
  "CREATE TABLE IF NOT EXISTS pk_gift_clock(sender TEXT NOT NULL,nonce TEXT NOT NULL,stamp INTEGER NOT NULL,PRIMARY KEY(sender,nonce))",
  "CREATE TABLE IF NOT EXISTS pk_video_host(room TEXT PRIMARY KEY,uid TEXT NOT NULL,title TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS pk_challenge(id TEXT PRIMARY KEY,fromRoom TEXT NOT NULL,toRoom TEXT NOT NULL,fromUid TEXT NOT NULL,toUid TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,expires INTEGER NOT NULL,started INTEGER)",
+ "CREATE INDEX IF NOT EXISTS pk_state_expiry ON pk_challenge(state,expires)",
  "CREATE INDEX IF NOT EXISTS pk_from_host_state ON pk_challenge(fromUid,state,expires)",
  "CREATE INDEX IF NOT EXISTS pk_to_host_state ON pk_challenge(toUid,state,expires)",
  "CREATE INDEX IF NOT EXISTS pk_from_room ON pk_challenge(fromRoom,created DESC)",
