@@ -293,7 +293,7 @@ export async function checkNavigation(browser) {
         assert.equal(numberOrder,undefined);
         await confirmation.locator('..').getByRole('button',{name:buy,exact:true}).click();
         await root.getByText(replacement.number,{exact:true}).waitFor();
-        assert.deepEqual(numberOrder,{op:'buy',number:numberOffer.number,days:7});
+        assert.deepEqual(numberOrder,{op:'buy',number:numberOffer.number,days:7,custom:false});
         assert.equal(await offer.count(),0);
       }
       if(name==='rooms'){

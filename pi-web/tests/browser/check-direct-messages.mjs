@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
+import {socialSchema} from '../../../worker/short-social.mjs';
 import {directMessageSchema,directMessages} from '../../../worker/direct-messages.mjs';
 
 export async function checkDirectMessages(browser){
@@ -33,8 +34,8 @@ export async function checkDirectMessages(browser){
       }createRoot(document.querySelector('#app')).render(<Fixture/>);`},
   });
   const db=new DatabaseSync(':memory:');
-  db.exec("CREATE TABLE short_follow(viewer,owner,PRIMARY KEY(viewer,owner));CREATE TABLE short_profile(uid,name,avatar);INSERT INTO short_follow VALUES('a','b'),('b','a');INSERT INTO short_profile VALUES('a','Ali',''),('b','Rania','');");
-  for(const sql of directMessageSchema)db.exec(sql);
+  for(const sql of [...socialSchema,...directMessageSchema])db.exec(sql);
+  db.exec("INSERT INTO short_follow VALUES('a','b'),('b','a');INSERT INTO short_profile VALUES('a','Ali',''),('b','Rania','');");
   const q=(sql,...args)=>{const stmt=db.prepare(sql);return {
     first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>stmt.run(...args)
   }};
