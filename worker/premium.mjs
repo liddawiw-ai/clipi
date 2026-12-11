@@ -1,10 +1,12 @@
+import {diamondBalance,shopOrderSchema} from './diamond-wallet.mjs';
+import {shopItems,shopNewPremium,shopBundle,shopBundleItems} from '../pi-web/shop-catalog.mjs';
 import {recordedEntrances} from './android-entrance-catalog.mjs';
 import {serviceCatalog,premiumItems as sharedPremiumItems,premiumItemDays,limitedOffer} from '../pi-web/premium-catalog.mjs';
 import {isAppOwner} from './app-owners.mjs';
 import {linkedPi,linkStore} from './pi-account-link.mjs';
 import {profileByPublicNumber} from './pi-number-store.mjs';
 
-const premiumItems={...sharedPremiumItems,...recordedEntrances};
+const premiumItems={...sharedPremiumItems,...recordedEntrances,...shopNewPremium};
 const vip=serviceCatalog.find(p=>p.id==='vip');
 const week=vip.days*86400;
 const rentalSkus=[limitedOffer.id,...Object.keys(premiumItems)]
@@ -14,6 +16,7 @@ const defaultPrices=Object.fromEntries(Object.entries(premiumItems)
 const ownerAccessSql=`SELECT 1 FROM premium_owner_access a WHERE a.uid=?
   AND (a.uid=? OR EXISTS(SELECT 1 FROM clipi_app_owner o WHERE o.uid=a.uid))`;
 export const premiumSchema=[
+  shopOrderSchema,
   `CREATE TABLE IF NOT EXISTS premium_order(
     id TEXT PRIMARY KEY, uid TEXT NOT NULL, sku TEXT NOT NULL, network TEXT NOT NULL,
     price INTEGER NOT NULL CHECK(price>0), created INTEGER NOT NULL, payment TEXT UNIQUE,
@@ -32,19 +35,22 @@ export const premiumSchema=[
 ];
 const activeSql=`granted IS NOT NULL AND (sku<>'vip' OR granted+${week}>unixepoch())
   AND NOT EXISTS(SELECT 1 FROM premium_order_expiry e WHERE e.order_id=premium_order.id AND e.expires<=unixepoch())`;
-function validSku(sku){return sku==='vip'||sku===limitedOffer.id||Object.hasOwn(premiumItems,sku)}
+function validSku(sku){return sku==='vip'||sku===limitedOffer.id||sku===shopBundle.id||Object.hasOwn(premiumItems,sku)}
 function canUse(sku,access,ownerAccess){
-  return ownerAccess||access.has(sku)||(access.has(limitedOffer.id)&&limitedOffer.items.includes(sku))||
+  return ownerAccess||access.has(sku)||(access.has(shopBundle.id)&&shopBundleItems.includes(sku))||(access.has(limitedOffer.id)&&limitedOffer.items.includes(sku))||
     (access.has('vip')&&premiumItems[sku]?.includedInVip);
 }
 async function activeBenefits(q,uid){
-  const [orders,gifts]=await Promise.all([
+  const [orders,gifts,phone]=await Promise.all([
     q(`SELECT sku,payment,MAX(granted) AS granted,
       CASE WHEN sku='vip' THEN granted+${week} ELSE (SELECT expires FROM premium_order_expiry WHERE order_id=premium_order.id) END AS expires
       FROM premium_order WHERE uid=? AND ${activeSql} GROUP BY sku`,uid).all(),
-    q('SELECT sku,CASE WHEN COUNT(*)>COUNT(expires) THEN NULL ELSE MAX(expires) END AS expires FROM premium_gift WHERE recipient=? AND (expires IS NULL OR expires>unixepoch()) GROUP BY sku',uid).all()
+    q('SELECT sku,CASE WHEN COUNT(*)>COUNT(expires) THEN NULL ELSE MAX(expires) END AS expires FROM premium_gift WHERE recipient=? AND (expires IS NULL OR expires>unixepoch()) GROUP BY sku',uid).all(),
+    q('SELECT sku,purchased FROM premium_phone_purchase WHERE uid=?',uid).all()
   ]);
   const owned=orders.results.map(row=>({sku:row.sku,receipt:row.payment,expires:row.expires??null}));
+  for(const row of phone.results)if(!owned.some(item=>item.sku===row.sku))
+    owned.push({sku:row.sku,receipt:null,expires:null});
   const gifted=gifts.results;
   return {owned,gifted,access:new Set([...owned,...gifted].map(row=>row.sku))};
 }
@@ -60,7 +66,8 @@ function appearanceFor(looks,access,ownerAccess){
     const item=looks.find(look=>look.slot===slot)?.sku;
     return item===''?'':item&&canUse(item,access,ownerAccess)?item:vip?fallback:'';
   }
-  return {vip,frame:selected('frame','crown'),entrance:selected('entrance','ember-dragon')};
+  const ribbon=selected('ribbon','');
+  return {vip,frame:selected('frame','crown'),entrance:selected('entrance','ember-dragon'),...(ribbon?{ribbon}:{})};
 }
 export async function premiumAppearance(q,uid,configuredOwnerUid){
   const [{access},looks,ownerAccess]=await Promise.all([
@@ -78,6 +85,7 @@ export async function premiumMicFrames(q,room,ownerUid,cutoff,configuredOwnerUid
     WHERE ${activeSql}
   UNION ALL SELECT g.recipient,g.sku,'gift' FROM seated s JOIN premium_gift g ON g.recipient=s.uid
     WHERE g.expires IS NULL OR g.expires>unixepoch()
+  UNION ALL SELECT p.uid,p.sku,'order' FROM seated s JOIN premium_phone_purchase p ON p.uid=s.uid
   UNION ALL SELECT l.uid,l.sku,'look' FROM seated s JOIN premium_look l ON l.uid=s.uid AND l.slot='frame'
   UNION ALL SELECT a.uid,'','owner' FROM seated s JOIN premium_owner_access a ON a.uid=s.uid
     WHERE a.uid=? OR EXISTS(SELECT 1 FROM clipi_app_owner o WHERE o.uid=a.uid)`,room,cutoff,ownerUid,configuredOwnerUid??null).all();
@@ -92,12 +100,16 @@ export async function premiumMicFrames(q,room,ownerUid,cutoff,configuredOwnerUid
   return new Map([...states].map(([uid,state])=>[uid,appearanceFor(state.looks,state.access,state.owner).frame]));
 }
 
-export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS_NETWORK==='mainnet'){
+export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS_NETWORK==='mainnet',mobile=false){
   const {op,sku}=input, net=network(env);
   if(!net)return json({error:'الدفع غير متاح حالياً.'},503);
+  const allowedPrice=(key,price)=>!Object.hasOwn(shopItems,key)||(price>=5_000_000&&price<=30_000_000);
+  const salePrices=Object.fromEntries(Object.values(shopItems).map(item=>[item.sku,item.pi]));
   const priceFor=async key=>{
+    if(key===shopBundle.id)return shopBundle.price;
     if(key==='vip'||key===limitedOffer.id)return key==='vip'?vip.price:limitedOffer.price;
-    return (await q('SELECT price FROM premium_price WHERE sku=?',key).first())?.price??premiumItems[key]?.price??null;
+    const price=(await q('SELECT price FROM premium_price WHERE sku=?',key).first())?.price;
+    return price&&allowedPrice(key,price)?price:salePrices[key]??premiumItems[key]?.price??null;
   };
   if(op==='premiumState'){
     const [benefits,looks,prices,owner,pending,ownerAccess]=await Promise.all([
@@ -108,8 +120,21 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
     ]);
     return json({network:net,enabled:!!env.PI_NETWORK_API_KEY,owner,ownerAccess:!!ownerAccess,
       appearance:appearanceFor(looks.results,benefits.access,!!ownerAccess),pending:pending.results,
-      prices:{...defaultPrices,...Object.fromEntries(prices.results.map(p=>[p.sku,p.price])),vip:vip.price,[limitedOffer.id]:limitedOffer.price},
+      prices:{...defaultPrices,...salePrices,...Object.fromEntries(prices.results.filter(p=>allowedPrice(p.sku,p.price)).map(p=>[p.sku,p.price])),vip:vip.price,[limitedOffer.id]:limitedOffer.price,[shopBundle.id]:shopBundle.price},
       owned:benefits.owned,gifted:benefits.gifted});
+  }
+  if(op==='premiumPhoneBuy'){
+    if(!mobile)return json({error:'غير مصرح'},403);
+    const item=Object.hasOwn(shopItems,sku)?shopItems[sku]:null;
+    if(!item||input.price!==item.diamonds)return json({error:'تغيّر السعر. حدّث العرض.'},409);
+    // The purchase records both the entitlement and its debit in one statement.
+    await q(`INSERT INTO premium_phone_purchase(uid,sku,cost,purchased)
+      SELECT ?,?,?,unixepoch() WHERE (${diamondBalance(true)})>=?
+      ON CONFLICT(uid,sku) DO NOTHING`,uid,sku,item.diamonds,uid,uid,item.diamonds).run();
+    const order=await q('SELECT cost FROM premium_phone_purchase WHERE uid=? AND sku=?',uid,sku).first();
+    if(!order)return json({error:'رصيد الألماس غير كافٍ'},409);
+    const wallet=await q(`SELECT ${diamondBalance(true)} AS diamonds`,uid,uid).first();
+    return json({purchased:true,diamonds:wallet.diamonds});
   }
   if(op==='premiumGiftPreview'||op==='premiumGift'){
     if(!await isAppOwner(q,uid,env.CLIPI_OWNER_UID))return json({error:'غير مصرح'},403);
@@ -139,7 +164,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
   }
   if(op==='premiumPrice'){
     if(!await isAppOwner(q,uid,env.CLIPI_OWNER_UID))return json({error:'غير مصرح'},403);
-    if(!Object.hasOwn(sharedPremiumItems,sku)||premiumItems[sku].limitedOnly||!Number.isSafeInteger(input.price)||input.price<1||input.price>1000000000000)
+    if(!(Object.hasOwn(sharedPremiumItems,sku)||Object.hasOwn(shopItems,sku))||premiumItems[sku].limitedOnly||!Number.isSafeInteger(input.price)||input.price<1||input.price>1000000000000||!allowedPrice(sku,input.price))
       return json({error:'سعر غير صالح'},400);
     await q('INSERT INTO premium_price(sku,price) VALUES(?,?) ON CONFLICT(sku) DO UPDATE SET price=excluded.price',sku,input.price).run();
     return json({saved:true});
@@ -155,6 +180,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
   }
   if(!env.PI_NETWORK_API_KEY)return json({error:'الدفع غير متاح حالياً.'},503);
   if(op==='premiumQuote'){
+    if(mobile)return json({error:'غير مصرح'},403);
     if(!validSku(sku)||premiumItems[sku]?.limitedOnly)return json({error:'طلب غير صالح'},400);
     const price=await priceFor(sku);
     if(!price||price!==input.price)return json({error:'تغيّر السعر. حدّث العرض.'},409);

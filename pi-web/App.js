@@ -41,6 +41,7 @@ import {HelpCenter} from './HelpCenter';
 import {brandIcon} from './clipi-brand.mjs';
 import {LoginCover,RoomStudio,BalanceCard} from './ClipiSurfaces';
 import ClipiCollection from './ClipiCollection';
+import ClipiStore from './ClipiStore';
 import PremiumServices from './PremiumServices';
 import PremiumGift from './PremiumGift';
 import GiftFX from './GiftEffect';
@@ -2290,11 +2291,13 @@ export default function App(){
     </View>)}
   </>,()=>go('earnings'));
 
-  if(page==='store')return <HubScreen title={ui("المتجر")} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
-    <HubRows items={[{label:ui('معاينة المقتنيات ومؤثرات الدخول'),onPress:()=>openPremium('collection')}]}/>
+  if(page==='store')return <HubScreen title={ui("متجر كليبي")} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
+    <ClipiStore key={user.uid} uid={user.uid} other={<>
+    <HubRows items={[{label:ui('خدمات كليبي'),onPress:()=>openPremium('')}]}/>
     <ClipiCollection copy={{store:ui("المتجر"),frame:ui("إطارات"),ride:ui("مؤثرات الدخول"),numbers:ui("أرقام مميزة"),owned:ui("مقتنياتي"),buy:ui("شراء"),equip:ui("تفعيل"),remove:ui("إزالة"),retry:ui("إعادة تحميل الأرقام"),translate:ui}}
       goods={GOODS} identity={visibleNumber} inventory={inventory} equipped={equipped} error={numberError}
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
+    </>}/>
   </HubScreen>;
   if(page==='gifts')return layout(ui("الهدايا"),<><Text style={S.muted}>{ui("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><View style={S.giftGrid}>{GIFTS.map((g,i)=><View key={i} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{ui(g[1])}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View><Btn title={ui("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
   if(page==='messages')return <DirectMessages key={user.uid+'|'+(dmPeer?.uid||'inbox')} uid={user.uid} peer={dmPeer}
@@ -2318,6 +2321,9 @@ export default function App(){
   </HubScreen>;
   if(page==='premiumGift'&&supervision?.manage)return <HubScreen title={ui('إهداء امتياز')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
     <PremiumGift key={user.uid} uid={user.uid}/>
+  </HubScreen>;
+  if(page==='premiumServices'&&premiumView.service==='collection')return <HubScreen title={ui('متجر كليبي')} action={{label:menu.back,onPress:backFromPremium}} dock={nav()}>
+    <ClipiStore key={user.uid} uid={user.uid} other={<PremiumServices service="" onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}/>}/>
   </HubScreen>;
   if(page==='premiumServices')return <HubScreen key={premiumView.service} title={ui('خدمات كليبي')} action={{label:menu.back,onPress:backFromPremium}} dock={nav()}>
     <PremiumServices service={premiumView.service} onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}

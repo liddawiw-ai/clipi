@@ -130,6 +130,8 @@ export default {
     }
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&path==='/gift-scenes/wedding-couple.webp')return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&entranceAssets.has(path))return env.CLIPI_APP.fetch(request);
+    if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/store-art\/[a-z0-9-]+\.webp$/.test(path))
+      return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/royal-frames\/(emerald-crown|silver-sapphire|ember-dragon-frame|golden-phoenix|naval-crown)(-still)?\.webp$/.test(path))
       return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/premium-art\/(ember-dragon|midnight-car)\.(mp4|jpg)$/.test(path))
@@ -328,7 +330,7 @@ export default {
         if (!mobile || !nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)) return json({error:'غير مصرح'},403);
         return rechargeAgentAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       }
-      if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(qAccount,uid,input,env,json,piNumbers);
+      if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(qAccount,uid,input,env,json,piNumbers,mobile);
       if(input?.op==='shortOfficialState'||input?.op==='shortOfficialFollow'){
         const owner=(await qAccount('SELECT uid FROM public_numbers WHERE number=? AND cost=0','9056366').first())?.uid;
         if(!owner)return json({available:false});

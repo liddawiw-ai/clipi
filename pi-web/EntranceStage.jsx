@@ -11,7 +11,7 @@ const entranceLight={sport:'#ff7562',sedan:'#b0d4ff',midnight:'#c39aff',jet:'#a1
   rocket:'#ff9854',dragon:'#ff794b','royal-road':'#ffbe64','royal-sea':'#b6efff',
   'terrain-dust':'#bb963e','pearl-lights':'#eaefff','blue-reflection':'#6cc3ff','speed-trail':'#ff827c'};
 
-export default function EntranceStage({ride,muted=false,name,host=false,onDone}){
+export default function EntranceStage({ride,muted=false,name,ribbon,avatar,host=false,onDone}){
   const scene=entranceScenes[ride],root=useRef(null),body=useRef(null),bitmap=useRef(null),surface=useRef(null),trail=useRef(null);
   const done=useRef(onDone),silent=useRef(muted);done.current=onDone;silent.current=muted;
   const [started,setStarted]=useState(0);
@@ -124,7 +124,7 @@ export default function EntranceStage({ride,muted=false,name,host=false,onDone})
       <i className="clipi-entry-highlight"/>
     </div>}
     {name&&scene&&started>0&&locked&&!muted&&<button className="clipi-entry-enable" type="button" onClick={unlockEffectsAudio}>{ui('تشغيل الصوت')}</button>}
-    {name&&<EntranceRibbon name={name} role={host?'صاحب الغرفة':null}/>}
+    {name&&<EntranceRibbon name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
     {scene&&started>0&&<EntranceSound source={entranceAsset(scene.sound)} startedAt={started} muted={muted}/>}
   </div>;
 }

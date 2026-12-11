@@ -2,6 +2,18 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "متجر كليبي": "Clipi Store",
+  "السيارات": "Cars",
+  "الدخوليات": "Entrances",
+  "شريط الدخول": "Entrance banner",
+  "امتيازات أخرى": "Other perks",
+  "البكج المميز": "Premium bundle",
+  "شراء البكج": "Buy bundle",
+  "فضي": "Silver",
+  "ياقوتي": "Sapphire",
+  "ملكي": "Royal",
+  "نجوم": "Stars",
+  "بوابة ضوء": "Light portal",
   "نتيجة الجولة": "Round result",
   "البحث بالاسم أو المعرف": "Search by name or ID",
   "طلبات الاتصال": "Call requests",

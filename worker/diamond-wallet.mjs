@@ -9,7 +9,11 @@ export function validPack(metadata,amount,allowLegacy){
   if(metadata.rate===diamondsPerPi)return packs.includes(metadata.diamonds)&&amount===packPrice(metadata.diamonds);
   return allowLegacy&&metadata.rate===undefined&&[10,100,500,1000].includes(metadata.diamonds)&&amount===metadata.diamonds/10;
 }
+export const shopOrderSchema=`CREATE TABLE IF NOT EXISTS premium_phone_purchase(
+ uid TEXT NOT NULL,sku TEXT NOT NULL,cost INTEGER NOT NULL CHECK(cost>0),purchased INTEGER NOT NULL,
+ PRIMARY KEY(uid,sku))`;
 export const walletSchema=[
+  shopOrderSchema,
   ...androidNumberLeaseSchema,
   ...piNumberSchema,
   'CREATE TABLE IF NOT EXISTS pi_diamond_receipt(payment TEXT PRIMARY KEY, diamonds INTEGER NOT NULL, amount REAL NOT NULL, created INTEGER, cancelled INTEGER NOT NULL DEFAULT 0)',
@@ -139,6 +143,7 @@ export function diamondBalance(mobile, storeOnly = false) {
         WHERE n.uid=account.uid AND n.wallet_scope='phone'
           AND NOT EXISTS(SELECT 1 FROM android_number_lease WHERE number=n.number))
       + (SELECT COALESCE(SUM(cost),0) FROM android_number_lease WHERE uid=account.uid)
+      + (SELECT COALESCE(SUM(cost),0) FROM premium_phone_purchase WHERE uid=account.uid)
       + (SELECT COALESCE(SUM(diamonds),0) FROM owner_diamond_deduction WHERE uid=account.uid)
       + (SELECT COALESCE(SUM(${storeOnly?'store_delta':'paid_delta'}),0)
         FROM phone_diamond_balance_reset WHERE uid=account.uid)`

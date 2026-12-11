@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {premiumSchema,premiumAccount,premiumAppearance} from './premium.mjs';
 import {appOwnerSchema} from './app-owners.mjs';
+import {roomStore} from './room-controls.mjs';
+import {diamondBalance} from './diamond-wallet.mjs';
+import {shopBundle,shopBundleItems,shopItems} from '../pi-web/shop-catalog.mjs';
 import {piNumberSchema} from './pi-number-store.mjs';
 import {premiumItems,royalFrames,limitedOffer} from '../pi-web/premium-catalog.mjs';
 
@@ -56,7 +59,7 @@ for(const network of ['Pi Testnet','Pi Network']){
     assert.equal((await invoke('premiumComplete',{...request,txid})).data.completed,true);
     assert.equal(completed,1);
     assert.equal((await state()).data.owned.length,1);assert.equal((await state()).data.appearance.vip,true);
-    for(const [sku,price] of Object.entries({'emerald-crown':5,'silver-sapphire':5,'ember-dragon-frame':10,'golden-phoenix':10})){
+    for(const [sku,price] of Object.entries({'emerald-crown':30,'silver-sapphire':10,'ember-dragon-frame':30,'golden-phoenix':20})){
       assert.ok(royalFrames.includes(sku));
       assert.equal(premiumItems[sku].slot,'frame');
       assert.equal((await state()).data.prices[sku],price*1000000);
@@ -77,12 +80,12 @@ for(const network of ['Pi Testnet','Pi Network']){
     const next=(await invoke('premiumQuote',{sku:'jade',price:250000})).data;
     assert.notEqual(next.id,cancelled.id);assert.equal((await state()).data.owned.length,0);
 
-    assert.equal((await invoke('premiumPrice',{sku:'midnight-car',price:300000},'pi:owner')).status,200);
-    const carQuote=()=>invoke('premiumQuote',{sku:'midnight-car',price:300000});
+    assert.equal((await invoke('premiumPrice',{sku:'midnight-car',price:5000000},'pi:owner')).status,200);
+    const carQuote=()=>invoke('premiumQuote',{sku:'midnight-car',price:5000000});
     const carOrder=(await carQuote()).data;
     const car={paymentId:'carReceipt',accessToken:'test'};
     const checkCar={...car,closeUnpaid:true};
-    dto={...dto,identifier:car.paymentId,amount:.3,metadata:{kind:'premium_service',order:carOrder.id,sku:'midnight-car'},status:unpaid(),transaction:null};
+    dto={...dto,identifier:car.paymentId,amount:5,metadata:{kind:'premium_service',order:carOrder.id,sku:'midnight-car'},status:unpaid(),transaction:null};
     await invoke('premiumApprove',car);
     assert.equal((await invoke('premiumRestore',car)).status,409);
     assert.equal(cancelCalls,0);
@@ -105,10 +108,10 @@ for(const network of ['Pi Testnet','Pi Network']){
     assert.equal((await state()).data.owned[0].sku,'midnight-car');
 
     const frameSku='golden-phoenix';
-    const frameOrder=(await invoke('premiumQuote',{sku:frameSku,price:10000000})).data;
+    const frameOrder=(await invoke('premiumQuote',{sku:frameSku,price:20000000})).data;
     const frameRequest={paymentId:'phoenixReceipt',accessToken:'test'};
     txid='f'.repeat(64);
-    dto={...dto,identifier:frameRequest.paymentId,amount:10,metadata:{kind:'premium_service',order:frameOrder.id,sku:frameSku},status:unpaid(),transaction:null};
+    dto={...dto,identifier:frameRequest.paymentId,amount:20,metadata:{kind:'premium_service',order:frameOrder.id,sku:frameSku},status:unpaid(),transaction:null};
     assert.equal((await invoke('premiumApprove',frameRequest)).data.approved,true);
     assert.equal((await invoke('premiumEquip',{sku:frameSku})).status,403);
     dto.transaction={txid};
@@ -141,8 +144,8 @@ test('owner benefits use verified owner access and leave paid checkout open',asy
   assert.equal(state.ownerAccess,true);
   assert.equal(state.appearance.vip,true);
   assert.deepEqual(state.owned,[]);
-  assert.equal(state.prices[ship.sku],50000000);
-  assert.equal((await invoke('pi:configured','premiumQuote',{...ship,price:50000000})).status,200);
+  assert.equal(state.prices[ship.sku],20000000);
+  assert.equal((await invoke('pi:configured','premiumQuote',{...ship,price:20000000})).status,200);
   assert.equal((await invoke('pi:configured','premiumQuote',{sku:'vip',price:100_000_000})).status,200);
   assert.equal((await invoke('pi:visitor','premiumEquip',ship)).status,403);
   assert.equal((await premiumAppearance(q,'pi:configured','pi:new-owner')).entrance,'');
@@ -219,4 +222,45 @@ test('Limited charges the approved price, expires after seven days, and has owne
   assert.equal((await invoke(owner,'premiumEnableOwnerAccess')).status,200);
   assert.equal((await invoke(owner,'premiumEquip',{sku:'naval-crown'})).status,200);
   assert.equal((await premiumAppearance(q,owner,env.CLIPI_OWNER_UID)).frame,'naval-crown');
+});
+
+test('phone store purchase debits once and unlocks the selected ribbon',async t=>{
+  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  const schema={prepare(sql){return {sql,bind(...args){return {run:()=>({meta:db.prepare(sql).run(...args)}),all:()=>({results:db.prepare(sql).all(...args)}),first:()=>db.prepare(sql).get(...args)}}}},
+    batch:statements=>Promise.resolve(statements.map(statement=>db.exec(statement.sql)))};
+  await roomStore(schema);
+  const q=(sql,...args)=>{const stmt=db.prepare(sql);return {first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})}};
+  const uid='android-user',sku='ribbon-silver';
+  const call=(op,extra={},mobile=true)=>premiumAccount(q,uid,{op,sku,...extra},{PI_GIFTS_NETWORK:'mainnet'},(data,status=200)=>({data,status}),false,mobile);
+  assert.equal((await call('premiumPhoneBuy',{price:200},false)).status,403);
+  assert.equal((await call('premiumPhoneBuy',{price:200})).status,409);
+  await q("INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES('store:fixture',?,220,'test')",uid).run();
+  assert.equal((await call('premiumPhoneBuy',{price:1})).status,409);
+  assert.equal((await call('premiumPhoneBuy',{price:200})).data.diamonds,20);
+  assert.equal((await call('premiumPhoneBuy',{price:200})).data.diamonds,20);
+  assert.equal((await q(`SELECT ${diamondBalance(true)} AS diamonds`,uid,uid).first()).diamonds,20);
+  assert.equal((await call('premiumEquip')).status,200);
+  assert.equal((await premiumAppearance(q,uid)).ribbon,sku);
+  assert.equal((await call('premiumEquip',{sku:'ribbon-violet'})).status,403);
+});
+
+test('the 100 Pi bundle grants the eight catalog items without modifying the older bundle',async t=>{
+  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  for(const sql of [...premiumSchema,appOwnerSchema])db.exec(sql);
+  const q=(sql,...args)=>{const stmt=db.prepare(sql);return {first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})}};
+  const uid='pi:bundle';
+  const call=(op,input)=>premiumAccount(q,uid,{op,...input},{PI_GIFTS_NETWORK:'mainnet',PI_NETWORK_API_KEY:'fixture'},(data,status=200)=>({data,status}));
+  assert.ok(Object.values(shopItems).every(item=>item.pi>=5_000_000&&item.pi<=30_000_000&&item.diamonds>=200&&item.diamonds<=5000));
+  assert.equal(new Set(shopBundleItems).size,8);
+  const order=(await call('premiumQuote',{sku:shopBundle.id,price:100_000_000})).data;
+  assert.ok(order.id);
+  assert.equal((await call('premiumEquip',{sku:shopBundleItems[0]})).status,403);
+  const paymentId='bundle-payment',txid='a'.repeat(64);
+  const payment={identifier:paymentId,direction:'user_to_app',network:'Pi Network',user_uid:'bundle',amount:100,
+    metadata:{kind:'premium_service',order:order.id,sku:shopBundle.id},status:{developer_approved:true,developer_completed:true,transaction_verified:true},transaction:{txid}};
+  t.mock.method(globalThis,'fetch',async url=>Response.json(url.endsWith('/me')?{uid:'bundle'}:payment));
+  assert.equal((await call('premiumApprove',{paymentId,accessToken:'fixture'})).status,200);
+  assert.equal((await call('premiumComplete',{paymentId,txid,accessToken:'fixture'})).data.completed,true);
+  for(const sku of shopBundleItems)assert.equal((await call('premiumEquip',{sku})).status,200);
+  assert.equal((await call('premiumEquip',{sku:'naval-crown'})).status,403);
 });

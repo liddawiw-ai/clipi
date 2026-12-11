@@ -1,0 +1,120 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {shopArtwork,shopBundle,shopItems,shopByCategory,shopOwns,shopTabs} from './shop-catalog.mjs';
+import {limitedOffer,premiumItems} from './premium-catalog.mjs';
+import RoyalFrame from './RoyalFrame';
+import EntranceStage from './EntranceStage';
+import {entranceAsset,entranceScenes} from './entrance-scenes.mjs';
+import {unlockEffectsAudio} from './effect-audio.mjs';
+import {premiumRequest,purchasePremium} from './premium-payment';
+import {ui,uiError,interfaceLocale} from './interface-language.mjs';
+import './clipi-store.css';
+
+const amount=price=>new Intl.NumberFormat(interfaceLocale(),{maximumFractionDigits:6}).format(price/1e6)+' Pi';
+const rideFor=sku=>premiumItems[sku]?.ride;
+const artFor=(sku,art)=>{
+ const scene=entranceScenes[rideFor(sku)];
+ return art?shopArtwork(art):scene?entranceAsset(scene.image):null;
+};
+
+export default function ClipiStore({uid,other}){
+ const [tab,setTab]=useState('frames'),[state,setState]=useState(null),[selected,select]=useState(null);
+ const [playing,play]=useState(false),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[draft,setDraft]=useState('');
+ const lock=useRef(false),alive=useRef(false),dialog=useRef(null);
+ useEffect(()=>{
+  alive.current=true;
+  premiumRequest({op:'premiumState'},uid).then(data=>{if(alive.current)setState(data)})
+    .catch(e=>{if(alive.current)setNotice(uiError(e))});
+  return ()=>{alive.current=false};
+ },[uid]);
+ async function run(action){
+  if(lock.current)return;
+  lock.current=true;setBusy(true);setNotice('');
+  try{
+   const message=await action();
+   const data=await premiumRequest({op:'premiumState'},uid);
+   if(alive.current){setState(data);setNotice(message||'')}
+  }catch(e){if(alive.current)setNotice(uiError(e));}
+  finally{lock.current=false;if(alive.current)setBusy(false);}
+ }
+ useEffect(()=>{
+  const current=dialog.current;
+  if(current&&!current.open)current.showModal();
+ },[selected?.sku]);
+ const priceFor=item=>state?.prices?.[item.sku]??item.pi;
+ const pending=sku=>state?.pending?.find(item=>item.sku===sku)?.payment;
+ const owns=sku=>shopOwns(state,sku,premiumItems,limitedOffer);
+ function buy(sku,label,price){
+  void run(()=>purchasePremium({uid,sku,price,memo:'Clipi · '+ui(label),pendingId:pending(sku),
+    notify:message=>{if(alive.current)setNotice(message)}}));
+ }
+ function choose(sku,label,art,start=false){
+  if(start)unlockEffectsAudio();
+  setNotice('');setDraft('');select({...shopItems[sku],label,art});play(start);
+ }
+ function visual(sku,art){
+  const url=artFor(sku,art);
+  return url?<img src={url} alt="" loading="lazy"/>:<RoyalFrame id={sku} className="clipi-shop-frame">👤</RoyalFrame>;
+ }
+ function card(item,inBundle=false){
+  const {sku,label,art}=item;
+  return <article key={sku} className={'clipi-shop-card '+item.category}>
+   <button className="clipi-shop-art" type="button" aria-label={ui(label)} aria-haspopup="dialog" onClick={()=>choose(sku,label,art,Boolean(rideFor(sku)))}>
+    {visual(sku,art)}
+    {!inBundle&&item.category==='entrances'&&<span aria-hidden="true" className="clipi-shop-play">▶</span>}
+   </button>
+   <strong>{item.category!=='ribbons'||inBundle?ui(label):null}</strong>
+   {!inBundle&&<button className="clipi-shop-price" onClick={()=>choose(sku,label,art)} aria-haspopup="dialog">
+    <bdi>{amount(priceFor(item))}</bdi>
+   </button>}
+  </article>;
+ }
+ const cards=shopByCategory(tab).filter(i=>!['legend-fury','inferno-dragon','royal-fire-tiger'].includes(i.sku))
+  .sort((a,b)=>priceFor(a)-priceFor(b));
+ const equipped=selected&&Object.values(state?.appearance||{}).includes(selected.sku);
+ return <section className="clipi-shop" dir="rtl">
+  <nav className="clipi-shop-tabs" aria-label={ui('متجر كليبي')}>
+   {shopTabs.map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);setNotice('')}}>{ui(label)}</button>)}
+  </nav>
+  <h2>{ui(shopTabs.find(([key])=>key===tab)[1])}</h2>
+  {tab==='other'?other:<>
+   <div className={'clipi-shop-grid '+(tab==='ribbons'?'ribbons':'')}>
+    {tab==='bundle'?shopBundle.items.map(([sku,label,art])=>card({...shopItems[sku],label,art},true)):cards.map(i=>card(i))}
+   </div>
+   {tab==='bundle'&&<div className="clipi-shop-bundle">
+    <strong><bdi>{amount(shopBundle.price)}</bdi></strong>
+    <button type="button" disabled={busy||!state?.enabled||state?.owned?.some(i=>i.sku===shopBundle.id)}
+     onClick={()=>buy(shopBundle.id,shopBundle.label,shopBundle.price)}>
+     {ui(pending(shopBundle.id)?'التحقق من الدفعة السابقة':state?.owned?.some(i=>i.sku===shopBundle.id)?'مملوكة':'شراء البكج')}
+    </button>
+   </div>}
+  </>}
+  {!selected&&notice&&<p role="status">{ui(notice)}</p>}
+  {selected&&<dialog ref={dialog} className="clipi-shop-dialog" onCancel={e=>{e.preventDefault();if(!busy)select(null)}}>
+   <h3>{ui(selected.label)}</h3>
+   <div className="clipi-shop-preview">
+    {playing&&rideFor(selected.sku)?<EntranceStage key={selected.sku} ride={rideFor(selected.sku)} onDone={()=>play(false)}/>:visual(selected.sku,selected.art)}
+   </div>
+   {!!rideFor(selected.sku)&&!playing&&<button onClick={()=>{unlockEffectsAudio();play(true)}}>{ui('تشغيل المؤثر')}</button>}
+   {!owns(selected.sku)&&<button disabled={busy||!state?.enabled} onClick={()=>buy(selected.sku,selected.label,priceFor(selected))}>
+    {ui(pending(selected.sku)?'التحقق من الدفعة السابقة':'شراء')} · <bdi>{amount(priceFor(selected))}</bdi>
+   </button>}
+   {owns(selected.sku)&&<button disabled={busy} onClick={()=>run(async()=>{
+    await premiumRequest({op:'premiumEquip',sku:selected.sku,remove:equipped},uid);
+    return 'تم تحديث المظهر';
+   })}>{ui(equipped?'إزالة من مظهري':'استخدم في حسابي')}</button>}
+   {state?.owner&&<form onSubmit={e=>{
+    e.preventDefault();
+    void run(async()=>{
+     const price=Math.round(Number(draft.replace(',','.'))*1e6);
+     await premiumRequest({op:'premiumPrice',sku:selected.sku,price},uid);
+     return 'تم حفظ السعر';
+    });
+   }}>
+    <label>{ui('سعر البيع بالباي')} <input inputMode="decimal" value={draft} onChange={e=>setDraft(e.target.value)}/></label>
+    <button disabled={busy||!draft.trim()}>{ui('حفظ السعر')}</button>
+   </form>}
+   {notice&&<p role="status">{ui(notice)}</p>}
+   <button disabled={busy} onClick={()=>select(null)}>{ui('إغلاق')}</button>
+  </dialog>}
+ </section>;
+}

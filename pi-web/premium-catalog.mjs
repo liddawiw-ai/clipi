@@ -1,3 +1,4 @@
+import {shopNewPremium,shopItems} from './shop-catalog.mjs';
 // Proposed prices are integer millionths of Pi, never diamond balances.
 // The Worker quotes and verifies each available purchase.
 export const serviceCatalog=Object.freeze([
@@ -13,6 +14,7 @@ export const serviceCatalog=Object.freeze([
 export function displayPi(micro){if(!Number.isSafeInteger(micro)||micro<0)throw Error('Invalid price');return (micro/1000000).toFixed(6).replace(/\.?0+$/,'')||'0';}
 
 export const premiumItems = Object.freeze({
+  ...Object.fromEntries(Object.entries(shopNewPremium).map(([sku,item])=>[sku,{...item,label:shopItems[sku].label}])),
   crown: {includedInVip:true, slot:'frame', label:'إطار التاج'},
   jade: {includedInVip:true, slot:'frame', label:'إطار اليشم'},
   'ember-dragon': {includedInVip:true, slot:'entrance', label:'دخول تنين الجمر', price:10000000, ride:8},

@@ -7,6 +7,7 @@ import {androidMusicSchema,musicSchema,validMusic} from './music-library.mjs';
 import {registrationSchema} from './registration.mjs';
 import {supervisorSchema,superviseLive,hasLimit,limitedComment,limitedLive,protectedRoomParticipant,roomRemovalProtected,roomRemovalProtectedSql} from './supervisors.mjs';
 import {moderationSchema,isSuspended,suspensionResponse} from './moderation.mjs';
+import {shopNewPremium} from '../pi-web/shop-catalog.mjs';
 import {premiumSchema,premiumAppearance,premiumMicFrames} from './premium.mjs';
 import {premiumItems} from '../pi-web/premium-catalog.mjs';
 import {earningsPreferences} from './host-earnings.mjs';
@@ -63,6 +64,7 @@ const tables = [
   'CREATE TABLE IF NOT EXISTS room_policy (room TEXT PRIMARY KEY,pin TEXT NOT NULL DEFAULT \'\',locked INTEGER NOT NULL DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS room_member (room TEXT,uid TEXT,visit TEXT,name TEXT,frame INTEGER DEFAULT 1,ride INTEGER DEFAULT 1,seat INTEGER DEFAULT 0,waiting INTEGER DEFAULT 0,muted INTEGER DEFAULT 0,banned INTEGER DEFAULT 0,joined INTEGER,seen INTEGER,PRIMARY KEY(room,uid))',
   ...pkSchema,
+  'CREATE TABLE IF NOT EXISTS room_entry_ribbon(room TEXT NOT NULL,uid TEXT NOT NULL,sku TEXT NOT NULL,PRIMARY KEY(room,uid))',
   'CREATE TABLE IF NOT EXISTS room_entrance_id(room TEXT,uid TEXT,token TEXT NOT NULL,PRIMARY KEY(room,uid))',
   `CREATE TRIGGER IF NOT EXISTS room_entry_insert AFTER INSERT ON room_member
     BEGIN INSERT INTO room_entrance_id VALUES(NEW.room,NEW.uid,lower(hex(randomblob(12)))) ON CONFLICT(room,uid) DO UPDATE SET token=excluded.token; END`,
@@ -274,7 +276,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     }
     const look=await premiumAppearance(q,user,env.CLIPI_OWNER_UID);
     const legacyRide=input.ride===true?1:Number.isInteger(input.ride)&&[0,1,2,3,4,6].includes(input.ride)?input.ride:0;
-    const ride=premiumItems[look.entrance]?.ride??(mobile?recordedEntrances[look.entrance]?.ride:undefined)??legacyRide;
+    const ride=premiumItems[look.entrance]?.ride??shopNewPremium[look.entrance]?.ride??(mobile?recordedEntrances[look.entrance]?.ride:undefined)??legacyRide;
     const entered=await q(`INSERT INTO room_member(room,uid,visit,name,frame,ride,joined,seen,seat)
       SELECT ?,?,?,?,?,?,?,?,CASE WHEN ? AND (
         EXISTS(SELECT 1 FROM room_lock WHERE room=? AND slot=0) OR
@@ -288,6 +290,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       const currentPolicy=await q('SELECT length(pin)>0 AS protected FROM room_policy WHERE room=?',room).first();
       return json({error:'تغيرت صلاحية الدخول، أعد المحاولة',pinRequired:!host&&Boolean(currentPolicy?.protected)},403);
     }
+    if(look.ribbon)await q('INSERT INTO room_entry_ribbon(room,uid,sku) VALUES(?,?,?) ON CONFLICT(room,uid) DO UPDATE SET sku=excluded.sku',room,user,look.ribbon).run();
+    else await q('DELETE FROM room_entry_ribbon WHERE room=? AND uid=?',room,user).run();
   } else if(!member||member.visit!==visit||member.seen<cutoff)return json({error:'انتهت جلسة الغرفة'},403);
   if((mobile||sampleParticipant)&&room!==helpRoomId&&(op==='join'||(op==='poll'&&sampleParticipant))){
     const activity=op==='join'
@@ -669,8 +673,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(member&&now-member.seen>=20)await q('UPDATE room_member SET seen=? WHERE room=? AND uid=? AND visit=?',now,room,user,visit).run();
   const [people,settings,history,pinned,events,wallet,theme,locks,challenge,micFrames,moralBalance,moralEvents,paidWallet,paidEvents]=await Promise.all([
-    q(`SELECT m.uid,m.name,m.frame,CASE WHEN m.ride IN (5,7) THEN 0 ELSE m.ride END AS ride,m.seat,m.waiting,m.muted,m.joined,e.token AS entranceId,COALESCE(h.camera,v.camera,0) AS videoCameraLocked,COALESCE(h.mic,v.mic,0) AS videoMicLocked,COALESCE(v.comments,0) AS videoCommentsLocked,
-      ${roomRemovalProtectedSql('m.uid')} AS removalProtected FROM room_member m LEFT JOIN room_video_limits v ON v.room=m.room AND v.uid=m.uid AND NOT ${appOwnerSql('m.uid')} LEFT JOIN room_video_host_media h ON h.room=m.room AND h.uid=m.uid LEFT JOIN room_entrance_id e ON e.room=m.room AND e.uid=m.uid WHERE m.room=? AND m.banned=0 AND m.seen>=? ORDER BY m.joined,m.uid`,appOwner,appOwner,room,cutoff).all(),
+    q(`SELECT m.uid,m.name,m.frame,CASE WHEN m.ride IN (5,7) THEN 0 ELSE m.ride END AS ride,m.seat,m.waiting,m.muted,m.joined,e.token AS entranceId,r.sku AS ribbon,CASE WHEN r.sku IS NOT NULL THEN (SELECT avatar FROM short_profile WHERE uid=m.uid) END AS ribbonAvatar,COALESCE(h.camera,v.camera,0) AS videoCameraLocked,COALESCE(h.mic,v.mic,0) AS videoMicLocked,COALESCE(v.comments,0) AS videoCommentsLocked,
+      ${roomRemovalProtectedSql('m.uid')} AS removalProtected FROM room_member m LEFT JOIN room_video_limits v ON v.room=m.room AND v.uid=m.uid AND NOT ${appOwnerSql('m.uid')} LEFT JOIN room_video_host_media h ON h.room=m.room AND h.uid=m.uid LEFT JOIN room_entrance_id e ON e.room=m.room AND e.uid=m.uid LEFT JOIN room_entry_ribbon r ON r.room=m.room AND r.uid=m.uid WHERE m.room=? AND m.banned=0 AND m.seen>=? ORDER BY m.joined,m.uid`,appOwner,appOwner,room,cutoff).all(),
     q(`SELECT COALESCE((SELECT free FROM room_mic_mode WHERE room=r.room),1) AS micFree,p.locked,length(p.pin)>0 AS protected,COALESCE(a.revision,0) AS chatRevision,MAX(COALESCE(c.slow,0),10*EXISTS(SELECT 1 FROM room_shield WHERE room=r.room)) AS slow,EXISTS(SELECT 1 FROM room_shield WHERE room=r.room) AS shield,f.words
       FROM (SELECT ? AS room) r LEFT JOIN room_policy p ON p.room=r.room
       LEFT JOIN room_chat_activity a ON a.room=r.room LEFT JOIN room_chat_config c ON c.room=r.room LEFT JOIN room_chat_filter f ON f.room=r.room`,room).first(),

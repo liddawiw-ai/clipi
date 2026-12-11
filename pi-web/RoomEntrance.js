@@ -17,5 +17,5 @@ export function useRoomEntrances(minimized,blocked){
 }
 
 export function RoomEntrance({person,host,muted,onDone}){
-  return <EntranceStage ride={Number(person.ride)} name={person.name} host={host} muted={muted} onDone={()=>onDone(person)}/>;
+  return <EntranceStage ride={Number(person.ride)} name={person.name} ribbon={person.ribbon} avatar={person.ribbonAvatar} host={host} muted={muted} onDone={()=>onDone(person)}/>;
 }

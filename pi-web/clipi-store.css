@@ -1,0 +1,24 @@
+.clipi-shop{--shop-ink:#083e35;--shop-paper:#fff8ec;--shop-gold:#c4a35e;color:var(--shop-ink);background:var(--shop-paper);border-radius:16px;padding:clamp(8px,3vw,18px);width:100%;box-sizing:border-box;max-width:660px;margin-inline:auto}
+.clipi-shop-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.clipi-shop-tabs button,.clipi-shop-dialog button{border:1px solid var(--shop-gold,#c4a35e);border-radius:9px;background:#fffaf0;color:#083e35;padding:8px 3px;min-height:42px;font:inherit;font-weight:800;cursor:pointer}
+.clipi-shop-tabs button[aria-pressed=true]{background:#a8edbb;border-color:#69be89}
+.clipi-shop h2{text-align:center;font-size:clamp(23px,5vw,32px);margin:15px 0 9px;color:#083e35}
+.clipi-shop-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.clipi-shop-grid.ribbons{grid-template-columns:1fr}
+.clipi-shop-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;overflow:hidden;border:1px solid #d6ba7e;border-radius:13px;background:#fffbf3;text-align:center;padding:3px 3px 8px}
+.clipi-shop-art{display:grid;place-items:center;position:relative;width:100%;height:clamp(92px,32vw,176px);padding:0;background:none;border:0;cursor:pointer}
+.clipi-shop-art img,.clipi-shop-preview img{width:100%;height:100%;object-fit:contain}
+.clipi-shop-card.entrances img{object-fit:cover}
+.clipi-shop-card.entrances .clipi-shop-art{overflow:hidden;border-radius:9px}
+.clipi-shop-play{position:absolute;left:8px;top:6px;border:1px solid white;border-radius:50%;color:white;background:#092121ba;width:27px;height:27px;line-height:25px}
+.clipi-shop-card.ribbons .clipi-shop-art{height:clamp(40px,19vw,92px)}
+.clipi-shop-card strong:empty{display:none}
+.clipi-shop-frame{width:88px;height:88px;display:grid;place-items:center}
+.clipi-shop-price,.clipi-shop-bundle button{border:0;border-radius:9px;background:#053e36;color:white;font:inherit;font-weight:800;cursor:pointer;padding:5px 13px}
+.clipi-shop-bundle{display:grid;gap:7px;margin-top:10px;text-align:center;font-size:22px}
+.clipi-shop-bundle strong{background:#fff3d7;border:1px solid #d6ba7e;border-radius:9px;padding:5px}
+.clipi-shop-dialog{background:#fff8ec;color:#083e35;border:1px solid #c4a35e;border-radius:16px;width:min(88vw,460px);max-height:90dvh;overflow:auto;padding:12px;text-align:center}
+.clipi-shop-dialog::backdrop{background:#1026208c}
+.clipi-shop-preview{height:170px;display:grid;place-items:center;position:relative;overflow:hidden}
+.clipi-shop-dialog button{margin:3px;padding:5px 9px}
+.clipi-shop button:disabled,.clipi-shop-dialog button:disabled{opacity:.55;cursor:default}
