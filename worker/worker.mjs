@@ -223,6 +223,7 @@ export default {
       if(!uid)return json({error:'سجل الدخول'},401);
       if(identity.disabled)return json({error:'انتهت جلسة الدخول.'},401);
       if(registration)input=await readRegistrationInput(request);
+      const piNumbers=env.PI_GIFTS_NETWORK==='mainnet'&&!mobile&&verifiedPlayer(identity,token);
       if(mobile&&(communityPath(path,input)!==requestedPath||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)))
         return json({error:'غير مصرح'},403);
       // Android 48 sends these video and social operations to the original account endpoint.
@@ -237,7 +238,7 @@ export default {
       const androidNumberStore=env.PI_GIFTS_NETWORK==='mainnet'&&requestedPath==='/account-number'&&
         ['read','buy','equip','customNumberQuote','ownerChangePublicNumber'].includes(input?.op)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID);
       if(input?.op==='ownerChangePublicNumber'&&!androidNumberStore)return json({error:'غير مصرح'},403);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!nativeOwnerAgency&&!androidNumberStore&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!verifiedPlayer(identity,token))
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!nativeOwnerAgency&&!androidNumberStore&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!piNumbers)
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await roomStore(env.PI_GIFTS_DB);
       if(nativeOwnerAgency&&!await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID))
@@ -264,7 +265,7 @@ export default {
       }
       if(['supervisorAccountState','supervisorAccountAction'].includes(input?.op)){
         if(mobile?!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID):env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير مصرح'},403);
-        const result=await supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json,!mobile);
+        const result=await supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json,piNumbers);
         if(result.ok&&input.action==='accountFreeze'){
           const {eventId}=await result.clone().json();
           const current=await qAccount('SELECT target FROM account_freeze WHERE target=? AND event_id=? AND (expires IS NULL OR expires>unixepoch())',input.uid,eventId).first();
@@ -280,7 +281,7 @@ export default {
         }
         return result;
       }
-      if(typeof input?.op==='string'&&input.op.startsWith('supervisor'))return supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+      if(typeof input?.op==='string'&&input.op.startsWith('supervisor'))return supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json,piNumbers);
       if(input?.op==='shortComment'&&await hasLimit(qAccount,uid,'limitComment',env.CLIPI_OWNER_UID))return json({error:limitedComment},403);
       if(input?.op==='moderationStatus')return json({ok:true});
       if(androidMusic){
@@ -318,7 +319,7 @@ export default {
         if (!mobile || !nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)) return json({error:'غير مصرح'},403);
         return rechargeAgentAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       }
-      if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(qAccount,uid,input,env,json);
+      if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(qAccount,uid,input,env,json,piNumbers);
       if(input?.op==='shortOfficialState'||input?.op==='shortOfficialFollow'){
         const owner=(await qAccount('SELECT uid FROM public_numbers WHERE number=? AND cost=0','9056366').first())?.uid;
         if(!owner)return json({available:false});
@@ -330,7 +331,7 @@ export default {
       }
       if(input?.op==='shortFriend'||input?.op==='shortProfileSocial'||input?.op==='shortProfileFollow'){
         const q=qAccount;
-        const result=await shortAccount(q,uid,input,json,env.PI_GIFTS_NETWORK==='mainnet',mobile,env.PI_GIFTS_NETWORK==='mainnet');
+        const result=await shortAccount(q,uid,input,json,env.PI_GIFTS_NETWORK==='mainnet',mobile,piNumbers);
         if(!result.ok)return result;
         const owner=input.owner??uid;
         const [premium,portrait]=await Promise.all([
@@ -425,8 +426,7 @@ export default {
       if(input?.op==='shortDelete')return deleteShort(qAccount,uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA,{
         mobile,allowAppOwner:mobile||env.PI_GIFTS_NETWORK==='mainnet',configuredOwnerUid:env.CLIPI_OWNER_UID,
       });
-      if(typeof input?.op==='string'&&input.op.startsWith('short'))return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile,
-        env.PI_GIFTS_NETWORK==='mainnet'&&!mobile&&!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID));
+      if(typeof input?.op==='string'&&input.op.startsWith('short'))return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile,piNumbers);
       if(input?.op==='externalStoreAccount'&&input.store==='PLAY_STORE'&&!mobile)
         return json({error:'الشراء عبر Google Play متاح في تطبيق أندرويد'},403);
       if(['externalCreate','externalOrders','externalStoreAccount'].includes(input?.op))return accountCheckout(env,uid,input,new URL(request.url).origin);

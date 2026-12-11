@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {premiumSchema,premiumAccount,premiumAppearance} from './premium.mjs';
 import {appOwnerSchema} from './app-owners.mjs';
+import {piNumberSchema} from './pi-number-store.mjs';
 import {premiumItems,royalFrames,limitedOffer} from '../pi-web/premium-catalog.mjs';
 
 for(const network of ['Pi Testnet','Pi Network']){
@@ -156,11 +157,11 @@ test('owner benefits use verified owner access and leave paid checkout open',asy
 
 test('Limited charges the approved price, expires after seven days, and has owner-only grants by account ID',async t=>{
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
-  for(const sql of [...premiumSchema,appOwnerSchema])db.exec(sql);
-  db.exec(`CREATE TABLE public_numbers(number TEXT PRIMARY KEY,uid TEXT,cost INTEGER);
+  for(const sql of [...premiumSchema,appOwnerSchema,...piNumberSchema])db.exec(sql);
+  db.exec(`CREATE TABLE public_numbers(number TEXT PRIMARY KEY,uid TEXT,cost INTEGER,wallet_scope TEXT);
     CREATE TABLE selected_number(uid TEXT PRIMARY KEY,number TEXT);
     CREATE TABLE short_profile(uid TEXT PRIMARY KEY,name TEXT,avatar TEXT);
-    INSERT INTO public_numbers VALUES('1234567','pi:recipient',0),('10001','pi:recipient',20);
+    INSERT INTO public_numbers(number,uid,cost) VALUES('1234567','pi:recipient',0),('10001','pi:recipient',20);
     INSERT INTO selected_number VALUES('pi:recipient','10001');
     INSERT INTO short_profile VALUES('pi:recipient','Recipient','');`);
   const q=(sql,...args)=>{

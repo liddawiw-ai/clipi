@@ -2,6 +2,7 @@ import {recordedEntrances} from './android-entrance-catalog.mjs';
 import {serviceCatalog,premiumItems as sharedPremiumItems,premiumItemDays,limitedOffer} from '../pi-web/premium-catalog.mjs';
 import {isAppOwner} from './app-owners.mjs';
 import {linkedPi,linkStore} from './pi-account-link.mjs';
+import {profileByPublicNumber} from './pi-number-store.mjs';
 
 const premiumItems={...sharedPremiumItems,...recordedEntrances};
 const vip=serviceCatalog.find(p=>p.id==='vip');
@@ -91,7 +92,7 @@ export async function premiumMicFrames(q,room,ownerUid,cutoff,configuredOwnerUid
   return new Map([...states].map(([uid,state])=>[uid,appearanceFor(state.looks,state.access,state.owner).frame]));
 }
 
-export async function premiumAccount(q,uid,input,env,json){
+export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS_NETWORK==='mainnet'){
   const {op,sku}=input, net=network(env);
   if(!net)return json({error:'الدفع غير متاح حالياً.'},503);
   const priceFor=async key=>{
@@ -121,13 +122,9 @@ export async function premiumAccount(q,uid,input,env,json){
       if(prior)return prior.sender===uid&&prior.recipient===recipient&&prior.sku===sku?
         json({gifted:true,expires:prior.expires}):json({error:'طلب غير صالح'},409);
     }
-    const target=await q(`SELECT n.uid,COALESCE(p.name,'') AS name,COALESCE(p.avatar,'') AS avatar FROM (
-      SELECT uid FROM selected_number WHERE number=?
-      UNION ALL SELECT uid FROM public_numbers b WHERE b.number=? AND b.cost=0 AND NOT EXISTS
-        (SELECT 1 FROM selected_number s WHERE s.uid=b.uid)
-    ) n LEFT JOIN short_profile p ON p.uid=n.uid LIMIT 1`,number,number).first();
+    const target=await profileByPublicNumber(q,number,piNumbers);
     if(!target)return json({error:'لم يتم العثور على الحساب'},404);
-    if(op==='premiumGiftPreview')return json({recipient:target.uid,name:target.name,avatar:target.avatar,number});
+    if(op==='premiumGiftPreview')return json({recipient:target.uid,name:target.name??'',avatar:target.avatar??'',number});
     if(target.uid!==recipient)return json({error:'تغيّر الحساب المستلم. تحقّق منه مجددًا.'},409);
     const days=premiumItemDays(sku);
     await q(`INSERT OR IGNORE INTO premium_gift(id,sender,recipient,sku,created,expires)

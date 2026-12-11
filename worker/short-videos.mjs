@@ -1,5 +1,5 @@
 import {shortStreamSchema} from './short-stream.mjs';
-import {piDisplayNumber} from './pi-number-store.mjs';
+import {profileByPublicNumber,profileDisplayNumber} from './pi-number-store.mjs';
 import {bucketPlayback} from './bucket-playback.mjs';
 import {getVideo,putVideo,removeVideo,readMp4,playback} from './video-storage.mjs';
 import {authorState,profilePeople,profileSocial,saveShortProfile,socialComments,socialSchema} from './short-social.mjs';
@@ -105,12 +105,15 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     if(!query||!Number.isSafeInteger(offset)||offset<0||offset>10000||
       !['accounts','videos'].includes(input.kind))return json({error:'طلب غير صالح'},400);
     const term=query.replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15));
-    const number=piNumbers?piDisplayNumber('p.uid'):`COALESCE((SELECT number FROM selected_number WHERE uid=p.uid),
-      (SELECT number FROM public_numbers WHERE uid=p.uid AND cost=0))`;
+    if(input.kind==='accounts'&&/^\d+$/.test(term)){
+      const profile=offset?null:await profileByPublicNumber(q,term,piNumbers);
+      return json({items:profile?[profile]:[],next:null});
+    }
+    const number=profileDisplayNumber('p.uid',piNumbers);
     const result=input.kind==='accounts'?
       await q(`SELECT p.uid,p.name,p.avatar,${number} AS number
-        FROM short_profile p WHERE instr(lower(p.name),lower(?))>0 OR ${number}=?
-        ORDER BY p.name,p.uid LIMIT 21 OFFSET ?`,query,term,offset).all():
+        FROM short_profile p WHERE instr(lower(p.name),lower(?))>0
+        ORDER BY p.name,p.uid LIMIT 21 OFFSET ?`,query,offset).all():
       await q(`SELECT id,title,owner FROM visible_short_clips WHERE instr(lower(title),lower(?))>0 ${mediaFilter}
         ORDER BY rowid DESC LIMIT 21 OFFSET ?`,query,offset).all();
     return json({items:result.results.slice(0,20),next:result.results.length>20?offset+20:null});

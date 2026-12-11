@@ -394,14 +394,19 @@ test('only the verified Pi app owner can rename a public ID without changing And
   const env={PI_GIFTS_DB:db,FIREBASE_PROJECT_ID:'fixture',PI_GIFTS_NETWORK:'mainnet',CLIPI_OWNER_UID:'pi:owner'};
   const q=await roomStore(db);
   await q("INSERT INTO public_numbers(number,uid,cost) VALUES('9056366','pi:owner',0),('7654132','pi:member',0)").run();
+  await q("INSERT INTO public_numbers(number,uid,cost) VALUES('7654133','native-member',0)").run();
+  await q("INSERT INTO pi_owner_number(uid,number) VALUES('native-member','6')").run();
+  await q("INSERT INTO android_owner_number(uid,number) VALUES('native-member','7')").run();
+  await q("INSERT INTO short_follow VALUES('pi:owner','pi:member'),('pi:member','pi:owner'),('pi:owner','native-member'),('native-member','pi:owner')").run();
   t.mock.method(globalThis,'fetch',async(_url,{body})=>{
     const claims=JSON.parse(Buffer.from(JSON.parse(body).idToken.split('.')[1],'base64url'));
     return Response.json({users:[{localId:claims.sub,createdAt:'1609459200000'}]});
   });
-  async function post(actor,input){
-    const claims={sub:actor,firebase:{sign_in_provider:'custom'}};
+  async function post(actor,input,mobile=false){
+    const claims={sub:actor,aud:'fixture',iss:'https://securetoken.google.com/fixture',
+      firebase:{sign_in_provider:mobile?'password':'custom'}};
     const token='header.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.signature';
-    const response=await worker.fetch(new Request('https://clipi.test/account-number',{
+    const response=await worker.fetch(new Request('https://clipi.test'+(mobile?'/mobile-community':'')+'/account-number',{
       method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(input)
     }),env);
     return {status:response.status,...await response.json()};
@@ -410,7 +415,28 @@ test('only the verified Pi app owner can rename a public ID without changing And
   assert.equal((await post('pi:member',edit)).status,403);
   assert.equal((await post('pi:owner',edit)).number,'4');
   assert.equal((await post('pi:member',{op:'read'})).number,'4');
+  const publicProfile=(owner)=>post('pi:owner',{op:'shortProfileSocial',owner});
+  const search=(query)=>post('pi:owner',{op:'shortSearch',kind:'accounts',query});
+  assert.equal((await publicProfile('pi:member')).number,'4');
+  assert.equal((await publicProfile('native-member')).number,'6');
+  assert.equal((await post('native-member',{op:'shortProfileSocial'},true)).number,'7');
+  for(const kind of ['friends','followers','followingCount']){
+    const {people}=await post('pi:owner',{op:'shortProfilePeople',kind});
+    assert.deepEqual(Object.fromEntries(people.map(({uid,number})=>[uid,number])),{'native-member':'6','pi:member':'4'});
+  }
+  assert.deepEqual((await search('٤')).items.map(({uid,number})=>[uid,number]),[['pi:member','4']]);
+  assert.deepEqual((await search('6')).items.map(({uid,number})=>[uid,number]),[['native-member','6']]);
+  for(const oldNumber of ['7654132','7654133','7'])assert.deepEqual((await search(oldNumber)).items,[]);
+  for(const [number,target] of [['4','pi:member'],['6','native-member']]){
+    assert.equal((await post('pi:owner',{op:'supervisorLookup',number})).uid,target);
+    assert.equal((await post('pi:owner',{op:'premiumGiftPreview',number})).recipient,target);
+  }
+  assert.equal((await post('pi:owner',{op:'supervisorLookup',number:'7654132'})).status,404);
+  assert.equal((await post('pi:owner',{op:'premiumGiftPreview',number:'7654132'})).status,404);
   assert.equal((await post('pi:member',{op:'supervisorAccountState',number:'4'})).status,403);
+  assert.equal((await post('pi:owner',{op:'supervisorSet',uid:'pi:member',number:'4',enabled:true,token:crypto.randomUUID()})).ok,true);
+  assert.equal((await post('pi:owner',{op:'supervisorRoster'})).people[0].number,'4');
+
   assert.equal((await post('pi:owner',{op:'supervisorAccountState',number:'4'})).person.uid,'pi:member');
   assert.equal((await post('pi:owner',{op:'supervisorAccountState',number:'4'})).person.number,'4');
   assert.equal((await post('pi:owner',{...edit,uid:'pi:owner'})).status,409);

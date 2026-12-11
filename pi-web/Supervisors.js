@@ -82,7 +82,7 @@ export function Supervisors({manage,request,newId,preview}){
   return <View style={s.body}>{manage&&<>
     <Field label="رقم حساب كليبي" value={number} editable={!busy} keyboardType="number-pad" maxLength={15}
       onChangeText={v=>{setNumber(v.trim().replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15)));setPerson(null);setNotice('')}}/>
-    <Button label="بحث عن الحساب" disabled={busy||!/^\d{3,15}$/.test(number)} press={lookup}/>
+    <Button label="بحث عن الحساب" disabled={busy||!/^\d{1,15}$/.test(number)} press={lookup}/>
     {person&&<View style={s.card}><Person p={person}/>{person.owner?<Text>{ui('هذا الحساب مالك التطبيق')}</Text>:
       <Button label={person.assigned?'تأكيد سحب الإشراف':'تأكيد تعيين المشرف'} disabled={busy} press={setRole}/>}</View>}
     <Notice>{notice}</Notice>

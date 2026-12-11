@@ -40,10 +40,21 @@ export const piDisplayNumber=uid=>`COALESCE(${activePiNumber(uid)},
       AND NOT EXISTS(SELECT 1 FROM pi_selected_number ps WHERE ps.uid=s.uid)),
   (SELECT number FROM public_numbers WHERE uid=${uid} AND cost=0))`;
 
-export function profileDisplayNumber(uid,platformNumbers){
-  const phone=`COALESCE((SELECT number FROM selected_number WHERE uid=${uid}),
+export function profileDisplayNumber(uid,piNumbers){
+  return piNumbers?piDisplayNumber(uid):`COALESCE((SELECT number FROM selected_number WHERE uid=${uid}),
     (SELECT number FROM public_numbers WHERE uid=${uid} AND cost=0))`;
-  return platformNumbers?`CASE WHEN substr(${uid},1,3)='pi:' THEN ${piDisplayNumber(uid)} ELSE ${phone} END`:phone;
+}
+
+export async function profileByPublicNumber(q,number,piNumbers){
+  const numberSql=profileDisplayNumber('candidate.uid',piNumbers);
+  const candidates=piNumbers?
+    'SELECT uid FROM pi_owner_number WHERE number=? UNION SELECT uid FROM pi_number_lease WHERE number=?':
+    'SELECT uid FROM selected_number WHERE number=?';
+  const matches=piNumbers?[number,number]:[number];
+  return q(`WITH candidate AS (SELECT uid FROM public_numbers WHERE number=? UNION ${candidates})
+    SELECT candidate.uid,p.name,p.avatar,${numberSql} AS number
+    FROM candidate LEFT JOIN short_profile p ON p.uid=candidate.uid
+    WHERE ${numberSql}=? LIMIT 1`,number,...matches,number).first();
 }
 
 export async function piNumberOffers(q){

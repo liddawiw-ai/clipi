@@ -1,11 +1,10 @@
 import {appOwnerSql,isAppOwner} from './app-owners.mjs';
-import {piDisplayNumber} from './pi-number-store.mjs';
+import {profileByPublicNumber,profileDisplayNumber} from './pi-number-store.mjs';
 
 const abuseKinds="('video','comment','room','message','participant')";
 const ownerGate='(?=coalesce(?,char(0)) OR EXISTS(SELECT 1 FROM clipi_app_owner WHERE uid=?))';
 const roleGate='EXISTS(SELECT 1 FROM platform_supervisor WHERE uid=?)';
 const safeTarget=`target<>actor AND NOT ${appOwnerSql('subject.target')}`;
-const numberFor="coalesce((SELECT number FROM selected_number WHERE uid=s.uid),(SELECT number FROM public_numbers WHERE uid=s.uid AND cost=0))";
 export const supervisorSchema=[
   'CREATE TABLE IF NOT EXISTS platform_supervisor(uid TEXT PRIMARY KEY, assigned_by TEXT NOT NULL, assigned_at INTEGER NOT NULL)',
   `CREATE TABLE IF NOT EXISTS supervisor_event(id INTEGER PRIMARY KEY,actor TEXT NOT NULL,token TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,
@@ -67,13 +66,13 @@ export async function supervisorAccount(q,actor,owner,input,json,pi=false){
   if(!access.manage&&!access.supervise)return reject(json);
   if(['supervisorAccountState','supervisorAccountAction'].includes(input.op)){
     const {uid,number}=input;
-    if(uid!==undefined?(typeof uid!=='string'||!uid||uid.length>128):typeof number!=='string'||!(pi?/^\d{1,15}$/:/^\d{3,15}$/).test(number))return invalid(json);
-    const publicId=pi?piDisplayNumber('n.uid'):'n.number';
+    if(uid!==undefined?(typeof uid!=='string'||!uid||uid.length>128):typeof number!=='string'||!/^\d{1,15}$/.test(number))return invalid(json);
+    const publicId=profileDisplayNumber('n.uid',pi);
     const person=await q(`SELECT n.uid,n.number,${publicId} AS displayNumber,p.name, f.event_id AS freezeId,f.expires,(SELECT actor FROM supervisor_event WHERE id=f.event_id) AS freezer,
       EXISTS(SELECT 1 FROM case_action c WHERE c.target=n.uid AND c.action='suspend' AND c.lifted_by IS NULL) AS reportSuspended
       FROM public_numbers n LEFT JOIN short_profile p ON p.uid=n.uid LEFT JOIN account_freeze f
       ON f.target=n.uid AND (f.expires IS NULL OR f.expires>unixepoch())
-      WHERE ${uid===undefined?publicId+'=?':'n.uid=?'} ${pi?'AND n.cost=0':''} ORDER BY n.cost,n.number LIMIT 1`,uid??number).first();
+      WHERE ${uid===undefined?publicId+'=?':'n.uid=?'} AND n.cost=0 LIMIT 1`,uid??number).first();
     if(!person)return json({error:'الحساب غير موجود'},404);
     const accountOwner=await isAppOwner(q,person.uid,owner);
     const protectedSupervisor=!access.manage&&await roomRemovalProtected(q,person.uid,owner);
@@ -140,7 +139,7 @@ export async function supervisorAccount(q,actor,owner,input,json,pi=false){
     return json({ok:true});
   }
   if(input.op==='supervisorRoster'){
-    const roster=await q(`SELECT s.uid,${numberFor} AS number,p.name,p.avatar FROM platform_supervisor s LEFT JOIN short_profile p ON p.uid=s.uid ORDER BY s.assigned_at DESC,s.uid`).all();
+    const roster=await q(`SELECT s.uid,${profileDisplayNumber('s.uid',pi)} AS number,p.name,p.avatar FROM platform_supervisor s LEFT JOIN short_profile p ON p.uid=s.uid ORDER BY s.assigned_at DESC,s.uid`).all();
     const before=input.before??Number.MAX_SAFE_INTEGER;
     if(!Number.isSafeInteger(before)||before<1)return invalid(json);
     const log=await q('SELECT e.*,a.name AS actorName,p.name AS targetName,(SELECT number FROM public_numbers WHERE uid=e.actor AND cost=0) AS actorNumber,(SELECT number FROM public_numbers WHERE uid=e.target AND cost=0) AS targetNumber FROM supervisor_event e LEFT JOIN short_profile a ON a.uid=e.actor LEFT JOIN short_profile p ON p.uid=e.target WHERE e.id<? ORDER BY e.id DESC LIMIT 51',before).all();
@@ -151,15 +150,18 @@ export async function supervisorAccount(q,actor,owner,input,json,pi=false){
       WHERE c.state='open' AND h.lifted_by IS NULL ORDER BY a.id LIMIT 100`).all();
     return json({pending:pending.results,people:roster.results,events,next:log.results.length>50?events.at(-1).id:null});
   }
-  if(!['supervisorLookup','supervisorSet'].includes(input.op)||typeof input.number!=='string'||!/^\d{3,15}$/.test(input.number))return invalid(json);
-  const person=await q('SELECT n.number,n.uid,p.name,p.avatar,EXISTS(SELECT 1 FROM platform_supervisor s WHERE s.uid=n.uid) AS assigned FROM public_numbers n LEFT JOIN short_profile p ON p.uid=n.uid WHERE n.number=?',input.number).first();
+  if(!['supervisorLookup','supervisorSet'].includes(input.op)||typeof input.number!=='string'||!/^\d{1,15}$/.test(input.number))return invalid(json);
+  const person=await profileByPublicNumber(q,input.number,pi);
   if(!person)return json({error:'الحساب غير موجود'},404);
   person.owner=await isAppOwner(q,person.uid,owner);
-  if(input.op==='supervisorLookup')return json(person);
+  if(input.op==='supervisorLookup'){
+    const assigned=(await q('SELECT EXISTS(SELECT 1 FROM platform_supervisor WHERE uid=?) AS assigned',person.uid).first()).assigned;
+    return json({...person,assigned});
+  }
   if(person.owner||input.uid!==person.uid||!validToken(input.token)||typeof input.enabled!=='boolean')return invalid(json);
   const action=input.enabled?'assign':'revoke';
   const changed=await q(`INSERT OR IGNORE INTO supervisor_event(actor,token,action,target,reason)
-    SELECT ?,?,?,n.uid,'' FROM public_numbers n WHERE n.uid=? AND n.number=? AND n.uid<>coalesce(?,char(0)) AND NOT EXISTS(SELECT 1 FROM clipi_app_owner o WHERE o.uid=n.uid)
+    SELECT ?,?,?,n.uid,'' FROM public_numbers n WHERE n.uid=? AND n.cost=0 AND ${profileDisplayNumber('n.uid',pi)}=? AND n.uid<>coalesce(?,char(0)) AND NOT EXISTS(SELECT 1 FROM clipi_app_owner o WHERE o.uid=n.uid)
     AND ${ownerGate} AND EXISTS(SELECT 1 FROM platform_supervisor s WHERE s.uid=n.uid)=?`,
     actor,input.token,action,person.uid,input.number,owner??null,actor,owner??null,actor,Number(!input.enabled)).run();
   if(!changed.meta.changes&&!await q('SELECT 1 FROM supervisor_event WHERE actor=? AND token=? AND action=? AND target=?',actor,input.token,action,person.uid).first())return conflict(json);
