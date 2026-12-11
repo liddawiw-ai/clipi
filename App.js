@@ -3232,6 +3232,7 @@ export default function App(){
       <ProfileCommunity page="profileShowcase" request={supportRequest} uid={user.uid}/>
     </RoomFailureBoundary>
     <HubRows items={[
+      {label:appText('مؤثرات الدخول'),onPress:()=>go('royalPreviews')},
       ...(PLAY_STORE_TEST?[{label:appText('أرقام مميزة'),onPress:()=>go('premiumNumbers')}]:[]),
       ...(canReviewPlayMarkets?[{label:appText('معاينة الشحن حسب البلد'),onPress:()=>go('playMarketPreview')}]:[]),
       {label:appText('تفاصيل الملف الشخصي'),onPress:()=>go('profileDetails')},
@@ -3260,9 +3261,7 @@ export default function App(){
         {icon:'♫',label:menu.rooms,onPress:()=>go('rooms')},
         {icon:'✦',label:menu.host,onPress:()=>go('hostCenter')},
         {icon:'🎮',label:menu.games,onPress:()=>go('profileGames')},
-      ]}>
-      {Platform.OS==='android'&&<HubRows items={[{label:appText('مؤثرات الدخول'),onPress:()=>go('royalPreviews')}]}/>}
-    </AccountHub>} />
+      ]}/>} />
   </HubScreen>;
   const hostReports={audio:'بيانات البث الصوتي',video:'بيانات البث الحي',gifts:'الهدايا والأرباح',agency:'معلومات الوكالة'};
   const reportSection=page.startsWith('hostReport:')?page.slice('hostReport:'.length):null;
