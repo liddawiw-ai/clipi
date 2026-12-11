@@ -103,7 +103,7 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
   const revision=useRef(0);
   useEffect(()=>{setWalletDraft('');setWalletChoices([]);setLinkMessage('');setEditingWallet(false);setUnlinkAddress(null);setData(null)},[uid]);
   useEffect(()=>{if(data?.walletDraftAddress)setWalletDraft(previous=>previous||data.walletDraftAddress)},[data?.walletDraftAddress]);
-  const paymentPiUid=uid.startsWith('pi:')?uid:(window.Pi&&data?.linkedPiUid);
+  const paymentPiUid=uid.startsWith('pi:')?uid:null;
   async function refresh(){
     const ticket=++revision.current;
     const snapshot=await walletRead();

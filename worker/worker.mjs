@@ -6,6 +6,7 @@ import {dailyLoginReward,interactiveBalance,moralSupportBalance} from './moral-s
 import {directMessages} from './direct-messages.mjs';
 import {androidMusicId,musicId,musicList,musicObject,putAndroidMusic,putMusic,serveAndroidMusic} from './music-library.mjs';
 import {nativeCommunityIdentity} from './verified-play.mjs';
+import {sameAccountOwner} from './pi-account-link.mjs';
 import {admitted,admitBirthDate,ageError,readRegistrationInput} from './registration.mjs';
 import {checkBirthDate} from '../pi-web/registration-age.mjs';
 import {communityPath} from './community-path.mjs';
@@ -45,7 +46,6 @@ import {account,changePiPublicNumber} from './identity.mjs';
 import {roomStore,roomControls,helpRoomId,helpRoomName} from './room-controls.mjs';
 import { piLogin,revokeAccountSessions } from './pi-login.mjs';
 import {removeProfilePhoto} from './profile-photo-moderation.mjs';
-import {linkStore,linkedPi,linkedEmail} from './pi-account-link.mjs';
 import { piGifts } from './pi-gifts.mjs';
 
 const entranceAssets=new Set([
@@ -237,7 +237,7 @@ export default {
       const androidNumberStore=env.PI_GIFTS_NETWORK==='mainnet'&&requestedPath==='/account-number'&&
         ['read','buy','equip','customNumberQuote','ownerChangePublicNumber'].includes(input?.op)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID);
       if(input?.op==='ownerChangePublicNumber'&&!androidNumberStore)return json({error:'غير مصرح'},403);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!nativeOwnerAgency&&!androidNumberStore&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!await verifiedPlayer(identity,token,async()=>linkedPi(await linkStore(env),uid)))
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!nativeOwnerAgency&&!androidNumberStore&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!verifiedPlayer(identity,token))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await roomStore(env.PI_GIFTS_DB);
       if(nativeOwnerAgency&&!await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID))
@@ -322,7 +322,7 @@ export default {
       if(input?.op==='shortOfficialState'||input?.op==='shortOfficialFollow'){
         const owner=(await qAccount('SELECT uid FROM public_numbers WHERE number=? AND cost=0','9056366').first())?.uid;
         if(!owner)return json({available:false});
-        if(owner===uid)return json({available:false,ownProfile:true});
+        if(await sameAccountOwner(qAccount,uid,owner))return json({available:false,ownProfile:true});
         const op=input.op==='shortOfficialFollow'?'shortProfileFollow':'shortProfileSocial';
         const result=await shortAccount(qAccount,uid,{op,owner,following:true,profile:input.profile},json,true);
         if(!result.ok)return result;
@@ -330,7 +330,7 @@ export default {
       }
       if(input?.op==='shortFriend'||input?.op==='shortProfileSocial'||input?.op==='shortProfileFollow'){
         const q=qAccount;
-        const result=await shortAccount(q,uid,input,json,env.PI_GIFTS_NETWORK==='mainnet');
+        const result=await shortAccount(q,uid,input,json,env.PI_GIFTS_NETWORK==='mainnet',mobile,env.PI_GIFTS_NETWORK==='mainnet');
         if(!result.ok)return result;
         const owner=input.owner??uid;
         const [premium,portrait]=await Promise.all([
@@ -520,25 +520,26 @@ export default {
       }
       if(['wallet','linkHostWallet','unlinkHostWallet','saveHostWalletDraft'].includes(input?.op)){
         const q=qAccount;
-        const linkedPiUid=uid.startsWith('pi:')?null:await linkedPi(await linkStore(env),uid);
         if(input.op==='unlinkHostWallet'){
-          if(mobile||(!uid.startsWith('pi:')&&!linkedPiUid))return json({error:'Pi account required'},403);
+          if(mobile||!uid.startsWith('pi:'))return json({error:'Pi account required'},403);
           return unlinkHostWallet(env.PI_GIFTS_DB,uid,input.walletAddress,json);
         }
         if(input.op==='saveHostWalletDraft'){
-          if(!uid.startsWith('pi:')&&!linkedPiUid)return json({error:'Pi account required'},403);
+          if(mobile||!uid.startsWith('pi:'))return json({error:'Pi account required'},403);
           const address=input.walletAddress;
           if(typeof address!=='string'||!/^G[A-Z2-7]{55}$/.test(address))return json({error:'Invalid wallet address'},400);
           await q('INSERT INTO host_pi_wallet_draft(uid,address) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET address=excluded.address',uid,address).run();
           return json({pending:true});
         }
-        if(input.op==='linkHostWallet')
-          return linkHostWallet(q,uid,uid.startsWith('pi:')?uid:linkedPiUid,input.accessToken,json,env,input.walletAddress,input.replaceWallet===true);
+        if(input.op==='linkHostWallet'){
+          if(mobile||!uid.startsWith('pi:'))return json({error:'Pi account required'},403);
+          return linkHostWallet(q,uid,uid,input.accessToken,json,env,input.walletAddress,input.replaceWallet===true);
+        }
         const wallet=await readWallet(q,uid,env.CLIPI_OWNER_UID,mobile);
         const moralBalance=!mobile&&env.PI_GIFTS_NETWORK==='mainnet'?
           await (wallet.ownerBox?moralSupportBalance(q,uid,env.CLIPI_OWNER_UID):interactiveBalance(q,uid)):null;
         const draft=await q('SELECT address FROM host_pi_wallet_draft WHERE uid=?',uid).first();
-        return json({...wallet,...(moralBalance===null?{}:{moralBalance}),linkedPiUid,walletDraftAddress:draft?.address??null});
+        return json({...wallet,...(moralBalance===null?{}:{moralBalance}),walletDraftAddress:draft?.address??null});
       }
       if(!input||!['read','buy','equip','customNumberQuote','ownerChangePublicNumber'].includes(input.op))return json({error:'طلب غير صالح'},400);
       const q=qAccount;
@@ -548,12 +549,7 @@ export default {
         env.PI_GIFTS_NETWORK==='mainnet'&&!phoneNumbers,androidOwner);
       if(androidNumberStore&&result.ok)
         return json({...await result.json(),canReviewPlayMarkets:androidOwner,canChangeOwnerNumber:androidOwner});
-      if(input.op!=='read'||!result.ok||env.PI_GIFTS_NETWORK!=='mainnet')return result;
-      const owner=await q('SELECT 1 FROM clipi_app_owner WHERE uid=?',uid).first();
-      if(!owner)return result;
-      const db=await linkStore(env);
-      const destination=uid.startsWith('pi:')?await linkedEmail(db,uid):await linkedPi(db,uid);
-      return json({...await result.json(),piLoginLink:destination?'linked':'available'});
+      return result;
     }
     if (env.CLIPI_APP && request.method === 'GET') {
       const legacyTestRooms=env.PI_GIFTS_TESTNET==='1'&&env.PI_GIFTS_NETWORK!=='mainnet';
@@ -563,7 +559,8 @@ export default {
       if (['/privacy','/terms','/android-delete-account'].includes(path)) return env.CLIPI_APP.fetch(new URL(path+'.html',request.url));
       if (['/clipi-app.js','/clipi-app.css','/clipi-policy-links.js','/photo-encoder-v1.js','/clipi-music-mix.js'].includes(path))return env.CLIPI_APP.fetch(request);
     }
-    if (['/auth/pi','/auth/pi/original','/auth/pi/link-preview','/auth/pi/link-confirm'].includes(path)) return piLogin(request,env,json,firebaseWebApiKey);
+    if (path==='/auth/pi'||path==='/auth/pi/original')return piLogin(request,env,json);
+    if (path==='/auth/pi/link-preview'||path==='/auth/pi/link-confirm')return json({error:'Pi and Android sign in separately'},410);
     if (path.startsWith('/pi-gifts/')) return piGifts(request, env, json);
     if (path === '/validation-key.txt' && ['GET', 'HEAD'].includes(request.method)) {
       const key = env.PI_DOMAIN_VALIDATION_KEY?.trim();
@@ -638,7 +635,7 @@ export default {
         return json({ error: 'Unauthorized' }, 401);
       }
       if(mobile&&!nativeCommunityIdentity(match[1],claims.sub,project))return json({error:'غير مصرح'},403);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobile&&!await verifiedPlayer({localId:claims.sub},match[1],async()=>linkedPi(await linkStore(env),claims.sub)))
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobile&&!verifiedPlayer({localId:claims.sub},match[1]))
         return json({error:'سجّل الدخول بحساب Pi'},403);
       if(env.PI_GIFTS_NETWORK==='mainnet'){
         const q=await roomStore(env.PI_GIFTS_DB);

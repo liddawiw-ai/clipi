@@ -1,4 +1,4 @@
-import {linkStore,linkedEmail,linkedPi,recentPasswordAccount,registeredPair,recordLink} from './pi-account-link.mjs';
+import {linkStore,linkedEmail} from './pi-account-link.mjs';
 
 import {admitted,admitBirthDate,readRegistrationInput} from './registration.mjs';
 import {isSuspended,suspensionResponse} from './moderation.mjs';
@@ -40,7 +40,7 @@ export async function revokeAccountSessions(env,uid){
   if(!response.ok)throw Error('Session revocation failed');
 }
 
-// A Firebase custom token can create a missing account. Check that the linked password identity still exists before issuing one.
+// Check creation time before treating a Pi identity as an existing account.
 async function firebaseAccount(env,uid){
   const access=await googleAccess(env,'https://www.googleapis.com/auth/identitytoolkit');
   if(!access)return null;
@@ -50,14 +50,8 @@ async function firebaseAccount(env,uid){
   if(!result.ok)return null;
   return (await result.json()).users?.find(user=>user.localId===uid&&!user.disabled)||null;
 }
-async function emailAccountExists(env,emailUid){
-  const user=await firebaseAccount(env,emailUid);
-  return !!(user?.email&&user.providerUserInfo?.some(p=>p.providerId==='password'));
-}
-export async function piLogin(request,env,json,apiKey) {
+export async function piLogin(request,env,json) {
   if(request.method!=='POST')return json({error:'Method not allowed'},405);
-  const path=new URL(request.url).pathname;
-  const linking=path==='/auth/pi/link-preview'||path==='/auth/pi/link-confirm';
   const token=/^Bearer ([^\s]{1,4096})$/.exec(request.headers.get('Authorization')||'')?.[1];
   if(!token)return json({error:'Missing Pi authorization'},401);
   if(!env.PI_FIREBASE_SIGNER_EMAIL||!env.PI_FIREBASE_SIGNER_KEY)return json({error:'لم يكتمل إعداد تسجيل الدخول على الخادم'},503);
@@ -67,44 +61,20 @@ export async function piLogin(request,env,json,apiKey) {
     const {uid,username}=await res.json();
     if(typeof uid!=='string'||!uid.length||uid.length>110)return json({error:'Invalid Pi identity'},502);
     const piUid='pi:'+uid;
-    const db=await linkStore(env);
-    let emailUid=await linkedEmail(db,piUid);
+    const legacyEmailUid=await linkedEmail(await linkStore(env),piUid);
     const {loginStore}=await import('./room-controls.mjs');
     const q=await loginStore(env.PI_GIFTS_DB);
-    if(db){
-      if(await isSuspended(q,piUid,env.CLIPI_OWNER_UID)||(emailUid&&await isSuspended(q,emailUid,env.CLIPI_OWNER_UID)))return suspensionResponse(json);
-    }
-    if(linking){
-      if(!db || request.headers.get('Content-Type')?.split(';')[0]!=='application/json')return json({error:'طلب ربط غير صالح'},400);
-      const input=await request.json();
-      if(input?.piUid!==piUid)return json({error:'حساب Pi المفتوح مختلف عن حساب التطبيق.'},409);
-      const target=await recentPasswordAccount(input.emailToken,apiKey);
-      if(!target)return json({error:'أعد تأكيد البريد وكلمة المرور داخل كليبي.'},401);
-      const numbers=await registeredPair(db,piUid,target);
-      if(!numbers)return json({error:'الربط متاح لحسابَي المالك المسجّلين فقط. تحقّق من حساب البريد.'},403);
-      const reverse=await linkedPi(db,target);
-      if((emailUid&&emailUid!==target)||(reverse&&reverse!==piUid))return json({error:'أحد الحسابين مرتبط بحساب آخر.'},409);
-      if(path.endsWith('preview'))return json({...numbers,linked:emailUid===target});
-      if(input.confirmNumber!==numbers.emailNumber)return json({error:'أعد مراجعة رقم حساب البريد.'},409);
-      if(!await recordLink(db,piUid,target))return json({error:'تعذّر تثبيت الربط. أعد فتح الإعدادات.'},409);
-      emailUid=target;
-    }
-    let destination=path==='/auth/pi/original'?piUid:(emailUid||piUid);
-    let needsEmail=false;
-    if(!linking&&destination!==piUid&&!await emailAccountExists(env,emailUid).catch(()=>false)){
-      destination=piUid;
-      needsEmail=true;
-    }
+    if(await isSuspended(q,piUid,env.CLIPI_OWNER_UID)||
+       (legacyEmailUid&&await isSuspended(q,legacyEmailUid,env.CLIPI_OWNER_UID)))return suspensionResponse(json);
     // An unseen Pi identity must qualify before a Firebase custom token can create its account.
-    if(!await admitted(q,destination)){
-      const input=linking?{}:await readRegistrationInput(request);
-      const legacy=!input.birthDate?await firebaseAccount(env,destination).catch(()=>null):null;
-      if(!legacy||!await admitted(q,destination,legacy.createdAt)){
-        const denied=await admitBirthDate(q,destination,input.birthDate,json);
+    if(!await admitted(q,piUid)){
+      const input=await readRegistrationInput(request);
+      const legacy=!input.birthDate?await firebaseAccount(env,piUid).catch(()=>null):null;
+      if(!legacy||!await admitted(q,piUid,legacy.createdAt)){
+        const denied=await admitBirthDate(q,piUid,input.birthDate,json);
         if(denied)return denied;
       }
     }
-    return json({token:await loginToken(env,destination),linked:Boolean(emailUid),needsEmail,original:destination===piUid,
-      username:destination===piUid&&typeof username==='string'?username.slice(0,35):''});
+    return json({token:await loginToken(env,piUid),username:typeof username==='string'?username.slice(0,35):''});
   }catch{return json({error:'تعذّر التحقق من تسجيل الدخول حاليًا. حاول مجددًا.'},503);}
 }

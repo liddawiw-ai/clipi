@@ -40,6 +40,12 @@ export const piDisplayNumber=uid=>`COALESCE(${activePiNumber(uid)},
       AND NOT EXISTS(SELECT 1 FROM pi_selected_number ps WHERE ps.uid=s.uid)),
   (SELECT number FROM public_numbers WHERE uid=${uid} AND cost=0))`;
 
+export function profileDisplayNumber(uid,platformNumbers){
+  const phone=`COALESCE((SELECT number FROM selected_number WHERE uid=${uid}),
+    (SELECT number FROM public_numbers WHERE uid=${uid} AND cost=0))`;
+  return platformNumbers?`CASE WHEN substr(${uid},1,3)='pi:' THEN ${piDisplayNumber(uid)} ELSE ${phone} END`:phone;
+}
+
 export async function piNumberOffers(q){
   const tiers=await Promise.all(catalog.map(async({cost,days,count,numbers})=>{
     const {results}=await q(`SELECT value AS number FROM json_each(?) pool

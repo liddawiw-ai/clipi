@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
+import {socialSchema} from './short-social.mjs';
 import {directMessageSchema,directMessages} from './direct-messages.mjs';
 
 test('direct chat exchanges messages privately, handles read markers and retries, and respects friendship and blocks',async()=>{
   const db=new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE short_follow(viewer,owner,PRIMARY KEY(viewer,owner)); CREATE TABLE short_profile(uid PRIMARY KEY,name,avatar);');
-  for(const sql of directMessageSchema)db.exec(sql);
+  for(const sql of [...socialSchema,...directMessageSchema])db.exec(sql);
   const q=(sql,...params)=>{
     const stmt=db.prepare(sql);
     return {all:()=>({results:stmt.all(...params)}),first:()=>stmt.get(...params),run:()=>stmt.run(...params)};

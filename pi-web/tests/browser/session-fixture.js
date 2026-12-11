@@ -1,7 +1,7 @@
 const params = new URLSearchParams(location.search);
 let onSessionChange;
 const fixtureAccount = {
-  uid: sessionStorage.getItem('fixturePlayer') || 'layout-fixture',
+  uid: params.has('legacyLinkedSession')?'legacy-email-fixture':'pi:'+(sessionStorage.getItem('fixturePlayer') || 'layout-fixture'),
   displayName: sessionStorage.getItem('fixturePlayer') || 'Layout test',
   getIdTokenResult: async () => ({signInProvider: params.has('emailSession') ? 'password' : 'custom'}),
   getIdToken: async () => 'fixture'
@@ -35,7 +35,6 @@ const query = {
 export const firestore = () => query;
 export const Alert = { alert() {} };
 export const piSdk = () => ({}),
-  piLogin = async () => { sessionStorage.removeItem('fixtureSignedOut'); user=fixtureAccount; await onSessionChange?.(user); },
-  verifyEmailForPi = () => {};
+  piLogin = async () => { sessionStorage.removeItem('fixtureSignedOut'); user=fixtureAccount; await onSessionChange?.(user); };
 
 export const functions = () => ({httpsCallable: () => async () => ({data:{}})});

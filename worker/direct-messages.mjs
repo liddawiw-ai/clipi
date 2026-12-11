@@ -15,8 +15,8 @@ export const directMessageSchema=[
 ];
 
 const validPeer=(peer,uid)=>typeof peer==='string'&&/^[A-Za-z0-9_:-]{1,128}$/.test(peer)&&peer!==uid;
-const allowed=`EXISTS(SELECT 1 FROM short_follow WHERE viewer=t.low AND owner=t.high)
-  AND EXISTS(SELECT 1 FROM short_follow WHERE viewer=t.high AND owner=t.low)
+const allowed=`EXISTS(SELECT 1 FROM visible_short_follow WHERE viewer=t.low AND owner=t.high)
+  AND EXISTS(SELECT 1 FROM visible_short_follow WHERE viewer=t.high AND owner=t.low)
   AND NOT EXISTS(SELECT 1 FROM direct_block WHERE blocked=1 AND ((uid=t.low AND peer=t.high) OR (uid=t.high AND peer=t.low)))`;
 
 export async function directMessages(q,uid,input,json){

@@ -188,7 +188,7 @@ export async function phoneProfileCommunity(q,uid,input,json,now=Date.now(),piNu
         EXISTS(SELECT 1 FROM phone_moment_like WHERE moment=m.id AND uid=?1) AS liked
         FROM phone_moment m LEFT JOIN short_profile p ON p.uid=m.uid
         WHERE m.id<?2 AND (?3 IS NULL OR m.uid=?3) AND NOT ${blocked()}
-        AND (NOT ?4 OR m.uid=?1 OR EXISTS(SELECT 1 FROM short_follow WHERE viewer=?1 AND owner=m.uid))
+        AND (NOT ?4 OR m.uid=?1 OR EXISTS(SELECT 1 FROM visible_short_follow WHERE viewer=?1 AND owner=m.uid))
         ORDER BY m.id DESC LIMIT 21`,uid,before,owner,Number(input.following===true)).all();
       const rows=results.slice(0,20);
       return json({rows,next:results.length>20?rows.at(-1).id:null});

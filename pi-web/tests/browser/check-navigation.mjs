@@ -192,7 +192,10 @@ export async function checkNavigation(browser) {
     await p.goto('https://clipi.local/room?emailSession=1&firstVisit=1');
     assert.match(await p.getByRole('link', {name: 'Continue in Pi Browser'}).getAttribute('href'), /^https:\/\/clipi5129\.pinet\.com\/room/);
     assert.equal(await p.locator('input[type=password]').count(), 0);
-    console.log('PASS signed-out and previously email-authenticated visitors can continue in Pi Browser from an external browser');
+    await p.goto('https://clipi.local/room?legacyLinkedSession=1&firstVisit=1');
+    await p.getByRole('link', {name: 'Continue in Pi Browser'}).waitFor();
+    assert.equal(await p.locator('.clipi-dock').count(),0);
+    console.log('PASS signed-out, email, and legacy linked sessions cannot open a Pi profile without Pi sign-in');
     await p.goto('https://clipi.local/room');
     const root = p.locator('[data-clipi-page]'),
       dock = p.locator('.clipi-dock'),

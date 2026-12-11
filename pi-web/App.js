@@ -59,7 +59,6 @@ import {useRoomSession} from './useRoomSession';
 import {copyRoomInvitation,roomInvitationId,roomInvitationUrl,shareRoomInvitation} from './room-invitations.mjs';
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {View,Text,TextInput,TouchableOpacity,ScrollView,StyleSheet,Animated,Keyboard,KeyboardAvoidingView,Platform,StatusBar,useWindowDimensions,Easing,Share,Modal} from 'react-native';
-import LinkPiAccount from './LinkPiAccount';
 import PiAccountGuide from './PiAccountGuide';
 import {auth,firestore,piLogin,Alert} from './services';
 import EarningsWalletScreen from './EarningsWalletScreen';
@@ -1426,7 +1425,10 @@ export default function App(){
     if(loginInProgress.current)return;
     loginInProgress.current=true;
     setBusy(true);setAuthError('');
-    try{await piLogin(false,null,registrationAge.ask)}catch(error){setAuthError(uiError(error))}
+    try{
+      const session=await piLogin(registrationAge.ask);
+      if(session?.username&&auth().currentUser?.uid===session.uid)setName(current=>current||session.username);
+    }catch(error){setAuthError(uiError(error))}
     finally{loginInProgress.current=false;setBusy(false)}
   }
   const [avatar,setAvatar]=useState('');
@@ -1544,7 +1546,7 @@ export default function App(){
   const available=wallet.welcome+wallet.purchased+(ownerDemo?wallet.owner:0);
   function showPage(p){pageRef.current=p;setPage(p)}
   const go=p=>{
-    if(!SHOW_UNRELEASED_DEMOS&&['earnings','payout','gifts','linkPiAccount'].includes(p))return;
+    if(!SHOW_UNRELEASED_DEMOS&&['earnings','payout','gifts'].includes(p))return;
     profileTrail.current=[];setPeopleList(null);showPage(p);
   };
   function openBroadcastPage(destination){
@@ -1611,17 +1613,17 @@ export default function App(){
     try{unsub=auth().onAuthStateChanged(async u=>{
       if(!active)return;
       if(u){
-        // A Pi login uses a custom token, even when it opens an existing linked email UID.
         let provider;
         try{provider=(await u.getIdTokenResult()).signInProvider;}
         catch(error){console.warn('Could not restore the Pi session',error.code);}
         if(!active||auth().currentUser?.uid!==u.uid)return;
-        if(provider!=='custom'){await auth().signOut();return;}
+        if(provider!=='custom'||!u.uid.startsWith('pi:')){await auth().signOut();return;}
       }
       // Local demo data must never leak between Firebase accounts on the same device.
       if(currentSessionUidRef.current!==u?.uid){
         currentSessionUidRef.current=u?.uid;
         leaveOpeningRoom();
+        setName(u?.displayName||'');
         selectedEmoji.current=null;setAvatar('');
         setBalance({welcome:WELCOME,purchased:0,owner:0});
 
@@ -1947,7 +1949,7 @@ export default function App(){
       }
       return;
     }
-    if(isCurrent())go(['linkPiAccount','profile'].includes(pageRef.current)?'profile':'home');
+    if(isCurrent())go(pageRef.current==='profile'?'profile':'home');
   }
   function openHostProfile(uid,hostName,photo){
     setRoomProfileUid(uid);setMini(true);
@@ -2344,9 +2346,6 @@ export default function App(){
   </HubScreen>;
   if(page==='help'||page==='deleteAccount')return <HelpCenter key={user.uid+page} request={supportRequest}
     newId={()=>crypto.randomUUID()} lang={locale} initialKind={page==='deleteAccount'?'deletion':null} onBack={()=>go('accountSettings')}/>;
-  if(page==='linkPiAccount')return <HubScreen title={ui('ربط حساب Pi بحساب البريد')} action={{label:ui('رجوع'),onPress:()=>go('accountSettings')}} dock={nav()}>
-    <LinkPiAccount key={user.uid} uid={user.uid} linked={visibleNumber?.piLoginLink==='linked'} onDone={confirmed=>{go('profile');if(confirmed)Alert.alert(ui('تم ربط الحسابين'));}}/>
-  </HubScreen>;
   if(page==='accountSettings'||page==='supervisors'){
     return <HubScreen title={menu.settings} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
       <LanguageDropdown selected={locale} onPick={pickLocale} label={menu.changeLanguage}/>

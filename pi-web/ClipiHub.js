@@ -159,7 +159,7 @@ function SocialAccountCard({socialProfile,labels,...identity}){
   },[refreshRelation,owner,viewer]);
 
   async function change(action){
-    if(!state||owner===viewer||writing.current)return;
+    if(!state||state.ownProfile||owner===viewer||writing.current)return;
     writing.current=true;generation.current++;setSaving(true);setError('');
     try{
       const profile=await shortProfile({name:viewerName,avatar:viewerAvatar});
@@ -176,7 +176,7 @@ function SocialAccountCard({socialProfile,labels,...identity}){
     return <TouchableOpacity accessibilityRole="button" disabled={saving} onPress={()=>change(action)} style={s.followAction}>
       <Text style={s.followText}>{appText(label)}</Text></TouchableOpacity>;
   }
-  const followAction=owner!==viewer&&<><TouchableOpacity accessibilityRole="button"
+  const followAction=owner!==viewer&&!state?.ownProfile&&<><TouchableOpacity accessibilityRole="button"
     accessibilityState={{selected:!!state?.following,disabled:!state||saving}} disabled={!state||saving} onPress={()=>change('follow')} style={s.followAction}>
     <Text style={s.followText}>{state?.following?labels.followed:state?.followsYou?appText('ردّ المتابعة'):labels.follow}</Text>
   </TouchableOpacity>
@@ -189,7 +189,7 @@ function SocialAccountCard({socialProfile,labels,...identity}){
           <Text style={s.followText}>{appText('الرسائل')}</Text></TouchableOpacity>}</>}
     </>}
   </>;
-  return <IdentityCard {...identity} name={owner===viewer?identity.name:(state?.displayName||identity.name)} nameStyle={state?.color?{color:state.color,fontSize:state.fontSize}:undefined} avatar={owner===viewer?(identity.avatar||state?.avatar):(state?.avatar||identity.avatar)} number={identity.number??state?.number} premium={state?.premium} followAction={followAction}>
+  return <IdentityCard {...identity} name={owner===viewer?identity.name:(state?.displayName||identity.name)} nameStyle={state?.color?{color:state.color,fontSize:state.fontSize}:undefined} avatar={owner===viewer?(identity.avatar||state?.avatar):(state?.avatar||identity.avatar)} number={owner===viewer?(identity.number??state?.number):(state?.number??identity.number)} premium={state?.premium} followAction={followAction}>
     <View style={s.socialCounts}>{['friends','followers','followingCount'].map(key=><TouchableOpacity key={key} accessibilityRole="button" onPress={()=>onList(key)}
       accessibilityLabel={labels[key]+' '+(state?.[key]??'…')} style={s.socialCount}>
       <Text style={s.socialValue}>{state?.[key]??'…'}</Text><Text style={s.socialLabel}>{labels[key]}</Text>

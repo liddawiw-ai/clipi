@@ -1,4 +1,4 @@
-const friends='FROM short_follow a JOIN short_follow b ON b.viewer=a.owner AND b.owner=a.viewer';
+const friends='FROM visible_short_follow a JOIN visible_short_follow b ON b.viewer=a.owner AND b.owner=a.viewer';
 export const broadcastAccessSchema=[
   'CREATE TABLE IF NOT EXISTS clipi_app_admin(uid TEXT PRIMARY KEY)',
   'CREATE TABLE IF NOT EXISTS room_admin(room TEXT,uid TEXT,PRIMARY KEY(room,uid))',

@@ -2,12 +2,12 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {generateKeyPairSync} from 'node:crypto';
-import {piLogin} from './pi-login.mjs';
+import worker from './worker.mjs';
 import {shortAccount} from './short-videos.mjs';
 import {piGifts} from './pi-gifts.mjs';
 import {roomStore} from './room-controls.mjs';
 
-test('two verified owner accounts share the email profile only after confirmation',async t=>{
+test('historically linked accounts sign in separately and cannot add each other as friends',async t=>{
   const sql=new DatabaseSync(':memory:');
   t.after(()=>sql.close());
   function statement(query,args=[]){
@@ -18,35 +18,34 @@ test('two verified owner accounts share the email profile only after confirmatio
   const db={prepare:statement,batch:async statements=>{for(const s of statements)sql.exec(s.query);}};
   const q=await roomStore(db);
   const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
-  const env={PI_GIFTS_NETWORK:'mainnet',PI_GIFTS_DB:db,PI_NETWORK_API_KEY:'fixture',PI_FIREBASE_SIGNER_EMAIL:'fixture@example.test',
+  const env={PI_GIFTS_NETWORK:'mainnet',PI_GIFTS_DB:db,PI_NETWORK_API_KEY:'fixture',FIREBASE_PROJECT_ID:'clipi-f67c0',PI_FIREBASE_SIGNER_EMAIL:'fixture@example.test',
     PI_FIREBASE_SIGNER_KEY:privateKey.export({type:'pkcs8',format:'pem'})};
   for(const [uid,n] of [['pi:original','1000100'],['email-author','1000101'],['pi:other','1000102'],['email-other','1000103']]){
     sql.prepare('INSERT INTO public_numbers(number,uid,cost) VALUES(?,?,0)').run(n,uid);
     sql.prepare('INSERT INTO clipi_app_owner VALUES(?)').run(uid);
   }
-  sql.prepare('INSERT INTO selected_number VALUES(?,?)').run('email-author','8888');
+  sql.exec(`
+    INSERT INTO clipi_pi_login_link VALUES('pi:original','email-author');
+    INSERT INTO pi_owner_number VALUES('pi:original','7766');
+    INSERT INTO selected_number VALUES('email-author','8888');
+    INSERT INTO short_profile VALUES('pi:original','Original Pi name',''),('email-author','Clipi','');
+    INSERT INTO short_follow VALUES('pi:original','email-author'),('email-author','pi:original'),
+      ('pi:original','pi:other'),('pi:other','pi:original');
+    INSERT INTO short_friend_request(sender,recipient) VALUES('email-author','pi:original');
+  `);
   const clipId=crypto.randomUUID();
   sql.prepare('INSERT INTO short_clip(id,owner,title,object_key) VALUES(?,?,?,?)').run(clipId,'email-author','existing Android film','shorts/fixture');
-  const now=Math.floor(Date.now()/1000);
-  const emailProof=new Map();
-  function session(uid,overrides={}){
-    const data={aud:'clipi-f67c0',iss:'https://securetoken.google.com/clipi-f67c0',sub:uid,auth_time:now,exp:now+3600,firebase:{sign_in_provider:'password'},...overrides};
-    const proof='verified.'+Buffer.from(JSON.stringify(data)).toString('base64url')+'.fixture';
-    emailProof.set(proof,uid);return proof;
-  }
-  const account=uid=>({localId:uid,email:'user@example.test',providerUserInfo:[{providerId:'password'}]});
-  let currentPi='original',activeEmail=true,recipient='pi:original',payId='legacy';
+  let currentPi='original',recipient='pi:original',payId='legacy';
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     if(url==='https://api.minepi.com/v2/me')return Response.json({uid:currentPi,username:'Original Pi name'});
     if(url.includes('/v1/accounts:lookup?')){
-      const uid=emailProof.get(JSON.parse(options.body).idToken);
-      return uid?Response.json({users:[account(uid)]}):new Response(null,{status:401});
+      const claims=JSON.parse(Buffer.from(JSON.parse(options.body).idToken.split('.')[1],'base64url'));
+      return Response.json({users:[{localId:claims.sub,createdAt:'1609459200000'}]});
     }
     if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'read-users'});
     if(url.endsWith('/projects/clipi-f67c0/accounts:lookup')){
-      assert.equal(options.headers.Authorization,'Bearer read-users');
       const [uid]=JSON.parse(options.body).localId;
-      return Response.json({users:activeEmail?[account(uid)]:[]});
+      return Response.json({users:[{localId:uid,createdAt:'1609459200000'}]});
     }
     if(url.endsWith('/payments/'+payId))return Response.json({user_uid:currentPi,identifier:payId,network:'Pi Network',direction:'user_to_app',amount:1,
       metadata:{kind:'diamond_pack',diamonds:1000,rate:1000,uid:recipient},status:{developer_approved:true,developer_completed:true,transaction_verified:true},
@@ -54,36 +53,57 @@ test('two verified owner accounts share the email profile only after confirmatio
     throw Error('Unexpected service request');
   });
   const json=(body,status=200)=>({body,status});
-  const tokenUid=r=>JSON.parse(Buffer.from(r.body.token.split('.')[1],'base64url').toString()).uid;
-  const call=(suffix='',body)=>piLogin(new Request('https://clipi.example/auth/pi'+suffix,{method:'POST',
-    headers:{Authorization:'Bearer pi-proof','Content-Type':'application/json'},body:body&&JSON.stringify(body)}),env,json,'api');
-  const request={piUid:'pi:original',emailToken:session('email-author')};
-  const confirm={...request,confirmNumber:'8888'};
-  const links=()=>sql.prepare('SELECT count(*) AS n FROM clipi_pi_login_link').get().n;
-  assert.equal(tokenUid(await call()),'pi:original');
-  assert.equal((await call('/link-preview',{...request,piUid:'pi:other'})).status,409);
-  assert.equal((await call('/link-preview',{...request,emailToken:session('ordinary')})).status,403);
-  assert.equal((await call('/link-preview',{...request,emailToken:session('email-author',{auth_time:now-600})})).status,401);
-  assert.equal((await call('/link-preview',{...request,emailToken:session('email-author',{firebase:{sign_in_provider:'custom'}})})).status,401);
-  const preview=await call('/link-preview',request);
-  assert.deepEqual(preview.body,{piNumber:'1000100',emailNumber:'8888',linked:false});
-  assert.equal((await call('/link-confirm',{...confirm,confirmNumber:'other'})).status,409);
-  assert.equal(links(),0);
-  const applied=await call('/link-confirm',confirm);
-  assert.equal(tokenUid(applied),'email-author');assert.equal(applied.body.username,'');
-  assert.equal(tokenUid(await call('/link-confirm',confirm)),'email-author');assert.equal(links(),1);
-  const nextLogin=tokenUid(await call());
-  assert.equal(nextLogin,'email-author');assert.equal(tokenUid(await call('/original')),'pi:original');
-  const gallery=(await shortAccount(q,nextLogin,{op:'shortProfileList'},json,true)).body;
-  assert.equal(gallery.canDelete,true);assert.deepEqual(gallery.clips.map(c=>c.id),[clipId]);
-  assert.equal((await shortAccount(q,'viewer',{op:'shortProfileList',owner:nextLogin},json,true)).body.canDelete,false);
-  assert.equal((await call('/link-confirm',{...confirm,emailToken:session('email-other')})).status,409);
+  const login=async(suffix='')=>{
+    const response=await worker.fetch(new Request('https://clipi.example/auth/pi'+suffix,{method:'POST',
+      headers:{Authorization:'Bearer pi-proof'}}),env);
+    return {status:response.status,...await response.json()};
+  };
+  const tokenUid=token=>JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString()).uid;
+  const defaultLogin=await login();
+  assert.equal(tokenUid(defaultLogin.token),'pi:original');
+  assert.equal(defaultLogin.username,'Original Pi name');
+  assert.equal(tokenUid((await login('/original')).token),'pi:original');
+  assert.equal((await login('/link-preview')).status,410);
+  assert.equal((await login('/link-confirm')).status,410);
   currentPi='other';
-  assert.equal((await call('/link-confirm',{...confirm,piUid:'pi:other'})).status,409);
-  assert.equal(tokenUid(await call()),'pi:other');
-  currentPi='original';activeEmail=false;
-  const disabled=await call();assert.equal(tokenUid(disabled),'pi:original');assert.equal(disabled.body.needsEmail,true);
-  activeEmail=true;
+  assert.equal(tokenUid((await login()).token),'pi:other');
+  currentPi='original';
+
+  const account=async(uid,provider,input,mobile=false)=>{
+    const claims={sub:uid,aud:env.FIREBASE_PROJECT_ID,iss:'https://securetoken.google.com/'+env.FIREBASE_PROJECT_ID,
+      firebase:{sign_in_provider:provider}};
+    const token='verified.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.fixture';
+    const path=mobile?'/mobile-community/account-number':'/account-number';
+    const response=await worker.fetch(new Request('https://clipi.example'+path,{method:'POST',
+      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(input)}),env);
+    return {status:response.status,...await response.json()};
+  };
+  const profile={op:'shortProfileSocial'};
+  assert.equal((await account('email-author','custom',profile)).status,403);
+  assert.equal((await account('pi:original','password',profile,true)).status,403);
+  const pi=await account('pi:original','custom',profile);
+  assert.equal(pi.displayName,'Original Pi name');assert.equal(pi.number,'7766');
+  assert.equal(pi.pendingCount,0);assert.equal(pi.friends,1);
+  const android=await account('email-author','password',profile,true);
+  assert.equal(android.displayName,'Clipi');assert.equal(android.number,'8888');assert.equal(android.friends,0);
+  const nativeGallery=await account('email-author','password',{op:'shortProfileList'},true);
+  assert.deepEqual(nativeGallery.clips.map(clip=>clip.id),[clipId]);
+  assert.deepEqual((await account('pi:original','custom',{op:'shortProfileList'})).clips,[]);
+  assert.equal((await account('pi:original','custom',{...profile,owner:'email-author'})).ownProfile,true);
+  const otherProfile=await account('email-author','password',{...profile,owner:'pi:original'},true);
+  assert.equal(otherProfile.ownProfile,true);assert.equal(otherProfile.friendship,null);
+  const friends=await account('pi:original','custom',{op:'shortProfilePeople',kind:'friends'});
+  assert.deepEqual(friends.people.map(person=>person.uid),['pi:other']);
+  assert.deepEqual((await account('pi:original','custom',{op:'shortProfilePeople',kind:'requests'})).people,[]);
+  for(const action of ['request','accept']){
+    assert.equal((await account('pi:original','custom',{op:'shortFriend',owner:'email-author',action})).status,400);
+    assert.equal((await account('email-author','password',{op:'shortFriend',owner:'pi:original',action},true)).status,400);
+  }
+  assert.equal((await account('pi:original','custom',{op:'shortProfileFollow',owner:'email-author',following:true})).status,400);
+  assert.equal((await account('pi:original','custom',{op:'shortFollow',clip:clipId,following:true})).status,400);
+  assert.equal((await account('pi:original','custom',{op:'shortFriend',owner:'email-other',action:'request'})).status,200);
+  assert.equal((await shortAccount(q,'pi:original',{op:'shortState',clip:clipId},json,true)).body.social,false);
+
   const restore=()=>piGifts(new Request('https://clipi.example/pi-gifts/restore',{method:'POST',body:JSON.stringify({kind:'diamond_pack',paymentId:payId,accessToken:'pi-proof'})}),env,json);
   assert.equal((await restore()).status,200);
   recipient='email-other';payId='new';

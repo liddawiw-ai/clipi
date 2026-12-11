@@ -7,8 +7,8 @@ export const settlePkInvites=`CREATE TRIGGER IF NOT EXISTS pk_settle_invitations
 export const liveSender=`EXISTS(SELECT 1 FROM room_member sender WHERE sender.room=fromRoom AND sender.uid=fromUid
  AND sender.seen>=? AND sender.seat>=0 AND sender.banned=0)`;
 export async function pkDirectory(q,room,user,now,known){
- const mutual=`EXISTS(SELECT 1 FROM short_follow WHERE viewer=? AND owner=v.uid)
- AND EXISTS(SELECT 1 FROM short_follow WHERE viewer=v.uid AND owner=?)`;
+ const mutual=`EXISTS(SELECT 1 FROM visible_short_follow WHERE viewer=? AND owner=v.uid)
+ AND EXISTS(SELECT 1 FROM visible_short_follow WHERE viewer=v.uid AND owner=?)`;
  const {results}=await q(`WITH hosts AS (
  SELECT v.room,v.uid,v.title,COALESCE(NULLIF(p.name,''),m.name) AS name,
  COALESCE(NULLIF(p.avatar,''),a.avatar,'') AS avatar,(${mutual}) AS friend,m.seen,
