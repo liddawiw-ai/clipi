@@ -22,3 +22,5 @@
 .clipi-shop-preview{height:170px;display:grid;place-items:center;position:relative;overflow:hidden}
 .clipi-shop-dialog button{margin:3px;padding:5px 9px}
 .clipi-shop button:disabled,.clipi-shop-dialog button:disabled{opacity:.55;cursor:default}
+
+.clipi-shop button:focus-visible,.clipi-shop-dialog button:focus-visible,.clipi-shop-dialog input:focus-visible{outline:2px solid #076d5c;outline-offset:2px}
