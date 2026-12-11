@@ -21,7 +21,8 @@ import {requireOptionalNativeModule} from 'expo-modules-core';
 import * as FS from 'expo-file-system';
 
 const albumExporter=Platform.OS==='android'?requireOptionalNativeModule('ClipiVideoExport'):null;
-const styledAlbumAvailable=typeof albumExporter?.exportStyledAlbum==='function';
+const styledPhotoAvailable=typeof albumExporter?.renderStyledPhoto==='function';
+const styledAlbumAvailable=styledPhotoAvailable||typeof albumExporter?.exportStyledAlbum==='function';
 
 function Action({label,onPress,disabled,primary}){
   return <Pressable accessibilityRole="button" accessibilityLabel={ui(label)} disabled={disabled} onPress={onPress}
@@ -39,7 +40,8 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[policy,setPolicy]=useState(null);
   const uid=viewer?.uid,life=useRef(true),job=useRef(null),cached=useRef(null),lock=useRef(false),player=useRef(null);
   const studioBack=useRef(null),savedPhotoMode=useRef(null);
-  const musicPreview=musicFile||musicSource(endpoint,music);
+  const publishedMusic=musicSource(endpoint,music);
+  const musicPreview=musicFile||publishedMusic;
   const photos=draft?.photos,editable=!busy&&!job.current,playback=useShortPlayback(draft?.uri,!!draft?.uri&&!studio&&!cue&&!policy&&!writing&&(!trim||trimPreview)&&!musicOpen&&!effects);
   const photoCaption=photos&&styledAlbumAvailable?(photoCaptions[index]||defaultPhotoCaption):null;
   const timedText=useShortCaption(player,cues,!!draft?.uri&&!studio);
@@ -176,13 +178,22 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       const soundtrack=musicPreview;
       const captions=photos?.map((_,i)=>notes[i]||'');
       const photoMode=photos?photoUploadMode({hasJob:!!job.current,savedMode:savedPhotoMode.current,
-        hasExporter:!!albumExporter,notes:captions,soundtrack}):null;
+        hasExporter:!!albumExporter,canRenderCaptions:styledPhotoAvailable,notes:captions,soundtrack,localSoundtrack:publishedMusic?null:musicFile}):null;
       let rendered;
       try{
         let images;
         if(photos){
           const normalized=[];
-          for(const photo of photos)normalized.push(await prepareDraftPhoto(photo));
+          for(const [i,photo] of photos.entries()){
+            const image=await prepareDraftPhoto(photo);
+            if(photoMode==='styled-images'&&captions[i].trim()){
+              try{
+                normalized.push(await albumExporter.renderStyledPhoto(image,JSON.stringify({
+                  ...defaultPhotoCaption,...photoCaptions[i],text:captions[i]
+                })));
+              }catch{throw Error('تعذّر تجهيز النص على الصورة');}
+            }else normalized.push(image);
+          }
           images=normalized;
         }
         if(photoMode==='video'){
@@ -195,7 +206,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
         }
         if(!job.current){
           job.current=(await request('/account-number',{
-            op:'shortPrepare',title,cues:finalCues,overlay,photos:photoMode==='images'?captions:null,
+            op:'shortPrepare',title,cues:finalCues,overlay,photos:photoMode==='styled-images'?captions.map(()=>''):photoMode==='images'?captions:null,
             music:photoMode==='video'?null:music,profile:await shortProfile(viewer)
           })).id;
           savedPhotoMode.current=photoMode;
@@ -204,7 +215,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
         if(life.current)setNotice(ui(photos?'جارٍ رفع الصور…':'جارٍ رفع الفيديو…'));
         const token=await getToken();
         const url=endpoint+'/shorts/media/'+job.current;
-        if(photoMode==='images'){
+        if(photos&&photoMode!=='video'){
           const response=await fetch(url,{method:'PUT',headers:{Authorization:'Bearer '+token,
             'Content-Type':'application/json'},body:JSON.stringify(images)});
           if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'تعذّر رفع الصور');

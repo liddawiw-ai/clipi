@@ -40,14 +40,15 @@ export function createLookRenderer(canvas, detector) {
     const draw=(ctx,x,y,width,height)=>typeof source.draw==='function'
       ? source.draw(ctx,x,y,width,height)
       : ctx.drawImage(source,x,y,width,height);
-    const preciseTracking=isHairLook(look.id)||look.id==='mustache'||isMakeupLook(look.id);
+    const makeup=isMakeupLook(look.id);
+    const preciseTracking=isHairLook(look.id)||look.id==='mustache'||makeup;
     if(detector && faceLook(look.id) && (time<last || time-last>=(preciseTracking?24:66))) {
-      const scale=Math.min(1,360/Math.max(sw,sh));
+      const scale=Math.min(1,(makeup?480:360)/Math.max(sw,sh));
       const tw=Math.max(1,Math.round(sw*scale)),th=Math.max(1,Math.round(sh*scale));
       if(tracking.width!==tw||tracking.height!==th){tracking.width=tw;tracking.height=th;}
       draw(tracker,0,0,tw,th);
       const next=detector.detect(tracking).faceLandmarks[0];
-      points=preciseTracking?stabilize(next,time):next;
+      points=preciseTracking?stabilize(next,time,makeup):next;
       last=time;
     }
     const amount=look.intensity;

@@ -21,8 +21,6 @@ const makeupProtectedFeatures=[
   [336,296,334,293,300,276,283,282,295,285],
   [98,97,2,326,327,294,4,64],
 ];
-const makeupForeheadEdge=new Map([[10,.11],[109,.10],[67,.082],[103,.047],[54,.018],
-  [338,.10],[297,.082],[332,.047],[284,.018]]);
 const features=[
   [[33,133,159,145],.78,.085],[[362,263,386,374],.78,.085],
   [[61,291,0,17],.63,.094],[[98,327,1,2],.64,.085],
@@ -84,17 +82,12 @@ function fullFaceSkinMask(ctx,at,span,scale,makeupSkin){
     const {x,y}=at(id);
     return {x:x*scale,y:y*scale};
   };
-  const forehead=at(10),brow=at(8),up=Math.atan2(forehead.y-brow.y,forehead.x-brow.x);
-  const outlinePoint=makeupSkin?id=>{
-    const p=scaled(id);
-    return offset(p,up,span*scale*(makeupForeheadEdge.get(id)??0),0);
-  }:scaled;
-  const edge=Math.max(1,span*scale*(makeupSkin?.065:.035));
+  const edge=Math.max(1,span*scale*(makeupSkin?.047:.035));
   const featureEdge=Math.max(1,span*scale*.035);
   ctx.save();
   ctx.fillStyle='#fff';
   ctx.lineJoin='round';
-  ctx.beginPath();outline(ctx,faceOval,outlinePoint);ctx.fill();
+  ctx.beginPath();outline(ctx,faceOval,scaled);ctx.fill();
   ctx.globalCompositeOperation='destination-out';
   ctx.strokeStyle='#fff';
   if(makeupSkin){ctx.shadowColor='#000';ctx.shadowBlur=edge*1.9;}
@@ -185,7 +178,7 @@ function createSkinSmoother(){
     }
     pix.save();pix.globalCompositeOperation='destination-in';pix.drawImage(mask,0,0);pix.restore();
     ctx.save();
-    ctx.globalAlpha=(makeupSkin?.70:fullFace?.59:.82)*amount;
+    ctx.globalAlpha=(makeupSkin?.47:fullFace?.59:.82)*amount;
     ctx.drawImage(softened,0,0,canvas.width,canvas.height);
     if(fullFace){
       alpha.save();alpha.globalCompositeOperation='source-in';alpha.fillStyle=makeupSkin?'#f8e0d0':'#ffe7d4';
@@ -204,10 +197,11 @@ function makeup(ctx,at,span,tilt,amount,style){
     const cheek=midpoint(at(inner),at(outer));
     const blush=offset(cheek,tilt,0,-span*.032);
     const angle=tilt+side*.27;
+    const cheekWidth=Math.min(span*.165,separation(at(inner),at(outer))*1.65);
     ctx.globalCompositeOperation='soft-light';
-    feather(ctx,blush.x,blush.y,span*.218,span*.113,angle,style.blush[0],.59*amount);
+    feather(ctx,blush.x,blush.y,cheekWidth,span*.083,angle,style.blush[0],.46*amount);
     ctx.globalCompositeOperation='color';
-    feather(ctx,blush.x,blush.y,span*.216,span*.110,angle,style.blush[1],style.blush[2]*.82*amount);
+    feather(ctx,blush.x,blush.y,cheekWidth,span*.079,angle,style.blush[1],style.blush[2]*.72*amount);
     const glow=offset(blush,tilt,0,-span*.041);
     ctx.globalCompositeOperation='screen';
     feather(ctx,glow.x,glow.y,span*.125,span*.044,angle,style.glow[0],style.glow[1]*amount);
@@ -216,23 +210,25 @@ function makeup(ctx,at,span,tilt,amount,style){
     const lashes=lid.map(at),outer=lashes[0],inner=lashes.at(-1),middle=lashes[4];
     const width=separation(outer,inner);
     if(width<span*.04)continue;
-    const height=Math.min(span*.050,width*.26);
+    const height=Math.min(span*.035,width*.23);
+    const horizontal=inner.x-outer.x;
+    const lidTilt=Math.atan2((inner.y-outer.y)*(horizontal<0?-1:1),Math.abs(horizontal));
     ctx.save();
     ctx.beginPath();
     lashes.forEach((p,i)=>{
-      const edge=offset(p,tilt,0,-Math.max(.8,width*.075));
+      const edge=offset(p,lidTilt,0,-Math.max(.8,width*.075));
       if(i)ctx.lineTo(edge.x,edge.y);else ctx.moveTo(edge.x,edge.y);
     });
-    const arch=offset(middle,tilt,0,-height*2.5);
-    const start=offset(outer,tilt,0,-Math.max(.8,width*.075));
+    const arch=offset(middle,lidTilt,0,-height*2.5);
+    const start=offset(outer,lidTilt,0,-Math.max(.8,width*.075));
     ctx.quadraticCurveTo(arch.x,arch.y,start.x,start.y);
     ctx.closePath();ctx.clip();
-    const shadow=offset(midpoint(outer,middle),tilt,0,-height*.62);
+    const shadow=offset(midpoint(outer,middle),lidTilt,0,-height*.62);
     ctx.globalCompositeOperation='multiply';
-    feather(ctx,shadow.x,shadow.y,width*.60,height,tilt,style.shadow[0],style.shadow[1]*.62*amount);
-    const highlight=offset(midpoint(inner,middle),tilt,0,-height*.56);
+    feather(ctx,shadow.x,shadow.y,width*.60,height,lidTilt,style.shadow[0],style.shadow[1]*.62*amount);
+    const highlight=offset(midpoint(inner,middle),lidTilt,0,-height*.56);
     ctx.globalCompositeOperation='screen';
-    feather(ctx,highlight.x,highlight.y,width*.46,height*.69,tilt,style.shimmer,.24*amount);
+    feather(ctx,highlight.x,highlight.y,width*.46,height*.69,lidTilt,style.shimmer,.24*amount);
     ctx.restore();
   }
   const top=at(0),bottom=at(17);

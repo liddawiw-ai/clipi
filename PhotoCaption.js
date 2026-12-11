@@ -26,18 +26,27 @@ export function PhotoCaption({text,caption,width,height,onMove}){
   current.current={left,top,width,height,halfWidth,halfHeight,onMove};
   const drag=useRef(PanResponder.create({
     onStartShouldSetPanResponder:()=>!!current.current.onMove,
-    onPanResponderGrant:()=>{const {left,top}=current.current;start.current={left,top};},
-    onPanResponderMove:(_,gesture)=>{
-      if(start.current)setDragCenter({left:start.current.left+gesture.dx,top:start.current.top+gesture.dy});
+    onPanResponderGrant:event=>{
+      const {pageX,pageY}=event.nativeEvent;
+      const {left,top}=current.current;
+      start.current={pageX,pageY,left,top,position:null};
     },
-    onPanResponderRelease:(_,gesture)=>{
-      const {width,height,halfWidth,halfHeight,onMove}=current.current;
-      if(start.current&&width&&height){
-        onMove?.({
-          x:clamp(start.current.left+gesture.dx,halfWidth,width-halfWidth)/width,
-          y:clamp(start.current.top+gesture.dy,halfHeight,height-halfHeight)/height
-        });
-      }
+    onPanResponderMove:event=>{
+      const origin=start.current;
+      if(!origin)return;
+      const {pageX,pageY}=event.nativeEvent;
+      const {width,height,halfWidth,halfHeight}=current.current;
+      if(!Number.isFinite(pageX)||!Number.isFinite(pageY))return;
+      origin.position={
+        left:clamp(origin.left+pageX-origin.pageX,halfWidth,width-halfWidth),
+        top:clamp(origin.top+pageY-origin.pageY,halfHeight,height-halfHeight)
+      };
+      setDragCenter(origin.position);
+    },
+    onPanResponderRelease:()=>{
+      const {width,height,onMove}=current.current;
+      const position=start.current?.position;
+      if(position&&width&&height)onMove?.({x:position.left/width,y:position.top/height});
       start.current=null;setDragCenter(null);
     },
     onPanResponderTerminationRequest:()=>false,
@@ -46,7 +55,7 @@ export function PhotoCaption({text,caption,width,height,onMove}){
   if(!text?.trim()||!width||!height)return null;
   return <View pointerEvents={onMove?'auto':'none'} {...(onMove?drag.panHandlers:{})}
     onLayout={event=>{const {width,height}=event.nativeEvent.layout;setBox(previous=>previous.width===width&&previous.height===height?previous:{width,height});}}
-    style={[s.caption,{left:left-box.width/2,top:top-box.height/2,maxWidth:width*.88,
+    style={[s.caption,{transform:[{translateX:left-width/2},{translateY:top-box.height/2}],maxWidth:width*.88,
       borderRadius:16*scale,paddingHorizontal:14*scale,paddingVertical:9*scale},
       caption.shade&&s.shade]}>
     <Text allowFontScaling={false} numberOfLines={10} style={{color:'#fff',textAlign:'center',
@@ -75,7 +84,7 @@ export function PhotoCaptionControls({caption,onChange}){
 }
 
 const s=StyleSheet.create({
-  caption:{position:'absolute'},
+  caption:{position:'absolute',top:0,alignSelf:'center'},
   shade:{backgroundColor:'rgba(0,0,0,.66)'},
   controls:{width:'100%',gap:4},
   shadeRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:44},

@@ -29,6 +29,7 @@ import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -63,6 +64,23 @@ class ClipiVideoExportModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("ClipiVideoExport")
+
+    AsyncFunction("renderStyledPhoto") { photo: String, caption: String ->
+      require(photo.length <= 790000)
+      val style = parseCaption(caption)
+      require(style.text.length <= 160 && style.x.isFinite() && style.y.isFinite())
+      renderFrame(photo, style) { frame ->
+        ByteArrayOutputStream().use { output ->
+          for (quality in listOf(87, 76, 64, 52)) {
+            output.reset()
+            check(frame.compress(Bitmap.CompressFormat.JPEG, quality, output))
+            if (output.size() <= 592500) break
+          }
+          check(output.size() <= 592500)
+          Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+        }
+      }
+    }
 
     AsyncFunction("exportAlbum") { photos: List<String>, captions: List<String>, audio: String?, promise: Promise ->
       exportAlbum(photos, captions.map { Caption(it, .5f, .71875f, 39f, "sans-serif", Typeface.NORMAL, true) }, audio, promise)
@@ -101,7 +119,9 @@ class ClipiVideoExportModule : Module() {
       check(folder.mkdirs())
       val images = photos.mapIndexed { index, encoded ->
         val file = File(folder, "frame-$index.jpg")
-        renderFrame(encoded, captions[index], file)
+        renderFrame(encoded, captions[index]) { frame ->
+          file.outputStream().use { check(frame.compress(Bitmap.CompressFormat.JPEG, 87, it)) }
+        }
         EditedMediaItem.Builder(MediaItem.Builder()
           .setUri(Uri.fromFile(file)).setMimeType(MimeTypes.IMAGE_JPEG).setImageDurationMs(2800).build())
           .setFrameRate(30).build()
@@ -138,7 +158,7 @@ class ClipiVideoExportModule : Module() {
     }
   }
 
-  private fun renderFrame(encoded: String, caption: Caption, file: File) {
+  private fun <T> renderFrame(encoded: String, caption: Caption, encode: (Bitmap) -> T): T {
     val bytes = Base64.decode(encoded, Base64.DEFAULT)
     val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
       ?: throw IllegalArgumentException("Invalid image")
@@ -153,7 +173,7 @@ class ClipiVideoExportModule : Module() {
       val top = (1280 - height) / 2
       canvas.drawBitmap(image, null, RectF(left, top, left + width, top + height), Paint(Paint.FILTER_BITMAP_FLAG))
       if (caption.text.isNotBlank()) drawCaption(canvas, frame.width, frame.height, caption)
-      file.outputStream().use { check(frame.compress(Bitmap.CompressFormat.JPEG, 87, it)) }
+      return encode(frame)
     } finally {
       image.recycle()
       frame.recycle()

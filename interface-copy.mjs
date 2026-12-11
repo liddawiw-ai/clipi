@@ -1499,6 +1499,8 @@ export const english = {
   "تعذر حفظ الملف الشخصي": "Could not save profile",
   "تعذرت حركة الكمبيوتر": "Computer move failed",
   "تعذرت مشاركة الغرفة": "Could not share room",
+  "تقريب الكاميرا": "Camera zoom",
+  "تعذّر تجهيز النص على الصورة": "Could not render the caption on the photo",
   "جارٍ تجهيز اتصال البث…": "Preparing the live connection…",
   "جارٍ إعادة الاتصال بالبث…": "Reconnecting to the live stream…",
   "اتصال البث ضعيف": "Weak live connection",

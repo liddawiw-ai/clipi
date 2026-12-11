@@ -19,6 +19,16 @@ test('plain photos upload as images and styled or scored albums preserve native 
   assert.equal(photoUploadMode({...options,hasExporter:false,notes:['A caption']}),'images');
 });
 
+test('Android publishes captions as images and only encodes local soundtracks',()=>{
+  const options={hasExporter:true,canRenderCaptions:true,notes:['نص الصورة'],soundtrack:null};
+  assert.equal(photoUploadMode(options),'styled-images');
+  assert.equal(photoUploadMode({...options,soundtrack:'https://example.test/music'}),'styled-images');
+  assert.equal(photoUploadMode({...options,notes:[''],soundtrack:'https://example.test/music'}),'images');
+  assert.equal(photoUploadMode({...options,localSoundtrack:'file://music.mp3'}),'video');
+  assert.equal(photoUploadMode({...options,hasJob:true,savedMode:'styled-images'}),'styled-images');
+  assert.equal(photoUploadMode({...options,hasJob:true,savedMode:'video'}),'video');
+});
+
 test('retry keeps the format of both legacy and newly prepared photo posts',()=>{
   const options={hasJob:true,hasExporter:true,notes:[''],soundtrack:null};
   assert.equal(photoUploadMode(options),'video');

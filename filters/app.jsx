@@ -191,7 +191,7 @@ function Studio(){
       {cameraActive&&<video ref={preview} muted autoPlay playsInline/>}
       {item?.kind==='photo'&&<img ref={image} src={item.uri} alt=""/>}
       {item?.kind==='video'&&<video ref={mediaVideo} src={item.uri} loop muted autoPlay playsInline/>}
-      {allowsLook&&<LookPreview key={cameraActive?facing:item?.uri} source={backdrop} value={displayedLook} fit={cameraActive?'cover':'contain'}
+      {allowsLook&&<LookPreview key={cameraActive?facing:item?.uri} source={backdrop} value={displayedLook} fit="contain"
         onHairScaleChange={busy||recording?undefined:hairScale=>setLook(current=>({...current,hairScale}))}/>}
     </div>
     <div className="filter-top">
