@@ -1,7 +1,7 @@
 import {useMicrophoneRecovery} from './room-microphone';
 import {enforceAccountSuspension} from './account-suspension';
 import AccountModeration from './AccountModeration';
-import AndroidAppUpdate,{getAndroidUpdates} from './AndroidAppUpdate';
+import AndroidAppUpdate,{getAndroidUpdates,useAutomaticAndroidUpdates} from './AndroidAppUpdate';
 import {startVideoPreview} from './video-broadcast-startup.mjs';
 import {switchAndroidLiveCamera} from './live-camera-switch.mjs';
 import {ClipiSearch,ActivityList} from './DiscoveryScreens';
@@ -2307,6 +2307,7 @@ export default function App(){
   const [draftGame,setDraftGame]=useState(null);
   const [rooms,setRooms]=useState([]),[roomName,setRoomName]=useState('غرفتي'),[roomType,setRoomType]=useState('video'),[activeRoom,setActiveRoom]=useState(null);
   const activeRoomRef=useRef(null);activeRoomRef.current=activeRoom;
+  useAutomaticAndroidUpdates(Boolean(activeRoom));
   const [bets,setBets]=useState({}),[betAmount,setBetAmount]=useState(10),[seconds,setSeconds]=useState(30),[phase,setPhase]=useState('betting'),[lit,setLit]=useState(-1),[gameResult,setGameResult]=useState(null),[history,setHistory]=useState([]);
   const betsRef=useRef({}),phaseRef=useRef('betting'),pageRef=useRef('loading'),timerRef=useRef(null);
   const total=wallet.welcome+wallet.purchased+(ownerDemo?wallet.owner:0);
