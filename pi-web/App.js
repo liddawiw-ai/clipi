@@ -2318,7 +2318,7 @@ export default function App(){
     }}/>;
   if(page==='shortAuthor' && shortAuthor)return <HubScreen title={shortAuthor.name} action={{label:visitingRoomProfile&&!profileTrail.current.length?ui('العودة للغرفة'):ui('رجوع'),onPress:backFromListedProfile}} dock={nav()}>
     <AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}
-      numberActions={supervision?.manage&&shortAuthor.uid!=='clipi:official'&&<OwnerProfileActions key={shortAuthor.uid} uid={shortAuthor.uid} request={mediaRequest}
+      numberActions={supervision?.manage&&shortAuthor.uid.startsWith('pi:')&&<OwnerProfileActions key={shortAuthor.uid} uid={shortAuthor.uid} request={mediaRequest}
       onNumberChanged={onFollowChange} onPhotoRemoved={()=>{
         setShortAuthor(current=>current?.uid===shortAuthor.uid?{...current,avatar:'👤'}:current);
         onFollowChange();

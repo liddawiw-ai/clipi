@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import {Alert} from './services';
+import OwnerProfileActions from './OwnerProfileActions';
 import {normalizeRoomNumber} from './ClipiHub';
 import {theme} from './ClipiTheme';
 import {ui,uiError} from './interface-language.mjs';
@@ -19,6 +20,8 @@ export default function AccountModeration({target,request,newId,onPhotoRemoved})
   const [data,setData]=useState(null);
   const [hours,setHours]=useState(24);
   const [reason,setReason]=useState('');
+  const [diamonds,setDiamonds]=useState('');
+  const [deleteNumber,setDeleteNumber]=useState('');
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState('');
   const lock=useRef(false),retry=useRef(null);
@@ -51,6 +54,23 @@ export default function AccountModeration({target,request,newId,onPhotoRemoved})
       })},
     ]);
   }
+  function ownerAction(op,extra,message){
+    if(!person||busy)return;
+    const fields={op,uid:person.uid,number:person.number,...extra};
+    const key=JSON.stringify(fields);
+    const deleting=op==='piOwnerDeleteAccount';
+    Alert.alert(ui(deleting?'حذف حساب Pi':'منح ألماس التفاعل'),
+      [person.name,person.number,deleting?ui('سيُزال دخول هذا الحساب وملفه العام. سيُحتفظ بسجل العمليات.'):String(extra.diamonds)+' 💎'].filter(Boolean).join(' · '),[
+        {text:ui('إلغاء'),style:'cancel'},
+        {text:ui('تأكيد'),style:deleting?'destructive':'default',onPress:()=>void run(async()=>{
+          if(retry.current?.key!==key)retry.current={key,token:newId()};
+          await request('/account-number',{...fields,token:retry.current.token});
+          retry.current=null;
+          setDiamonds('');setDeleteNumber('');setReason('');setNotice(ui(message));
+          await read({uid:person.uid});
+        })}
+      ]);
+  }
   function confirm(action){
     if(!person||!data.canAct||busy||!reason.trim())return;
     const fields={action,uid:person.uid,reason:reason.trim(),...(action==='accountFreeze'?{hours}:{})};
@@ -74,15 +94,35 @@ export default function AccountModeration({target,request,newId,onPhotoRemoved})
     {!target&&<>
       <TextInput value={number} keyboardType="number-pad" maxLength={15} style={styles.input}
         accessibilityLabel={'ID'} placeholder={'ID'} placeholderTextColor={theme.secondary}
-        editable={!busy} onChangeText={value=>{setNumber(normalizeRoomNumber(value));setData(null);setReason('');setNotice('')}}/>
+        editable={!busy} onChangeText={value=>{setNumber(normalizeRoomNumber(value));setData(null);setReason('');setDiamonds('');setDeleteNumber('');setNotice('')}}/>
       <Action label="البحث عن الحساب" disabled={busy||!/^[0-9]{1,15}$/.test(number)}
         onPress={()=>void run(()=>read({number}))}/>
     </>}
     {target&&!person&&<Action label="تحديث حالة الحساب" disabled={busy} onPress={()=>void run(()=>read({uid}))}/>}
     {!!person&&<>
       <Text selectable style={styles.label}>{[person.name||target?.name,person.number].filter(Boolean).join(' · ')}</Text>
-      <Text style={styles.label}>{ui(person.freezeId?'الحساب مجمّد':person.reportSuspended?'الحساب موقوف بقرار بلاغ':'الحساب نشط')}
+      <Text style={styles.label}>{ui(data.deleted?'حُذف حساب Pi':data.deletionPending?'الحذف بانتظار الإكمال':person.freezeId?'الحساب مجمّد':person.reportSuspended?'الحساب موقوف بقرار بلاغ':'الحساب نشط')}
         {person.expires?' · '+new Date(person.expires*1000).toLocaleString():person.freezeId?' · '+ui('تجميد دائم'):''}</Text>
+      {data.canManagePi&&<>
+        <OwnerProfileActions key={person.uid} uid={person.uid} request={request} onNumberChanged={({number:next})=>{
+          setData(previous=>({...previous,person:{...previous.person,number:next}}));
+          setNumber(next);setDeleteNumber('');
+        }}/>
+        <TextInput value={diamonds} keyboardType="number-pad" maxLength={13} style={styles.input}
+          accessibilityLabel={ui('كمية ألماس التفاعل')} placeholder={ui('كمية ألماس التفاعل')} editable={!busy}
+          onChangeText={value=>setDiamonds(normalizeRoomNumber(value))}/>
+        <Action label="منح ألماس التفاعل" disabled={busy||!Number.isSafeInteger(Number(diamonds)*100)||Number(diamonds)<1}
+          onPress={()=>ownerAction('piOwnerGrantDiamonds',{diamonds:Number(diamonds)},'تم منح ألماس التفاعل')}/>
+      </>}
+      {(data.canDeletePi||data.deletionPending)&&<>
+        {data.deletionPending&&<TextInput value={reason} maxLength={400} style={styles.input} editable={!busy}
+          accessibilityLabel={ui('سبب الإجراء')} placeholder={ui('سبب الإجراء')} onChangeText={setReason}/>}
+        <TextInput value={deleteNumber} keyboardType="number-pad" maxLength={15} style={styles.input}
+          accessibilityLabel={ui('اكتب ID الحساب لتأكيد الحذف')} placeholder={ui('اكتب ID الحساب لتأكيد الحذف')}
+          editable={!busy} onChangeText={value=>setDeleteNumber(normalizeRoomNumber(value))}/>
+        <Action label={data.deletionPending?'استكمال حذف حساب Pi':'حذف حساب Pi'} disabled={busy||deleteNumber!==person.number||!reason.trim()}
+          onPress={()=>ownerAction('piOwnerDeleteAccount',{confirmNumber:deleteNumber,reason:reason.trim()},'حُذف حساب Pi')}/>
+      </>}
       {data.canRemoveProfilePhoto&&<Action label="إزالة صورة الحساب" disabled={busy} onPress={confirmPhotoRemoval}/>}
       {data.canAct&&<>
         <View style={styles.periods}>{periods.map(([value,label])=>

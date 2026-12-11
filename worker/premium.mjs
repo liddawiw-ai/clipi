@@ -2,7 +2,7 @@ import {diamondBalance,shopOrderSchema} from './diamond-wallet.mjs';
 import {shopItems,shopNewPremium,shopBundle,shopBundleItems} from '../pi-web/shop-catalog.mjs';
 import {recordedEntrances} from './android-entrance-catalog.mjs';
 import {serviceCatalog,premiumItems as sharedPremiumItems,premiumItemDays,limitedOffer} from '../pi-web/premium-catalog.mjs';
-import {isAppOwner} from './app-owners.mjs';
+import {appOwnerSql,isAppOwner} from './app-owners.mjs';
 import {linkedPi,linkStore} from './pi-account-link.mjs';
 import {profileByPublicNumber} from './pi-number-store.mjs';
 
@@ -13,8 +13,10 @@ const rentalSkus=[limitedOffer.id,...Object.keys(premiumItems)]
   .filter(sku=>premiumItemDays(sku)).map(sku=>"'"+sku+"'").join(',');
 const defaultPrices=Object.fromEntries(Object.entries(premiumItems)
   .filter(([,item])=>item.price!=null).map(([sku,item])=>[sku,item.price]));
-const ownerAccessSql=`SELECT 1 FROM premium_owner_access a WHERE a.uid=?
-  AND (a.uid=? OR EXISTS(SELECT 1 FROM clipi_app_owner o WHERE o.uid=a.uid))`;
+const ownerCosmeticsSql=uid=>`(${appOwnerSql(uid)} AND (
+  (?=1 AND ${uid} GLOB 'pi:*') OR EXISTS(SELECT 1 FROM premium_owner_access a WHERE a.uid=${uid})
+))`;
+const ownerAccessSql=`SELECT 1 FROM (SELECT ? AS uid) account WHERE ${ownerCosmeticsSql('account.uid')}`;
 export const premiumSchema=[
   shopOrderSchema,
   `CREATE TABLE IF NOT EXISTS premium_order(
@@ -69,15 +71,15 @@ function appearanceFor(looks,access,ownerAccess){
   const ribbon=selected('ribbon','');
   return {vip,frame:selected('frame','crown'),entrance:selected('entrance','ember-dragon'),...(ribbon?{ribbon}:{})};
 }
-export async function premiumAppearance(q,uid,configuredOwnerUid){
+export async function premiumAppearance(q,uid,configuredOwnerUid,piOwnerAccess=false){
   const [{access},looks,ownerAccess]=await Promise.all([
     activeBenefits(q,uid),q('SELECT slot,sku FROM premium_look WHERE uid=?',uid).all(),
-    q(ownerAccessSql,uid,configuredOwnerUid??null).first()
+    q(ownerAccessSql,uid,configuredOwnerUid??null,Number(piOwnerAccess)).first()
   ]);
   return appearanceFor(looks.results,access,!!ownerAccess);
 }
 
-export async function premiumMicFrames(q,room,ownerUid,cutoff,configuredOwnerUid){
+export async function premiumMicFrames(q,room,ownerUid,cutoff,configuredOwnerUid,piOwnerAccess=false){
   const {results}=await q(`WITH seated AS (
     SELECT uid FROM room_member WHERE room=? AND banned=0 AND seen>=? AND (seat BETWEEN 1 AND 9 OR (uid=? AND seat=0))
   )
@@ -87,8 +89,8 @@ export async function premiumMicFrames(q,room,ownerUid,cutoff,configuredOwnerUid
     WHERE g.expires IS NULL OR g.expires>unixepoch()
   UNION ALL SELECT p.uid,p.sku,'order' FROM seated s JOIN premium_phone_purchase p ON p.uid=s.uid
   UNION ALL SELECT l.uid,l.sku,'look' FROM seated s JOIN premium_look l ON l.uid=s.uid AND l.slot='frame'
-  UNION ALL SELECT a.uid,'','owner' FROM seated s JOIN premium_owner_access a ON a.uid=s.uid
-    WHERE a.uid=? OR EXISTS(SELECT 1 FROM clipi_app_owner o WHERE o.uid=a.uid)`,room,cutoff,ownerUid,configuredOwnerUid??null).all();
+  UNION ALL SELECT s.uid,'','owner' FROM seated s WHERE ${ownerCosmeticsSql('s.uid')}`,
+    room,cutoff,ownerUid,configuredOwnerUid??null,Number(piOwnerAccess)).all();
   const states=new Map();
   for(const row of results){
     if(!states.has(row.uid))states.set(row.uid,{looks:[],access:new Set(),owner:false});
@@ -102,6 +104,7 @@ export async function premiumMicFrames(q,room,ownerUid,cutoff,configuredOwnerUid
 
 export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS_NETWORK==='mainnet',mobile=false){
   const {op,sku}=input, net=network(env);
+  const piOwnerAccess=piNumbers&&!mobile&&env.PI_GIFTS_NETWORK==='mainnet';
   if(!net)return json({error:'الدفع غير متاح حالياً.'},503);
   const allowedPrice=(key,price)=>!Object.hasOwn(shopItems,key)||(price>=5_000_000&&price<=30_000_000);
   const salePrices=Object.fromEntries(Object.values(shopItems).map(item=>[item.sku,item.pi]));
@@ -116,7 +119,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
       activeBenefits(q,uid),q('SELECT slot,sku FROM premium_look WHERE uid=?',uid).all(),
       q('SELECT sku,price FROM premium_price').all(),isAppOwner(q,uid,env.CLIPI_OWNER_UID),
       q('SELECT sku,payment FROM premium_order WHERE uid=? AND network=? AND payment IS NOT NULL AND granted IS NULL AND closed=0',uid,net).all(),
-      q(ownerAccessSql,uid,env.CLIPI_OWNER_UID??null).first()
+      q(ownerAccessSql,uid,env.CLIPI_OWNER_UID??null,Number(piOwnerAccess)).first()
     ]);
     return json({network:net,enabled:!!env.PI_NETWORK_API_KEY,owner,ownerAccess:!!ownerAccess,
       appearance:appearanceFor(looks.results,benefits.access,!!ownerAccess),pending:pending.results,
@@ -172,7 +175,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
   if(op==='premiumEquip'){
     const slot=premiumItems[sku]?.slot;
     if(!Object.hasOwn(premiumItems,sku)||!slot)return json({error:'طلب غير صالح'},400);
-    const [{access},ownerAccess]=await Promise.all([activeBenefits(q,uid),q(ownerAccessSql,uid,env.CLIPI_OWNER_UID??null).first()]);
+    const [{access},ownerAccess]=await Promise.all([activeBenefits(q,uid),q(ownerAccessSql,uid,env.CLIPI_OWNER_UID??null,Number(piOwnerAccess)).first()]);
     if(input.remove!==true&&!canUse(sku,access,!!ownerAccess))return json({error:'يتطلب امتلاك المقتنى'},403);
     if(input.remove===true)await q("UPDATE premium_look SET sku='' WHERE uid=? AND slot=? AND sku=?",uid,slot,sku).run();
     else await q('INSERT INTO premium_look(uid,slot,sku) VALUES(?,?,?) ON CONFLICT(uid,slot) DO UPDATE SET sku=excluded.sku',uid,slot,sku).run();

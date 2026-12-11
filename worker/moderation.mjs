@@ -1,6 +1,10 @@
 import {appOwnerSql,isAppOwner} from './app-owners.mjs';
 
+export const piAccountDeletionSchema=`CREATE TABLE IF NOT EXISTS pi_account_deletion(uid TEXT PRIMARY KEY,actor TEXT NOT NULL,token TEXT NOT NULL,
+    number TEXT NOT NULL,reason TEXT NOT NULL,created INTEGER NOT NULL DEFAULT(unixepoch()),completed INTEGER,
+    UNIQUE(actor,token))`;
 export const moderationSchema=[
+  piAccountDeletionSchema,
   'CREATE TABLE IF NOT EXISTS account_freeze(target TEXT PRIMARY KEY,expires INTEGER,event_id INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS case_evidence(case_id TEXT PRIMARY KEY, target TEXT NOT NULL, clip TEXT, nonce TEXT, excerpt TEXT, media TEXT)',
   `CREATE TABLE IF NOT EXISTS case_action(case_id TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, clip TEXT, nonce TEXT,
@@ -15,7 +19,8 @@ export async function suspendedAccounts(q,owner,...uids){
   const {results}=await q(`SELECT blocked.target FROM (
     SELECT target FROM case_action WHERE action='suspend' AND lifted_by IS NULL AND target IN (${placeholders})
     UNION SELECT target FROM account_freeze WHERE (expires IS NULL OR expires>unixepoch()) AND target IN (${placeholders})
-  ) blocked WHERE NOT ${appOwnerSql('blocked.target')}`,...uids,...uids,owner??null).all();
+    UNION SELECT uid AS target FROM pi_account_deletion WHERE uid IN (${placeholders})
+  ) blocked WHERE NOT ${appOwnerSql('blocked.target')}`,...uids,...uids,...uids,owner??null).all();
   return results.map(row=>row.target);
 }
 export async function isSuspended(q,uid,owner){

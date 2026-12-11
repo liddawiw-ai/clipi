@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {flushSync} from 'react-dom';
-import {shopArtwork,shopBundle,shopItems,shopByCategory,shopOwns,shopTabs} from './shop-catalog.mjs';
+import {shopArtwork,shopBundle,shopItems,shopByCategory,shopOwns,shopTabs,shopNewPremium} from './shop-catalog.mjs';
 import {limitedOffer,premiumItems} from './premium-catalog.mjs';
 import RoyalFrame from './RoyalFrame';
 import {recordedEntrances,recordedEntranceByRide,recordedEntrancePath} from '../worker/android-entrance-catalog.mjs';
@@ -12,7 +12,7 @@ import {ui,uiError,interfaceLocale} from './interface-language.mjs';
 import './clipi-store.css';
 
 const amount=price=>new Intl.NumberFormat(interfaceLocale(),{maximumFractionDigits:6}).format(price/1e6)+' Pi';
-const rideFor=sku=>premiumItems[sku]?.ride??recordedEntrances[sku]?.ride;
+const rideFor=sku=>premiumItems[sku]?.ride??shopNewPremium[sku]?.ride??recordedEntrances[sku]?.ride;
 const artFor=(sku,art)=>{
  const ride=rideFor(sku),scene=entranceScenes[ride],recorded=recordedEntranceByRide[ride];
  return art?shopArtwork(art):scene?entranceAsset(scene.image):recorded?recordedEntrancePath(recorded.id+'-still.webp'):null;

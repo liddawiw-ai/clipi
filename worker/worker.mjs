@@ -11,6 +11,7 @@ import {sameAccountOwner} from './pi-account-link.mjs';
 import {admitted,admitBirthDate,ageError,readRegistrationInput} from './registration.mjs';
 import {checkBirthDate} from '../pi-web/registration-age.mjs';
 import {communityPath} from './community-path.mjs';
+import {piOwnerAction} from './pi-owner-actions.mjs';
 import {ownerDiamondRecharge} from './owner-diamond-recharge.mjs';
 import {phoneWheelAccount,phoneWheelOperations} from './phone-wheel.mjs';
 import {phoneTrialBalance,phoneTrialGrant,phoneTrialGrantOperations} from './phone-trial-wallet.mjs';
@@ -275,14 +276,35 @@ export default {
       }
       if(input?.op==='ownerRemoveProfilePhoto')
         return mobile||env.PI_GIFTS_NETWORK==='mainnet'?removeProfilePhoto(qAccount,uid,input,json,env):json({error:'غير مصرح'},403);
+      if(['piOwnerGrantDiamonds','piOwnerDeleteAccount'].includes(input?.op)){
+        if(!piNumbers)return json({error:'غير مصرح'},403);
+        const rooms=input.op==='piOwnerDeleteAccount'&&typeof input.uid==='string'&&input.uid.startsWith('pi:')&&await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID)
+          ?(await qAccount('SELECT room FROM room_member WHERE uid=? AND seen>=unixepoch()-90',input.uid).all()).results:[];
+        const result=await piOwnerAction(qAccount,uid,input,env,json);
+        if(rooms.length&&await qAccount('SELECT 1 FROM pi_account_deletion WHERE uid=?',input.uid).first())
+          await Promise.allSettled(rooms.map(({room})=>removeParticipant(env,'clipi:web:'+room,input.uid,uid)));
+        return result;
+      }
       if(input?.op==='piOwnerChangePublicNumber'){
-        if(mobile||env.PI_GIFTS_NETWORK!=='mainnet'||!await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID))
+        if(!piNumbers||!await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID))
           return json({error:'غير مصرح'},403);
+        if(typeof input.uid!=='string'||!input.uid.startsWith('pi:')||
+           await qAccount('SELECT 1 FROM pi_account_deletion WHERE uid=?',input.uid).first())
+          return json({error:'حساب Pi غير متاح'},404);
         return changePiPublicNumber(qAccount,input,json);
       }
       if(['supervisorAccountState','supervisorAccountAction'].includes(input?.op)){
         if(mobile?!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID):env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير مصرح'},403);
         const result=await supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json,piNumbers);
+        if(result.ok&&piNumbers&&input.op==='supervisorAccountState'&&await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID)){
+          const data=await result.json();
+          const target=data.person?.uid;
+          const removed=target?.startsWith('pi:')?await qAccount('SELECT completed FROM pi_account_deletion WHERE uid=?',target).first():null;
+          const canManagePi=Boolean(target?.startsWith('pi:')&&!removed);
+          return json({...data,canManagePi,canDeletePi:canManagePi&&data.canAct,
+            ...(removed?{deletionPending:!removed.completed,deleted:Boolean(removed.completed),canAct:false,canRemoveProfilePhoto:false}:{}),
+          });
+        }
         if(result.ok&&input.action==='accountFreeze'){
           const {eventId}=await result.clone().json();
           const current=await qAccount('SELECT target FROM account_freeze WHERE target=? AND event_id=? AND (expires IS NULL OR expires>unixepoch())',input.uid,eventId).first();
@@ -348,11 +370,14 @@ export default {
       }
       if(input?.op==='shortFriend'||input?.op==='shortProfileSocial'||input?.op==='shortProfileFollow'){
         const q=qAccount;
+        if(typeof input.owner==='string'&&input.owner.startsWith('pi:')&&
+           await q('SELECT 1 FROM pi_account_deletion WHERE uid=?',input.owner).first())
+          return json({error:'الحساب غير موجود'},404);
         const result=await shortAccount(q,uid,input,json,env.PI_GIFTS_NETWORK==='mainnet',mobile,piNumbers);
         if(!result.ok)return result;
         const owner=input.owner??uid;
         const [premium,portrait]=await Promise.all([
-          premiumAppearance(q,owner,env.CLIPI_OWNER_UID),
+          premiumAppearance(q,owner,env.CLIPI_OWNER_UID,piNumbers),
           q(`SELECT COALESCE(NULLIF((SELECT avatar FROM short_profile WHERE uid=? AND avatar<>'👤'),''),
             NULLIF((SELECT avatar FROM gift_avatar WHERE uid=?),'')) AS avatar,
             EXISTS(SELECT 1 FROM pi_profile_photo WHERE uid=?) AS avatarManaged`,owner,owner,owner).first()

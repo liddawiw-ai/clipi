@@ -135,7 +135,7 @@ test('owner benefits use verified owner access and leave paid checkout open',asy
   const invoke=(uid,op,input={})=>premiumAccount(q,uid,{op,...input},env,(data,status=200)=>({data,status}));
   const ship={sku:'royal-ocean-liner'};
   assert.equal((await invoke('pi:visitor','premiumEnableOwnerAccess',{uid:'pi:configured'})).status,403);
-  assert.equal((await invoke('pi:configured','premiumEquip',ship)).status,403);
+  assert.equal((await invoke('pi:configured','premiumEquip',ship)).status,200);
   assert.equal((await invoke('pi:configured','premiumEnableOwnerAccess')).status,200);
   assert.equal((await invoke('pi:configured','premiumEnableOwnerAccess')).status,200);
   assert.equal((await invoke('pi:configured','premiumEquip',ship)).status,200);
@@ -149,7 +149,7 @@ test('owner benefits use verified owner access and leave paid checkout open',asy
   assert.equal((await invoke('pi:configured','premiumQuote',{sku:'vip',price:100_000_000})).status,200);
   assert.equal((await invoke('pi:visitor','premiumEquip',ship)).status,403);
   assert.equal((await premiumAppearance(q,'pi:configured','pi:new-owner')).entrance,'');
-  for(const sku of ['legend-fury','inferno-dragon','royal-fire-tiger']){
+  for(const sku of ['legend-fury','inferno-dragon','royal-fire-tiger','store-stars','store-portal']){
     assert.equal((await invoke('pi:visitor','premiumEquip',{sku})).status,403);
     assert.equal((await invoke('pi:configured','premiumEquip',{sku})).status,200);
     assert.equal((await premiumAppearance(q,'pi:configured',env.CLIPI_OWNER_UID)).entrance,sku);

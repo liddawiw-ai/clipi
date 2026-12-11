@@ -1,3 +1,4 @@
+import {piAccountDeletionSchema} from './moderation.mjs';
 import {isReservedNumber} from './android-number-catalog.mjs';
 
 const digits='123456789';
@@ -12,6 +13,7 @@ const reserved=new Set(catalog.flatMap(tier=>tier.numbers));
 export const isReservedPiNumber=number=>reserved.has(number);
 
 export const piNumberSchema=[
+  piAccountDeletionSchema,
   `CREATE TABLE IF NOT EXISTS pi_number_lease(number TEXT PRIMARY KEY,uid TEXT NOT NULL,
     cost INTEGER NOT NULL CHECK(cost>0),expires_at INTEGER NOT NULL)`,
   'CREATE INDEX IF NOT EXISTS pi_number_lease_owner ON pi_number_lease(uid,expires_at)',
@@ -54,7 +56,8 @@ export async function profileByPublicNumber(q,number,piNumbers){
   return q(`WITH candidate AS (SELECT uid FROM public_numbers WHERE number=? UNION ${candidates})
     SELECT candidate.uid,p.name,p.avatar,${numberSql} AS number
     FROM candidate LEFT JOIN short_profile p ON p.uid=candidate.uid
-    WHERE ${numberSql}=? LIMIT 1`,number,...matches,number).first();
+    WHERE ${numberSql}=? ${piNumbers?'AND NOT EXISTS(SELECT 1 FROM pi_account_deletion d WHERE d.uid=candidate.uid)':''}
+    LIMIT 1`,number,...matches,number).first();
 }
 
 export async function piNumberOffers(q){
