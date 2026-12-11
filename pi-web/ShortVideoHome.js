@@ -17,7 +17,7 @@ import {FlatList,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,useWind
 import ShortCommentsSheet,{ShortAvatar} from './ShortCommentsSheet';
 import VideoTapSurface from './VideoTapSurface';
 import DeleteVideoDialog from './DeleteVideoDialog';
-import {Player,shortsLookahead,shareShort,shortVideoUrl,copyShortLink,saveShort,nonce,prepareShortFile,ShortFilePicker,uploadFile,releaseDraft} from './ShortMedia';
+import {Player,shortsLookahead,shareShort,shortVideoUrl,shortStreamUrl,copyShortLink,saveShort,nonce,prepareShortFile,ShortFilePicker,uploadFile,releaseDraft} from './ShortMedia';
 import {RoomGiftSheet} from './RoomControls';
 
 import {FeedAction,FeedIcon,FeedSheet} from './FeedControls';
@@ -41,11 +41,12 @@ function SoundControl({playerRef,muted,setMuted,iconOnly=false}){
     <FeedIcon name={muted?'muted':'sound'} size={18}/>{!iconOnly&&label}
   </button>;
 }
-function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,onFirstPlaying}){
+function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted}){
   const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState('');
   const playerRef=useRef(null);
   const [paused,setPaused]=useState(false);
-  const [playing,setPlaying]=useState(false);
+  const [playing,setPlaying]=useState(false),[streamFailed,setStreamFailed]=useState(false);
+  const [nativeHls]=useState(()=>Boolean(document.createElement('video').canPlayType('application/vnd.apple.mpegurl')));
   const showPlay=paused||!playing;
   useEffect(()=>{if(!isCurrent){setPaused(false);setDialog('');setVisibleVideoHeight(null);}},[isCurrent]);
   function togglePlayback(){
@@ -104,6 +105,8 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     }
   }
   const source=shortVideoUrl(endpoint,item.id);
+  const usingStream=item.streamReady&&nativeHls&&!streamFailed&&!initialVideo;
+  const playbackSource=usingStream?shortStreamUrl(endpoint,item.id):source;
   const progress=useRef(null);
   const api=(op,body={})=>request('/account-number',{op,clip:item.id,...body});
   const {liked,likes,like,initialize}=useClipLike(
@@ -186,7 +189,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     return ()=>{current=false;};
   },[dialog,item.id]);
   return <View style={s.fill}>
-    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}><Player source={source} initialVideo={initialVideo} preload={preload} onPlayingChange={value=>{setPlaying(value);if(value&&isCurrent)onFirstPlaying?.(item.id)}} fit={showing?'contain':'cover'} onPlayBlocked={()=>setPlaying(false)} active={isCurrent&&playable&&!paused&&(!dialog||dialog==='comments'||dialog==='more')} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}
+    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}><Player source={playbackSource} initialVideo={initialVideo} preload={preload} onPlayingChange={setPlaying} onPlaybackError={usingStream?()=>setStreamFailed(true):undefined} fit={showing?'contain':'cover'} onPlayBlocked={()=>setPlaying(false)} active={isCurrent&&playable&&!paused&&(!dialog||dialog==='comments'||dialog==='more')} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}
       onTimeUpdate={e=>{const v=e.currentTarget;if(progress.current&&v.duration>0)progress.current.style.transform='scaleX('+v.currentTime/v.duration+')';}}/>
       {dialog==='delete' && <DeleteVideoDialog translate={translate} busy={busyDelete} error={message}
         onCancel={cancelDelete} onConfirm={confirmDelete}/>}
@@ -257,9 +260,6 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     return ()=>clearTimeout(timer);
   },[notice]);
   const [muted,setMuted]=useState(true);
-  const [startedClip,setStartedClip]=useState(null);
-  const warm=startedClip===items[active]?.id;
-  const preloadAhead=warm?ahead:1;
   const [viewMode,setViewModeState]=useState('');
   const locked=useRef(''),openedHeight=useRef(0);
   function setViewMode(mode){
@@ -287,12 +287,12 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     page.current=null;loading.current=false;failedRead.current=null;
     (async()=>{
       try{
-        const {clips}=await request('/account-number',{op:'shortList'});
+        const {clips}=await request('/account-number',{op:'shortList',adaptive:true});
         if(!current)return;
         const all=clips.filter(c=>!removed.current.has(c.id));
         const selected=all.find(c=>c.id===initialId);
         if(initialId&&!selected&&!removed.current.has(initialId)&&/^[0-9a-f-]{36}$/i.test(initialId)){
-          const {clip}=await request('/account-number',{op:'shortLookup',clip:initialId});
+          const {clip}=await request('/account-number',{op:'shortLookup',clip:initialId,adaptive:true});
           if(!current)return;
           if(clip&&!removed.current.has(clip.id))all.unshift(clip);
           else if(new URLSearchParams(location.hash.slice(1)).get('short')===initialId)setNotice(translate('هذا الفيديو لم يعد متاحًا'));
@@ -312,7 +312,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     const sequence=generation.current;
     loading.current=true;
     try{
-      const {clips}=await request('/account-number',{op:'shortList',before:page.current});
+      const {clips}=await request('/account-number',{op:'shortList',before:page.current,adaptive:true});
       if(sequence!==generation.current)return;
       failedRead.current=null;setError('');
       page.current=clips.length===30?clips.at(-1).cursor:null;
@@ -342,12 +342,12 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   return <div className="clipi-feed-shell">
     <div className="clipi-ambient" aria-hidden="true"/>
     <div className="clipi-feed-stage"><View style={s.screen} onLayout={e=>{if(!locked.current&&e.nativeEvent.layout.height>0)setHeight(Math.round(e.nativeEvent.layout.height));}}>
-    {height>0&&<FlatList ref={list} initialScrollIndex={firstIndex || undefined} data={items} scrollEnabled={!viewMode} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5} removeClippedSubviews={false} extraData={[active,muted,playable,viewMode,warm]} keyExtractor={x=>x.id} pagingEnabled snapToInterval={height} decelerationRate="fast"
+    {height>0&&<FlatList ref={list} initialScrollIndex={firstIndex || undefined} data={items} scrollEnabled={!viewMode} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5} removeClippedSubviews={false} extraData={[active,muted,playable,viewMode]} keyExtractor={x=>x.id} pagingEnabled snapToInterval={height} decelerationRate="fast"
       showsVerticalScrollIndicator={false} style={Platform.OS==='web'?{scrollSnapType:'y mandatory'}:null}
       getItemLayout={(_,i)=>({length:height,offset:i*height,index:i})} onViewableItemsChanged={Platform.OS==='web'?undefined:visible} viewabilityConfig={visibility}
       onScroll={e=>{if(items.length&&!locked.current&&Platform.OS==='web')setActive(Math.max(0,Math.min(items.length-1,Math.round(e.nativeEvent.contentOffset.y/height))));}}
       scrollEventThrottle={16} onEndReached={more} onEndReachedThreshold={0.5}
-      renderItem={({item,index})=><View style={[{height},Platform.OS==='web'&&{scrollSnapAlign:'start'}]}>{index>=active-1&&index<=active+preloadAhead&&<Clip key={item.id} isCurrent={index===active} onFirstPlaying={setStartedClip} preload={index===active||warm&&index>active?'auto':'metadata'} initialVideo={profileFeed?.initialVideos?.get(item.id)} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted}}/>}</View>}/>}
+      renderItem={({item,index})=><View style={[{height},Platform.OS==='web'&&{scrollSnapAlign:'start'}]}>{index>=active-1&&index<=active+ahead&&<Clip key={item.id} isCurrent={index===active} preload={index===active||playable&&(index===active+1||fromProfile&&index>active)?'auto':'metadata'} initialVideo={profileFeed?.initialVideos?.get(item.id)} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted}}/>}</View>}/>}
     {!fromProfile&&!viewMode&&viewer?.uid&&<OfficialFollow key={viewer.uid} {...{viewer,request,translate,onFollowChange}} onOpenProfile={()=>onAuthor(viewer.uid,viewer.name,items[active]?.id,true,viewer.avatar)} onError={setNotice}/>}
     {fromProfile ? !viewMode && <Pressable accessibilityRole="button" accessibilityLabel={translate('رجوع')}
       onPress={profileFeed.onClose} style={s.back}><Text style={s.backIcon}>‹</Text></Pressable> : (

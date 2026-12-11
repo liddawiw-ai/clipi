@@ -32,6 +32,12 @@ test('video uploads, playback ranges, likes, comments and non-cash gifts',async(
   assert.equal((await upload('owner')).id,id);
   await upload('owner');assert.equal(objects.size,1);
   assert.equal((await api('other','shortList',{})).clips[0].id,id);
+  const adaptive=op=>shortAccount(q,'pi:viewer',{op,clip:id},json,true,false,true,true);
+  assert.equal((await adaptive('shortList')).clips[0].streamReady,0);
+  await q("INSERT INTO short_stream(clip,video,state) VALUES(?,?,'ready')",id,'f'.repeat(32)).run();
+  assert.equal((await adaptive('shortList')).clips[0].streamReady,1);
+  assert.equal((await adaptive('shortLookup')).clip.streamReady,1);
+  assert.equal((await api('other','shortList',{})).clips[0].streamReady,undefined);
   const range=await serveShort(new Request('https://test.local/',{headers:{Range:'bytes=4-7'}}),bucket,q,id,json);
   assert.equal(range.status,206);assert.equal(await range.text(),'ftyp');
   const invalid=await serveShort(new Request('https://test.local/',{headers:{Range:'bytes='+bytes.length+'-'}}),bucket,q,id,json);

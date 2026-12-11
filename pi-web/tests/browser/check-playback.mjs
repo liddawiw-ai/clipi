@@ -37,7 +37,7 @@ const server=createServer((req,res)=>{
   res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/feed.css"><style>html,body,#app{margin:0;height:100%;display:flex;flex-direction:column}</style><div id="app"></div><script src="/feed.js"></script>');
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const browser=await chromium.launch({channel:'chrome',headless:true});
+const browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{channel:'chrome'})});
 try{
   await checkProfilePlayback(browser, 'http://127.0.0.1:'+server.address().port);
   for(const locale of ['ar','en'])for(const role of ['host','admin','user']){
@@ -164,6 +164,49 @@ try{
   });
   await restricted.close();
   console.log('PASS white center play button starts video when autoplay is blocked without touching sound');
+  const swipe=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  let streamRequests=0;
+  await swipe.route('**/shorts/stream/two.m3u8',route=>{streamRequests++;return route.fulfill({status:503,body:''});});
+  await swipe.addInitScript(()=>{
+    Object.defineProperty(HTMLMediaElement.prototype,'autoplay',{get(){return false;},set(){}});
+    const setAttribute=Element.prototype.setAttribute;
+    Element.prototype.setAttribute=function(name,value){
+      if(this instanceof HTMLMediaElement&&name==='autoplay')return;
+      return setAttribute.call(this,name,value);
+    };
+    const supported=HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType=function(type){
+      return type==='application/vnd.apple.mpegurl'?'maybe':supported.call(this,type);
+    };
+    const play=HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play=function(){
+      if(this.src.endsWith('/two')&&!this.muted)return Promise.reject(new DOMException('Sound requires a tap','NotAllowedError'));
+      return play.call(this);
+    };
+  });
+  await swipe.goto(`http://127.0.0.1:${server.address().port}/?lang=ar&role=user&swipe`);
+  const nextVideo=swipe.locator('video[src$="/shorts/media/two"]');
+  await nextVideo.waitFor({state:'attached'});
+  assert.ok(streamRequests>=1);
+  assert.equal(await nextVideo.evaluate(v=>v.preload),'auto');
+  await swipe.waitForFunction(()=>document.querySelector('video')?.currentTime>.1);
+  await swipe.locator('.clipi-audio').first().tap();
+  assert.equal(await swipe.locator('video').first().evaluate(v=>v.muted),false);
+  const finger=await swipe.context().newCDPSession(swipe);
+  await finger.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:125,y:630}]});
+  for(let step=1;step<=9;step++){
+    await finger.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:125,y:630-49*step}]});
+    await new Promise(resolve=>setTimeout(resolve,30));
+  }
+  await finger.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await swipe.waitForFunction(()=>{
+    const current=document.querySelector('video[src$="/shorts/media/two"]');
+    return current?.muted&&!current.paused&&current.currentTime>.1;
+  });
+  assert.equal(await swipe.locator('video[src$="/shorts/media/three"]').evaluate(v=>v.preload),'auto');
+  assert.equal(await swipe.locator('video[src$="/shorts/media/fixture"]').evaluate(v=>v.paused),true);
+  await swipe.close();
+  console.log('PASS next clip warms before switching, falls back from Stream, starts muted if sound is denied and leaves only one clip playing');
   for(const [path,action] of [['','ردّ المتابعة'],['&account','إضافة صديق']]){
     const page=await browser.newPage({viewport:{width:390,height:844}});
     await page.goto(`http://127.0.0.1:${server.address().port}/?lang=ar&role=user&mutual${path}`);

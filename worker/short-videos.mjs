@@ -77,14 +77,14 @@ export const shortSchema = [
     DELETE FROM short_like WHERE clip=OLD.id;
   END`
 ];
-export async function shortAccount(q, uid, input, json, hasStorage, mobile=false, piNumbers=false) {
+export async function shortAccount(q, uid, input, json, hasStorage, mobile=false, piNumbers=false, adaptive=false) {
   const {op,clip} = input;
   if(op==='shortIndexProfile'){
     if(typeof input.name!=='string'||!input.name.trim())return json({error:'اسم غير صالح'},400);
     await saveShortProfile(q,uid,{name:input.name});
     return json({updated:true});
   }
-  const stream=mobile
+  const stream=mobile||adaptive
     ? "EXISTS(SELECT 1 FROM short_stream WHERE clip=visible_short_clips.id AND state='ready') AS streamReady,"
     : '';
   const photos=input.includePhotos===true

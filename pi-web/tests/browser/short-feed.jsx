@@ -31,6 +31,7 @@ async function request(path,input){
       window.catalogReads=(window.catalogReads||0)+1;
       if(params.has('reconnect')&&window.catalogReads===1)throw Error('Network unavailable');
       if(params.has('empty'))return {clips:[]};
+      if(params.has('swipe'))return {clips:[clip,{...clip,id:'two',streamReady:true},{...clip,id:'three'}]};
       if(params.has('slow'))await new Promise(resolve=>{window.releaseCatalog=resolve});
       return {clips:[clip]};
     case 'shortLike': return {liked:input.liked,likes:Number(input.liked)};

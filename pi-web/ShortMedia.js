@@ -16,11 +16,11 @@ export function startProfileVideo(source, poster, playable, preparedVideo) {
 }
 
 export function Player({source, initialVideo, active=true, muted=true, preload='auto', playerRef,
-  onMuteRequired, onPlayBlocked, poster, onTimeUpdate, onPlayingChange, fit='cover'}) {
+  onMuteRequired, onPlayBlocked, onPlaybackError, poster, onTimeUpdate, onPlayingChange, fit='cover'}) {
   const container = useRef(null);
   const [video] = useState(() => initialVideo || document.createElement('video'));
   const callbacks = useRef({});
-  callbacks.current = {onMuteRequired, onPlayBlocked, onPlayingChange, onTimeUpdate};
+  callbacks.current = {onMuteRequired, onPlayBlocked, onPlayingChange, onTimeUpdate, onPlaybackError};
   useImperativeHandle(playerRef, () => video, [video]);
 
   useLayoutEffect(() => {
@@ -39,14 +39,17 @@ export function Player({source, initialVideo, active=true, muted=true, preload='
     const playing = () => callbacks.current.onPlayingChange?.(true);
     const paused = () => callbacks.current.onPlayingChange?.(false);
     const time = event => callbacks.current.onTimeUpdate?.(event);
+    const failed = () => callbacks.current.onPlaybackError?.();
     video.addEventListener('playing', playing);
     video.addEventListener('pause', paused);
     video.addEventListener('timeupdate', time);
+    video.addEventListener('error', failed);
     if (!video.paused && video.readyState >= 3) playing();
     return () => {
       video.removeEventListener('playing', playing);
       video.removeEventListener('pause', paused);
       video.removeEventListener('timeupdate', time);
+      video.removeEventListener('error', failed);
       video.pause();
       video.removeAttribute('src');
       video.load();
@@ -70,27 +73,33 @@ export function Player({source, initialVideo, active=true, muted=true, preload='
     video.autoplay = active;
     if(active){video.setAttribute('autoplay','');if(video.muted)video.setAttribute('muted','');}
     else video.removeAttribute('autoplay');
-    function sync() {
+    async function sync() {
       if(!current)return;
       if (!active || document.hidden) {video.pause(); return;}
       if (!video.paused || pending) return;
       pending=true;
-      Promise.resolve().then(()=>current&&active&&!document.hidden?video.play():undefined).catch(error => {
+      try {
+        await video.play();
+      } catch (error) {
         if (!current || document.hidden) return;
         if(error.name==='NotAllowedError'&&!video.muted){
           video.defaultMuted=video.muted=true;
           video.setAttribute('muted','');
           callbacks.current.onMuteRequired?.(true);
+          try { await video.play(); }
+          catch (fallback) {
+            if(current&&fallback.name==='NotAllowedError')callbacks.current.onPlayBlocked?.();
+          }
         }else if(error.name==='NotAllowedError'){
           callbacks.current.onPlayBlocked?.();
         }
-      }).finally(()=>{
+      } finally {
         pending=false;
         if(current&&active&&!document.hidden&&video.paused&&attempts<8){
           clearTimeout(timer);
           timer=setTimeout(()=>{attempts++;sync()},[80,150,300,600,1000,1500,2000,2500][attempts]);
         }
-      });
+      }
     }
     const ready=()=>sync();
 
@@ -145,6 +154,9 @@ export async function uploadFile(url,draft,token){
 }
 export function shortVideoUrl(endpoint,id) {
   return endpoint.replace(/\/+$/,'')+'/shorts/media/'+encodeURIComponent(id);
+}
+export function shortStreamUrl(endpoint,id) {
+  return endpoint.replace(/\/+$/,'')+'/shorts/stream/'+encodeURIComponent(id)+'.m3u8';
 }
 export async function copyShortLink(url) {
   if(navigator.clipboard?.writeText){
