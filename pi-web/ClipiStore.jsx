@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {shopArtwork,shopBundle,shopItems,shopByCategory,shopOwns,shopTabs} from './shop-catalog.mjs';
 import {limitedOffer,premiumItems} from './premium-catalog.mjs';
 import RoyalFrame from './RoyalFrame';
+import {recordedEntrances,recordedEntranceByRide,recordedEntrancePath} from '../worker/android-entrance-catalog.mjs';
 import EntranceStage from './EntranceStage';
 import {entranceAsset,entranceScenes} from './entrance-scenes.mjs';
 import {unlockEffectsAudio} from './effect-audio.mjs';
@@ -10,13 +11,13 @@ import {ui,uiError,interfaceLocale} from './interface-language.mjs';
 import './clipi-store.css';
 
 const amount=price=>new Intl.NumberFormat(interfaceLocale(),{maximumFractionDigits:6}).format(price/1e6)+' Pi';
-const rideFor=sku=>premiumItems[sku]?.ride;
+const rideFor=sku=>premiumItems[sku]?.ride??recordedEntrances[sku]?.ride;
 const artFor=(sku,art)=>{
- const scene=entranceScenes[rideFor(sku)];
- return art?shopArtwork(art):scene?entranceAsset(scene.image):null;
+ const ride=rideFor(sku),scene=entranceScenes[ride],recorded=recordedEntranceByRide[ride];
+ return art?shopArtwork(art):scene?entranceAsset(scene.image):recorded?recordedEntrancePath(recorded.id+'-still.webp'):null;
 };
 
-export default function ClipiStore({uid,other}){
+export default function ClipiStore({uid,name,avatar,other}){
  const [tab,setTab]=useState('frames'),[state,setState]=useState(null),[selected,select]=useState(null);
  const [playing,play]=useState(false),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[draft,setDraft]=useState('');
  const lock=useRef(false),alive=useRef(false),dialog=useRef(null);
@@ -68,7 +69,7 @@ export default function ClipiStore({uid,other}){
    </button>}
   </article>;
  }
- const cards=shopByCategory(tab).filter(i=>!['legend-fury','inferno-dragon','royal-fire-tiger'].includes(i.sku))
+ const cards=shopByCategory(tab)
   .sort((a,b)=>priceFor(a)-priceFor(b));
  const equipped=selected&&Object.values(state?.appearance||{}).includes(selected.sku);
  return <section className="clipi-shop" dir="rtl">
@@ -92,9 +93,11 @@ export default function ClipiStore({uid,other}){
   {selected&&<dialog ref={dialog} className="clipi-shop-dialog" onCancel={e=>{e.preventDefault();if(!busy)select(null)}}>
    <h3>{ui(selected.label)}</h3>
    <div className="clipi-shop-preview">
-    {playing&&rideFor(selected.sku)?<EntranceStage key={selected.sku} ride={rideFor(selected.sku)} onDone={()=>play(false)}/>:visual(selected.sku,selected.art)}
+    {playing&&(rideFor(selected.sku)||selected.category==='ribbons')?<EntranceStage key={selected.sku} ride={rideFor(selected.sku)||0}
+      name={selected.category==='ribbons'?name||ui('مستخدم كليبي'):undefined} ribbon={selected.category==='ribbons'?selected.sku:null} avatar={avatar}
+      onDone={()=>play(false)}/>:visual(selected.sku,selected.art)}
    </div>
-   {!!rideFor(selected.sku)&&!playing&&<button onClick={()=>{unlockEffectsAudio();play(true)}}>{ui('تشغيل المؤثر')}</button>}
+   {(rideFor(selected.sku)||selected.category==='ribbons')&&!playing&&<button onClick={()=>{unlockEffectsAudio();play(true)}}>{ui('تشغيل المؤثر')}</button>}
    {!owns(selected.sku)&&<button disabled={busy||!state?.enabled} onClick={()=>buy(selected.sku,selected.label,priceFor(selected))}>
     {ui(pending(selected.sku)?'التحقق من الدفعة السابقة':'شراء')} · <bdi>{amount(priceFor(selected))}</bdi>
    </button>}

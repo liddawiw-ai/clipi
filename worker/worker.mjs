@@ -130,6 +130,8 @@ export default {
     }
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&path==='/gift-scenes/wedding-couple.webp')return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&entranceAssets.has(path))return env.CLIPI_APP.fetch(request);
+    if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&
+      /^\/entrance-cinema\/(?:[a-z-]+\.webp|royal-(?:car|ship)\.mp4)$/.test(path))return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/store-art\/[a-z0-9-]+\.webp$/.test(path))
       return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/royal-frames\/(emerald-crown|silver-sapphire|ember-dragon-frame|golden-phoenix|naval-crown)(-still)?\.webp$/.test(path))

@@ -2292,7 +2292,7 @@ export default function App(){
   </>,()=>go('earnings'));
 
   if(page==='store')return <HubScreen title={ui("متجر كليبي")} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
-    <ClipiStore key={user.uid} uid={user.uid} other={<>
+    <ClipiStore key={user.uid} uid={user.uid} name={name} avatar={avatar} other={<>
     <HubRows items={[{label:ui('خدمات كليبي'),onPress:()=>openPremium('')}]}/>
     <ClipiCollection copy={{store:ui("المتجر"),frame:ui("إطارات"),ride:ui("مؤثرات الدخول"),numbers:ui("أرقام مميزة"),owned:ui("مقتنياتي"),buy:ui("شراء"),equip:ui("تفعيل"),remove:ui("إزالة"),retry:ui("إعادة تحميل الأرقام"),translate:ui}}
       goods={GOODS} identity={visibleNumber} inventory={inventory} equipped={equipped} error={numberError}
@@ -2323,7 +2323,7 @@ export default function App(){
     <PremiumGift key={user.uid} uid={user.uid}/>
   </HubScreen>;
   if(page==='premiumServices'&&premiumView.service==='collection')return <HubScreen title={ui('متجر كليبي')} action={{label:menu.back,onPress:backFromPremium}} dock={nav()}>
-    <ClipiStore key={user.uid} uid={user.uid} other={<PremiumServices service="" onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}/>}/>
+    <ClipiStore key={user.uid} uid={user.uid} name={name} avatar={avatar} other={<PremiumServices service="" onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}/>}/>
   </HubScreen>;
   if(page==='premiumServices')return <HubScreen key={premiumView.service} title={ui('خدمات كليبي')} action={{label:menu.back,onPress:backFromPremium}} dock={nav()}>
     <PremiumServices service={premiumView.service} onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}

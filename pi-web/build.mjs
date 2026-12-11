@@ -13,6 +13,7 @@ await build({entryPoints:['short-music-mix.mjs'],bundle:true,minify:true,format:
 await build({entryPoints:['short-look-export.mjs'],bundle:true,minify:true,format:'esm',outfile:'dist/clipi-short-look.js'});
 await build({entryPoints:['short-video-trim.mjs'],bundle:true,minify:true,format:'esm',outfile:'dist/clipi-short-trim.js'});
 const filters='dist/clipi-filters/v1';
+await cp('assets/entrance-cinema','dist/entrance-cinema',{recursive:true});
 await cp('assets/store-art','dist/store-art',{recursive:true});
 await cp('assets/camera-hair','dist/clipi-filters/hair-v1',{recursive:true});
 await mkdir(filters,{recursive:true});

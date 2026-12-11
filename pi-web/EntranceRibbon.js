@@ -5,8 +5,8 @@ import ribbon from './assets/entrances/entry-ribbon.png';
 
 export default function EntranceRibbon({name,role,sku,avatar}){
   const color=shopRibbonColor(sku);
-  if(color)return <div className="clipi-entry-ribbon" aria-live="polite">
-    <span style={{display:'flex',width:'90%',maxWidth:580,height:'65%',alignItems:'center',border:'2px solid #e4bd60',borderRadius:18,
+  if(color)return <div className="clipi-entry-ribbon clipi-entry-ribbon-premium" aria-live="polite">
+    <span className="clipi-entry-ribbon-art" style={{display:'flex',width:'90%',maxWidth:580,height:'65%',alignItems:'center',border:'2px solid #e4bd60',borderRadius:18,
       color:sku==='ribbon-silver'?'#153a37':'#fff',background:'linear-gradient(90deg,'+color+',#0005,'+color+')',backgroundColor:color}}>
       <img alt="" src={shopArtwork(sku+'-trim')} style={{height:'100%',maxWidth:'25%',objectFit:'fill'}}/>
       <bdi style={{flex:1,textAlign:'center',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>

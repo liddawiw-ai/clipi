@@ -113,3 +113,27 @@
   .clipi-entry-stage[data-playing] .fx-blackout-flash .clipi-entry-highlight{animation:none;opacity:0}
   .clipi-entry-stage[data-playing] .clipi-entry-trail {animation:none;opacity:0}
 }
+
+.clipi-entry-backdrop{
+ position:absolute;inset:0;opacity:0;transform-origin:50% 48%;will-change:transform,opacity;
+ background:linear-gradient(180deg,#061418 0%,transparent 23%,transparent 76%,#071317 100%),
+   radial-gradient(ellipse at 50% 68%,color-mix(in srgb,var(--entrance-tint),transparent 75%),transparent 57%),
+   var(--entrance-scenery) center/cover no-repeat;
+}
+.clipi-entry-stage[data-playing] .clipi-entry-backdrop{animation:clipi-depth var(--entry-duration) ease-in-out both}
+@keyframes clipi-depth{0%{opacity:0;transform:scale(1)}15%,83%{opacity:.96}100%{opacity:0;transform:scale(1.14)}}
+.clipi-entry-film{position:absolute;inset:9% 0 21%;width:100%;height:70%;object-fit:contain;opacity:0;
+ mask-image:linear-gradient(180deg,transparent,#000 8%,#000 90%,transparent)}
+.clipi-entry-film.is-playing{opacity:1}
+@media(prefers-reduced-motion:reduce){
+ .clipi-entry-stage[data-playing] .clipi-entry-backdrop{animation-name:clipi-depth-reduced}
+}
+@keyframes clipi-depth-reduced{0%,100%{opacity:0}18%,82%{opacity:.86}}
+
+.clipi-entry-ribbon-premium .clipi-entry-ribbon-art{position:relative;isolation:isolate;overflow:hidden}
+.clipi-entry-ribbon-premium .clipi-entry-ribbon-art::after{
+ content:"";position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(115deg,transparent 42%,#fffad457 50%,transparent 57%) 100% 50%/240% 100% no-repeat;
+ animation:clipi-entry-shimmer var(--entry-duration) both;
+}
+@media(prefers-reduced-motion:reduce){.clipi-entry-ribbon-premium .clipi-entry-ribbon-art::after{display:none}}

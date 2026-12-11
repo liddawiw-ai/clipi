@@ -139,3 +139,8 @@
   .royal-frame-light::before,
   .royal-frame-light::after { animation: none; }
 }
+
+.royal-avatar-frame[data-frame="frame-silver"]{--frame-light:#fbffff;--frame-shadow:#93bcce}
+.royal-avatar-frame[data-frame="royal-violet"]{--frame-light:#efd8ff;--frame-shadow:#a15ef0}
+.royal-avatar-frame[data-frame="frame-silver"] .royal-avatar-photo{inset:16%}
+.royal-avatar-frame[data-frame="royal-violet"] .royal-avatar-photo{inset:23% 23% 15%}
