@@ -1,3 +1,4 @@
+import {shopFrameArtwork} from './shop-catalog.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {AccessibilityInfo,Animated,Easing,StyleSheet,View} from 'react-native';
 import {Image} from 'expo-image';
@@ -19,7 +20,7 @@ export default function RoyalFrame({id,size,children,animate=true}){
   },[animate]);
   useEffect(()=>{setFailed(false);setReady(false);},[id,animate,reduced]);
 
-  const artwork=royalFrames.includes(id);
+  const artwork=royalFrames.includes(id),shop=shopFrameArtwork(id);
   const orbit=useRef(new Animated.Value(0)).current;
   useEffect(()=>{
     if(!animate||reduced||!artwork||failed)return;
@@ -35,7 +36,7 @@ export default function RoyalFrame({id,size,children,animate=true}){
       {children}
     </View>
     {artwork&&<Image accessible={false} pointerEvents="none" style={StyleSheet.absoluteFillObject}
-      source={{uri:origin+id+(still?'-still':'')+'.webp'}} contentFit="contain" autoplay={!still}
+      source={{uri:shop?'https://clipi-mainnet.liddawiw.workers.dev'+shop:origin+id+(still?'-still':'')+'.webp'}} contentFit="contain" autoplay={!still}
       cachePolicy="disk" onLoad={()=>setReady(true)} onError={()=>setFailed(true)}/>}
     {artwork&&ready&&!still&&<Animated.View pointerEvents="none" style={[s.orbit,{
       transform:[{rotate:orbit.interpolate({inputRange:[0,1],outputRange:['0deg','360deg']})}]

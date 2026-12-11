@@ -110,7 +110,7 @@ function AnimatedRoomEntrance({person,host,muted,onDone}){
             {translateY:interpolate(poses.map(p=>p[1]*height-anchorY))},
             {rotate:interpolate(poses.map(p=>(p[3]+tilt)+'deg'))},{scale:interpolate(poses.map(p=>p[2]))}]}]}/>
       </>}
-      <EntranceRibbon name={person.name} role={host?'صاحب الغرفة':null} area={area} timeline={timeline}/>
+      <EntranceRibbon name={person.name} sku={person.ribbon} avatar={person.ribbonAvatar} role={host?'صاحب الغرفة':null} area={area} timeline={timeline}/>
     </>}
   </View>;
 }

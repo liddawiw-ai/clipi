@@ -11,7 +11,12 @@ function royalRoad(asset,effect,contact,{scale=1.18,ms=3600,beats=[]}={}){
 }
 
 // Each pose describes time, screen-space centre, relative width and bank in degrees.
+const shopScene=(image,sound,style)=>({image,sound,style,ms:3200,poses:[
+ [0,.5,.49,.70,0],[.25,.5,.49,.92,0],[.68,.5,.49,1.05,0],[1,.5,.49,1.15,0]
+]});
 export const entranceScenes={
+  21:shopScene('store-stars.webp','balloon.mp3','balloon'),
+  22:shopScene('store-portal.webp','jet.mp3','jet'),
   1:{image:'ferrari.png',sound:'ferrari.mp3',style:'sport',ms:3240,poses:[
     [0,-.65,.64,.48,-5],[.20,-.05,.61,.73,-2],[.43,.45,.54,1.10,0],[.63,.52,.53,1.24,1],[.82,.82,.56,1.49,2],[1,2.12,.65,1.84,3]]},
   2:{image:'mercedes.png',sound:'mercedes.mp3',style:'sedan',ms:3240,poses:[
@@ -39,7 +44,7 @@ export const entranceScenes={
       [0,-.99,entranceSurface('royal-sea',0),1.66,0],[1,1.99,entranceSurface('royal-sea',1),1.66,0]
     ]}
 };
-export const entranceAsset=name=>'/entrance-fx/v3/'+name;
+export const entranceAsset=name=>(name.startsWith('store-')?'/store-art/':'/entrance-fx/v3/')+name;
 export const entranceFiles=new Set(Object.values(entranceScenes)
   .flatMap(({image,sound,texture})=>texture?[image,sound,texture]:[image,sound]));
 
