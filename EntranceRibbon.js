@@ -1,16 +1,27 @@
 import {ui as appText} from './interface-language.mjs';
+import {shopArtwork,shopRibbonColor} from './shop-catalog.mjs';
 import React from 'react';
 import {Animated, Image, StyleSheet, Text, View} from 'react-native';
 
 const ribbon = require('./assets/entrances/entry-ribbon.png');
 
-export default function EntranceRibbon({name,role,area,timeline}) {
+export default function EntranceRibbon({name,role,area,timeline,sku,avatar}) {
   const width = Math.min(area.w * .976, 760);
   const height = width * .128;
   const shimmer = timeline.interpolate({inputRange:[0,.14,.62,1],outputRange:[-width*.23,-width*.23,width*.83,width*.83]});
   const shineOpacity = timeline.interpolate({inputRange:[0,.14,.24,.51,.62,1],outputRange:[0,0,.75,.75,0,0]});
   const fade = timeline.interpolate({inputRange:[0,.10,.90,1],outputRange:[0,1,1,0]});
   const move = timeline.interpolate({inputRange:[0,.12,1],outputRange:[9,0,0]});
+  const color=shopRibbonColor(sku),trim=color&&{uri:'https://clipi-mainnet.liddawiw.workers.dev'+shopArtwork(sku+'-trim')};
+  if(color)return <Animated.View style={[styles.ribbon,{width,height,top:area.h*.76,opacity:fade,transform:[{translateY:move}],
+    backgroundColor:color,borderColor:'#E4BD60',borderWidth:2,borderRadius:16,flexDirection:'row',overflow:'hidden'}]}>
+    <Image accessible={false} source={trim} resizeMode="stretch" style={{width:'23%',height:'100%'}}/>
+    <View style={[styles.legend,{flex:1}]}>
+      {avatar?.startsWith('data:image/')&&<Image source={{uri:avatar}} style={{width:23,height:23,borderRadius:12}}/>}
+      <Text style={[styles.name,{color:sku==='ribbon-silver'?'#153a37':'#fff'}]} numberOfLines={1}>{appText('دخل ')+name+' '+appText('الغرفة')}</Text>
+    </View>
+    <Image accessible={false} source={trim} resizeMode="stretch" style={{width:'23%',height:'100%',transform:[{scaleX:-1}]}}/>
+  </Animated.View>;
   return <Animated.View style={[styles.ribbon,{width,height,top:area.h*.76,opacity:fade,transform:[{translateY:move}]}]}>
     <Image accessible={false} source={ribbon} resizeMode="stretch" style={styles.art}/>
     <View style={styles.reflection}>

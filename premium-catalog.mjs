@@ -1,3 +1,4 @@
+import {shopNewPremium,shopItems} from './shop-catalog.mjs';
 import {recordedEntrances} from './android-entrance-catalog.mjs';
 
 // Proposed prices are integer millionths of Pi, never diamond balances.
@@ -14,6 +15,7 @@ export const serviceCatalog=Object.freeze([
 ].map(product=>Object.freeze(product)));
 
 export const premiumItems = Object.freeze({
+  ...Object.fromEntries(Object.entries(shopNewPremium).map(([sku,item])=>[sku,{...item,label:shopItems[sku].label}])),
   ...recordedEntrances,
   crown: {includedInVip:true, slot:'frame', label:'إطار التاج'},
   jade: {includedInVip:true, slot:'frame', label:'إطار اليشم'},

@@ -53,7 +53,7 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
     <Image ref={image} accessible={false} autoplay={false} cachePolicy="disk" contentFit="contain"
       source={source(recording.id,'.webp')} style={StyleSheet.absoluteFillObject}
       onDisplay={()=>setImageReady(true)} onError={()=>done.current(person)}/>
-    {ready&&<EntranceRibbon name={person.name} role={host?'صاحب الغرفة':null} area={area} timeline={progress}/>}
+    {ready&&<EntranceRibbon name={person.name} sku={person.ribbon} avatar={person.ribbonAvatar} role={host?'صاحب الغرفة':null} area={area} timeline={progress}/>}
   </View>;
 }
 

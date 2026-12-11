@@ -49,6 +49,7 @@ import RechargeAgentAccess from './RechargeAgentAccess';
 import RechargeAgents from './RechargeAgents';
 import {HelpCenter} from './HelpCenter';
 import {LoginCover,RoomStudio,BalanceCard} from './ClipiSurfaces';
+import ClipiStore from './ClipiStore';
 import PremiumBenefits from './PremiumBenefits';
 import ClipiCollection from './ClipiCollection';
 import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption} from './RoomControls';
@@ -3241,13 +3242,21 @@ export default function App(){
     </View>)}
   </>,back);
 
-  if(['vipBenefits','premiumBenefits','royalPreviews'].includes(page)){
+  if(page==='royalPreviews')return <HubScreen title={appText('متجر كليبي')} action={{label:appText('رجوع'),onPress:back}} dock={nav()}>
+    <ClipiStore key={user.uid} request={mediaRequest} avatar={avatar} name={name||user.displayName} onChange={onFollowChange}
+      other={<HubRows items={[{label:appText('حقيبتي'),onPress:()=>go('inventory')},{label:appText('خدمات كليبي'),onPress:()=>go('premiumBenefits')}]}/>}/>
+  </HubScreen>;
+  if(['vipBenefits','premiumBenefits'].includes(page)){
     const vip=page==='vipBenefits',catalogOnly=page==='royalPreviews';
     const title=appText(catalogOnly?'معاينة المقتنيات ومؤثرات الدخول':vip?'العضوية الملكية':'خدمات كليبي');
     return layout(title,<PremiumBenefits key={user.uid+'|'+page} request={mediaRequest} name={name||user.displayName}
       avatar={avatar} locale={locale} vip={vip} catalogOnly={catalogOnly} onAppearanceChange={onFollowChange}/>,back);
   }
-  if(['store','inventory','premiumNumbers'].includes(page))return <HubScreen title={appText(page==='premiumNumbers'?'أرقام مميزة':page==='inventory'?'حقيبتي':'المتجر')} action={{label:appText("رجوع"),onPress:back}} dock={nav()}>
+  if(page==='store')return <HubScreen title={appText('متجر كليبي')} action={{label:appText('رجوع'),onPress:back}} dock={nav()}>
+    <ClipiStore key={user.uid} request={mediaRequest} avatar={avatar} name={name||user.displayName} onChange={onFollowChange}
+      other={<HubRows items={[{label:appText('حقيبتي'),onPress:()=>go('inventory')},{label:appText('أرقام مميزة'),onPress:()=>go('premiumNumbers')},{label:appText('خدمات كليبي'),onPress:()=>go('premiumBenefits')}]}/>}/>
+  </HubScreen>;
+  if(['inventory','premiumNumbers'].includes(page))return <HubScreen title={appText(page==='premiumNumbers'?'أرقام مميزة':page==='inventory'?'حقيبتي':'المتجر')} action={{label:appText("رجوع"),onPress:back}} dock={nav()}>
     <HubRows items={[
       {label:appText(page==='inventory'?'المتجر':'حقيبتي'),onPress:()=>go(page==='inventory'?'store':'inventory')},
       {label:appText('معاينة المقتنيات ومؤثرات الدخول'),onPress:()=>go('royalPreviews')},
