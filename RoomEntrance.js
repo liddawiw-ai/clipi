@@ -55,7 +55,7 @@ export function RoomEntrance(props){
 }
 
 function AnimatedRoomEntrance({person,host,muted,onDone,cinema}){
-  const ride=Number(person.ride),art=entranceScenes[ride];
+  const ride=Number(person.ride),art=cinema?.road?null:entranceScenes[ride];
   const timeline=useRef(new Animated.Value(0)).current;
   const callback=useRef(onDone),entrant=useRef(person);
   callback.current=onDone;

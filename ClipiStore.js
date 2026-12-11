@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Image,Modal,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {shopArtwork,shopBundle,shopItems,shopByCategory,shopOwns,shopTabs} from './shop-catalog.mjs';
 import {premiumItems,limitedOffer} from './premium-catalog.mjs';
-import {recordedEntranceByRide,recordedEntrancePath} from './android-entrance-catalog.mjs';
+import {recordedEntrances,recordedEntranceByRide,recordedEntrancePath} from './android-entrance-catalog.mjs';
 import {entranceScenes,entranceAsset} from './entrance-scenes.mjs';
 import {RoomEntrance} from './RoomEntrance';
 import RoyalFrame from './RoyalFrame';
@@ -10,7 +10,7 @@ import {ui,uiError,interfaceLocale} from './interface-language.mjs';
 
 const origin='https://clipi-mainnet.liddawiw.workers.dev';
 const priceLabel=diamonds=>new Intl.NumberFormat(interfaceLocale()).format(diamonds)+' 💎';
-const rideFor=sku=>premiumItems[sku]?.ride;
+const rideFor=sku=>premiumItems[sku]?.ride??recordedEntrances[sku]?.ride;
 function assetFor(sku,art){
  if(art)return shopArtwork(art);
  const ride=rideFor(sku),recorded=recordedEntranceByRide[ride],scene=entranceScenes[ride];
