@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
 
-async function buildAppFixture() {
+async function buildAppFixture(mockMedia=false) {
   const out = await build({
     entryPoints: [new URL('../../main.jsx', import.meta.url).pathname],
     bundle: true,
@@ -30,6 +30,30 @@ async function buildAppFixture() {
           b.onResolve({ filter: /^\.\/services$/ }, () => ({
             path: new URL('session-fixture.js', import.meta.url).pathname
           }));
+          if(mockMedia){
+            b.onResolve({filter:/^\.\/media$/},()=>({path:'media-fixture',namespace:'fixture'}));
+            b.onLoad({filter:/.*/,namespace:'fixture'},()=>({loader:'jsx',resolveDir:new URL('../../',import.meta.url).pathname,contents:`
+              import React,{useEffect} from 'react';
+              export const AudioSession={startAudioSession(){},stopAudioSession(){}};
+              export const ConnectionState={Connected:'connected'};
+              export const useConnectionState=()=>ConnectionState.Connected;
+              export const Track={Source:{Camera:'camera',Microphone:'microphone',ScreenShareAudio:'music'}};
+              const local={localParticipant:{identity:'pi:layout-fixture'},isMicrophoneEnabled:false,isCameraEnabled:false};
+              const none=[];
+              export const useLocalParticipant=()=>local;
+              export const useParticipants=()=>none;
+              export const useTracks=()=>none;
+              export const isTrackReference=()=>false;
+              export const VideoTrack=()=>null;
+              export function LiveKitRoom({children,onConnected}){
+                useEffect(()=>{
+                  window.mediaMounts++;onConnected?.();
+                  return ()=>{window.mediaUnmounts++;};
+                },[]);
+                return children;
+              }
+            `}));
+          }
         }
       }
     ]
@@ -153,10 +177,80 @@ async function checkSavedPhoto(browser,bundle){
   }finally{await page.close();}
 }
 
+async function checkRoomParticipantVisits(browser){
+  const bundle=await buildAppFixture(true);
+  for(const type of ['audio','video']){
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,userAgent:'Mozilla/5.0 PiBrowser'});
+    const host='test-'+type,roomId='cover-'+type,guest='pi:room-guest',viewer='pi:layout-fixture';
+    const calls=[],profiles=[];
+    const people=[{uid:host,name:'Host '+type,seat:0},{uid:guest,name:'Room Guest',seat:1},{uid:viewer,name:'Viewer',seat:0}];
+    const pk=type==='video'?{id:'pk',state:'active',fromRoom:roomId,toRoom:'other',fromUid:host,toUid:'opponent',
+      expires:130,serverTime:10,firstName:'Host video',secondName:'Opponent'}:null;
+    const state={people,pk,chat:[],lockedSlots:[],micFree:true,supportBalance:0,
+      media:{token:'fixture',serverUrl:'wss://fixture.example',canPublish:false}};
+    try{
+      await page.addInitScript(()=>{localStorage.setItem('clipi.language.v2','en');window.mediaMounts=0;window.mediaUnmounts=0;});
+      await page.route('**/*',route=>{
+        const {hostname,pathname}=new URL(route.request().url());
+        if(!['clipi.local','clipi-mainnet.liddawiw.workers.dev'].includes(hostname))return route.abort();
+        if(pathname==='/room')return route.fulfill({contentType:'text/html',body:readFileSync(new URL('../../index.html',import.meta.url))});
+        if(bundle.has(pathname))return route.fulfill({contentType:pathname.endsWith('.js')?'application/javascript':'text/css',body:Buffer.from(bundle.get(pathname))});
+        const input=route.request().postDataJSON();
+        if(pathname==='/room-control'){
+          calls.push(input);
+          if(input.op==='micPortraits')return route.fulfill({json:{portraits:[{uid:guest,avatar:'🦊'}]}});
+          if(input.op==='giftRecipient')return route.fulfill({json:{recipient:{uid:guest,avatar:'🦊'}}});
+          if(input.op==='hostCard')return route.fulfill({json:{profileName:'Host '+type,roomTotal:0}});
+          if(input.op==='pkMedia')return route.fulfill({json:{...state.media,uid:'opponent'}});
+          return route.fulfill({json:state});
+        }
+        if(input?.op==='shortProfileSocial'){
+          profiles.push(input.owner);
+          return route.fulfill({json:{displayName:people.find(p=>p.uid===input.owner)?.name,number:'7654321'}});
+        }
+        const fixtures={profilePhotoRead:{avatar:null},read:{number:'1234567'},shortList:{clips:[]},shortProfileList:{clips:[]}};
+        return route.fulfill({json:pathname==='/active-rooms'?{rooms:[roomId]}:(fixtures[input?.op]??{})});
+      });
+      await page.goto('https://clipi.local/room?room='+roomId);
+      const seat=type==='audio'?page.getByTestId('room-mic-1'):page.getByTestId('room-video-guest-profile');
+      const visit=page.getByRole('button',{name:'Visit profile',exact:true});
+      const back=page.getByRole('button',{name:'Back to room',exact:true});
+      const profile=page.locator('[data-clipi-page="shortAuthor"]');
+      const expectedMounts=type==='audio'?1:2;
+      await page.waitForFunction(count=>window.mediaMounts===count,expectedMounts);
+      await seat.click();
+      const selectedProfile=page.waitForResponse(response=>response.request().postDataJSON()?.op==='shortProfileSocial');
+      await visit.click();
+      await profile.getByRole('heading',{name:'Room Guest',exact:true}).waitFor();
+      await selectedProfile;
+      assert.equal(profiles.at(-1),guest);
+      const nextPoll=page.waitForRequest(request=>request.url().endsWith('/room-control')&&request.postDataJSON()?.op==='poll');
+      await nextPoll;
+      assert.deepEqual(await page.evaluate(()=>[window.mediaMounts,window.mediaUnmounts]),[expectedMounts,0]);
+      await back.click();
+      await seat.waitFor();
+      if(type==='video'){
+        await page.getByTestId('room-host-name').click();
+        await visit.click();
+        await profile.getByRole('heading',{name:'Host video',exact:true}).waitFor();
+        await back.click();
+        await seat.waitFor();
+      }
+      const initial=calls.find(request=>request.op==='join');
+      assert.ok(calls.some(request=>request.op==='poll'&&request.session===initial.session));
+      assert.equal(calls.filter(request=>request.op==='join').length,1);
+      assert.equal(calls.filter(request=>request.op==='leave').length,0);
+      assert.deepEqual(await page.evaluate(()=>[window.mediaMounts,window.mediaUnmounts]),[expectedMounts,0]);
+      console.log('PASS visiting a '+type+' participant and returning preserves the room visit and media connections');
+    }finally{await page.close();}
+  }
+}
+
 export async function checkNavigation(browser) {
   const bundle=await buildAppFixture();
   await checkPiAccountGuide(browser,bundle);
   await checkSavedPhoto(browser,bundle);
+  await checkRoomParticipantVisits(browser);
   await checkRoomOpening(browser,bundle);
   for (const [width, height, lang] of [
     [390, 844, 'ar'],

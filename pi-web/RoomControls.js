@@ -18,24 +18,43 @@ export function RoomOption({title, onPress, disabled}) {
   </TouchableOpacity>;
 }
 
-function GiftRecipientChoice({person,selected,own,onSelect,request}) {
+function useParticipantPortrait(person,own,request) {
   const [photo,setPhoto]=useState(null);
   useEffect(()=>{
-    if(person.avatar||own)return;
+    if(person.avatar||own||!request.current)return;
     let active=true;
     request.current('giftRecipient',{recipient:person.uid}).then(data=>{
       if(active && data?.recipient?.uid===person.uid)setPhoto(data.recipient.avatar);
     }).catch(()=>{});
     return ()=>{active=false};
   },[person.uid,person.avatar,own,request]);
-  const portrait=person.avatar||photo;
+  return person.avatar||photo;
+}
+
+function ParticipantPortrait({portrait,name,selected=false}){
+  return <View style={[s.recipientRing,selected&&s.selectedRecipient]}>
+    {portrait?.startsWith('data:image/')?<Image accessible={false} source={{uri:portrait}} style={s.recipientPhoto}/>:
+      <Text style={s.recipientInitial}>{portrait||Array.from(name||'👤')[0]}</Text>}
+  </View>;
+}
+
+export function RoomParticipantButton({person,own,act,onPress,testID}){
+  const request=useRef(act);
+  request.current=act;
+  const portrait=useParticipantPortrait(person,own,request);
+  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText('خيارات المشارك')+' · '+person.name}
+    testID={testID} style={s.participant} onPress={()=>onPress({...person,avatar:portrait})}>
+    <ParticipantPortrait portrait={portrait} name={person.name}/>
+    <Text numberOfLines={1} style={s.participantName}>{person.name}</Text>
+  </TouchableOpacity>;
+}
+
+function GiftRecipientChoice({person,selected,own,onSelect,request}) {
+  const portrait=useParticipantPortrait(person,own,request);
   return <TouchableOpacity accessibilityRole="button" accessibilityLabel={person.name}
     aria-pressed={selected} accessibilityState={{selected,disabled:own}} disabled={own} onPress={()=>onSelect(person.uid)}
     style={s.recipientChoice}>
-    <View style={[s.recipientRing,selected&&s.selectedRecipient]}>
-      {portrait?.startsWith('data:image/')?<Image accessible={false} source={{uri:portrait}} style={s.recipientPhoto}/>:
-        <Text style={s.recipientInitial}>{portrait||Array.from(person.name||'👤')[0]}</Text>}
-    </View>
+    <ParticipantPortrait portrait={portrait} name={person.name} selected={selected}/>
     <Text numberOfLines={1} style={[s.recipientName,selected&&s.chosenName]}>{person.name}</Text>
   </TouchableOpacity>;
 }
@@ -148,6 +167,8 @@ const s=StyleSheet.create({
   title:{fontSize:20,fontWeight:'800',color:theme.ink},
   sub:{fontSize:12,color:theme.secondary},
   recipients:{flexGrow:0,flexShrink:0,marginBottom:6},
+  participant:{minHeight:44,flexDirection:'row',alignItems:'center',gap:3,paddingHorizontal:3,borderRadius:9,backgroundColor:theme.paper},
+  participantName:{fontSize:12,flexShrink:1,color:theme.ink},
   recipientChoice:{width:68,alignItems:'center',paddingHorizontal:3,paddingVertical:2},
   recipientRing:{width:36,height:36,borderRadius:18,borderWidth:2,borderColor:'transparent',alignItems:'center',justifyContent:'center',overflow:'hidden'},
   selectedRecipient:{borderColor:theme.accent},recipientPhoto:{width:30,height:30,borderRadius:15},

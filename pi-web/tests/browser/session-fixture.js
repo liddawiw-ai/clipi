@@ -16,16 +16,24 @@ export const auth = () => ({
     return () => { onSessionChange = null; };
   }
 });
+const roomSnapshots=['audio','video'].map(type=>({id:'cover-'+type,exists:true,
+  data:()=>({type,name:'Cover fixture '+type,ownerUid:'test-'+type,ownerName:'Host '+type,status:'open'})}));
 const query = {
   collection: name => name==='rooms' ? {
-    ...query,orderBy(){return this},limit(){return this},onSnapshot(fn){
-      const docs=['audio','video'].map(type=>({id:'cover-'+type,data:()=>({type,name:'Cover fixture '+type,ownerUid:'test-'+type,status:'open'})}));
-      queueMicrotask(()=>fn({docs}));return ()=>{};
-    }
+    ...query,
+    orderBy(){return this},
+    limit(){return this},
+    doc(id){
+      const room=roomSnapshots.find(item=>item.id===id);
+      if(!room)return query;
+      return {...query,get:async()=>room,onSnapshot(fn){queueMicrotask(()=>fn(room));return ()=>{};}};
+    },
+    onSnapshot(fn){queueMicrotask(()=>fn({docs:roomSnapshots}));return ()=>{};}
   }:query,
   doc: () => query,
   orderBy: () => query,
   limit: () => query,
+  limitToLast: () => query,
   get: async () => ({ exists: false }),
   onSnapshot(fn) {
     queueMicrotask(() => fn({ docs: [] }));
