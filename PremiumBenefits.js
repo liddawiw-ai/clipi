@@ -1,6 +1,6 @@
-import {recordedEntranceByRide,recordedEntrancePath} from './android-entrance-catalog.mjs';
+import {recordedEntrances,recordedEntranceByRide,recordedEntrancePath} from './android-entrance-catalog.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {AppState,Image,Pressable,StyleSheet,Text,View} from 'react-native';
+import {AppState,Image,Platform,Pressable,StyleSheet,Text,View} from 'react-native';
 import {canEquipPremium,limitedOffer,premiumItems,serviceCatalog,vipTiers} from './premium-catalog.mjs';
 import {entranceScenes,entranceAsset} from './entrance-scenes.mjs';
 import {RoomEntrance} from './RoomEntrance';
@@ -10,6 +10,7 @@ import {theme} from './ClipiTheme';
 import {ui,uiError} from './interface-language.mjs';
 
 const origin='https://clipi-mainnet.liddawiw.workers.dev';
+const featuredEntrances=Object.keys(recordedEntrances);
 
 function Action({label,onPress,disabled,selected}){
   return <Pressable accessibilityRole="button" accessibilityState={{disabled:!!disabled,selected:!!selected}}
@@ -45,8 +46,12 @@ export default function PremiumBenefits({request,locale,vip,catalogOnly,name,ava
     record=>record.sku===item||(record.sku===limitedOffer.id&&limitedOffer.items.includes(item))||
       (record.sku==='vip'&&meta.includedInVip));
   const choices=tier?tier.groups.flat().filter(sku=>premiumItems[sku].slot===group):
-    Object.keys(premiumItems).filter(sku=>premiumItems[sku].slot===group);
+    Object.keys(premiumItems).filter(sku=>premiumItems[sku].slot===group&&
+      (Platform.OS!=='android'||!Object.hasOwn(recordedEntrances,sku)));
   function choose(sku){setPreview(false);setGift(null);select(sku);}
+  function playFeatured(sku){
+    setTier(null);setGroup('entrance');choose(sku);setPreview(true);
+  }
   function selectTier(level){
     setTier(level);setGroup('frame');choose(level.groups.flat().find(sku=>premiumItems[sku].slot==='frame'));
   }
@@ -70,10 +75,12 @@ export default function PremiumBenefits({request,locale,vip,catalogOnly,name,ava
   }
 
   return <View style={s.root}>
-    {!catalogOnly&&serviceCatalog.filter(entry=>!vip||entry.id==='vip').map(entry=><View key={entry.id}>
-      <Text style={s.label}>{locale==='en'?entry.en:ui(entry.ar)}</Text>
-      <Text style={s.detail}>{locale==='en'?entry.enDetail:ui(entry.arDetail)}</Text>
-    </View>)}
+    {Platform.OS==='android'&&<View style={s.root}>
+      <Text accessibilityRole="header" style={s.heading}>{ui('مؤثرات الدخول')}</Text>
+      <View style={s.row}>{featuredEntrances.map(sku=>
+        <Action key={sku} label={ui(recordedEntrances[sku].label)} selected={item===sku}
+          onPress={()=>playFeatured(sku)}/>)}</View>
+    </View>}
     <View style={s.row}>{[['frame','إطارات'],['entrance','مؤثرات الدخول']].map(([slot,label])=>
       <Action key={slot} label={ui(label)} selected={group===slot} onPress={()=>{
         setGroup(slot);choose(tier?tier.groups.flat().find(sku=>premiumItems[sku].slot===slot):slot==='frame'?'emerald-crown':'imperial-limousine');
@@ -100,6 +107,10 @@ export default function PremiumBenefits({request,locale,vip,catalogOnly,name,ava
     <View style={s.row}>{choices.map(sku=>
       <Action key={sku} label={ui(premiumItems[sku].label)} selected={item===sku} onPress={()=>choose(sku)}/>)}</View>
     {tier?.id==='limited'&&<Text style={s.detail}>{ui(limitedOffer.label)+' · '+ui('أسبوع واحد')}</Text>}
+    {!catalogOnly&&serviceCatalog.filter(entry=>!vip||entry.id==='vip').map(entry=><View key={entry.id}>
+      <Text style={s.label}>{locale==='en'?entry.en:ui(entry.ar)}</Text>
+      <Text style={s.detail}>{locale==='en'?entry.enDetail:ui(entry.arDetail)}</Text>
+    </View>)}
     {!!state?.owner&&<>
       {!state.ownerAccess&&<Action label={ui('تفعيل امتيازات المالك مجانًا')} onPress={ownerAccess} disabled={busy}/>}
       <View style={s.row}>
