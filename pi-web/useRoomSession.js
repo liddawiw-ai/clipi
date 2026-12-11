@@ -82,13 +82,26 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
   const joined=!!state;
   useEffect(()=>{
     if(!joined)return;
-    let stopped=false,timer;
+    let stopped=false,polling=false,timer;
     async function poll(){
+      if(stopped||polling)return;
+      clearTimeout(timer);
+      polling=true;
       try{await act('poll')}catch(e){if(!stopped)setError(uiError(e))}
-      if(!stopped)timer=setTimeout(poll,3500);
+      finally{
+        polling=false;
+        if(!stopped)timer=setTimeout(poll,3500);
+      }
     }
+    const resume=()=>{if(!document.hidden)void poll();};
     timer=setTimeout(poll,3500);
-    return()=>{stopped=true;clearTimeout(timer)};
+    document.addEventListener('visibilitychange',resume);
+    window.addEventListener('pageshow',resume);
+    return()=>{
+      stopped=true;clearTimeout(timer);
+      document.removeEventListener('visibilitychange',resume);
+      window.removeEventListener('pageshow',resume);
+    };
   },[roomId,joined]);
   const ludo=state?.audioTable;
   const playingLudo=!minimized&&ludo?.kind==='ludo'&&ludo.game?.winner===null&&

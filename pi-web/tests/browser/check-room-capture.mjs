@@ -21,9 +21,18 @@ export async function checkRoomCapture(browser){
       import VideoGuestLayout from './VideoGuestLayout';
       import {setInterfaceLanguage} from './interface-language.mjs';
       const participant=new Room().localParticipant;
-      if(window.simulateStalledMic){
-        const input=Object.assign(new EventTarget(),{muted:true,readyState:'live'});
-        const track={mediaStreamTrack:input,restartTrack:async()=>{
+      if(window.simulateMic){
+        const input=Object.assign(new EventTarget(),{muted:!!window.simulateStalledMic,readyState:'live'});
+        if(window.simulateStalledMic){
+          Object.defineProperty(document,'hidden',{get:()=>!!window.testHidden});
+          window.suspendMicrophone=()=>{
+            window.testHidden=true;
+            input.muted=true;
+            input.dispatchEvent(new Event('mute'));
+            document.dispatchEvent(new Event('visibilitychange'));
+          };
+        }
+        const track={mediaStreamTrack:input,on(){},off(){},restartTrack:async()=>{
           window.microphoneRestarts++;
           input.muted=false;
           input.dispatchEvent(new Event('unmute'));
@@ -160,6 +169,15 @@ export async function checkRoomCapture(browser){
     await page.addScriptTag({content:script});
     await page.waitForFunction(()=>window.microphoneRestarts===1);
     assert.deepEqual(await page.evaluate(()=>window.micChanges),[true]);
+    await page.locator('button[aria-pressed=false]').waitFor();
+    await page.evaluate(()=>window.suspendMicrophone());
+    await page.locator('button[aria-pressed=true]').waitFor();
+    assert.equal(await page.evaluate(()=>window.microphoneRestarts),1);
+    await page.evaluate(()=>{
+      window.testHidden=false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.waitForFunction(()=>window.microphoneRestarts===2);
     await page.locator('button[aria-pressed=false]').waitFor();
 
     // A new host can be waiting for LiveKit or for the room to become visible.

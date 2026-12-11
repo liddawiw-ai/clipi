@@ -1,8 +1,8 @@
 import {VideoRoomPlayback} from './VideoSourceAudio';
 import React,{useEffect,useReducer} from 'react';
-import {Track,TrackEvent} from 'livekit-client';
+import {RoomEvent,Track,TrackEvent} from 'livekit-client';
 import {isFrontCamera} from './camera-facing.mjs';
-import {LiveKitRoom as BrowserRoom,RoomAudioRenderer,useAudioPlayback,useDataChannel,VideoTrack as Video} from '@livekit/components-react';
+import {LiveKitRoom as BrowserRoom,RoomAudioRenderer,useAudioPlayback,useDataChannel,useRoomContext,VideoTrack as Video} from '@livekit/components-react';
 export {useConnectionState,useLocalParticipant,useParticipants,useTracks,isTrackReference} from '@livekit/components-react';
 export {ConnectionState,Track} from 'livekit-client';
 export const AudioSession={startAudioSession:async()=>{},stopAudioSession:async()=>{}};
@@ -13,16 +13,39 @@ export function GiftPacketListener({onPacket}){
 }
 
 function RoomSpeaker({muted,sources}){
-  const {canPlayAudio,startAudio}=useAudioPlayback();
+  const room=useRoomContext();
+  const {canPlayAudio,startAudio}=useAudioPlayback(room);
+  useEffect(()=>{
+    if(muted)return;
+    let pending=false;
+    const resume=()=>{
+      if(pending||document.hidden)return;
+      pending=true;
+      void startAudio().catch(()=>{}).finally(()=>{pending=false;});
+    };
+    const onTrack=track=>{if(track.kind===Track.Kind.Audio)resume();};
+    resume();
+    document.addEventListener('visibilitychange',resume);
+    window.addEventListener('focus',resume);
+    window.addEventListener('pageshow',resume);
+    room.on(RoomEvent.Reconnected,resume).on(RoomEvent.TrackSubscribed,onTrack);
+    return ()=>{
+      document.removeEventListener('visibilitychange',resume);
+      window.removeEventListener('focus',resume);
+      window.removeEventListener('pageshow',resume);
+      room.off(RoomEvent.Reconnected,resume).off(RoomEvent.TrackSubscribed,onTrack);
+    };
+  },[room,muted,startAudio]);
   useEffect(()=>{
     if(canPlayAudio||muted)return;
-    let pending=false;
-    const resume=()=>{if(pending)return;pending=true;try{Promise.resolve(startAudio()).catch(()=>{}).finally(()=>{pending=false});}catch{pending=false;}};
-    resume();
-    document.addEventListener('pointerdown',resume,true);
-    document.addEventListener('touchend',resume,true);
-    window.addEventListener('pageshow',resume);
-    return()=>{document.removeEventListener('pointerdown',resume,true);document.removeEventListener('touchend',resume,true);window.removeEventListener('pageshow',resume);};
+    // Use the actual gesture when the browser has blocked autoplay.
+    const unlock=()=>{void startAudio().catch(()=>{});};
+    document.addEventListener('click',unlock,true);
+    document.addEventListener('touchend',unlock,true);
+    return ()=>{
+      document.removeEventListener('click',unlock,true);
+      document.removeEventListener('touchend',unlock,true);
+    };
   },[canPlayAudio,muted,startAudio]);
   return sources?<VideoRoomPlayback muted={muted} sources={sources}/>:<RoomAudioRenderer muted={muted}/>;
 }
