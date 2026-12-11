@@ -1,5 +1,8 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "نتيجة الجولة": "Round result",
+  "البحث بالاسم أو المعرف": "Search by name or ID",
+  "زيارة الحساب": "Visit profile",
   "وكالات الشحن": "Top-up agencies",
   "رصيد الألماس": "Diamond balance",
   "السعر من المتجر": "Price from store",
