@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {account,price} from './identity.mjs';
-import {roomStore,roomControls} from './room-controls.mjs';
+import {helpRoomId,roomStore,roomControls} from './room-controls.mjs';
 import {exchangePhoneGiftPoints,readPhoneGiftEarnings} from './phone-gift-earnings.mjs';
 
 test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
@@ -254,6 +254,45 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     for(const metric of ['receivedDiamonds','collected','progress','earningsUnits','rewardPi']){
       assert.equal(recipientWallet[metric],0,metric);
     }
+  });
+  await t.test('Pi help room gifts reach the selected participant without a host present',async t=>{
+    const q=await roomStore(db);
+    sql.exec('SAVEPOINT pi_help_gift_fixture');
+    t.after(()=>sql.exec('ROLLBACK TO pi_help_gift_fixture; RELEASE pi_help_gift_fixture'));
+    const sender='help-gift-sender',recipient='help-gift-recipient',other='help-gift-other';
+    const act=(uid,op,extra)=>call(uid,op,extra,'/room-control',helpRoomId,'','audio',{network:'mainnet'});
+    for(const uid of [sender,recipient,other])assert.equal((await act(uid,'join')).status,200);
+
+    await q('INSERT INTO moral_support_activity(uid,nonce,delta) VALUES(?,?,?)',sender,'help-grant',60).run();
+    await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)','help-payment',sender,60,'help-tx').run();
+    const gift={gift:'قلب',cost:50,recipient,nonce:crypto.randomUUID()};
+    const moral=await act(sender,'moralGift',gift);
+    assert.equal(moral.receipt?.recipient,recipient);
+    assert.equal(moral.moralBalance,10);
+    assert.equal((await act(sender,'moralGift',gift)).moralBalance,10);
+    assert.equal((await act(sender,'moralGift',{...gift,nonce:crypto.randomUUID()})).status,409);
+
+    const paidGift={...gift,nonce:crypto.randomUUID()};
+    const paid=await act(sender,'paidGift',paidGift);
+    assert.equal(paid.receipt?.recipient,recipient);
+    assert.equal(paid.senderDiamonds,10);
+    assert.equal((await act(sender,'paidGift',paidGift)).senderDiamonds,10);
+    assert.equal((await act(recipient,'poll')).moralGiftEvents.filter(event=>event.nonce===gift.nonce).length,1);
+    assert.equal((await readWallet(q,other)).receivedDiamonds,0);
+
+    await act(recipient,'leave');
+    const rose={gift:'وردة حمراء',cost:10,recipient,nonce:crypto.randomUUID()};
+    assert.equal((await act(sender,'moralGift',rose)).status,409);
+    assert.equal((await act(sender,'paidGift',rose)).status,409);
+    assert.equal(await interactiveBalance(q,sender),10);
+    assert.equal((await readWallet(q,sender)).diamonds,10);
+
+    const liveRoom='help-gift-regular-room',host='help-gift-live-host';
+    const live=(uid,op,extra)=>call(uid,op,extra,'/room-control',liveRoom,host,'audio',{network:'mainnet'});
+    for(const uid of [host,sender,other])assert.equal((await live(uid,'join')).status,200);
+    await live(host,'leave');
+    assert.equal((await live(sender,'moralGift',{...rose,recipient:other})).status,409);
+    assert.equal((await live(sender,'paidGift',{...rose,recipient:other})).status,409);
   });
   await t.test('daily claims reward consecutive days once and fund only interaction gifts',async()=>{
     const q=await roomStore(db);

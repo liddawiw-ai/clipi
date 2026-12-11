@@ -590,10 +590,12 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       if(notifyGift)waitUntil?.(notifyGift({sender:user,nonce,gift,trial:true}).catch(()=>{}));
       return json({senderDiamonds:sent.diamonds,receipt:{nonce,recipient,gift,diamonds:cost,trial:true}});
     }
+    // The permanent Pi help room has no host account to check for presence.
+    const requiredGiftHost=official&&!mobile?null:ownerUid??'';
     if(op==='moralGift'){
       if(!moralEnabled)return json({error:'خيار غير متاح'},403);
       if(await readInteractiveBalance()===null)return json({error:'الرصيد التفاعلي غير كافٍ'},403);
-      const sent=await sendMoralGift(q,{uid:user,nonce,room,recipient,gift,cost,host:ownerUid,cutoff});
+      const sent=await sendMoralGift(q,{uid:user,nonce,room,recipient,gift,cost,host:requiredGiftHost,cutoff});
       if(!sent)return json({error:'الرصيد غير كافٍ أو المستلم غادر الغرفة'},409);
       return json({moralBalance:sent.balance,receipt:{nonce,recipient,gift,diamonds:cost,moral:true}});
     }
@@ -601,8 +603,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     // Both writes use the same eligibility check and commit with a single gift receipt.
     const eligible=`(${balanceSql})>=?
       AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?)
-      AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?)`;
-    const eligibilityArgs=[user,user,cost,room,recipient,cutoff,room,ownerUid,cutoff];
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?))`;
+    const eligibilityArgs=[user,user,cost,room,recipient,cutoff,requiredGiftHost,room,requiredGiftHost,cutoff];
     const debit=q(`INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits,wallet_scope) SELECT ?,?,?,?,?,?,0,?
       WHERE ${eligible} ON CONFLICT(sender,nonce) DO NOTHING`,
       user,nonce,room,recipient,gift,cost,walletScope(mobile),...eligibilityArgs);

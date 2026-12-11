@@ -59,9 +59,9 @@ export async function sendMoralGift(q,{uid,nonce,room,recipient,gift,cost,host,c
     SELECT ?,?,?,?,?,?
     WHERE ${balanceSql}>=?
       AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?)
-      AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?)
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?))
     ON CONFLICT(uid,nonce) DO NOTHING`,
-    uid,nonce,-cost,room,recipient,gift,uid,cost,room,recipient,cutoff,room,host,cutoff).run();
+    uid,nonce,-cost,room,recipient,gift,uid,cost,room,recipient,cutoff,host,room,host,cutoff).run();
   const receipt=await q(`SELECT room,recipient,gift,-delta AS diamonds,${balanceSql} AS balance
     FROM moral_support_activity WHERE uid=? AND nonce=?`,uid,uid,nonce).first();
   return receipt?.room===room&&receipt.recipient===recipient&&receipt.gift===gift&&receipt.diamonds===cost?receipt:null;
