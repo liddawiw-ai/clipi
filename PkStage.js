@@ -59,7 +59,7 @@ export function useActivePk(pk){
  const [ended,setEnded]=useState(null);
  const deadline=useRef(null);
  useEffect(()=>{
-  if(pk?.state!=='active')return;
+  if(pk?.state!=='active'||pk.series)return;
   const end=Date.now()+Math.max(0,pk.expires-pk.serverTime)*1000;
   const key=pk.id+':'+pk.expires;
   if(deadline.current?.key!==key)deadline.current={key,end};
@@ -67,8 +67,8 @@ export function useActivePk(pk){
   const timer=setTimeout(expire,Math.max(0,deadline.current.end-Date.now()));
   const subscription=AppState.addEventListener('change',expire);
   return()=>{clearTimeout(timer);subscription.remove();};
- },[pk?.id,pk?.expires,pk?.serverTime,pk?.state]);
- return pk?.state==='active'&&pk.expires>pk.serverTime&&ended!==pk.id+':'+pk.expires?pk:null;
+ },[pk?.id,pk?.expires,pk?.serverTime,pk?.state,pk?.series]);
+ return pk?.state==='active'&&(pk.series||(pk.expires>pk.serverTime&&ended!==pk.id+':'+pk.expires))?pk:null;
 }
 export function PkScore({pk,roomId}){
  const [remaining,setRemaining]=useState(0);
@@ -76,13 +76,19 @@ export function PkScore({pk,roomId}){
  const fromLeft=roomId===pk.fromRoom;
  const a=Number(fromLeft?pk.first:pk.second)||0,b=Number(fromLeft?pk.second:pk.first)||0;
  const first=fromLeft?pk.firstName:pk.secondName,second=fromLeft?pk.secondName:pk.firstName;
+ const previous=pk.previousRound;
+ const previousLeft=fromLeft?previous?.first:previous?.second;
+ const previousRight=fromLeft?previous?.second:previous?.first;
+ const result=previous&&remaining>pk.roundDuration-9;
  const left=a+b?100*a/(a+b):50;
  return <View testID="pk-score" pointerEvents="none" style={{backgroundColor:'#151d2e',padding:5,direction:'ltr'}}>
   <View style={{height:6,backgroundColor:'#dc3459'}}><View style={{width:left+'%',height:6,backgroundColor:'#2587ec'}}/></View>
   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
   <Text numberOfLines={1} style={{flex:1,color:'#8dcaff'}}>{first} · {a}</Text>
-  <Text style={{color:'white'}}>PK · {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</Text>
-  <Text numberOfLines={1} style={{flex:1,color:'#ff9ca7',textAlign:'right'}}>{b} · {second}</Text></View></View>;
+  <Text style={{color:'white'}}>PK{pk.round>0&&' '+pk.round} · {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</Text>
+  <Text numberOfLines={1} style={{flex:1,color:'#ff9ca7',textAlign:'right'}}>{b} · {second}</Text></View>
+  {result&&<Text accessibilityLiveRegion="polite" style={{color:'white',textAlign:'center'}}>{ui('نتيجة الجولة')} {previous.round} · {previousLeft} / {previousRight}</Text>}
+ </View>;
 }
 const styles=StyleSheet.create({
  stage:{position:'absolute',top:0,left:0,right:0,flexDirection:'row',direction:'ltr',overflow:'hidden'},
