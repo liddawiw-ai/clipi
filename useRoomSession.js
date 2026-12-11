@@ -88,17 +88,18 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     return ()=>{alive.current=false;void act('leave').catch(()=>{})};
   },[roomId]);
   const joined=!!state;
+  const waitingForVideoGuest=fastVideoJoin&&!!state?.people?.find(person=>person.uid===auth().currentUser?.uid)?.waiting;
   useEffect(()=>{
     if(!joined)return;
     let stopped=false,timer;
     async function poll(){
-      try{await act('poll')}catch(e){if(!stopped)setError(uiError(e))}
-      if(!stopped)timer=setTimeout(poll,3500);
+      try{await act('poll',waitingForVideoGuest?{waitingForVideoGuest:true}:undefined)}catch(e){if(!stopped)setError(uiError(e))}
+      if(!stopped)timer=setTimeout(poll,waitingForVideoGuest?1500:3500);
     }
     if(state.bootstrap)void poll();
-    else timer=setTimeout(poll,3500);
+    else timer=setTimeout(poll,waitingForVideoGuest?1500:3500);
     return()=>{stopped=true;clearTimeout(timer)};
-  },[roomId,joined]);
+  },[roomId,joined,waitingForVideoGuest]);
   const table=state?.audioTable;
   const playingLudo=!minimized&&table?.kind==='ludo'&&table.game?.winner===null
     &&table.players.includes(auth().currentUser?.uid);
