@@ -262,6 +262,10 @@ test('a saved Pi profile photo survives a new session and stale social or room u
   const fields={name:'Author',avatar,thumbnail};
   assert.equal((await call(uid,'profilePhotoRead')).avatar,null);
   assert.equal((await call('android-user','profilePhotoSave',fields,true)).status,403);
+  assert.equal((await call(uid,'phoneProfilePhotoSave',fields)).status,403);
+  assert.equal((await call('android-user','phoneProfilePhotoSave',fields,true)).saved,true);
+  await call('android-user','shortProfileSocial',{profile:{name:'Mobile author',avatar:old}},true);
+  assert.equal((await call(uid,'shortProfileSocial',{owner:'android-user'})).avatar,thumbnail);
   assert.equal((await call(uid,'profilePhotoSave',{...fields,thumbnail:'data:image/svg+xml,invalid'})).status,400);
   assert.equal((await call(uid,'profilePhotoSave',{...fields,uid:'pi:another'})).saved,true);
   assert.equal((await call(uid,'profilePhotoRead')).avatar,avatar);

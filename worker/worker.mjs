@@ -261,6 +261,10 @@ export default {
         if(!piNumbers)return json({error:'غير مصرح'},403);
         return profilePhoto(qAccount,env.PI_GIFTS_DB,uid,input,json);
       }
+      if(input?.op==='phoneProfilePhotoSave'){
+        if(!mobile)return json({error:'غير مصرح'},403);
+        return profilePhoto(qAccount,env.PI_GIFTS_DB,uid,input,json);
+      }
       if(input?.op==='ownerRemoveProfilePhoto')
         return mobile||env.PI_GIFTS_NETWORK==='mainnet'?removeProfilePhoto(qAccount,uid,input,json,env):json({error:'غير مصرح'},403);
       if(input?.op==='piOwnerChangePublicNumber'){
@@ -740,7 +744,11 @@ export default {
         const closing = path === '/close-room';
         if(closing&&env.PI_GIFTS_NETWORK==='mainnet'){
           const q=await roomStore(env.PI_GIFTS_DB);
-          await q('UPDATE broadcast_invite SET dismissed=1 WHERE room=? AND dismissed=0',roomId).run();
+          await env.PI_GIFTS_DB.batch([
+            q('UPDATE broadcast_invite SET dismissed=1 WHERE room=? AND dismissed=0',roomId),
+            q(`UPDATE pk_challenge SET state=CASE WHEN state='pending' THEN 'cancelled' ELSE 'finished' END,expires=MIN(expires,?)
+               WHERE (fromRoom=? OR toRoom=?) AND state IN ('pending','active')`,now,roomId,roomId),
+          ]);
         }
         if (!closing && (typeof uid !== 'string' || !uid || uid.length > 128 || uid === claims.sub || Object.hasOwn(guests, uid))) {
           return json({ error: 'Invalid guest' }, 400);

@@ -4,7 +4,7 @@ import PkHostPicker from './PkHostPicker';
 import {ui} from './interface-language.mjs';
 
 export default function PkChallenges({act,uid,count=0,activePk,onOpenChange}){
- const [open,setOpen]=useState(false),[data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [open,setOpen]=useState(false),[data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[query,setQuery]=useState('');
  const anchor=useRef(null),action=useRef(act),lock=useRef(false),revision=useRef(0),alive=useRef(true);
  const portraits=useRef(new Map());
  function withPortraits(rows){
@@ -30,7 +30,7 @@ export default function PkChallenges({act,uid,count=0,activePk,onOpenChange}){
   const read=op==='pkList',seq=++revision.current;
   if(!read){lock.current=true;setBusy(true);}
   try{
-   const next=await action.current(op,{...extra,picker:true,knownAvatars:[...portraits.current.keys()].slice(-256)});
+   const next=await action.current(op,{...extra,picker:true,series:true,query,knownAvatars:[...portraits.current.keys()].slice(-256)});
    if(!alive.current||(read&&seq!==revision.current)||!next)return;
    const hosts=withPortraits(next.hosts),incoming=withPortraits(next.incoming);
    setData(old=>({...next,incoming,hosts:hosts??old?.hosts??[]}));setError('');
@@ -42,13 +42,13 @@ export default function PkChallenges({act,uid,count=0,activePk,onOpenChange}){
   if(!open)return;
   let stopped=false,timer;
   async function poll(){await command('pkList');if(!stopped)timer=setTimeout(poll,3500);}
-  void poll();return()=>{stopped=true;revision.current++;clearTimeout(timer);};
- },[open,count]);
+  timer=setTimeout(poll,query?220:0);return()=>{stopped=true;revision.current++;clearTimeout(timer);};
+ },[open,count,query]);
  const close=()=>setOpen(false);
  return <span className="pk-anchor" ref={anchor}>
-  <RoomAction icon="PK" label="PK" active={open} onPress={()=>{portraits.current.clear();setError('');setData(null);setOpen(!open)}}/>
+  <RoomAction icon="PK" label="PK" active={open} onPress={()=>{portraits.current.clear();setError('');setData(null);setQuery('');setOpen(!open)}}/>
   {count>0&&<span className="pk-count" role="status">{count}</span>}
   {open&&<PkHostPicker anchor={anchor} close={close} hosts={data?.hosts||[]} incoming={data?.incoming||[]}
-    {...{command,busy,error,uid}} serverTime={data?.serverTime??activePk?.serverTime} ready={!!data} challenge={data?data.challenge:activePk}/>}
+    {...{command,busy,error,uid,query,setQuery}} serverTime={data?.serverTime??activePk?.serverTime} ready={!!data} challenge={data?data.challenge:activePk}/>}
  </span>;
 }

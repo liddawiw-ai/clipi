@@ -23,13 +23,13 @@ export async function removeProfilePhoto(q, actor, input, json, env) {
     const [publicPhoto,roomPhoto,piPhoto]=await Promise.all([
       q('SELECT avatar FROM short_profile WHERE uid=?',uid).first(),
       q('SELECT avatar FROM gift_avatar WHERE uid=?',uid).first(),
-      uid.startsWith('pi:')?q('SELECT revision FROM pi_profile_photo WHERE uid=?',uid).first():null,
+      q('SELECT revision FROM pi_profile_photo WHERE uid=?',uid).first(),
     ]);
     await firestore.runTransaction(async transaction=>{
       const current=(await transaction.get(profile)).data();
       if (current?.avatar && current.avatar!=='👤') transaction.update(profile,{avatar:'👤'});
     });
-    const photoChanges=uid.startsWith('pi:')?[
+    const photoChanges=piPhoto||uid.startsWith('pi:')?[
       q(`INSERT INTO pi_profile_photo(uid,avatar,revision) VALUES(?,'',?)
         ON CONFLICT(uid) DO UPDATE SET avatar='',revision=excluded.revision
         WHERE pi_profile_photo.revision=?`,uid,token,piPhoto?.revision??null),

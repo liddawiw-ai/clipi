@@ -38,7 +38,7 @@ const publicNumbersSchema='CREATE TABLE IF NOT EXISTS public_numbers(number TEXT
 const tables = [
   ...directMessageSchema,
   ...premiumSchema,
-  ...pkSchema,musicSchema,...androidMusicSchema,
+  musicSchema,...androidMusicSchema,
   'CREATE TABLE IF NOT EXISTS room_music(room TEXT PRIMARY KEY, id TEXT NOT NULL, started INTEGER NOT NULL)',
   earningsPreferences,
   'CREATE TABLE IF NOT EXISTS host_receiving_contact(uid TEXT PRIMARY KEY,contact TEXT NOT NULL)',
@@ -62,6 +62,7 @@ const tables = [
   'CREATE TABLE IF NOT EXISTS room_theme(room TEXT PRIMARY KEY,theme TEXT NOT NULL,image TEXT)',
   'CREATE TABLE IF NOT EXISTS room_policy (room TEXT PRIMARY KEY,pin TEXT NOT NULL DEFAULT \'\',locked INTEGER NOT NULL DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS room_member (room TEXT,uid TEXT,visit TEXT,name TEXT,frame INTEGER DEFAULT 1,ride INTEGER DEFAULT 1,seat INTEGER DEFAULT 0,waiting INTEGER DEFAULT 0,muted INTEGER DEFAULT 0,banned INTEGER DEFAULT 0,joined INTEGER,seen INTEGER,PRIMARY KEY(room,uid))',
+  ...pkSchema,
   'CREATE TABLE IF NOT EXISTS room_entrance_id(room TEXT,uid TEXT,token TEXT NOT NULL,PRIMARY KEY(room,uid))',
   `CREATE TRIGGER IF NOT EXISTS room_entry_insert AFTER INSERT ON room_member
     BEGIN INSERT INTO room_entrance_id VALUES(NEW.room,NEW.uid,lower(hex(randomblob(12)))) ON CONFLICT(room,uid) DO UPDATE SET token=excluded.token; END`,
@@ -319,7 +320,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(issue)return json({error:issue[0]},issue[1]);
     if(op==='audioMove'&&input.tableOnly===true)return json({audioTable:await audioSnapshot(q,room,user,ownerUid,now)});
   }
-  if(['pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return pkOperation({q,input,room,user,host,type,now,json});
+  if(['pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return pkOperation({q,input,room,user,host,type,now,json,mobile,piNumbers:!mobile&&env.PI_GIFTS_NETWORK==='mainnet'});
   const roles=await q(`SELECT EXISTS(SELECT 1 FROM clipi_app_admin WHERE uid=?) AS admin, EXISTS(SELECT 1 FROM platform_supervisor WHERE uid=?) AS supervisor,
     EXISTS(SELECT 1 FROM room_admin WHERE uid=? AND room=COALESCE((SELECT root FROM room_continuation WHERE session=?),?)) AS roomAdmin`,
     user,user,user,room,room).first();
@@ -586,13 +587,13 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(typeof recipient!=='string'||!recipient||(recipient===user&&!host)||diamondGifts.get(gift)?.cost!==cost||!Number.isSafeInteger(cost)||typeof nonce!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(nonce))return json({error:'Invalid support gift'},400);
     if(op==='phoneTrialGift'){
       if(!trialGifts)return json({error:'خيار غير متاح'},403);
-      const sent=await phoneTrialGift(q,{user,nonce,room,recipient,gift,cost,ownerUid,cutoff,allowPkSelf:host&&type==='video',allowHostSelf:host&&input.quickGifts===true});
+      const sent=await phoneTrialGift(q,{user,nonce,room,recipient,gift,cost,ownerUid:official?null:ownerUid??'',cutoff,allowPkSelf:host&&type==='video',allowHostSelf:host&&input.quickGifts===true});
       if(!sent)return json({error:'الألماس التجريبي غير كافٍ أو المستلم غير متاح.'},409);
       if(notifyGift)waitUntil?.(notifyGift({sender:user,nonce,gift,trial:true}).catch(()=>{}));
       return json({senderDiamonds:sent.diamonds,receipt:{nonce,recipient,gift,diamonds:cost,trial:true}});
     }
-    // The permanent Pi help room has no host account to check for presence.
-    const requiredGiftHost=official&&!mobile?null:ownerUid??'';
+    // The permanent help room has no host account to check for presence.
+    const requiredGiftHost=official?null:ownerUid??'';
     if(op==='moralGift'){
       if(!moralEnabled)return json({error:'خيار غير متاح'},403);
       if(await readInteractiveBalance()===null)return json({error:'الرصيد التفاعلي غير كافٍ'},403);

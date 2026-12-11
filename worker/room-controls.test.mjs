@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {account,price} from './identity.mjs';
+import {pkSnapshot} from './pk-challenges.mjs';
 import {helpRoomId,roomStore,roomControls} from './room-controls.mjs';
 import {exchangePhoneGiftPoints,readPhoneGiftEarnings} from './phone-gift-earnings.mjs';
 
@@ -408,6 +409,38 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.equal((await act(viewer,'giftRecipient',{recipient:viewer})).status,409);
     await act(host,'pkEnd',{id:invitation.id});
     assert.equal((await act(viewer,'poll')).pk.state,'finished');
+  });
+  await t.test('new hosts play another PK round on the same connection',async()=>{
+    const q=await roomStore(db);
+    const left='series-left',right='series-right';
+    const act=(uid,op,extra={})=>call(uid,op,{series:true,...extra},'/room-control',uid,uid,'video',{network:'mainnet'});
+    await act(left,'join');
+    await act(right,'join');
+    await q("INSERT INTO pi_owner_number(uid,number) VALUES(?,?)",right,'7654321').run();
+    const listing=await act(left,'pkList',{query:'٧٦٥٤٣٢١',picker:true});
+    assert.deepEqual(listing.hosts.map(({uid,number})=>[uid,number]),[[right,'7654321']]);
+    const invite=(await act(left,'pkInvite',{targetRoom:right})).challenge;
+    const accepted=(await act(right,'pkAccept',{id:invite.id})).challenge;
+    assert.equal(accepted.series,true);
+    assert.equal(accepted.round,1);
+    assert.equal(accepted.expires,accepted.started+300);
+
+    const first=await pkSnapshot(q,left,accepted.started+1);
+    assert.equal(first.id,invite.id);
+    for(let seen=accepted.started+60;seen<=accepted.expires;seen+=60)
+      await q('UPDATE room_member SET seen=? WHERE room IN (?,?)',seen,left,right).run();
+    await q("INSERT INTO phone_trial_gift(sender,nonce,room,recipient,gift,cost) VALUES('series-giver','series-gift',?,?,?,10)",right,right,'وردة حمراء').run();
+    await q("UPDATE pk_trial_gift_clock SET stamp=? WHERE sender='series-giver'",accepted.expires-1).run();
+    const second=await pkSnapshot(q,right,accepted.expires);
+    assert.equal(second.id,invite.id);
+    assert.equal(second.state,'active');
+    assert.equal(second.round,2);
+    assert.equal(second.expires,accepted.expires+300);
+    assert.deepEqual({...second.previousRound},{round:1,first:0,second:10});
+    assert.deepEqual([second.first,second.second],[0,0]);
+
+    assert.equal((await act(right,'pkEnd',{id:invite.id})).status,200);
+    assert.equal((await pkSnapshot(q,left,Math.floor(Date.now()/1000))).state,'finished');
   });
   await t.test('trial gifts score once for both PK rooms without creating earnings',async t=>{
     const q=await roomStore(db);
