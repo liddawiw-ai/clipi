@@ -26,6 +26,8 @@ export default function EntranceStage(props){
  if(cinema?.film&&fallback!==props.ride&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   return <EntranceFilm key={props.ride} scene={cinema} {...props} onEnd={()=>props.onDone?.(true)}
     onFailure={()=>setFallback(props.ride)}/>;
+ // A car film already includes its own road. The old layered animation is not a safe fallback.
+ if(cinema?.road)return <MotionStage {...props} ride={0}/>;
  return <MotionStage {...props} cinema={cinema}/>;
 }
 
@@ -148,7 +150,7 @@ function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,onDo
       <img ref={bitmap} alt="" draggable="false"/><span ref={surface} className="clipi-entry-rig"/>
       <i className="clipi-entry-highlight"/>
     </div>}
-    {name&&scene&&started>0&&locked&&!muted&&<button className="clipi-entry-enable" type="button" onClick={unlockEffectsAudio}>{ui('تشغيل الصوت')}</button>}
+    {scene&&started>0&&locked&&!muted&&<button className="clipi-entry-enable" type="button" onClick={unlockEffectsAudio}>{ui('تشغيل الصوت')}</button>}
     {name&&<EntranceRibbon name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
     {scene&&started>0&&<EntranceSound source={asset(scene.sound)} startedAt={started} muted={muted}/>}
   </div>;

@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {flushSync} from 'react-dom';
 import {shopArtwork,shopBundle,shopItems,shopByCategory,shopOwns,shopTabs} from './shop-catalog.mjs';
 import {limitedOffer,premiumItems} from './premium-catalog.mjs';
 import RoyalFrame from './RoyalFrame';
@@ -20,7 +21,7 @@ const artFor=(sku,art)=>{
 export default function ClipiStore({uid,name,avatar,other}){
  const [tab,setTab]=useState('frames'),[state,setState]=useState(null),[selected,select]=useState(null);
  const [playing,play]=useState(false),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[draft,setDraft]=useState('');
- const lock=useRef(false),alive=useRef(false),dialog=useRef(null);
+ const lock=useRef(false),alive=useRef(false),dialog=useRef(null),previewPlayer=useRef(null);
  useEffect(()=>{
   alive.current=true;
   premiumRequest({op:'premiumState'},uid).then(data=>{if(alive.current)setState(data)})
@@ -48,9 +49,14 @@ export default function ClipiStore({uid,name,avatar,other}){
   void run(()=>purchasePremium({uid,sku,price,memo:'Clipi · '+ui(label),pendingId:pending(sku),
     notify:message=>{if(alive.current)setNotice(message)}}));
  }
+ function startPreview(update){
+  unlockEffectsAudio();
+  flushSync(update);
+  previewPlayer.current?.();
+ }
  function choose(sku,label,art,start=false){
-  if(start)unlockEffectsAudio();
-  setNotice('');setDraft('');select({...shopItems[sku],label,art});play(start);
+  const open=()=>{setNotice('');setDraft('');select({...shopItems[sku],label,art});play(start);};
+  if(start)startPreview(open);else open();
  }
  function visual(sku,art){
   const url=artFor(sku,art);
@@ -94,10 +100,10 @@ export default function ClipiStore({uid,name,avatar,other}){
    <h3>{ui(selected.label)}</h3>
    <div className="clipi-shop-preview">
     {playing&&(rideFor(selected.sku)||selected.category==='ribbons')?<EntranceStage key={selected.sku} ride={rideFor(selected.sku)||0}
-      name={selected.category==='ribbons'?name||ui('مستخدم كليبي'):undefined} ribbon={selected.category==='ribbons'?selected.sku:null} avatar={avatar}
+      previewPlayer={previewPlayer} name={selected.category==='ribbons'?name||ui('مستخدم كليبي'):undefined} ribbon={selected.category==='ribbons'?selected.sku:null} avatar={avatar}
       onDone={()=>play(false)}/>:visual(selected.sku,selected.art)}
    </div>
-   {(rideFor(selected.sku)||selected.category==='ribbons')&&!playing&&<button onClick={()=>{unlockEffectsAudio();play(true)}}>{ui('تشغيل المؤثر')}</button>}
+   {(rideFor(selected.sku)||selected.category==='ribbons')&&!playing&&<button onClick={()=>startPreview(()=>play(true))}>{ui('تشغيل المؤثر')}</button>}
    {!owns(selected.sku)&&<button disabled={busy||!state?.enabled} onClick={()=>buy(selected.sku,selected.label,priceFor(selected))}>
     {ui(pending(selected.sku)?'التحقق من الدفعة السابقة':'شراء')} · <bdi>{amount(priceFor(selected))}</bdi>
    </button>}

@@ -125,6 +125,7 @@
 .clipi-entry-film{position:absolute;inset:9% 0 21%;width:100%;height:70%;object-fit:contain;opacity:0;
  mask-image:linear-gradient(180deg,transparent,#000 8%,#000 90%,transparent)}
 .clipi-entry-film.is-playing{opacity:1}
+.clipi-entry-preview .clipi-entry-film{inset:0;height:100%;mask-image:none}
 @media(prefers-reduced-motion:reduce){
  .clipi-entry-stage[data-playing] .clipi-entry-backdrop{animation-name:clipi-depth-reduced}
 }

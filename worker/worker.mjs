@@ -1,3 +1,4 @@
+import {serveEntranceFilm} from './entrance-film.mjs';
 import {shortStreamPlayback} from './short-stream.mjs';
 import {recordedEntrances,recordedEntrancePath} from './android-entrance-catalog.mjs';
 import {phoneProfileCommunity} from './phone-profile-community.mjs';
@@ -130,8 +131,11 @@ export default {
     }
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&path==='/gift-scenes/wedding-couple.webp')return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&entranceAssets.has(path))return env.CLIPI_APP.fetch(request);
-    if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&
-      /^\/entrance-cinema\/(?:[a-z-]+\.webp|royal-(?:car|ship)\.mp4)$/.test(path))return env.CLIPI_APP.fetch(request);
+    if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)){
+      if(/^\/entrance-cinema\/[a-z-]+\.webp$/.test(path))return env.CLIPI_APP.fetch(request);
+      if(/^\/entrance-cinema\/(?:royal-(?:car|ship)|road-(?:[129]|1[0-6])|legend-fury|inferno-dragon|royal-fire-tiger)\.mp4$/.test(path))
+        return serveEntranceFilm(request,env.CLIPI_APP);
+    }
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/store-art\/[a-z0-9-]+\.webp$/.test(path))
       return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/royal-frames\/(emerald-crown|silver-sapphire|ember-dragon-frame|golden-phoenix|naval-crown)(-still)?\.webp$/.test(path))
