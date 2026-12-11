@@ -1,0 +1,13 @@
+name: Update Clipi Android 68 automatic downloads
+on:
+  workflow_dispatch: {}
+jobs:
+  publish_android:
+    name: Publish automatic update downloads for Android 68
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+    params:
+      platform: android
+      channel: production
