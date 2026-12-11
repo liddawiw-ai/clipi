@@ -1,7 +1,10 @@
 import {recordedEntranceByRide} from './android-entrance-catalog.mjs';
 import RecordedRoomEntrance from './RecordedRoomEntrance';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {Animated,Easing,Image,Platform,StyleSheet,View} from 'react-native';
+import {AccessibilityInfo,Animated,Easing,Image,Platform,StyleSheet,View} from 'react-native';
+import EntranceFilm from './EntranceFilm';
+import EntranceBackdrop from './EntranceBackdrop';
+import {entranceCinema,entranceApproach} from './entrance-cinema.mjs';
 import EntranceRibbon from './EntranceRibbon';
 import EntranceSound from './EntranceSound';
 import {entranceScenes,entranceAsset,entrancePose,entranceSurface} from './entrance-scenes.mjs';
@@ -34,18 +37,36 @@ const colors={
 const ticks=Array.from({length:41},(_,index)=>index/40);
 
 export function RoomEntrance(props){
-  const recording=recordedEntranceByRide[Number(props.person.ride)];
-  return recording?<RecordedRoomEntrance {...props} recording={recording}/>:<AnimatedRoomEntrance {...props}/>;
+  const ride=Number(props.person.ride);
+  const cinema=entranceCinema(ride),[fallback,setFallback]=useState(null);
+  const [reduceMotion,setReduceMotion]=useState(null);
+  useEffect(()=>{
+    if(!cinema?.film)return;
+    let live=true;
+    AccessibilityInfo.isReduceMotionEnabled().then(value=>{if(live)setReduceMotion(value);},()=>{if(live)setReduceMotion(false);});
+    return ()=>{live=false;};
+  },[cinema?.film]);
+  if(cinema?.film&&reduceMotion===null&&Platform.OS==='android')return null;
+  if(cinema?.film&&fallback!==ride&&!reduceMotion&&Platform.OS==='android')
+    return <EntranceFilm key={ride} {...props} scene={cinema} onFailure={()=>setFallback(ride)}/>;
+  const recording=recordedEntranceByRide[ride];
+  return recording?<RecordedRoomEntrance {...props} recording={recording} cinema={cinema}/>:
+    <AnimatedRoomEntrance {...props} cinema={cinema}/>;
 }
 
-function AnimatedRoomEntrance({person,host,muted,onDone}){
+function AnimatedRoomEntrance({person,host,muted,onDone,cinema}){
   const ride=Number(person.ride),art=entranceScenes[ride];
   const timeline=useRef(new Animated.Value(0)).current;
   const callback=useRef(onDone),entrant=useRef(person);
   callback.current=onDone;
   const [area,setArea]=useState(null),[loaded,setLoaded]=useState(false);
   const [soundReady,setSoundReady]=useState(false),[waitExpired,setWaitExpired]=useState(false);
-  const poses=useMemo(()=>art?ticks.map(t=>entrancePose(art.poses,t)):null,[art]);
+  const depth=Boolean(cinema?.road);
+  const poses=useMemo(()=>art?ticks.map(t=>{
+    if(!depth)return entrancePose(art.poses,t);
+    const p=entranceApproach(t);
+    return [p.x,p.contact,p.width,0];
+  }):null,[art,depth]);
   const ready=!!area&&(!art||waitExpired||(loaded&&(muted||soundReady)));
   useEffect(()=>{
     if(!art)return;
@@ -62,14 +83,14 @@ function AnimatedRoomEntrance({person,host,muted,onDone}){
   const interpolate=(outputRange,inputRange=ticks)=>timeline.interpolate({inputRange,outputRange});
   const royal=!!art?.contact,sea=art?.style==='royal-sea';
   const width=area?.w??0,height=area?.h??0;
-  const artHeight=royal?width/royalAspect[ride]:height;
-  const anchorX=royal?art.contact[0]*width:width/2;
-  const anchorY=royal?art.contact[1]*artHeight:height/2;
+  const artHeight=depth?Math.min(height,width/(royalAspect[ride]||2.1)):royal?width/royalAspect[ride]:height;
+  const anchorX=depth?width/2:royal?art.contact[0]*width:width/2;
+  const anchorY=depth?artHeight*.94:royal?art.contact[1]*artHeight:height/2;
   const surfaceY=sea?entranceSurface('royal-sea',0)*height:height*.69;
   const [rearX,rearY,frontX,frontY]=art?.contact?.slice(2)??[];
   const roadAngle=royal&&!sea?Math.atan2((entranceSurface(art.style,1)-entranceSurface(art.style,0))*height,width)*180/Math.PI:0;
-  const tilt=rearX===undefined?0:roadAngle-Math.atan2((frontY-rearY)*artHeight,(frontX-rearX)*width)*180/Math.PI;
-  const color=colors[art?.effect??art?.style];
+  const tilt=depth||rearX===undefined?0:roadAngle-Math.atan2((frontY-rearY)*artHeight,(frontX-rearX)*width)*180/Math.PI;
+  const color=cinema?.accent||colors[art?.effect??art?.style];
   const grounded=royal||art?.style==='sport'||art?.style==='sedan';
   const rocket=art?.style==='rocket',jet=art?.style==='jet';
   const sceneWidth=Math.min(width,height*1.25);
@@ -85,8 +106,9 @@ function AnimatedRoomEntrance({person,host,muted,onDone}){
     {art&&<EntranceSound file={art.sound} active={ready} muted={muted} onReady={setSoundReady}/>}
     {area&&<>
       {art&&<>
+        <EntranceBackdrop scene={cinema} progress={timeline}/>
         <Animated.View style={[StyleSheet.absoluteFill,{backgroundColor:'#080C17',opacity:interpolate([0,.42,.40,0],[0,.2,.76,1])}]}/>
-        {sea&&<Animated.View style={[styles.water,{top:surfaceY,height:height-surfaceY,opacity:glow}]}>
+        {sea&&!cinema&&<Animated.View style={[styles.water,{top:surfaceY,height:height-surfaceY,opacity:glow}]}>
           <Image accessible={false} source={asset(art.texture)} resizeMode="cover" style={StyleSheet.absoluteFillObject}/>
         </Animated.View>}
         <Animated.Image accessible={false} source={light} resizeMode="stretch"

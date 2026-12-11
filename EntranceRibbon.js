@@ -16,6 +16,11 @@ export default function EntranceRibbon({name,role,area,timeline,sku,avatar}) {
   if(color)return <Animated.View style={[styles.ribbon,{width,height,top:area.h*.76,opacity:fade,transform:[{translateY:move}],
     backgroundColor:color,borderColor:'#E4BD60',borderWidth:2,borderRadius:16,flexDirection:'row',overflow:'hidden'}]}>
     <Image accessible={false} source={trim} resizeMode="stretch" style={{width:'23%',height:'100%'}}/>
+    <View pointerEvents="none" style={[StyleSheet.absoluteFillObject,{overflow:'hidden'}]}>
+      <Animated.View style={[styles.streak,{opacity:shineOpacity,transform:[{translateX:shimmer},{skewX:'-26deg'}]}]}>
+        <View style={styles.fineLine}/>
+      </Animated.View>
+    </View>
     <View style={[styles.legend,{flex:1}]}>
       {avatar?.startsWith('data:image/')&&<Image source={{uri:avatar}} style={{width:23,height:23,borderRadius:12}}/>}
       <Text style={[styles.name,{color:sku==='ribbon-silver'?'#153a37':'#fff'}]} numberOfLines={1}>{appText('دخل ')+name+' '+appText('الغرفة')}</Text>
