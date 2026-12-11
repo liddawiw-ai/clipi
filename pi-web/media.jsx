@@ -1,10 +1,11 @@
 import {VideoRoomPlayback} from './VideoSourceAudio';
 import React,{useEffect,useReducer} from 'react';
-import {RoomEvent,Track,TrackEvent} from 'livekit-client';
+import {AudioPresets,RoomEvent,Track,TrackEvent} from 'livekit-client';
 import {isFrontCamera} from './camera-facing.mjs';
 import {LiveKitRoom as BrowserRoom,RoomAudioRenderer,useAudioPlayback,useDataChannel,useRoomContext,VideoTrack as Video} from '@livekit/components-react';
 export {useConnectionState,useLocalParticipant,useParticipants,useTracks,isTrackReference} from '@livekit/components-react';
 export {ConnectionState,Track} from 'livekit-client';
+const voiceOptions={publishDefaults:{audioPreset:AudioPresets.speech,red:true,dtx:false}};
 export const AudioSession={startAudioSession:async()=>{},stopAudioSession:async()=>{}};
 
 export function GiftPacketListener({onPacket}){
@@ -17,23 +18,29 @@ function RoomSpeaker({muted,sources}){
   const {canPlayAudio,startAudio}=useAudioPlayback(room);
   useEffect(()=>{
     if(muted)return;
-    let pending=false;
-    const resume=()=>{
-      if(pending||document.hidden)return;
+    let pending=false,queued=false,active=true,timer;
+    function resume(){
+      if(!active||document.hidden)return;
+      if(pending){queued=true;return;}
       pending=true;
-      void startAudio().catch(()=>{}).finally(()=>{pending=false;});
-    };
+      void startAudio().catch(()=>{}).finally(()=>{
+        pending=false;
+        if(active&&queued){queued=false;clearTimeout(timer);timer=setTimeout(resume,160);}
+      });
+    }
     const onTrack=track=>{if(track.kind===Track.Kind.Audio)resume();};
+    const onUnmute=publication=>{if(publication.kind===Track.Kind.Audio)resume();};
     resume();
     document.addEventListener('visibilitychange',resume);
     window.addEventListener('focus',resume);
     window.addEventListener('pageshow',resume);
-    room.on(RoomEvent.Reconnected,resume).on(RoomEvent.TrackSubscribed,onTrack);
+    room.on(RoomEvent.Reconnected,resume).on(RoomEvent.TrackSubscribed,onTrack).on(RoomEvent.TrackUnmuted,onUnmute);
     return ()=>{
+      active=false;clearTimeout(timer);
       document.removeEventListener('visibilitychange',resume);
       window.removeEventListener('focus',resume);
       window.removeEventListener('pageshow',resume);
-      room.off(RoomEvent.Reconnected,resume).off(RoomEvent.TrackSubscribed,onTrack);
+      room.off(RoomEvent.Reconnected,resume).off(RoomEvent.TrackSubscribed,onTrack).off(RoomEvent.TrackUnmuted,onUnmute);
     };
   },[room,muted,startAudio]);
   useEffect(()=>{
@@ -49,8 +56,8 @@ function RoomSpeaker({muted,sources}){
   },[canPlayAudio,muted,startAudio]);
   return sources?<VideoRoomPlayback muted={muted} sources={sources}/>:<RoomAudioRenderer muted={muted}/>;
 }
-export function LiveKitRoom({children,speakerMuted,mutedSources,renderAudio=true,...props}){
- return <BrowserRoom {...props}>{renderAudio&&<RoomSpeaker muted={speakerMuted} sources={mutedSources}/>}{children}</BrowserRoom>;
+export function LiveKitRoom({children,speakerMuted,mutedSources,voice=false,renderAudio=true,...props}){
+ return <BrowserRoom options={voice?voiceOptions:undefined} {...props}>{renderAudio&&<RoomSpeaker muted={speakerMuted} sources={mutedSources}/>}{children}</BrowserRoom>;
 }
 export function VideoTrack({trackRef}){
  const [,refreshVideo]=useReducer(value=>value+1,0);

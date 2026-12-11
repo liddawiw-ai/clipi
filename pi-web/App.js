@@ -342,7 +342,7 @@ function RoomMediaSession({musicControl,mutedSources,gameSeats,onConnectionChang
   if(!MEDIA_CONFIGURED)return <Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{ui("عنوان خدمة البث غير مضبوط")}</Text>;
   if(error)return <>{seats}<View style={mediaStyles.notice}><Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{appText(error)}</Text><Small title={ui("إعادة الاتصال")} onPress={()=>{failures.current=0;reconnect()}}/></View></>;
   if(!credentials||credentials.canPublish!==canPublish)return seats;
-  return <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} speakerMuted={speakerMuted} mutedSources={mutedSources}
+  return <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} voice={audio} speakerMuted={speakerMuted} mutedSources={mutedSources}
     onConnected={()=>{failures.current=0;setError('');onConnectionChange?.(true)}}
     onError={()=>setError(ui("تعذر الاتصال بالبث"))}
     onDisconnected={()=>{onConnectionChange?.(false);setError(ui("انقطع اتصال البث"))}}>
@@ -358,9 +358,13 @@ export function ConnectedMedia({musicControl,gameSeats,onMediaControls,room,canP
   const localSeat=people.find(p=>p.uid===localParticipant?.identity);
   const micAllowed=!localSeat?.muted&&!localSeat?.videoMicLocked;
   const cameraAllowed=!localSeat?.videoCameraLocked;
+  const [keepMicrophone,setKeepMicrophone]=useState(null);
+  const canKeepMicrophone=canPublish&&micAllowed&&state===ConnectionState.Connected;
   const [microphoneReady,retryMicrophone]=useMicrophoneRecovery({
     participant:localParticipant,source:Track.Source.Microphone,
-    enabled:canPublish&&micAllowed&&isMicrophoneEnabled&&state===ConnectionState.Connected
+    enabled:canKeepMicrophone&&isMicrophoneEnabled,
+    shouldPublish:canKeepMicrophone&&(!audio||keepMicrophone!==false)&&(isMicrophoneEnabled||(audio&&keepMicrophone)),
+    canRestore:audio&&keepMicrophone
   });
   const tracks=useTracks([Track.Source.Camera],{onlySubscribed:true});
   const participants=useParticipants();
@@ -393,7 +397,7 @@ export function ConnectedMedia({musicControl,gameSeats,onMediaControls,room,canP
       if(!active||document.hidden||micHandled.current)return;
       micHandled.current=true;
       if(!audio){pending.current=true;setBusy(true);}
-      try{await localParticipant.setMicrophoneEnabled(true);if(active)onMicIntent?.(true)}
+      try{await localParticipant.setMicrophoneEnabled(true);if(active){if(audio)setKeepMicrophone(true);onMicIntent?.(true)}}
       catch{if(active)setMicIssue(ui('تحقق من أذونات الميكروفون.'))}
       finally{if(!audio){pending.current=false;setBusy(false);}}
     }
@@ -438,7 +442,13 @@ export function ConnectedMedia({musicControl,gameSeats,onMediaControls,room,canP
     pending.current=true;
     setBusy(true);
     setMicIssue('');
-    try{await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);onMicIntent?.(!isMicrophoneEnabled)}
+    try{
+      const enable=!isMicrophoneEnabled;
+      if(audio&&!enable)setKeepMicrophone(false);
+      await localParticipant.setMicrophoneEnabled(enable);
+      if(audio&&enable)setKeepMicrophone(true);
+      onMicIntent?.(enable);
+    }
     catch{setMicIssue(ui('تحقق من أذونات الميكروفون.'))}
     finally{
       pending.current=false;
