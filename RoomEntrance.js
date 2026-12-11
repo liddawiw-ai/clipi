@@ -47,7 +47,9 @@ export function RoomEntrance(props){
     return ()=>{live=false;};
   },[cinema?.film]);
   if(cinema?.film&&reduceMotion===null&&Platform.OS==='android')return null;
-  if(cinema?.film&&fallback!==ride&&!reduceMotion&&Platform.OS==='android')
+  if(cinema?.recording&&!reduceMotion&&Platform.OS==='android')
+    return <RecordedRoomEntrance key={ride} {...props} recording={cinema.recording}/>;
+  if(cinema?.film&&!cinema.recording&&fallback!==ride&&!reduceMotion&&Platform.OS==='android')
     return <EntranceFilm key={ride} {...props} scene={cinema} onFailure={()=>setFallback(ride)}/>;
   const recording=recordedEntranceByRide[ride];
   return recording?<RecordedRoomEntrance {...props} recording={recording} cinema={cinema}/>:
