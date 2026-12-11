@@ -2,12 +2,13 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Animated,Easing,StyleSheet,View} from 'react-native';
 import {Image} from 'expo-image';
 import {useVideoPlayer} from 'expo-video';
+import EntranceBackdrop from './EntranceBackdrop';
 import EntranceRibbon from './EntranceRibbon';
 import {recordedEntrancePath} from './android-entrance-catalog.mjs';
 
 const source=(id,ext)=>'https://clipi-mainnet.liddawiw.workers.dev'+recordedEntrancePath(id+ext);
 
-export default function RecordedRoomEntrance({person,host,recording,muted,onDone}){
+export default function RecordedRoomEntrance({person,host,recording,muted,onDone,cinema}){
   const image=useRef(null),done=useRef(onDone);
   done.current=onDone;
   const progress=useRef(new Animated.Value(0)).current;
@@ -50,6 +51,7 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
 
   return <View pointerEvents="none" style={styles.overlay}
     onLayout={({nativeEvent:{layout:{width:w,height:h}}})=>{if(w>1&&h>1)setArea({w,h});}}>
+    <EntranceBackdrop scene={cinema} progress={progress}/>
     <Image ref={image} accessible={false} autoplay={false} cachePolicy="disk" contentFit="contain"
       source={source(recording.id,'.webp')} style={StyleSheet.absoluteFillObject}
       onDisplay={()=>setImageReady(true)} onError={()=>done.current(person)}/>

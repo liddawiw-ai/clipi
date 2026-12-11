@@ -30,9 +30,9 @@ export default function RoyalFrame({id,size,children,animate=true}){
     return ()=>{spin.stop();orbit.setValue(0);};
   },[animate,reduced,artwork,failed,orbit]);
   const still=!animate||reduced||failed;
-  const tone=green.has(id)?'#77F4BE':aqua.has(id)?'#AADFFF':id==='ember-dragon-frame'?'#FFA67D':'#FBD47B';
+  const tone=id==='frame-silver'?'#D8F7FF':id==='royal-violet'?'#DEAEFF':green.has(id)?'#77F4BE':aqua.has(id)?'#AADFFF':id==='ember-dragon-frame'?'#FFA67D':'#FBD47B';
   return <View collapsable={false} testID={ready&&!failed?'royal-frame-ready-'+id:undefined} style={{width:size,height:size,position:'relative'}}>
-    <View style={[s.portrait,{borderColor:tone,borderWidth:artwork&&!failed?0:2}]}>
+    <View style={[s.portrait,id==='frame-silver'&&s.silver,id==='royal-violet'&&s.violet,{borderColor:tone,borderWidth:artwork&&!failed?0:2}]}>
       {children}
     </View>
     {artwork&&<Image accessible={false} pointerEvents="none" style={StyleSheet.absoluteFillObject}
@@ -50,6 +50,8 @@ export default function RoyalFrame({id,size,children,animate=true}){
 const s=StyleSheet.create({
   orbit:{position:'absolute',top:'17%',left:'17%',width:'66%',height:'66%'},
   glint:{position:'absolute',borderColor:'#FFFBEA',borderWidth:1,borderRadius:1000},
+  silver:{left:'16%',top:'16%',width:'68%',height:'68%'},
+  violet:{left:'23%',top:'23%',width:'54%',height:'62%'},
   portrait:{position:'absolute',left:'21%',top:'21%',width:'58%',height:'58%',borderRadius:1000,overflow:'hidden',
     justifyContent:'center',alignItems:'center',backgroundColor:'#281A37'}
 });

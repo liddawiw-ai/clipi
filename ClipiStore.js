@@ -78,10 +78,10 @@ export default function ClipiStore({request,other,avatar,name,onChange}) {
   <Modal transparent visible={Boolean(selected)} onRequestClose={close} animationType="fade">
    {selected&&<View style={styles.shade}><ScrollView style={styles.modal} contentContainerStyle={styles.content}>
     <Text accessibilityRole="header" style={styles.heading}>{ui(selected.label)}</Text>
-    <View style={styles.preview}>{playing&&rideFor(selected.sku)?
-     <RoomEntrance key={selected.sku} person={{ride:rideFor(selected.sku),name,ribbon:selected.category==='ribbons'?selected.sku:null,ribbonAvatar:avatar}}
+    <View style={styles.preview}>{playing&&(rideFor(selected.sku)||selected.category==='ribbons')?
+     <RoomEntrance key={selected.sku} person={{ride:rideFor(selected.sku)||0,name:name||ui('مستخدم كليبي'),ribbon:selected.category==='ribbons'?selected.sku:null,ribbonAvatar:avatar}}
       muted={false} onDone={()=>play(false)}/>:itemArt(selected)}</View>
-    {!!rideFor(selected.sku)&&!playing&&<Button label={ui('تشغيل المؤثر')} onPress={()=>play(true)}/>}
+    {(rideFor(selected.sku)||selected.category==='ribbons')&&!playing&&<Button label={ui('تشغيل المؤثر')} onPress={()=>play(true)}/>}
     {owned?<Button disabled={busy} label={ui(equipped?'إزالة من مظهري':'استخدم في حسابي')}
      onPress={()=>run({op:'premiumEquip',sku:selected.sku,remove:equipped})}/>:
      <Button dark disabled={busy||!state} label={ui('شراء')+' · '+priceLabel(selected.diamonds)}
