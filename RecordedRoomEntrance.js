@@ -6,7 +6,8 @@ import EntranceBackdrop from './EntranceBackdrop';
 import EntranceRibbon from './EntranceRibbon';
 import {recordedEntrancePath} from './android-entrance-catalog.mjs';
 
-const source=(id,ext)=>'https://clipi-mainnet.liddawiw.workers.dev'+recordedEntrancePath(id+ext);
+const origin='https://clipi-mainnet.liddawiw.workers.dev';
+const source=(id,ext,override)=>origin+(override??recordedEntrancePath(id+ext));
 
 export default function RecordedRoomEntrance({person,host,recording,muted,onDone,cinema}){
   const image=useRef(null),done=useRef(onDone);
@@ -16,7 +17,7 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
   const [imageReady,setImageReady]=useState(false);
   const [soundReady,setSoundReady]=useState(false);
   const [soundDeadline,setSoundDeadline]=useState(false);
-  const player=useVideoPlayer(source(recording.id,'.mp3'),p=>{
+  const player=useVideoPlayer(source(recording.id,'.mp3',recording.sound),p=>{
     p.audioMixingMode='mixWithOthers';
     p.volume=.42;
     p.muted=muted;
@@ -53,7 +54,7 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
     onLayout={({nativeEvent:{layout:{width:w,height:h}}})=>{if(w>1&&h>1)setArea({w,h});}}>
     <EntranceBackdrop scene={cinema} progress={progress}/>
     <Image ref={image} accessible={false} autoplay={false} cachePolicy="disk" contentFit="contain"
-      source={source(recording.id,'.webp')} style={StyleSheet.absoluteFillObject}
+      source={source(recording.id,'.webp',recording.image)} style={StyleSheet.absoluteFillObject}
       onDisplay={()=>setImageReady(true)} onError={()=>done.current(person)}/>
     {ready&&<EntranceRibbon name={person.name} sku={person.ribbon} avatar={person.ribbonAvatar} role={host?'صاحب الغرفة':null} area={area} timeline={progress}/>}
   </View>;
