@@ -40,19 +40,3 @@ export function createShortPlayback(){
   };
   return session;
 }
-
-// The native player in these Android builds can report ready before a useful
-// amount of video has arrived. Keep the wait bounded once frames are available.
-export function shortBufferReady({buffered, position, duration, waited, target}) {
-  const ahead = buffered - position;
-  if (!Number.isFinite(ahead) || ahead <= 0) return false;
-  const remaining = Number.isFinite(duration) && duration > 0 ? duration - position : Infinity;
-  if (ahead >= target || (remaining > 0 && ahead >= remaining - 0.05)) return true;
-  return waited >= 4500 && ahead >= 0.65;
-}
-
-// Start sooner when the open connection is delivering video ahead of real time.
-export function shortBufferTarget({resuming, measuredRate}) {
-  if (resuming) return 2.5;
-  return measuredRate >= 1.8 ? 0.8 : 1.75;
-}

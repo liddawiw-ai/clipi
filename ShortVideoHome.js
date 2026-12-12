@@ -65,7 +65,7 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
   const [playing,setPlaying]=useState(false);
   useEffect(()=>{
     if(!isCurrent||!playable||(!item.photoCount&&!playing))return;
-    const timer=setTimeout(()=>onSettled(item.id),1200);
+    const timer=setTimeout(()=>onSettled(item.id),450);
     return ()=>clearTimeout(timer);
   },[item.id,item.photoCount,isCurrent,playable,playing,onSettled]);
   useWatchVisit({clip:item.id,viewer:viewer?.uid,active:!item.photoCount&&isCurrent&&playable,playing,playerRef,playback,request});
@@ -327,7 +327,7 @@ export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],on
     const deadline=setTimeout(()=>onHomeSettled?.(),7000);
     return ()=>clearTimeout(deadline);
   },[homePending,onHomeSettled,error,homeItems?.length,settledClip,items[active]?.id]);
-  const preloadNext=Platform.OS!=='android'&&playable&&settledClip===items[active]?.id;
+  const preloadNext=playable&&settledClip===items[active]?.id;
   const latestItems=useRef(items);
   latestItems.current=items;
   const setActive=useCallback(index=>{
@@ -418,7 +418,7 @@ export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],on
   }).current;
   const visibility=useRef({itemVisiblePercentThreshold:55}).current;
   return <View style={s.screen}><View style={s.screen} {...paging.handlers} onLayout={e=>{if(!locked.current)setHeight(Math.round(e.nativeEvent.layout.height));}}>
-    {height>0&&<FlatList ref={list} data={items} scrollEnabled={!viewMode&&!paging.manual} extraData={[active,muted,liveMenu,playable,viewMode,canDeleteAsAppOwner]} keyExtractor={x=>x.id} pagingEnabled snapToInterval={height} decelerationRate="fast"
+    {height>0&&<FlatList ref={list} data={items} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5} scrollEnabled={!viewMode&&!paging.manual} extraData={[active,muted,liveMenu,playable,viewMode,canDeleteAsAppOwner]} keyExtractor={x=>x.id} pagingEnabled snapToInterval={height} decelerationRate="fast"
       showsVerticalScrollIndicator={false} style={Platform.OS==='web'?{scrollSnapType:'y mandatory'}:null}
       getItemLayout={(_,i)=>({length:height,offset:i*height,index:i})} onViewableItemsChanged={visible} viewabilityConfig={visibility}
       refreshing={refreshing} onRefresh={!paging.manual&&canRefresh?refresh:undefined}
