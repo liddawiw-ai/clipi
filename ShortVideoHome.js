@@ -63,6 +63,8 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
   const playerRef=useRef(null);
   const [paused,setPaused]=useState(false);
   const [playing,setPlaying]=useState(false);
+  const [playbackUnavailable,setPlaybackUnavailable]=useState(false);
+
   useEffect(()=>{
     if(!isCurrent||!playable||(!item.photoCount&&!playing))return;
     const timer=setTimeout(()=>onSettled(item.id),450);
@@ -117,6 +119,17 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
   const [streamFailed,setStreamFailed]=useState(false);
   const useStream=Platform.OS==='android'&&!!item.streamReady&&!streamFailed;
   const playbackSource=useStream?shortStreamUrl(endpoint,item.id):source;
+  const shouldPlay=isCurrent&&playable&&!paused&&dialog!=='insights';
+  function onPlaybackError(){
+    setPlaying(false);
+    if(useStream)setStreamFailed(true);
+    else setPlaybackUnavailable(true);
+  }
+  function onPlayingChange(value){
+    setPlaying(value);
+    if(value)setPlaybackUnavailable(false);
+  }
+
   const [slide,setSlide]=useState(0);
   const shareUrl=item.photoCount||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
   const api=(op,body={})=>request('/account-number',{op,clip:item.id,...body});
@@ -194,11 +207,12 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
     return ()=>{current=false;};
   },[dialog,item.id]);
   return <View style={s.fill}>
-    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<><Player playback={playback} clipId={item.id} source={playbackSource} onPlaybackError={useStream?()=>setStreamFailed(true):undefined} onPlayingChange={setPlaying} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={isCurrent&&playable&&!paused&&dialog!=='insights'} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/><Overlay text={stats?.overlay}/></>}</View>
+    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<><Player playback={playback} clipId={item.id} source={playbackSource} onPlaybackError={onPlaybackError} onPlayingChange={onPlayingChange} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/><Overlay text={stats?.overlay}/></>}</View>
     {isCurrent&&!showing&&dialog!=='delete'&&<>
     <MusicPlayback source={musicSource(endpoint,stats?.music)} video={item.photoCount?null:playerRef}
       active={isCurrent&&playable&&!paused&&!muted&&dialog!=='insights'&&(!!item.photoCount||playing)}/>
-    {!item.photoCount&&<VideoTapSurface clipId={item.id} paused={paused} playing={playing} onPlaybackPress={()=>setPaused(previous=>!previous)}
+    {!item.photoCount&&<VideoTapSurface clipId={item.id} buffering={shouldPlay&&!playing&&!playbackUnavailable}
+      loadingLabel={translate('جارٍ تحميل الفيديو…')} paused={paused} playing={playing} onPlaybackPress={()=>setPaused(previous=>!previous)}
       playbackLabel={translate(paused?'استئناف الفيديو':'إيقاف الفيديو مؤقتًا')}
       onDoubleTap={confirm=>like(true,confirm)}/>}
     {(!item.photoCount||stats?.music)&&<SoundControl belowHeader {...{playerRef,muted,setMuted}}/>}

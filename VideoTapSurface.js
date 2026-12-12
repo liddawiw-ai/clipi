@@ -1,17 +1,27 @@
-import React, {useLayoutEffect, useRef, useState} from 'react';
-import {Image, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 
 const heartSize = 40;
 const nearby = (point, x, y, radius) => Math.hypot(point.x - x, point.y - y) <= radius;
 const activeHeart = require('./assets/actions/like-on.png');
 
-export default function VideoTapSurface({clipId, onDoubleTap, onPlaybackPress, playbackLabel, paused, playing}) {
+export default function VideoTapSurface({clipId, onDoubleTap, onPlaybackPress, playbackLabel, buffering, loadingLabel, paused, playing}) {
   const start = useRef(null);
   const firstTap = useRef(null);
   const generation = useRef(0);
   const timeout = useRef(null);
   const singleTimer = useRef(null);
   const [heart, setHeart] = useState(null);
+
+  const [showLoading, setShowLoading] = useState(false);
+  useEffect(() => {
+    if (!buffering) {
+      setShowLoading(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowLoading(true), 450);
+    return () => clearTimeout(timer);
+  }, [buffering]);
 
   const [controlsVisible, setControlsVisible] = useState(true);
   const [revealCount, setRevealCount] = useState(0);
@@ -118,7 +128,11 @@ export default function VideoTapSurface({clipId, onDoubleTap, onPlaybackPress, p
           style={[styles.heart, heart]} />}
       </View>
       <View pointerEvents={visible ? "box-none" : "none"} style={[StyleSheet.absoluteFill, styles.center]}>
-        <Pressable testID="short-video-playback" accessibilityRole="button" accessibilityLabel={playbackLabel}
+        {buffering && showLoading ? (
+          <View pointerEvents="none" style={styles.playback}>
+            <ActivityIndicator testID="short-video-loading" color="#fff" accessibilityLabel={loadingLabel}/>
+          </View>
+        ) : <Pressable testID="short-video-playback" accessibilityRole="button" accessibilityLabel={playbackLabel}
           pointerEvents={visible ? "auto" : "none"} onFocus={revealControls} onPress={onPlaybackPress}
           style={[styles.playback, !visible && styles.hidden]}>
           {paused
@@ -126,7 +140,7 @@ export default function VideoTapSurface({clipId, onDoubleTap, onPlaybackPress, p
             : <View pointerEvents="none" style={styles.pauseIcon}>
                 <View style={styles.bar}/><View style={styles.bar}/>
               </View>}
-        </Pressable>
+        </Pressable>}
       </View>
     </>
   );
