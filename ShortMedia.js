@@ -1,4 +1,3 @@
-import {shortBufferReady,shortBufferTarget} from './short-playback.mjs';
 import {ui as appText} from './interface-language.mjs';
 import React, {useLayoutEffect, useImperativeHandle, useRef, useState} from 'react';
 import {AppState, Clipboard, Platform, Share, StyleSheet} from 'react-native';
@@ -14,30 +13,20 @@ export function Player(props) {
 }
 
 function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurface = true, muted = true, playerRef, onPlayingChange, onPlaybackError, fit = 'cover'}) {
-  const bufferBeforePlay=Platform.OS==='android'&&!!clipId;
   const [rendered,setRendered]=useState(false),[playing,setPlaying]=useState(false);
   const player = useVideoPlayer(source, p => {
     p.loop = true;
     p.muted = true;
     p.volume = 0;
-    p.bufferOptions = bufferBeforePlay
-      ? {preferredForwardBufferDuration: 10, maxBufferBytes: 8 * 1024 * 1024, prioritizeTimeOverSizeThreshold: false}
-      : {preferredForwardBufferDuration: 6, minBufferForPlayback: 0.5, maxBufferBytes: 6 * 1024 * 1024};
+    // ExoPlayer controls startup and rebuffering, including for preloaded clips.
+    p.bufferOptions = {preferredForwardBufferDuration: 8, minBufferForPlayback: 0.5, maxBufferBytes: 6 * 1024 * 1024};
   });
   useImperativeHandle(playerRef, () => player, [player]);
   const audio=useRef(null), latest=useRef(null);
   latest.current={muted,onPlayingChange,onPlaybackError};
   useLayoutEffect(() => {
     let foreground=AppState.currentState!=='background'&&AppState.currentState!=='inactive';
-    let refillTimer, waitingSince=null, firstSample=null, hasPlayed=false;
-    function clearRefill(){
-      clearTimeout(refillTimer);
-      refillTimer=undefined;
-      waitingSince=null;
-      firstSample=null;
-    }
     function stop(){
-      clearRefill();
       player.muted=true;
       player.volume=0;
       player.pause();
@@ -49,27 +38,7 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
     }
     const control={stop,start(){
       if(!foreground||!playback.owns(control)){stop();return;}
-      if(!bufferBeforePlay){applyVolume();player.play();return;}
-      if(player.status==='error'){clearRefill();latest.current.onPlaybackError?.();return;}
-      const now=Date.now();
-      waitingSince??=now;
-      const ready=player.status==='readyToPlay';
-      const buffered=ready?player.bufferedPosition:0;
-      if(ready)firstSample??={buffered,time:now};
-      const elapsed=firstSample?now-firstSample.time:0;
-      const rate=elapsed>=190?(buffered-firstSample.buffered)*1000/elapsed:0;
-      if(!ready||!shortBufferReady({
-        buffered,position:player.currentTime,duration:player.duration,waited:now-waitingSince,
-        target:shortBufferTarget({resuming:hasPlayed,measuredRate:rate})
-      })){
-        if(refillTimer==null)refillTimer=setTimeout(()=>{
-          refillTimer=undefined;
-          control.start();
-        },200);
-        return;
-      }
-      clearRefill();
-      hasPlayed=true;
+      if(player.status==='error'){latest.current.onPlaybackError?.();return;}
       applyVolume();
       player.play();
     }};
@@ -78,16 +47,8 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
       if(isPlaying&&(!foreground||!playback.owns(control))){stop();return;}
       setPlaying(isPlaying);latest.current.onPlayingChange?.(isPlaying);
     });
-    const ready=player.addListener('statusChange',({status})=>{
-      if(!playback.owns(control))return;
-      if(status==='readyToPlay')control.start();
-      else if(bufferBeforePlay&&status==='loading'){
-        player.pause();
-        control.start();
-      }else if(status==='error'){
-        clearRefill();
-        latest.current.onPlaybackError?.();
-      }
+    const statusChanged=player.addListener('statusChange',({status})=>{
+      if(status==='error')latest.current.onPlaybackError?.();
     });
     const life=AppState.addEventListener('change',state=>{
       foreground=state==='active';
@@ -98,12 +59,11 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
     setPlaying(false);latest.current.onPlayingChange?.(false);
     const detach=active?playback.attach(clipId??source,control):null;
     return ()=>{
-      clearRefill();
       changed.remove();ready.remove();life.remove();
       audio.current=null;
       detach?.();
     };
-  },[active,player,playback,clipId,source,bufferBeforePlay]);
+  },[active,player,playback,clipId,source]);
   useLayoutEffect(()=>{audio.current?.();},[muted]);
   if (!mountedSurface) return null;
   return <VideoView accessible={!!clipId} accessibilityLabel={clipId?appText('تشغيل الفيديو'):undefined} testID={clipId&&active&&rendered&&playing?'short-frame-'+clipId:undefined} onFirstFrameRender={()=>setRendered(true)} style={StyleSheet.absoluteFill} player={player} contentFit={fit} surfaceType="textureView" nativeControls={false}/>;
