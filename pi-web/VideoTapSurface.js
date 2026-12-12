@@ -1,17 +1,27 @@
-import React, {useLayoutEffect, useRef, useState} from 'react';
-import {Image, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import {ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 
 const heartSize = 40;
 const nearby = (point, x, y, radius) => Math.hypot(point.x - x, point.y - y) <= radius;
 const activeHeart = require('./assets/actions/like-on.png');
 
-export default function VideoTapSurface({clipId, onDoubleTap, onPlaybackPress, playbackLabel, paused, playing, resumeOnTouch}) {
+export default function VideoTapSurface({clipId, onDoubleTap, onPlaybackPress, playbackLabel, buffering, loadingLabel, paused, playing, resumeOnTouch}) {
   const start = useRef(null);
   const firstTap = useRef(null);
   const generation = useRef(0);
   const timeout = useRef(null);
   const singleTimer = useRef(null);
   const [heart, setHeart] = useState(null);
+
+  const [showLoading, setShowLoading] = useState(false);
+  useEffect(() => {
+    if (!buffering) {
+      setShowLoading(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowLoading(true), 450);
+    return () => clearTimeout(timer);
+  }, [buffering]);
 
   const [controlsVisible, setControlsVisible] = useState(true);
   const [revealCount, setRevealCount] = useState(0);
@@ -120,7 +130,11 @@ export default function VideoTapSurface({clipId, onDoubleTap, onPlaybackPress, p
           style={[styles.heart, heart]} />}
       </View>
       <View pointerEvents={visible ? "box-none" : "none"} style={[StyleSheet.absoluteFill, styles.center]}>
-        {web ? <button type="button" data-testid="short-video-playback" aria-label={playbackLabel}
+        {buffering && showLoading ? (
+          <View pointerEvents="none" style={styles.playback}>
+            <ActivityIndicator testID="short-video-loading" color="#fff" accessibilityLabel={loadingLabel}/>
+          </View>
+        ) : web ? <button type="button" data-testid="short-video-playback" aria-label={playbackLabel}
           onFocus={revealControls} onClick={onPlaybackPress}
           style={{width:52,height:52,borderRadius:26,background:'rgba(0,0,0,0.5)',border:0,padding:0,display:'flex',alignItems:'center',justifyContent:'center',opacity:visible?1:0,pointerEvents:visible?'auto':'none',touchAction:'manipulation',cursor:'pointer'}}>
           {paused?<span aria-hidden="true" style={{color:'#fff',fontSize:27,lineHeight:'32px'}}>▶︎</span>:<View pointerEvents="none" style={styles.pauseIcon}><View style={styles.bar}/><View style={styles.bar}/></View>}

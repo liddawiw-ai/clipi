@@ -44,12 +44,14 @@ export function Player({source, adaptive=false, initialVideo, active=true, muted
     const failed = () => callbacks.current.onPlaybackError?.();
     video.addEventListener('playing', playing);
     video.addEventListener('pause', paused);
+    video.addEventListener('waiting', paused);
     video.addEventListener('timeupdate', time);
     video.addEventListener('error', failed);
     if (!video.paused && video.readyState >= 3) playing();
     return () => {
       video.removeEventListener('playing', playing);
       video.removeEventListener('pause', paused);
+      video.removeEventListener('waiting', paused);
       video.removeEventListener('timeupdate', time);
       video.removeEventListener('error', failed);
       video.pause();
