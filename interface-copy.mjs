@@ -505,6 +505,7 @@ export const english = {
   "لا توجد فيديوهات منشورة بعد": "No videos published yet",
   "عرض المزيد": "Show more",
   "جارٍ تحميل الفيديوهات…": "Loading videos…",
+  "جارٍ تحميل الفيديو…": "Loading video…",
   "إيقاف مؤقت": "Pause",
   "تشغيل": "Play",
   "تشغيل الفيديو": "Play video",
