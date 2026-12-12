@@ -15,11 +15,13 @@ export function startProfileVideo(source, poster, playable, preparedVideo) {
   return video;
 }
 
-export function Player({source, initialVideo, active=true, muted=true, preload='auto', playerRef,
+export function Player({source, adaptive=false, initialVideo, active=true, muted=true, preload='auto', playerRef,
   onMuteRequired, onPlayBlocked, onPlaybackError, poster, onTimeUpdate, onPlayingChange, fit='cover'}) {
   const container = useRef(null);
   const [video] = useState(() => initialVideo || document.createElement('video'));
   const callbacks = useRef({});
+  const useMediaSource = adaptive && !video.canPlayType('application/vnd.apple.mpegurl');
+  const loadStream = useMediaSource && (active || preload === 'auto');
   callbacks.current = {onMuteRequired, onPlayBlocked, onPlayingChange, onTimeUpdate, onPlaybackError};
   useImperativeHandle(playerRef, () => video, [video]);
 
@@ -62,11 +64,23 @@ export function Player({source, initialVideo, active=true, muted=true, preload='
   useLayoutEffect(() => {
     video.preload = preload;
     if (poster) video.poster = poster;
-    if (video.getAttribute('src') !== source) {
-      video.src = source;
-      video.load();
-    }
-  }, [video, preload, poster, source]);
+    if (!useMediaSource && video.getAttribute('src') !== source) video.src = source;
+  }, [video, preload, poster, source, useMediaSource]);
+
+  useLayoutEffect(() => {
+    if (!loadStream) return;
+    let disposed = false, stream;
+    const failed = () => { if (!disposed) callbacks.current.onPlaybackError?.(); };
+    import('hls.js/light').then(({default: Hls}) => {
+      if (disposed) return;
+      if (!Hls.isSupported()) { failed(); return; }
+      stream = new Hls({maxBufferLength: 6, maxMaxBufferLength: 12, backBufferLength: 4, lowLatencyMode: false});
+      stream.on(Hls.Events.ERROR, (_event, error) => { if (error.fatal) failed(); });
+      stream.loadSource(source);
+      stream.attachMedia(video);
+    }).catch(failed);
+    return () => { disposed = true; stream?.destroy(); };
+  }, [video, source, loadStream]);
 
   useLayoutEffect(() => {
     let current = true, pending = false, attempts = 0, timer;
@@ -76,7 +90,7 @@ export function Player({source, initialVideo, active=true, muted=true, preload='
     async function sync() {
       if(!current)return;
       if (!active || document.hidden) {video.pause(); return;}
-      if (!video.paused || pending) return;
+      if (!video.paused || pending || !video.getAttribute('src')) return;
       pending=true;
       try {
         await video.play();

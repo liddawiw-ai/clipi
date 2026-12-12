@@ -46,7 +46,6 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   const playerRef=useRef(null);
   const [paused,setPaused]=useState(false);
   const [playing,setPlaying]=useState(false),[streamFailed,setStreamFailed]=useState(false);
-  const [nativeHls]=useState(()=>Boolean(document.createElement('video').canPlayType('application/vnd.apple.mpegurl')));
   const showPlay=paused||!playing;
   useEffect(()=>{if(!isCurrent){setPaused(false);setDialog('');setVisibleVideoHeight(null);}},[isCurrent]);
   function togglePlayback(){
@@ -105,7 +104,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     }
   }
   const source=shortVideoUrl(endpoint,item.id);
-  const usingStream=item.streamReady&&nativeHls&&!streamFailed&&!initialVideo;
+  const usingStream=item.streamReady&&!streamFailed&&!initialVideo;
   const playbackSource=usingStream?shortStreamUrl(endpoint,item.id):source;
   const progress=useRef(null);
   const api=(op,body={})=>request('/account-number',{op,clip:item.id,...body});
@@ -189,7 +188,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     return ()=>{current=false;};
   },[dialog,item.id]);
   return <View style={s.fill}>
-    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}><Player source={playbackSource} initialVideo={initialVideo} preload={preload} onPlayingChange={setPlaying} onPlaybackError={usingStream?()=>setStreamFailed(true):undefined} fit={showing?'contain':'cover'} onPlayBlocked={()=>setPlaying(false)} active={isCurrent&&playable&&!paused&&(!dialog||dialog==='comments'||dialog==='more')} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}
+    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}><Player source={playbackSource} adaptive={usingStream} initialVideo={initialVideo} preload={preload} onPlayingChange={setPlaying} onPlaybackError={usingStream?()=>setStreamFailed(true):undefined} fit={showing?'contain':'cover'} onPlayBlocked={()=>setPlaying(false)} active={isCurrent&&playable&&!paused&&(!dialog||dialog==='comments'||dialog==='more')} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}
       onTimeUpdate={e=>{const v=e.currentTarget;if(progress.current&&v.duration>0)progress.current.style.transform='scaleX('+v.currentTime/v.duration+')';}}/>
       {dialog==='delete' && <DeleteVideoDialog translate={translate} busy={busyDelete} error={message}
         onCancel={cancelDelete} onConfirm={confirmDelete}/>}
