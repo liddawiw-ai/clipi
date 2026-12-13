@@ -44,7 +44,9 @@ export default function ClipiStore({uid,name,avatar,other}){
  },[selected?.sku]);
  const priceFor=item=>state?.prices?.[item.sku]??item.pi;
  const pending=sku=>state?.pending?.find(item=>item.sku===sku)?.payment;
- const owns=sku=>shopOwns(state,sku,premiumItems,limitedOffer);
+ const entitled=sku=>shopOwns(state,sku,premiumItems,limitedOffer);
+ const owns=sku=>shopOwns({...state,ownerAccess:false},sku,premiumItems,limitedOffer);
+ const paymentLabel=sku=>ui(pending(sku)?'التحقق من الدفعة السابقة':'الدفع بمحفظة Pi');
  function buy(sku,label,price){
   void run(()=>purchasePremium({uid,sku,price,memo:'Clipi · '+ui(label),pendingId:pending(sku),
     notify:message=>{if(alive.current)setNotice(message)}}));
@@ -70,9 +72,15 @@ export default function ClipiStore({uid,name,avatar,other}){
     {!inBundle&&item.category==='entrances'&&<span aria-hidden="true" className="clipi-shop-play">▶</span>}
    </button>
    <strong>{item.category!=='ribbons'||inBundle?ui(label):null}</strong>
-   {!inBundle&&<button className="clipi-shop-price" onClick={()=>choose(sku,label,art)} aria-haspopup="dialog">
-    <bdi>{amount(priceFor(item))}</bdi>
-   </button>}
+   {!inBundle&&<>
+    <bdi className="clipi-shop-price">{amount(priceFor(item))}</bdi>
+    {owns(sku)?<button type="button" className="clipi-shop-action" onClick={()=>choose(sku,label,art)} aria-haspopup="dialog">
+     {ui('مملوكة')}
+    </button>:<button type="button" className="clipi-shop-action" disabled={busy||!state?.enabled}
+     onClick={()=>buy(sku,label,priceFor(item))}>
+     {paymentLabel(sku)}
+    </button>}
+   </>}
   </article>;
  }
  const cards=shopByCategory(tab)
@@ -83,6 +91,8 @@ export default function ClipiStore({uid,name,avatar,other}){
    {shopTabs.map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);setNotice('')}}>{ui(label)}</button>)}
   </nav>
   <h2>{ui(shopTabs.find(([key])=>key===tab)[1])}</h2>
+  {state?.enabled===false&&tab!=='other'&&<p role="status">{ui('الدفع غير متاح حالياً.')}</p>}
+  {!selected&&notice&&<p role="status">{ui(notice)}</p>}
   {tab==='other'?other:<>
    <div className={'clipi-shop-grid '+(tab==='ribbons'?'ribbons':'')}>
     {tab==='bundle'?shopBundle.items.map(([sku,label,art])=>card({...shopItems[sku],label,art},true)):cards.map(i=>card(i))}
@@ -91,11 +101,10 @@ export default function ClipiStore({uid,name,avatar,other}){
     <strong><bdi>{amount(shopBundle.price)}</bdi></strong>
     <button type="button" disabled={busy||!state?.enabled||state?.owned?.some(i=>i.sku===shopBundle.id)}
      onClick={()=>buy(shopBundle.id,shopBundle.label,shopBundle.price)}>
-     {ui(pending(shopBundle.id)?'التحقق من الدفعة السابقة':state?.owned?.some(i=>i.sku===shopBundle.id)?'مملوكة':'شراء البكج')}
+     {state?.owned?.some(i=>i.sku===shopBundle.id)?ui('مملوكة'):paymentLabel(shopBundle.id)}
     </button>
    </div>}
   </>}
-  {!selected&&notice&&<p role="status">{ui(notice)}</p>}
   {selected&&<dialog ref={dialog} className="clipi-shop-dialog" onCancel={e=>{e.preventDefault();if(!busy)select(null)}}>
    <h3>{ui(selected.label)}</h3>
    <div className="clipi-shop-preview">
@@ -104,10 +113,10 @@ export default function ClipiStore({uid,name,avatar,other}){
       onDone={()=>play(false)}/>:visual(selected.sku,selected.art)}
    </div>
    {(rideFor(selected.sku)||selected.category==='ribbons')&&!playing&&<button onClick={()=>startPreview(()=>play(true))}>{ui('تشغيل المؤثر')}</button>}
-   {!owns(selected.sku)&&<button disabled={busy||!state?.enabled} onClick={()=>buy(selected.sku,selected.label,priceFor(selected))}>
-    {ui(pending(selected.sku)?'التحقق من الدفعة السابقة':'شراء')} · <bdi>{amount(priceFor(selected))}</bdi>
+   {!owns(selected.sku)&&<button type="button" disabled={busy||!state?.enabled} onClick={()=>buy(selected.sku,selected.label,priceFor(selected))}>
+    {paymentLabel(selected.sku)} · <bdi>{amount(priceFor(selected))}</bdi>
    </button>}
-   {owns(selected.sku)&&<button disabled={busy} onClick={()=>run(async()=>{
+   {entitled(selected.sku)&&<button type="button" disabled={busy} onClick={()=>run(async()=>{
     await premiumRequest({op:'premiumEquip',sku:selected.sku,remove:equipped},uid);
     return 'تم تحديث المظهر';
    })}>{ui(equipped?'إزالة من مظهري':'استخدم في حسابي')}</button>}
