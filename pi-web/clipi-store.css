@@ -14,7 +14,8 @@
 .clipi-shop-card.ribbons .clipi-shop-art{height:clamp(40px,19vw,92px)}
 .clipi-shop-card strong:empty{display:none}
 .clipi-shop-frame{width:88px;height:88px;display:grid;place-items:center}
-.clipi-shop-price,.clipi-shop-bundle button{border:0;border-radius:9px;background:#053e36;color:white;font:inherit;font-weight:800;cursor:pointer;padding:5px 13px}
+.clipi-shop-price{font-weight:800}
+.clipi-shop-action,.clipi-shop-bundle button{border:0;border-radius:9px;background:#053e36;color:white;font:inherit;font-weight:800;cursor:pointer;min-height:42px;padding:5px 10px;max-width:100%}
 .clipi-shop-bundle{display:grid;gap:7px;margin-top:10px;text-align:center;font-size:22px}
 .clipi-shop-bundle strong{background:#fff3d7;border:1px solid #d6ba7e;border-radius:9px;padding:5px}
 .clipi-shop-dialog{background:#fff8ec;color:#083e35;border:1px solid #c4a35e;border-radius:16px;width:min(88vw,460px);max-height:90dvh;overflow:auto;padding:12px;text-align:center}
