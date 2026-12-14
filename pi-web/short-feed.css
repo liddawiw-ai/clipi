@@ -22,6 +22,7 @@ button.clipi-feed-live{pointer-events:auto;display:inline-flex;align-items:cente
 .clipi-byline+.clipi-audio::before{content:"";height:12px;width:1px;background:#ffffff68;margin-inline-end:4px}
 .clipi-progress{position:absolute;bottom:0;inset-inline:0;height:2px;background:#ffffff2b;pointer-events:none;direction:ltr}
 .clipi-progress span{display:block;background:#d2ffed;width:100%;height:100%;transform:scaleX(0);transform-origin:left}
+.clipi-short-loading{position:absolute;top:calc(50% + 34px);left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:12px;background:#000a;color:#fff;white-space:nowrap;font-size:13px;pointer-events:none}
 .clipi-dock{display:flex;align-items:stretch;justify-content:space-evenly;background:#101519;border-top:1px solid #ffffff19;padding:4px max(4px,env(safe-area-inset-right)) max(5px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));color:#a6b0b4}
 .clipi-dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;flex:1;min-width:0;min-height:54px;max-width:135px;border:0;border-radius:9px;background:transparent;color:inherit;font-size:12px;line-height:1.3}
 .clipi-dock button span:first-child{height:25px;display:grid;place-items:center}

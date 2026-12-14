@@ -341,7 +341,8 @@ function RoomMediaSession({musicControl,mutedSources,gameSeats,onConnectionChang
   const seats=audio?<RoomMicrophones {...{room,people,lockedSlots,allMicsLocked,onSeat,gameSeats}}/>:null;
   if(!MEDIA_CONFIGURED)return <Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{ui("عنوان خدمة البث غير مضبوط")}</Text>;
   if(error)return <>{seats}<View style={mediaStyles.notice}><Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{appText(error)}</Text><Small title={ui("إعادة الاتصال")} onPress={()=>{failures.current=0;reconnect()}}/></View></>;
-  if(!credentials||credentials.canPublish!==canPublish)return seats;
+  if(!credentials||credentials.canPublish!==canPublish)return audio?seats:
+    <Text accessibilityLiveRegion="polite" style={[mediaStyles.status,mediaStyles.videoStatus]}>{ui('جارٍ تجهيز اتصال البث…')}</Text>;
   return <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} voice={audio} backgroundListening={audio&&!canPublish} speakerMuted={speakerMuted} mutedSources={mutedSources}
     onConnected={()=>{failures.current=0;setError('');onConnectionChange?.(true)}}
     onError={()=>setError(ui("تعذر الاتصال بالبث"))}
@@ -352,12 +353,24 @@ function RoomMediaSession({musicControl,mutedSources,gameSeats,onConnectionChang
 }
 
 export function ConnectedMedia({musicControl,gameSeats,onMediaControls,room,canPublish,autoMic,promptMic,onMicIntent,guestMount,autoCamera,onCameraIntent,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,people}){
-  const {VideoTrack,isTrackReference,useConnectionState,useLocalParticipant,useParticipants,useTracks,ConnectionState,Track}=runtime;
+  const {VideoTrack,isTrackReference,useConnectionState,useLocalParticipant,useLocalParticipantPermissions,useParticipants,useTracks,ConnectionState,Track}=runtime;
   const state=useConnectionState();
   const {localParticipant,isMicrophoneEnabled,isCameraEnabled}=useLocalParticipant();
   const localSeat=people.find(p=>p.uid===localParticipant?.identity);
-  const micAllowed=!localSeat?.muted&&!localSeat?.videoMicLocked;
-  const cameraAllowed=!localSeat?.videoCameraLocked;
+  const permissions=useLocalParticipantPermissions();
+  const guestOnStage=!audio&&canPublish&&localParticipant.identity!==room.ownerUid;
+  function denied(source){
+    return guestOnStage&&permissions&&(!permissions.canPublish||
+      !!permissions.canPublishSources?.length&&!permissions.canPublishSources.includes(Track.sourceToProto(source)));
+  }
+  const micLocked=!!localSeat?.videoMicLocked||!!denied(Track.Source.Microphone);
+  const cameraLocked=!!localSeat?.videoCameraLocked||!!denied(Track.Source.Camera);
+  const micAllowed=!localSeat?.muted&&!micLocked;
+  const cameraAllowed=!cameraLocked;
+  useEffect(()=>{
+    if(micLocked&&isMicrophoneEnabled)void localParticipant.setMicrophoneEnabled(false).catch(()=>{});
+    if(cameraLocked&&isCameraEnabled)void localParticipant.setCameraEnabled(false).catch(()=>{});
+  },[localParticipant,micLocked,cameraLocked,isMicrophoneEnabled,isCameraEnabled]);
   const [keepMicrophone,setKeepMicrophone]=useState(null);
   const canKeepMicrophone=canPublish&&micAllowed&&state===ConnectionState.Connected;
   const [microphoneReady,retryMicrophone]=useMicrophoneRecovery({
@@ -478,10 +491,10 @@ export function ConnectedMedia({musicControl,gameSeats,onMediaControls,room,canP
   actions.current={mic:toggleMic,camera:()=>changeCamera(!isCameraEnabled),flip:switchCamera};
   useEffect(()=>{
     if(!canControl)return;
-    onMediaControls({micOn:microphoneReady,cameraOn:isCameraEnabled,busy,
+    onMediaControls({micOn:microphoneReady,cameraOn:isCameraEnabled,busy,micLocked,cameraLocked,
       mic:()=>actions.current.mic(),camera:()=>actions.current.camera(),flip:()=>actions.current.flip()});
     return ()=>onMediaControls(null);
-  },[onMediaControls,canControl,microphoneReady,isCameraEnabled,busy]);
+  },[onMediaControls,canControl,microphoneReady,isCameraEnabled,busy,micLocked,cameraLocked]);
   return <>
     {!audio&&musicControl&&room.ownerUid===localParticipant?.identity&&<LiveRoomMusic control={musicControl}
       participant={localParticipant} available={canControl&&micAllowed} trackSource={Track.Source.ScreenShareAudio}
@@ -988,7 +1001,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   }
 
   const roomSettingsSubmenu=['themes','filter','people','guest','bans','friends','roomGames','admins'].includes(roomMenu);
-  const micOption=mediaControls&&<RoomOption title={mediaControls.micOn?ui("كتم الميكروفون"):ui("تشغيل الميكروفون")} disabled={mediaControls.busy||!!self?.muted||!!self?.videoMicLocked} onPress={mediaControls.mic}/>;
+  const micLocked=!!self?.videoMicLocked||!!mediaControls?.micLocked;
+  const cameraLocked=!!self?.videoCameraLocked||!!mediaControls?.cameraLocked;
+  const micOption=mediaControls&&<RoomOption title={ui(micLocked?'المضيف كتم الميكروفون':mediaControls.micOn?'كتم الميكروفون':'تشغيل الميكروفون')}
+    disabled={mediaControls.busy||!!self?.muted||micLocked} onPress={mediaControls.mic}/>;
   const minimizeOption=<RoomOption title={ui("تصغير الغرفة")} onPress={()=>{closeRoomMenu();onMinimize()}}/>;
   const roomSettings=<Modal visible={roomMenu!==null&&!minimized} transparent animationType="fade" onRequestClose={goBackFromRoomMenu}>
     {roomMenu==='terms'||roomMenu==='privacy'
@@ -1044,10 +1060,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
               {minimizeOption}
               {isHost&&mediaControls&&!self?.muted&&!self?.videoMicLocked&&<RoomOption title={ui('مكتبة الأغاني')} onPress={()=>{closeRoomMenu();musicControl.current?.()}}/>}
               {micOption}
-              {mediaControls&&<RoomOption title={mediaControls.cameraOn?ui("إغلاق الكاميرا"):ui("تشغيل الكاميرا")}
-                disabled={mediaControls.busy||!!self?.videoCameraLocked} onPress={mediaControls.camera}/>}
+              {mediaControls&&<RoomOption title={ui(cameraLocked?'المضيف أوقف الكاميرا':mediaControls.cameraOn?'إغلاق الكاميرا':'تشغيل الكاميرا')}
+                disabled={mediaControls.busy||cameraLocked} onPress={mediaControls.camera}/>}
               {mediaControls?.cameraOn&&<RoomOption title={ui("تبديل الكاميرا")}
-                disabled={mediaControls.busy||!!self?.videoCameraLocked} onPress={mediaControls.flip}/>}
+                disabled={mediaControls.busy||cameraLocked} onPress={mediaControls.flip}/>}
             </>}
             {canChangeRoomType&&<RoomOption title={appText('نوع الغرفة')} onPress={()=>setRoomMenu('roomGames')}/>}
             <RoomOption title={ui("مشاركة الغرفة")} onPress={()=>{

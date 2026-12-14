@@ -16,13 +16,13 @@ export function startProfileVideo(source, poster, playable, preparedVideo) {
 }
 
 export function Player({source, adaptive=false, initialVideo, active=true, muted=true, preload='auto', playerRef,
-  onMuteRequired, onPlayBlocked, onPlaybackError, poster, onTimeUpdate, onPlayingChange, fit='cover'}) {
+  onMuteRequired, onPlayBlocked, onPlaybackError, poster, onTimeUpdate, onPlayingChange, onBufferingChange, fit='cover'}) {
   const container = useRef(null);
   const [video] = useState(() => initialVideo || document.createElement('video'));
   const callbacks = useRef({});
   const useMediaSource = adaptive && !video.canPlayType('application/vnd.apple.mpegurl');
   const loadStream = useMediaSource && (active || preload === 'auto');
-  callbacks.current = {onMuteRequired, onPlayBlocked, onPlayingChange, onTimeUpdate, onPlaybackError};
+  callbacks.current = {onMuteRequired, onPlayBlocked, onPlayingChange, onBufferingChange, onTimeUpdate, onPlaybackError};
   useImperativeHandle(playerRef, () => video, [video]);
 
   useLayoutEffect(() => {
@@ -38,18 +38,27 @@ export function Player({source, adaptive=false, initialVideo, active=true, muted
     if(active)video.setAttribute('autoplay','');
     video.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
     host.appendChild(video);
-    const playing = () => callbacks.current.onPlayingChange?.(true);
-    const paused = () => callbacks.current.onPlayingChange?.(false);
+    const playing = () => {
+      callbacks.current.onPlayingChange?.(true);
+      callbacks.current.onBufferingChange?.(false);
+    };
+    const paused = () => {
+      callbacks.current.onPlayingChange?.(false);
+      callbacks.current.onBufferingChange?.(false);
+    };
+    const waiting = () => callbacks.current.onBufferingChange?.(true);
     const time = event => callbacks.current.onTimeUpdate?.(event);
     const failed = () => callbacks.current.onPlaybackError?.();
     video.addEventListener('playing', playing);
     video.addEventListener('pause', paused);
+    video.addEventListener('waiting', waiting);
     video.addEventListener('timeupdate', time);
     video.addEventListener('error', failed);
     if (!video.paused && video.readyState >= 3) playing();
     return () => {
       video.removeEventListener('playing', playing);
       video.removeEventListener('pause', paused);
+      video.removeEventListener('waiting', waiting);
       video.removeEventListener('timeupdate', time);
       video.removeEventListener('error', failed);
       video.pause();

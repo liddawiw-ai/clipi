@@ -58,7 +58,7 @@ export async function checkRoomCapture(browser){
         const [mount,setMount]=useState(null);
         if(window.simulateMic)participant.setMicrophoneEnabled=async enabled=>{window.micChanges.push(enabled);setMicOn(enabled)};
         window.updateRoom=setConfig;
-        return <><ConnectedMedia key={config.session} runtime={{...runtime,useLocalParticipant:()=>({
+        return <><ConnectedMedia key={config.session} runtime={{...runtime,useLocalParticipantPermissions:()=>undefined,useLocalParticipant:()=>({
           localParticipant:participant,isCameraEnabled:cameraOn,isMicrophoneEnabled:micOn
         })}} autoCamera={config.host&&!config.minimized&&hostWantsCamera} onCameraIntent={config.host?setHostWantsCamera:undefined} room={{ownerUid:'host'}} people={[]} guests={{guest:'Guest'}} guestMount={mount}
           blocked={[]} onMediaControls={setControls} {...config} autoMic={config.autoMic&&wantsMic} onMicIntent={setWantsMic}/>

@@ -3,7 +3,7 @@ import React,{useEffect,useReducer} from 'react';
 import {AudioPresets,RoomEvent,Track,TrackEvent} from 'livekit-client';
 import {isFrontCamera} from './camera-facing.mjs';
 import {LiveKitRoom as BrowserRoom,RoomAudioRenderer,useAudioPlayback,useDataChannel,useRoomContext,VideoTrack as Video} from '@livekit/components-react';
-export {useConnectionState,useLocalParticipant,useParticipants,useTracks,isTrackReference} from '@livekit/components-react';
+export {useConnectionState,useLocalParticipant,useLocalParticipantPermissions,useParticipants,useTracks,isTrackReference} from '@livekit/components-react';
 export {ConnectionState,Track} from 'livekit-client';
 const voiceOptions={
   // Pi Browser can hide its web view while the listener switches apps or opens Wallet.

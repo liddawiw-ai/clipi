@@ -46,6 +46,16 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   const playerRef=useRef(null);
   const [paused,setPaused]=useState(false);
   const [playing,setPlaying]=useState(false),[streamFailed,setStreamFailed]=useState(false);
+  const [buffering,setBuffering]=useState(false),[loadingVideo,setLoadingVideo]=useState(false);
+  const [playbackBlocked,setPlaybackBlocked]=useState(false);
+  const shouldPlay=isCurrent&&playable&&!paused&&(!dialog||dialog==='comments'||dialog==='more');
+  const delayedVideo=shouldPlay&&!playbackBlocked&&(!playing||buffering);
+  useEffect(()=>{
+    if(!delayedVideo){setLoadingVideo(false);return;}
+    const timer=setTimeout(()=>setLoadingVideo(true),350);
+    return ()=>clearTimeout(timer);
+  },[delayedVideo]);
+  useEffect(()=>{if(!isCurrent){setBuffering(false);setPlaybackBlocked(false);}},[isCurrent]);
   const showPlay=paused||!playing;
   useEffect(()=>{if(!isCurrent){setPaused(false);setDialog('');setVisibleVideoHeight(null);}},[isCurrent]);
   function togglePlayback(){
@@ -54,7 +64,8 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     if(!player)return;
     if(player.paused||paused){
       setPaused(false);
-      player.play().catch(()=>{if(playerRef.current===player&&player.paused)setPaused(true)});
+      setPlaybackBlocked(false);
+      player.play().catch(()=>{if(playerRef.current===player&&player.paused){setPaused(true);setPlaybackBlocked(true);}});
     }else{
       player.pause();
       setPaused(true);
@@ -188,7 +199,10 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     return ()=>{current=false;};
   },[dialog,item.id]);
   return <View style={s.fill}>
-    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}><Player source={playbackSource} adaptive={usingStream} initialVideo={initialVideo} preload={preload} onPlayingChange={setPlaying} onPlaybackError={usingStream?()=>setStreamFailed(true):undefined} fit={showing?'contain':'cover'} onPlayBlocked={()=>setPlaying(false)} active={isCurrent&&playable&&!paused&&(!dialog||dialog==='comments'||dialog==='more')} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}
+    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}><Player source={playbackSource} adaptive={usingStream} initialVideo={initialVideo} preload={preload}
+      onPlayingChange={value=>{setPlaying(value);if(value)setPlaybackBlocked(false);}} onBufferingChange={setBuffering}
+      onPlaybackError={()=>{setPlaying(false);if(usingStream)setStreamFailed(true);else setPlaybackBlocked(true);}}
+      fit={showing?'contain':'cover'} onPlayBlocked={()=>{setPlaying(false);setPlaybackBlocked(true);}} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}
       onTimeUpdate={e=>{const v=e.currentTarget;if(progress.current&&v.duration>0)progress.current.style.transform='scaleX('+v.currentTime/v.duration+')';}}/>
       {dialog==='delete' && <DeleteVideoDialog translate={translate} busy={busyDelete} error={message}
         onCancel={cancelDelete} onConfirm={confirmDelete}/>}
@@ -198,6 +212,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     <VideoTapSurface clipId={item.id} resumeOnTouch={!paused&&!playing} paused={showPlay} playing={playing} onPlaybackPress={togglePlayback}
       playbackLabel={translate(showPlay?'استئناف الفيديو':'إيقاف الفيديو مؤقتًا')}
       onDoubleTap={confirm=>like(true,confirm)}/>
+    {loadingVideo&&delayedVideo&&<span className="clipi-short-loading" role="status">{translate('جارٍ تحميل الفيديو…')}</span>}
     <div aria-hidden="true" className="clipi-clip-shade"/>
     <div className="clipi-action-stack">
       <div className="clipi-author-badge"><button type="button" disabled={!ownerUid} aria-label={translate('عرض الملف الشخصي')+' · '+authorName}

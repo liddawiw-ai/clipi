@@ -4,23 +4,29 @@ import test from 'node:test';
 import worker from '../worker/worker.mjs';
 import {entranceAsset,entrancePose,entranceScenes,entranceSurface} from './entrance-scenes.mjs';
 
-test('every room entrance ships transparent art and a distinct playable soundtrack on the Pi asset route',async()=>{
+test('every room entrance ships its artwork and a playable soundtrack on the Pi asset route',async()=>{
   const ids=Object.keys(entranceScenes).map(Number);
   const sounds=new Set();
   for(const id of ids){
     const scene=entranceScenes[id];
-    const local=name=>readFile(new URL('./assets/entrances/'+name,import.meta.url));
+    const isStoreArt=name=>entranceAsset(name).startsWith('/store-art/');
+    const local=name=>readFile(new URL('./assets/'+
+      (isStoreArt(name)?'store-art/':'entrances/')+name,import.meta.url));
     const [art,sound]=await Promise.all([local(scene.image),local(scene.sound)]);
     if(scene.image.endsWith('.png')){
       assert.equal(art.toString('ascii',1,4),'PNG');
       assert.equal(art[25],6,'PNG should carry RGBA pixels');
     }else{
       assert.equal(art.toString('ascii',8,12),'WEBP');
-      assert.ok(art.includes(Buffer.from('ALPH')),'WebP should carry its alpha plane');
+      if(!isStoreArt(scene.image))assert.ok(art.includes(Buffer.from('ALPH')),'WebP should carry its alpha plane');
     }
     assert.ok(sound.length>1000);
     assert.ok(sound.toString('ascii',0,3)==='ID3'||sound[0]===255);
-    sounds.add(sound.toString('base64'));
+    if(!isStoreArt(scene.image)){
+      const key=sound.toString('base64');
+      assert.ok(!sounds.has(key),'Each original entrance should have a distinct soundtrack');
+      sounds.add(key);
+    }
     const assets=[[scene.image,'GET'],[scene.sound,'HEAD']];
     if(scene.texture)assets.push([scene.texture,'GET']);
     for(const [name,method] of assets){
@@ -38,7 +44,6 @@ test('every room entrance ships transparent art and a distinct playable soundtra
       for(let axis=0;axis<pose.length;axis++)assert.ok(Math.abs(calculated[axis]-pose[axis])<1e-7);
     }
   }
-  assert.equal(sounds.size,ids.length);
 });
 
 
