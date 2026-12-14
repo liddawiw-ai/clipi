@@ -2,6 +2,7 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "أنهِ اتصال الجيست قبل بدء PK": "End the guest call before starting PK",
   "الحقيبة": "Inventory",
   "شاراتي": "My badges",
   "العائلة": "Family",

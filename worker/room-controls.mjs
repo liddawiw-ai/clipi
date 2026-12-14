@@ -509,7 +509,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     }
   }
   const capacity=type==='audio'?8:1;
-  const pkGuestGuard=type==='video'&&!mobile?` AND NOT EXISTS(
+  const pkGuestGuard=type==='video'?` AND NOT EXISTS(
     SELECT 1 FROM pk_challenge WHERE state='active' AND expires>?
       AND (fromRoom=room_member.room OR toRoom=room_member.room))`:'';
   const pkGuestArgs=pkGuestGuard?[now]:[];

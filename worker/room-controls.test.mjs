@@ -410,9 +410,9 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     await act(host,'pkEnd',{id:invitation.id});
     assert.equal((await act(viewer,'poll')).pk.state,'finished');
   });
-  await t.test('Pi video rooms keep guest calls and PK mutually exclusive',async()=>{
-    const left='guest-pk-left',right='guest-pk-right',guest='guest-pk-viewer';
-    const act=(room,uid,op,extra={})=>call(uid,op,extra,'/room-control',room,room,'video',{network:'mainnet'});
+  for(const [platform,mobile] of [['Pi',false],['Android',true]])await t.test(platform+' video rooms keep guest calls and PK mutually exclusive',async()=>{
+    const left=platform+'-guest-pk-left',right=platform+'-guest-pk-right',guest=platform+'-guest-pk-viewer';
+    const act=(room,uid,op,extra={})=>call(uid,op,extra,'/room-control',room,room,'video',{network:'mainnet',mobile});
     await act(left,left,'join');
     await act(right,right,'join');
     await act(left,guest,'join');
