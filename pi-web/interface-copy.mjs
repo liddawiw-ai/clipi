@@ -3,6 +3,14 @@ import {serviceCatalog} from './premium-catalog.mjs';
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
   "الحقيبة": "Inventory",
+  "شاراتي": "My badges",
+  "العائلة": "Family",
+  "وكالتي": "My agency",
+  "الوكالات": "Agencies",
+  "الأصدقاء": "Friends",
+  "المقاطع المنشورة": "Published clips",
+  "اللغة": "Language",
+  "رصيد الألماس": "Diamond balance",
   "لحظاتي": "My moments",
   "المكافأة اليومية": "Daily reward",
   "جدار الهدايا": "Gift wall",
