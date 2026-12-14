@@ -46,6 +46,7 @@ import PremiumServices from './PremiumServices';
 import PremiumGift from './PremiumGift';
 import GiftFX from './GiftEffect';
 import {DiamondWallet} from './DiamondWallet';
+import ClipiProfileMenu from './ClipiProfileMenu';
 import DailyLoginRewards from './DailyLoginRewards';
 import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption, RoomParticipantButton} from './RoomControls';
 import {PolicySheet,PolicyModal} from './PolicySheet';
@@ -2094,7 +2095,7 @@ export default function App(){
       {id:'messages',label:ui('الرسائل')},
       {id:'profile',icon:'◎',label:ui('حسابي')}
     ];
-    const current=page==='profileEdit'||page==='accountSettings'||page==='earningsWallet'?'profile':page;
+    const current=page.startsWith('profile')||['accountSettings','accountLanguage','earningsWallet'].includes(page)?'profile':page;
     return <ClipiDock items={items} page={page==='premiumServices'?premiumView.origin:current} onNavigate={destination=>{
       if(destination==='home'||destination==='rooms'){setDiscoveryFilter('all');setRoomSearch('')}
       if(destination==='messages'){
@@ -2254,7 +2255,7 @@ export default function App(){
     </HubScreen>;
   }
   if(page==='create')return <RoomStudio hostField={hostField} name={roomName} setName={setRoomName} kind={roomType} setKind={setRoomType} onStart={()=>createRoom(roomType,roomName)} onClose={()=>go('home')} busy={busy} copy={{close:ui("رجوع"),title:ui("إنشاء غرفة"),name:ui("اسم الغرفة"),mode:ui("نوع الغرفة"),audio:ui("🎙 صوت"),video:ui("📹 فيديو"),start:ui("فتح الغرفة"),note:ui("الغرفة عامة للمستخدمين المسجلين.")}}/>;
-  if(!SHOW_UNRELEASED_DEMOS&&['wallet','earningsWallet'].includes(page))return <HubScreen title={ui('المحفظة')} action={{label:ui('رجوع'),onPress:()=>go('profile')}} dock={nav()}><DiamondWallet key={user.uid} uid={user.uid} onEarnings={()=>go('earningsWallet')} onHelp={()=>go('help')}/></HubScreen>;
+  if(!SHOW_UNRELEASED_DEMOS&&['wallet','earningsWallet','diamondShop'].includes(page))return <HubScreen title={ui('المحفظة')} action={{label:ui('رجوع'),onPress:()=>go('profile')}} dock={nav()}><DiamondWallet key={user.uid} uid={user.uid} openPacks={page==='diamondShop'} onEarnings={()=>go('earningsWallet')} onHelp={()=>go('help')}/></HubScreen>;
   if(page==='wallet')return layout(ui("محفظة Clipi").replace(/Clipi/gi,'clipi'),<><View style={S.card}><Text style={S.title}>{ui("💎 الرصيد التجريبي")}</Text><Text style={S.big}>{fmt(total)}</Text><Text style={S.white}>{ui("هدية الترحيب: ")}{fmt(wallet.welcome)}</Text><Text style={S.white}>{ui("المشتَرى: ")}{fmt(wallet.purchased)}</Text>{ownerDemo&&<Text style={S.gold}>{ui("معاينة المالك: ")}{fmt(wallet.owner)}</Text>}</View><Text style={S.title}>{ui("طريقة الشراء")}</Text><View style={S.row}><Btn title={ui("💵 دولار")} color={paymentMethod==='usd'?PINK:theme.sea} onPress={()=>setPaymentMethod('usd')}/><Btn title="🪙 PI" color={paymentMethod==='pi'?PINK:theme.sea} onPress={()=>setPaymentMethod('pi')}/></View>{paymentMethod==='pi'&&<><Text style={S.label}>{ui("سعر PI بالدولار (يدوي للمعاينة)")}</Text><TextInput style={S.input} keyboardType="decimal-pad" value={piRate} onChangeText={setPiRate} placeholder={ui("مثال: 0.50")}/></>}{PACKS.map(pack=><View key={pack} style={S.shop}><View style={{flex:1}}><Text style={S.gold}>💎 {fmt(paymentMethod==='pi'?Math.round((pack/DIAMONDS_PER_USD)*DIAMONDS_PER_PI_USD):pack)}</Text><Text style={S.white}>{paymentMethod==='usd'?`${(pack/DIAMONDS_PER_USD).toFixed(2)}`:Number(piRate)>0?`${((pack/DIAMONDS_PER_USD)/Number(piRate)).toFixed(6)} PI`:ui("أدخل سعر PI")}</Text></View><Small title={ui("شراء")} color={PINK} onPress={()=>purchase(pack)}/></View>)}<Text style={S.muted}>{ui("الأسعار المرجعية: 1 دولار = 1,000 ماسة، وما يعادل 1 دولار من PI = 1,200 ماسة. يتغير سعر PI صعودًا وهبوطًا من حين إلى آخر؛ أدخل سعر PI الحالي بالدولار للمعاينة، ولا يُحدَّث السعر تلقائيًا. زر شراء للمعاينة فقط ولا يتم خصم أي أموال. الربط بمتجر Apple / Google ومعالجة PI يحتاجان إعدادات دفع فعلية.")}</Text></>);
   if(page==='earnings')return layout(appText('أرباح المضيف'),<><Btn title={appText("💼 فتح محفظة النقاط")} onPress={()=>go('earningsWallet')}/>
     <View style={S.card}>
@@ -2318,10 +2319,11 @@ export default function App(){
     </View>)}
   </>,()=>go('earnings'));
 
-  if(page==='store')return <HubScreen title={ui("متجر كليبي")} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
-    <ClipiStore key={user.uid} uid={user.uid} name={name} avatar={avatar} other={<>
+  if(['store','inventory','royalPreviews','premiumNumbers'].includes(page))return <HubScreen title={ui(({inventory:'الحقيبة',royalPreviews:'مؤثرات الدخول',premiumNumbers:'أرقام مميزة'})[page]||'متجر كليبي')} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
+    <ClipiStore key={user.uid+'|'+page} uid={user.uid} name={name} avatar={avatar} ownedOnly={page==='inventory'}
+      initialTab={page==='royalPreviews'?'entrances':page==='premiumNumbers'?'other':'frames'} other={<>
     <HubRows items={[{label:ui('خدمات كليبي'),onPress:()=>openPremium('')}]}/>
-    <ClipiCollection copy={{store:ui("المتجر"),frame:ui("إطارات"),ride:ui("مؤثرات الدخول"),numbers:ui("أرقام مميزة"),owned:ui("مقتنياتي"),buy:ui("شراء"),equip:ui("تفعيل"),remove:ui("إزالة"),retry:ui("إعادة تحميل الأرقام"),translate:ui}}
+    <ClipiCollection initialTab={page==='premiumNumbers'?'numbers':'frame'} copy={{store:ui("المتجر"),frame:ui("إطارات"),ride:ui("مؤثرات الدخول"),numbers:ui("أرقام مميزة"),owned:ui("مقتنياتي"),buy:ui("شراء"),equip:ui("تفعيل"),remove:ui("إزالة"),retry:ui("إعادة تحميل الأرقام"),translate:ui}}
       goods={GOODS} identity={visibleNumber} inventory={inventory} equipped={equipped} error={numberError}
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
     </>}/>
@@ -2375,7 +2377,7 @@ export default function App(){
       <ProfileCommunity key={page+'|'+user.uid+'|'+(isOwn?'':shortAuthor?.uid)} page={section} uid={user.uid}
         owner={isOwn?user.uid:shortAuthor?.uid} request={mediaRequest} isOwn={isOwn} rooms={rooms.filter(room=>!blockedUsers.includes(room.ownerUid))}
         enterRoom={enterRoom} edit={()=>go('profileEdit')} openFamily={()=>go('family')} openBadges={()=>go('profileBadges')}
-        openInventory={()=>go('store')} onMoments={()=>go(isOwn?'profileMoments':'authorMoments')}/>
+        openInventory={()=>go('inventory')} onMoments={()=>go(isOwn?'profileMoments':'authorMoments')}/>
     </HubScreen>;
   }
   if(page==='profileMoments'||(page==='authorMoments'&&shortAuthor)){
@@ -2383,38 +2385,55 @@ export default function App(){
     const back=()=>go(isOwn?'profile':'shortAuthor');
     return <HubScreen title={ui('لحظات')} action={{label:menu.back,onPress:back}} dock={nav()}>
       <ProfileMoments key={page+'|'+(isOwn?user.uid:shortAuthor.uid)} uid={user.uid} owner={isOwn?undefined:shortAuthor.uid}
-        request={mediaRequest} openClips={back} openUpload={()=>go('uploadShort')}/>
+        request={mediaRequest} openClips={isOwn?()=>go('profileClips'):back} openUpload={()=>go('uploadShort')}/>
     </HubScreen>;
   }
+  if(page==='profileClips')return <HubScreen title={ui('المقاطع المنشورة')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
+    <ProfileShorts playerProps={shortPlayerProps} key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} translate={ui}/>
+  </HubScreen>;
+  if(page==='profilePrivacy'||page==='profileMessageSettings'||page==='accountLanguage'||page==='profileAbout')return <HubScreen
+    title={page==='accountLanguage'?menu.changeLanguage:ui(({profilePrivacy:'إعدادات الخصوصية',profileMessageSettings:'إعدادات الرسائل',profileAbout:'عن كليبي'})[page])}
+    action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
+    {page==='accountLanguage'&&<LanguageDropdown selected={locale} onPick={pickLocale} label={menu.changeLanguage}/>}
+    {page==='profileAbout'&&<><Text style={S.title}>clipi · Live &amp; Clips</Text><HubRows items={[
+      {label:ui('شروط الخدمة'),onPress:()=>setPolicy('terms')},
+      {label:ui('سياسة الخصوصية'),onPress:()=>setPolicy('privacy')},
+    ]}/></>}
+    {page==='profileMessageSettings'&&<HubRows items={[{label:ui('الرسائل'),onPress:()=>openMessages()}]}/>}
+    {['profilePrivacy','profileMessageSettings'].includes(page)&&<View style={S.card}>
+      <Text style={S.title}>{ui('الحسابات المحظورة')} · {blockedUsers.length}</Text>
+      {!blockedUsers.length&&<Text style={S.muted}>{ui('لا توجد حسابات محظورة')}</Text>}
+      {blockedUsers.map(uid=><View key={uid} style={S.panel}>
+        <Text style={S.muted}>{uid.slice(0,14)}…</Text><Small title={ui('إلغاء الحظر')} onPress={()=>unblockUser(uid)}/>
+      </View>)}
+      {page==='profilePrivacy'&&<Small title={ui('سياسة الخصوصية')} onPress={()=>setPolicy('privacy')}/>}
+    </View>}
+  </HubScreen>;
   if(page==='profile')return <HubScreen title={menu.account} backAction={profileTrail.current.length||visitingRoomProfile?{label:profileTrail.current.length?menu.back:ui('العودة للغرفة'),onPress:backFromListedProfile}:null}
     action={{label:menu.settings,onPress:()=>go('accountSettings')}} dock={nav()}>
-    <AccountHub onPhoto={pickAccountPhoto} photoLabel={ui("اختيار صورة من الاستوديو")} name={name||user?.displayName||ui('مستخدم')} avatar={avatar} number={visibleNumber?.number}
-      socialProfile={socialProfile(user.uid)} copy={menu}
+    <AccountHub onPhoto={pickAccountPhoto} photoLabel={ui('اختيار صورة من الاستوديو')} name={name||user?.displayName||ui('مستخدم')} avatar={avatar} number={visibleNumber?.number}
+      socialProfile={socialProfile(user.uid)} copy={menu} nativeProfileBrand
       numberActions={supervision?.manage&&<OwnerProfileActions key={user.uid} uid={user.uid} request={mediaRequest} onNumberChanged={({number})=>{
         setIdentity(current=>current?.uid===user.uid?{...current,number}:current);
         onFollowChange();
-      }}/>}
-      compactShortcuts
-      shortcuts={[
-        ...(supervision?.manage||supervision?.supervise?[{icon:'♔',label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')+(supervision.unread?' · '+supervision.unread:''),onPress:()=>go('supervisors')}]:[]),
-        {icon:'♧',label:menu.agencies,onPress:()=>go('agencies')},
-        {icon:'♧',label:ui('وكالتي'),onPress:()=>go('myAgency')},
-        {icon:'♧',label:ui('عائلتي'),onPress:()=>go('family')},
-        {icon:'✎',label:ui('لحظات'),onPress:()=>go('profileMoments')},
-        {icon:'◇',label:menu.wallet,onPress:()=>go('wallet')},
-        {icon:'#',label:menu.shop,onPress:()=>go('store')},
-        {icon:'♫',label:menu.rooms,onPress:()=>openBroadcastPage('rooms')},
-        {icon:'✦',label:menu.host,onPress:()=>go('hostCenter')},
-        {icon:'🎮',label:menu.games,onPress:()=>go('profileGames')},
-        {icon:'♛',label:ui('العضوية الملكية'),onPress:()=>openPremium('vip')},
-        ...(supervision?.manage?[{icon:'🎁',label:ui('إهداء امتياز'),onPress:()=>go('premiumGift')}]:[]),
-        {icon:'✧',label:ui('خدمات كليبي'),onPress:()=>openPremium()},
-      ]}>
-      <HubRows items={[{label:ui('نبذة شخصية'),onPress:()=>go('profileDetails')},{label:ui('شاراتي'),onPress:()=>go('profileBadges')},
-        {label:ui('تسجيل الحضور اليومي'),onPress:()=>go('profileDaily')},{label:ui('ميداليات الهدايا'),onPress:()=>go('profileGifts')}]}/>
-      <ProfileCommunity key={'showcase|'+user.uid} page="profileShowcase" uid={user.uid} owner={user.uid} request={mediaRequest}/>
-      <ProfileShorts playerProps={shortPlayerProps} key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} translate={ui}/>
-    </AccountHub>
+      }}/>}/>
+    <ProfileCommunity key={'showcase|'+user.uid} page="profileShowcase" uid={user.uid} owner={user.uid} request={mediaRequest}/>
+    <HubRows items={[
+      {label:ui('مؤثرات الدخول'),onPress:()=>go('royalPreviews')},
+      {label:ui('أرقام مميزة'),onPress:()=>go('premiumNumbers')},
+      {label:ui('تفاصيل الملف الشخصي'),onPress:()=>go('profileDetails')},
+    ]}/>
+    <ClipiProfileMenu key={user.uid} uid={user.uid} onNavigate={destination=>{
+      if(destination==='profileFriends')setPeopleList('friends');
+      else if(destination==='vipBenefits')openPremium('vip');
+      else if(destination==='premium')openPremium();
+      else if(destination==='profileFamily')go('family');
+      else if(destination==='rooms')openBroadcastPage('rooms');
+      else go(destination);
+    }} adminItems={[
+      ...(supervision?.manage||supervision?.supervise?[{label:ui(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')+(supervision.unread?' · '+supervision.unread:''),onPress:()=>go('supervisors')}]:[]),
+      ...(supervision?.manage?[{label:ui('إهداء امتياز'),onPress:()=>go('premiumGift')}]:[]),
+    ]}/>
   </HubScreen>;
   if(page==='hostCenter')return <HubScreen title={menu.host} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
     <AccountHub onPhoto={pickAccountPhoto} photoLabel={ui("اختيار صورة من الاستوديو")} name={name||user?.displayName||ui("مستخدم")} avatar={avatar} number={visibleNumber?.number}

@@ -110,9 +110,11 @@ export function AccountPhoto({avatar,label,onPress}){
   </TouchableOpacity>;
 }
 
-function IdentityCard({name,nameStyle,avatar,number,numberActions,onPhoto,photoLabel,followAction,premium,children}){
+function IdentityCard({name,nameStyle,avatar,number,numberActions,onPhoto,photoLabel,followAction,premium,nativeProfileBrand,children}){
   const photo=<AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel}/>;
-  return <View style={s.account}><View pointerEvents="none" style={s.royalHalo}/><View pointerEvents="none" style={s.royalRing}/><View style={s.royalBrand}><Text style={s.royalCrown}>♛</Text><View style={{alignItems:"center"}}><Text style={s.royalWordmark}>clipi</Text><Text style={s.royalSubtitle}>Live &amp; Clips</Text></View></View>
+  return <View style={s.account}><View pointerEvents="none" style={s.royalHalo}/><View pointerEvents="none" style={s.royalRing}/><View style={s.royalBrand}><Text style={s.royalCrown}>♛</Text>
+    {nativeProfileBrand?<Text style={[s.royalWordmark,{fontSize:16}]}>Clipi Live</Text>:<View style={{alignItems:'center'}}><Text style={s.royalWordmark}>clipi</Text><Text style={s.royalSubtitle}>Live &amp; Clips</Text></View>}
+    </View>
     <View style={s.identity}>
       <View style={s.photoColumn}>
         {hasRoyalFrame(premium?.frame)?<RoyalFrame id={premium.frame}>{photo}</RoyalFrame>:
@@ -206,8 +208,8 @@ function SocialAccountCard({socialProfile,labels,...identity}){
   </IdentityCard>;
 }
 
-export function AccountHub({children,onPhoto,photoLabel,name,avatar,number,numberActions,balance,copy,shortcuts,settings,socialProfile,compactShortcuts=false,unit="💎"}) {
-  const identity={name,avatar,number,numberActions,onPhoto,photoLabel:photoLabel||copy.photo};
+export function AccountHub({children,onPhoto,photoLabel,name,avatar,number,numberActions,balance,copy,shortcuts,settings,socialProfile,nativeProfileBrand,compactShortcuts=false,unit="💎"}) {
+  const identity={name,avatar,number,numberActions,onPhoto,nativeProfileBrand,photoLabel:photoLabel||copy.photo};
   return <>
     {socialProfile?<SocialAccountCard key={JSON.stringify([socialProfile.viewer,socialProfile.owner])}
       {...identity} labels={copy} socialProfile={socialProfile}/>:

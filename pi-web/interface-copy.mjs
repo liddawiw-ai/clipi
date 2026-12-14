@@ -2,6 +2,20 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "الحقيبة": "Inventory",
+  "لحظاتي": "My moments",
+  "المكافأة اليومية": "Daily reward",
+  "جدار الهدايا": "Gift wall",
+  "تخصيص المظهر": "Customize appearance",
+  "الإعدادات العامة": "General settings",
+  "إعدادات الرسائل": "Message settings",
+  "إعدادات الحساب": "Account settings",
+  "إعدادات الخصوصية": "Privacy settings",
+  "خدمة العملاء": "Customer support",
+  "عن كليبي": "About Clipi",
+  "تفاصيل الملف الشخصي": "Profile details",
+  "ما عندك مقتنيات في هذا القسم بعد.": "You have no items in this category yet.",
+  "الحسابات المحظورة": "Blocked accounts",
   "متجر كليبي": "Clipi Store",
   "السيارات": "Cars",
   "الدخوليات": "Entrances",

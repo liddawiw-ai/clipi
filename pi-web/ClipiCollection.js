@@ -4,8 +4,8 @@ import {theme} from './ClipiTheme';
 import React,{useRef,useState} from 'react';
 import {View,Text,TextInput,TouchableOpacity,StyleSheet} from 'react-native';
 
-export default function ClipiCollection({copy,goods,identity,inventory,equipped,onBuy,onEquip,onEntranceStyle,onNumber,error}){
-  const [tab,select]=useState('frame');
+export default function ClipiCollection({copy,goods,identity,inventory,equipped,onBuy,onEquip,onEntranceStyle,onNumber,error,initialTab='frame'}){
+  const [tab,select]=useState(initialTab);
   const [confirm,setConfirm]=useState(null);
   const [customNumber,setCustomNumber]=useState(''),[quoting,setQuoting]=useState(false);
   const currentQuote=useRef(0);

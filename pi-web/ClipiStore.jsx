@@ -18,8 +18,8 @@ const artFor=(sku,art)=>{
  return art?shopArtwork(art):scene?entranceAsset(scene.image):recorded?recordedEntrancePath(recorded.id+'-still.webp'):null;
 };
 
-export default function ClipiStore({uid,name,avatar,other}){
- const [tab,setTab]=useState('frames'),[state,setState]=useState(null),[selected,select]=useState(null);
+export default function ClipiStore({uid,name,avatar,other,initialTab='frames',ownedOnly=false}){
+ const [tab,setTab]=useState(initialTab),[state,setState]=useState(null),[selected,select]=useState(null);
  const [playing,play]=useState(false),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[draft,setDraft]=useState('');
  const lock=useRef(false),alive=useRef(false),dialog=useRef(null),previewPlayer=useRef(null);
  useEffect(()=>{
@@ -73,8 +73,8 @@ export default function ClipiStore({uid,name,avatar,other}){
    </button>
    <strong>{item.category!=='ribbons'||inBundle?ui(label):null}</strong>
    {!inBundle&&<>
-    <bdi className="clipi-shop-price">{amount(priceFor(item))}</bdi>
-    {owns(sku)?<button type="button" className="clipi-shop-action" onClick={()=>choose(sku,label,art)} aria-haspopup="dialog">
+    {!ownedOnly&&<bdi className="clipi-shop-price">{amount(priceFor(item))}</bdi>}
+    {ownedOnly||owns(sku)?<button type="button" className="clipi-shop-action" onClick={()=>choose(sku,label,art)} aria-haspopup="dialog">
      {ui('مملوكة')}
     </button>:<button type="button" className="clipi-shop-action" disabled={busy||!state?.enabled}
      onClick={()=>buy(sku,label,priceFor(item))}>
@@ -84,14 +84,17 @@ export default function ClipiStore({uid,name,avatar,other}){
   </article>;
  }
  const cards=shopByCategory(tab)
+  .filter(item=>!ownedOnly||owns(item.sku))
   .sort((a,b)=>priceFor(a)-priceFor(b));
+ const tabs=ownedOnly?shopTabs.filter(([key])=>key!=='other'&&key!=='bundle'):shopTabs;
  const equipped=selected&&Object.values(state?.appearance||{}).includes(selected.sku);
  return <section className="clipi-shop" dir="rtl">
-  <nav className="clipi-shop-tabs" aria-label={ui('متجر كليبي')}>
-   {shopTabs.map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);setNotice('')}}>{ui(label)}</button>)}
+  <nav className="clipi-shop-tabs" aria-label={ui(ownedOnly?'الحقيبة':'متجر كليبي')}>
+   {tabs.map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);setNotice('')}}>{ui(label)}</button>)}
   </nav>
   <h2>{ui(shopTabs.find(([key])=>key===tab)[1])}</h2>
-  {state?.enabled===false&&tab!=='other'&&<p role="status">{ui('الدفع غير متاح حالياً.')}</p>}
+  {!ownedOnly&&state?.enabled===false&&tab!=='other'&&<p role="status">{ui('الدفع غير متاح حالياً.')}</p>}
+  {ownedOnly&&state&&!cards.length&&<p role="status">{ui('ما عندك مقتنيات في هذا القسم بعد.')}</p>}
   {!selected&&notice&&<p role="status">{ui(notice)}</p>}
   {tab==='other'?other:<>
    <div className={'clipi-shop-grid '+(tab==='ribbons'?'ribbons':'')}>
@@ -113,14 +116,14 @@ export default function ClipiStore({uid,name,avatar,other}){
       onDone={()=>play(false)}/>:visual(selected.sku,selected.art)}
    </div>
    {(rideFor(selected.sku)||selected.category==='ribbons')&&!playing&&<button onClick={()=>startPreview(()=>play(true))}>{ui('تشغيل المؤثر')}</button>}
-   {!owns(selected.sku)&&<button type="button" disabled={busy||!state?.enabled} onClick={()=>buy(selected.sku,selected.label,priceFor(selected))}>
+   {!ownedOnly&&!owns(selected.sku)&&<button type="button" disabled={busy||!state?.enabled} onClick={()=>buy(selected.sku,selected.label,priceFor(selected))}>
     {paymentLabel(selected.sku)} · <bdi>{amount(priceFor(selected))}</bdi>
    </button>}
    {entitled(selected.sku)&&<button type="button" disabled={busy} onClick={()=>run(async()=>{
     await premiumRequest({op:'premiumEquip',sku:selected.sku,remove:equipped},uid);
     return 'تم تحديث المظهر';
    })}>{ui(equipped?'إزالة من مظهري':'استخدم في حسابي')}</button>}
-   {state?.owner&&<form onSubmit={e=>{
+   {!ownedOnly&&state?.owner&&<form onSubmit={e=>{
     e.preventDefault();
     void run(async()=>{
      const price=Math.round(Number(draft.replace(',','.'))*1e6);

@@ -92,7 +92,7 @@ async function payment(action,data){
   const response=await fetch('/pi-gifts/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   if(!response.ok)throw Error(appText('تعذر تأكيد الدفعة. تحقق من المحفظة قبل إعادة المحاولة.'));
 }
-export function DiamondWallet({uid,onHelp,onEarnings}){
+export function DiamondWallet({uid,onHelp,onEarnings,openPacks=false}){
   const [data,setData]=useState(null),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
   const [receipt,setReceipt]=useState(''),[restoreMessage,setRestoreMessage]=useState('');
   const [linkMessage,setLinkMessage]=useState('');
@@ -101,6 +101,9 @@ export function DiamondWallet({uid,onHelp,onEarnings}){
   const [walletDraft,setWalletDraft]=useState(''),[walletChoices,setWalletChoices]=useState([]);
   const lock=useRef(false);
   const revision=useRef(0);
+  useEffect(()=>{
+    if(openPacks)document.getElementById('clipi-packs')?.scrollIntoView({block:'start'});
+  },[openPacks]);
   useEffect(()=>{setWalletDraft('');setWalletChoices([]);setLinkMessage('');setEditingWallet(false);setUnlinkAddress(null);setData(null)},[uid]);
   useEffect(()=>{if(data?.walletDraftAddress)setWalletDraft(previous=>previous||data.walletDraftAddress)},[data?.walletDraftAddress]);
   const paymentPiUid=uid.startsWith('pi:')?uid:null;
