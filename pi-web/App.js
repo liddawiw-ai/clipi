@@ -342,7 +342,7 @@ function RoomMediaSession({musicControl,mutedSources,gameSeats,onConnectionChang
   if(!MEDIA_CONFIGURED)return <Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{ui("عنوان خدمة البث غير مضبوط")}</Text>;
   if(error)return <>{seats}<View style={mediaStyles.notice}><Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{appText(error)}</Text><Small title={ui("إعادة الاتصال")} onPress={()=>{failures.current=0;reconnect()}}/></View></>;
   if(!credentials||credentials.canPublish!==canPublish)return seats;
-  return <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} voice={audio} speakerMuted={speakerMuted} mutedSources={mutedSources}
+  return <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} voice={audio} backgroundListening={audio&&!canPublish} speakerMuted={speakerMuted} mutedSources={mutedSources}
     onConnected={()=>{failures.current=0;setError('');onConnectionChange?.(true)}}
     onError={()=>setError(ui("تعذر الاتصال بالبث"))}
     onDisconnected={()=>{onConnectionChange?.(false);setError(ui("انقطع اتصال البث"))}}>
