@@ -51,12 +51,20 @@ export async function checkRoomCapture(browser){
         if(window.simulateCamera){
           participant.setCameraEnabled=async enabled=>{
             window.cameraChanges.push(enabled);
+            if(enabled&&window.holdInitialCamera){
+              window.startupDevices.push('camera');
+              await new Promise(resolve=>{window.finishInitialCamera=resolve;});
+            }
             setCameraOn(enabled);
           };
         }
         const [micOn,setMicOn]=useState(false),[wantsMic,setWantsMic]=useState(true);
         const [mount,setMount]=useState(null);
-        if(window.simulateMic)participant.setMicrophoneEnabled=async enabled=>{window.micChanges.push(enabled);setMicOn(enabled)};
+        if(window.simulateMic)participant.setMicrophoneEnabled=async enabled=>{
+          window.micChanges.push(enabled);
+          if(enabled&&window.startupDevices)window.startupDevices.push('mic');
+          setMicOn(enabled);
+        };
         window.updateRoom=setConfig;
         return <><ConnectedMedia key={config.session} runtime={{...runtime,useLocalParticipantPermissions:()=>undefined,useLocalParticipant:()=>({
           localParticipant:participant,isCameraEnabled:cameraOn,isMicrophoneEnabled:micOn
@@ -205,6 +213,25 @@ export async function checkRoomCapture(browser){
     await cameraButton.waitFor();
     await cameraButton.click();
     assert.deepEqual(await page.evaluate(()=>window.cameraChanges),[true,false,true]);
+
+    // Let the camera finish startup before the video room asks for the microphone.
+    await page.goto('https://capture.local/');
+    await page.evaluate(()=>{
+      window.initialRoom={host:true,audio:false,canPublish:true,autoMic:true,promptMic:true};
+      window.connectionState='connected';
+      window.simulateCamera=true;
+      window.simulateMic=true;
+      window.holdInitialCamera=true;
+      window.startupDevices=[];
+      window.cameraChanges=[];
+      window.micChanges=[];
+    });
+    await page.addScriptTag({content:script});
+    await page.waitForFunction(()=>typeof window.finishInitialCamera==='function');
+    assert.deepEqual(await page.evaluate(()=>window.startupDevices),['camera']);
+    await page.evaluate(()=>window.finishInitialCamera());
+    await page.waitForFunction(()=>window.startupDevices.length===2);
+    assert.deepEqual(await page.evaluate(()=>window.startupDevices),['camera','mic']);
 
     // Use the SDK's real capture path when permission is denied, including manual retry.
     await page.goto('https://capture.local/');
