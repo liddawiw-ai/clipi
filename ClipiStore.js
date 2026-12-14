@@ -49,15 +49,18 @@ export default function ClipiStore({request,other,avatar,name,onChange}) {
    <RoyalFrame id={item.sku} size={90} animate={false}/>;
  }
  function card(item,inBundle=false){
+  const hasEffect=Boolean(rideFor(item.sku));
   return <View key={item.sku} style={[styles.card,tab==='ribbons'&&styles.wide]}>
    <Pressable accessibilityRole="button" accessibilityLabel={ui(item.label)} onPress={()=>{
-    setNotice('');select(item);play(Boolean(rideFor(item.sku)));
+    setNotice('');select(item);play(hasEffect);
    }} style={[styles.artBox,tab==='ribbons'&&styles.ribbonArt]}>
     {itemArt(item)}
-    {!inBundle&&item.category==='entrances'&&<Text accessible={false} style={styles.play}>▶</Text>}
+    {hasEffect&&<Text accessible={false} style={styles.play}>▶</Text>}
    </Pressable>
    {(tab!=='ribbons'||inBundle)&&<Text style={styles.label}>{ui(item.label)}</Text>}
-   {!inBundle&&<Button dark label={priceLabel(item.diamonds)} onPress={()=>{setNotice('');select(item);play(false)}}/>}
+   {!inBundle&&<Button dark label={shopOwns(state,item.sku,premiumItems,limitedOffer)
+    ?ui('مملوكة'):ui('شراء')+' · '+priceLabel(item.diamonds)}
+    onPress={()=>{setNotice('');select(item);play(false)}}/>}
   </View>;
  }
  const cards=shopByCategory(tab).sort((a,b)=>a.diamonds-b.diamonds);
@@ -80,7 +83,10 @@ export default function ClipiStore({request,other,avatar,name,onChange}) {
     <Text accessibilityRole="header" style={styles.heading}>{ui(selected.label)}</Text>
     <View style={styles.preview}>{playing&&(rideFor(selected.sku)||selected.category==='ribbons')?
      <RoomEntrance key={selected.sku} person={{ride:rideFor(selected.sku)||0,name:name||ui('مستخدم كليبي'),ribbon:selected.category==='ribbons'?selected.sku:null,ribbonAvatar:avatar}}
-      muted={false} onDone={()=>play(false)}/>:itemArt(selected)}</View>
+      muted={false} onDone={()=>play(false)}/>:selected.category==='frames'?
+      <RoyalFrame key={selected.sku} id={selected.sku} size={142}>
+        {avatar?<Image source={{uri:avatar}} style={styles.previewAvatar}/>:<Text style={styles.initial}>{name?.trim().charAt(0)||'👤'}</Text>}
+      </RoyalFrame>:itemArt(selected)}</View>
     {(rideFor(selected.sku)||selected.category==='ribbons')&&!playing&&<Button label={ui('تشغيل المؤثر')} onPress={()=>play(true)}/>}
     {owned?<Button disabled={busy} label={ui(equipped?'إزالة من مظهري':'استخدم في حسابي')}
      onPress={()=>run({op:'premiumEquip',sku:selected.sku,remove:equipped})}/>:
@@ -109,5 +115,6 @@ const styles=StyleSheet.create({
  play:{position:'absolute',left:7,top:6,borderRadius:20,padding:4,color:'white',backgroundColor:'#092121da'},
  shade:{flex:1,justifyContent:'center',alignItems:'center',backgroundColor:'#1026208c'},
  modal:{flexGrow:0,width:'90%',maxHeight:'89%',backgroundColor:'#fff8ec',borderRadius:16,borderColor:'#c4a35e',borderWidth:1},
- content:{padding:12,gap:8},preview:{height:170,alignItems:'center',justifyContent:'center',overflow:'hidden'}
+ content:{padding:12,gap:8},preview:{height:170,alignItems:'center',justifyContent:'center',overflow:'hidden'},
+ previewAvatar:{width:'100%',height:'100%'},initial:{color:'#fff',fontSize:27,fontWeight:'800'}
 });
