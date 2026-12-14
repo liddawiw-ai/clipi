@@ -1,18 +1,20 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {monitorMicrophone} from './microphone-recovery.mjs';
 
-export function useMicrophoneRecovery({participant,source,enabled,shouldPublish=enabled,canRestore=false}){
+export function useCaptureRecovery({participant,source,enabled,shouldPublish=enabled,canRestore=false,publish}){
  const [ready,setReady]=useState(false);
  const control=useRef(null);
  const permitted=useRef(shouldPublish);
+ const publishCapture=useRef(publish);
  permitted.current=shouldPublish;
+ publishCapture.current=publish;
  useEffect(()=>{
   setReady(false);
   if(!shouldPublish||!participant)return;
   const monitor=monitorMicrophone({
    participant,source,onReady:setReady,
    foreground:()=>permitted.current&&!document.hidden,
-   publish:()=>canRestore&&permitted.current?participant.setMicrophoneEnabled(true):undefined,
+   publish:()=>{if(canRestore&&permitted.current)return publishCapture.current?.();},
   });
   control.current=monitor;
   document.addEventListener('visibilitychange',monitor.refresh);

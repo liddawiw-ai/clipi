@@ -165,28 +165,30 @@ export async function checkRoomCapture(browser){
       assert.ok(lang==='ar'?tile.x+tile.width<=chat.x+1:chat.x+chat.width<=tile.x+1);
       assert.ok(await page.locator('.clipi-guest-tile video').count());
     }
-    await page.goto('https://capture.local/');
-    await page.evaluate(()=>{
-      window.connectionState='connected';
-      window.initialRoom={audio:true,canPublish:true,autoMic:true,promptMic:true};
-      window.simulateMic=true;
-      window.simulateStalledMic=true;
-      window.micChanges=[];
-      window.microphoneRestarts=0;
-    });
-    await page.addScriptTag({content:script});
-    await page.waitForFunction(()=>window.microphoneRestarts===1);
-    assert.deepEqual(await page.evaluate(()=>window.micChanges),[true]);
-    await page.locator('button[aria-pressed=false]').waitFor();
-    await page.evaluate(()=>window.suspendMicrophone());
-    await page.locator('button[aria-pressed=true]').waitFor();
-    assert.equal(await page.evaluate(()=>window.microphoneRestarts),1);
-    await page.evaluate(()=>{
-      window.testHidden=false;
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-    await page.waitForFunction(()=>window.microphoneRestarts===2);
-    await page.locator('button[aria-pressed=false]').waitFor();
+    for(const audio of [true,false]){
+      await page.goto('https://capture.local/');
+      await page.evaluate(audio=>{
+        window.connectionState='connected';
+        window.initialRoom={audio,canPublish:true,autoMic:true,promptMic:true};
+        window.simulateMic=true;
+        window.simulateStalledMic=true;
+        window.micChanges=[];
+        window.microphoneRestarts=0;
+      },audio);
+      await page.addScriptTag({content:script});
+      await page.waitForFunction(()=>window.microphoneRestarts===1);
+      assert.deepEqual(await page.evaluate(()=>window.micChanges),[true]);
+      await page.locator('button[aria-pressed=false]').waitFor();
+      await page.evaluate(()=>window.suspendMicrophone());
+      await page.locator('button[aria-pressed=true]').waitFor();
+      assert.equal(await page.evaluate(()=>window.microphoneRestarts),1);
+      await page.evaluate(()=>{
+        window.testHidden=false;
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await page.waitForFunction(()=>window.microphoneRestarts===2);
+      await page.locator('button[aria-pressed=false]').waitFor();
+    }
 
     // A new host can be waiting for LiveKit or for the room to become visible.
     await page.goto('https://capture.local/');

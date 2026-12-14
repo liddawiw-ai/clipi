@@ -2,7 +2,7 @@ import {VideoRoomPlayback} from './VideoSourceAudio';
 import React,{useEffect,useReducer} from 'react';
 import {AudioPresets,RoomEvent,Track,TrackEvent} from 'livekit-client';
 import {isFrontCamera} from './camera-facing.mjs';
-import {LiveKitRoom as BrowserRoom,RoomAudioRenderer,useAudioPlayback,useDataChannel,useRoomContext,VideoTrack as Video} from '@livekit/components-react';
+import {LiveKitRoom as BrowserRoom,RoomAudioRenderer,useAudioPlayback,useDataChannel,useLocalParticipant,useRoomContext,VideoTrack as Video} from '@livekit/components-react';
 export {useConnectionState,useLocalParticipant,useLocalParticipantPermissions,useParticipants,useTracks,isTrackReference} from '@livekit/components-react';
 export {ConnectionState,Track,createLocalVideoTrack} from 'livekit-client';
 const voiceOptions={
@@ -10,6 +10,7 @@ const voiceOptions={
   disconnectOnPageLeave:false,
   publishDefaults:{audioPreset:AudioPresets.speech,red:true,dtx:false},
 };
+const backgroundRoomOptions={disconnectOnPageLeave:false};
 export const AudioSession={startAudioSession:async()=>{},stopAudioSession:async()=>{}};
 
 export function GiftPacketListener({onPacket}){
@@ -17,9 +18,10 @@ export function GiftPacketListener({onPacket}){
   return null;
 }
 
-function RoomSpeaker({muted,sources,voice,backgroundListening}){
+function RoomSpeaker({muted,sources,voice,backgroundListening,keepConnected}){
   const room=useRoomContext();
   const {canPlayAudio,startAudio}=useAudioPlayback(room);
+  const {isMicrophoneEnabled}=useLocalParticipant();
   useEffect(()=>{
     if(!voice)return;
     const tuneMicrophone=(track,publication)=>{
@@ -40,15 +42,15 @@ function RoomSpeaker({muted,sources,voice,backgroundListening}){
     };
   },[room,voice]);
   useEffect(()=>{
-    if(muted||!backgroundListening)return;
+    const mode=keepConnected&&isMicrophoneEnabled?'play-and-record':!muted&&backgroundListening?'playback':null;
     const session=navigator.audioSession;
-    if(!session)return;
+    if(!session||!mode)return;
     const previousType=session.type;
-    session.type='playback';
+    try{session.type=mode;}catch{return;}
     return ()=>{
-      if(session.type==='playback')session.type=previousType;
+      if(session.type===mode)session.type=previousType;
     };
-  },[muted,backgroundListening]);
+  },[muted,backgroundListening,keepConnected,isMicrophoneEnabled]);
   useEffect(()=>{
     if(muted)return;
     let pending=false,queued=false,active=true,timer;
@@ -89,8 +91,11 @@ function RoomSpeaker({muted,sources,voice,backgroundListening}){
   },[canPlayAudio,muted,startAudio]);
   return sources?<VideoRoomPlayback muted={muted} sources={sources}/>:<RoomAudioRenderer muted={muted}/>;
 }
-export function LiveKitRoom({children,speakerMuted,mutedSources,voice=false,backgroundListening=false,renderAudio=true,...props}){
- return <BrowserRoom options={voice?voiceOptions:undefined} {...props}>{renderAudio&&<RoomSpeaker muted={speakerMuted} sources={mutedSources} voice={voice} backgroundListening={backgroundListening}/>}{children}</BrowserRoom>;
+export function LiveKitRoom({children,speakerMuted,mutedSources,voice=false,backgroundListening=false,keepConnected=false,renderAudio=true,...props}){
+ return <BrowserRoom options={voice?voiceOptions:keepConnected?backgroundRoomOptions:undefined} {...props}>
+  {renderAudio&&<RoomSpeaker muted={speakerMuted} sources={mutedSources} voice={voice} backgroundListening={backgroundListening} keepConnected={keepConnected}/>}
+  {children}
+ </BrowserRoom>;
 }
 export function VideoTrack({trackRef}){
  const [,refreshVideo]=useReducer(value=>value+1,0);
