@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {AppState,Image,StyleSheet,View,Text,TouchableOpacity} from 'react-native';
+import {Alert,AppState,Image,Pressable,StyleSheet,View,Text,TouchableOpacity} from 'react-native';
 
 import {ui} from './interface-language.mjs';
 const selective={autoSubscribe:false};
@@ -32,10 +32,11 @@ function OpponentTracks({uid,name,muted,runtime}){
  },[micPub,muted]);
  return camera&&cameraPub.track&&!cameraPub.isMuted?<VideoTrack trackRef={camera} style={StyleSheet.absoluteFillObject}/>:<PkCameraOff name={name}/>;
 }
-export function PkOpponent({pk,request,roomId,session,blocked,speakerMuted,runtime}){
+export function PkOpponent({pk,request,roomId,session,blocked,speakerMuted,runtime,onVisit}){
  const {LiveKitRoom}=runtime;
  const [credentials,setCredentials]=useState(null),[failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
  const other=pk.fromRoom===roomId?pk.toUid:pk.fromUid;
+ const otherRoom=pk.fromRoom===roomId?pk.toRoom:pk.fromRoom;
  const name=pk.fromRoom===roomId?pk.secondName:pk.firstName;
  const hidden=blocked.includes(other);
  const retry=()=>{setFailed(false);setCredentials(null);setAttempt(n=>n+1);};
@@ -53,7 +54,15 @@ export function PkOpponent({pk,request,roomId,session,blocked,speakerMuted,runti
  },[failed,hidden,attempt]);
  if(hidden||failed||!credentials)return <View style={{flex:1,backgroundColor:'#182d32',justifyContent:'center'}}><Text style={{color:'#fff',textAlign:'center'}}>{hidden?ui('غير متاح'):failed?ui('تعذّر الاتصال'):ui('يتم الاتصال')}</Text>
   {failed&&!hidden&&<TouchableOpacity accessibilityRole="button" onPress={retry}><Text style={{color:'#fff',textAlign:'center',padding:10}}>{ui('إعادة الاتصال')}</Text></TouchableOpacity>}</View>;
- return <View style={styles.pane}><LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} connectOptions={selective} speakerMuted={speakerMuted} onError={()=>setFailed(true)} onDisconnected={()=>setFailed(true)}><OpponentTracks runtime={runtime} uid={credentials.uid} name={name} muted={speakerMuted}/></LiveKitRoom></View>;
+ return <View style={styles.pane}>
+  <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} connectOptions={selective} speakerMuted={speakerMuted} onError={()=>setFailed(true)} onDisconnected={()=>setFailed(true)}>
+   <OpponentTracks runtime={runtime} uid={credentials.uid} name={name} muted={speakerMuted}/>
+  </LiveKitRoom>
+  <Pressable accessibilityRole="button" accessibilityLabel={ui('زيارة بث المضيف')} testID="pk-opponent-video"
+    style={StyleSheet.absoluteFillObject} onPress={()=>Alert.alert(name||ui('المضيف'),'',[
+      {text:ui('إلغاء'),style:'cancel'}, {text:ui('زيارة'),onPress:()=>onVisit(otherRoom)},
+    ])}/>
+ </View>;
 }
 export function useActivePk(pk){
  const [ended,setEnded]=useState(null);
@@ -80,20 +89,24 @@ export function PkScore({pk,roomId}){
  const previousLeft=fromLeft?previous?.first:previous?.second;
  const previousRight=fromLeft?previous?.second:previous?.first;
  const result=previous&&remaining>pk.roundDuration-9;
- const left=a+b?100*a/(a+b):50;
- return <View testID="pk-score" pointerEvents="none" style={{backgroundColor:'#151d2e',padding:5,direction:'ltr'}}>
-  <View style={{height:6,backgroundColor:'#dc3459'}}><View style={{width:left+'%',height:6,backgroundColor:'#2587ec'}}/></View>
-  <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
-  <Text numberOfLines={1} style={{flex:1,color:'#8dcaff'}}>{first} · {a}</Text>
-  <Text style={{color:'white'}}>PK{pk.round>0&&' '+pk.round} · {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</Text>
-  <Text numberOfLines={1} style={{flex:1,color:'#ff9ca7',textAlign:'right'}}>{b} · {second}</Text></View>
+ return <View testID="pk-score" pointerEvents="none" style={styles.score}>
+  <View style={styles.scoreRow}>
+  <Text numberOfLines={1} style={[styles.scoreHost,styles.scoreFirst]}>{first} · {a}</Text>
+  <Text style={styles.scoreTime}>PK{pk.round>0&&' '+pk.round} · {Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')}</Text>
+  <Text numberOfLines={1} style={[styles.scoreHost,styles.scoreSecond]}>{b} · {second}</Text></View>
   {result&&<Text accessibilityLiveRegion="polite" style={{color:'white',textAlign:'center'}}>{ui('نتيجة الجولة')} {previous.round} · {previousLeft} / {previousRight}</Text>}
  </View>;
 }
 const styles=StyleSheet.create({
  stage:{position:'absolute',top:0,left:0,right:0,flexDirection:'row',direction:'ltr',overflow:'hidden'},
  pane:{flex:1,minWidth:0,overflow:'hidden'},
- divider:{borderLeftWidth:StyleSheet.hairlineWidth,borderLeftColor:'#ffffff55',backgroundColor:'#182d32'},
+ divider:{backgroundColor:'#182d32'},
+ score:{backgroundColor:'#151d2e',padding:6,direction:'ltr'},
+ scoreRow:{flexDirection:'row',alignItems:'center',gap:6},
+ scoreHost:{flex:1,minWidth:0,paddingVertical:4,paddingHorizontal:7,borderRadius:8,fontWeight:'700'},
+ scoreFirst:{color:'#daf7f0',backgroundColor:'#26594f'},
+ scoreSecond:{color:'#ffe0e8',backgroundColor:'#673548',textAlign:'right'},
+ scoreTime:{color:'#fff',fontWeight:'700'},
  cameraOff:{...StyleSheet.absoluteFillObject,backgroundColor:'#162636',alignItems:'center',justifyContent:'center',paddingHorizontal:8,gap:6},
  portrait:{width:48,height:48,borderRadius:24},
  cameraName:{color:'#fff',fontWeight:'700',textAlign:'center'},

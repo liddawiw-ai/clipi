@@ -120,7 +120,7 @@ export default function PkChallenges({act,uid,open,onClose,invitationCount,activ
  </View>;
 }
 const styles=StyleSheet.create({
- panel:{position:'absolute',backgroundColor:'#F7F9F4',padding:8,borderRadius:14,borderWidth:1,borderColor:'#b3c8bf'},
+ panel:{position:'absolute',backgroundColor:'#fff',padding:10,borderRadius:15,borderWidth:1,borderColor:'#d9e4e0',elevation:6},
  heading:{flexDirection:'row',alignItems:'center',gap:4},
  tool:{width:36,height:36,borderRadius:8,alignItems:'center',justifyContent:'center',backgroundColor:'#e9f2ee'},
  selectedTool:{backgroundColor:'#afd5c7'},

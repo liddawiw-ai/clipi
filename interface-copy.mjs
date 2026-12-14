@@ -1,5 +1,9 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "أنهِ اتصال الجيست قبل بدء PK": "End the guest call before starting PK",
+  "زيارة": "Visit",
+  "زيارة بث المضيف": "Visit the host’s live room",
+  "طلبات الجيست غير متاحة أثناء PK": "Guest requests are unavailable during PK",
   "متجر كليبي": "Clipi Store",
   "الإطارات": "Frames",
   "السيارات": "Cars",

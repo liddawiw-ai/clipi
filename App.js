@@ -1084,7 +1084,7 @@ const mediaStyles=StyleSheet.create({
 
 const RoomHeader=Platform.OS==='ios'?SafeAreaView:View;
 
-function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHostProfile,userId,username,avatar,equipped,diamonds,onBet,onCredit,onExit,onMinimize,onWallet,onShop,minimized,visitingProfile}){
+function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHostProfile,onVisitLive,userId,username,avatar,equipped,diamonds,onBet,onCredit,onExit,onMinimize,onWallet,onShop,minimized,visitingProfile}){
   useEffect(()=>()=>room.startup?.close(),[room.startup]);
   const [gamePanel,setGamePanel]=useState(null);
   const [micBottom,setMicBottom]=useState(0);
@@ -1229,7 +1229,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const self=people.find(p=>p.uid===userId);
   const onStage=audio?audioSlot(self,room.ownerUid)!==null:(self?.seat??0)>0;
   const isGuest=onStage&&!self?.muted;
-  const videoCanPublish=isHost?(self?.seat??0)>=0:isGuest;
+  const videoCanPublish=isHost?(self?.seat??0)>=0:!pk&&isGuest;
   const audioCanPublish=onStage&&!self?.muted;
   useStartInvites(!!(inviteFriends&&isHost&&(mediaControls?.micOn||mediaControls?.cameraOn)),membership.act);
   const micFree=membership.state?.micFree===true;
@@ -1498,6 +1498,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const [guestMedia,setGuestMedia]=useState(null);
   useEffect(()=>{if(!requested&&!onStage)setGuestMedia(null);},[requested,onStage]);
   function stagePanel(){
+    if(pk)return null;
     if(!isHost)return <Small title={appText(onStage?'إنهاء الاتصال':requested?'إلغاء الاتصال':'اتصال بالمضيف')} onPress={()=>{
       if(onStage||requested){void act(onStage?'stepDown':'cancel');return}
       function call(callMode){
@@ -1624,14 +1625,14 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           <WindowControl icon={['themes','filter','people','guest','bans','friends','admins'].includes(roomMenu)?'‹':'×'} label={['themes','filter','people','guest','bans','friends','admins'].includes(roomMenu)?appText("رجوع"):appText("إغلاق")} onPress={goBackFromRoomMenu}/>
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.roomMenuItems}>
-          {roomMenu==='callRequests'?<>
+          {roomMenu==='callRequests'&&pk?<Text style={S.muted}>{appText('طلبات الجيست غير متاحة أثناء PK')}</Text>:roomMenu==='callRequests'?<>
             {(!canApprove||!requests.length)&&<Text style={S.muted}>{appText('لا توجد طلبات اتصال')}</Text>}
             {canApprove&&requests.map(item=><View key={item.uid} style={S.seatRequest}>
               <Text numberOfLines={2} style={[S.white,{flex:1}]}>{item.name}{item.callMode?' · '+appText(item.callMode==='video'?'صوت وكاميرا':'صوت فقط'):''}</Text>
               <Small title={appText('قبول')} onPress={()=>act('approve',{uid:item.uid})}/>
               <Small title={appText('رفض')} onPress={()=>act('reject',{uid:item.uid})}/>
             </View>)}
-          </>:roomMenu==='guest'&&!audio&&isHost?<View>
+          </>:roomMenu==='guest'&&!audio&&!pk&&isHost?<View>
             {managedGuest&&<Text style={S.white}>{managedGuest.name}</Text>}
             {videoGuestActions(managedGuest).map(option=><RoomOption key={option.text} title={option.text} disabled={guestActionPending} onPress={option.onPress}/>)}
             {!managedGuest&&<Text style={S.white}>{appText('المشارك غير متاح')}</Text>}
@@ -1650,7 +1651,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
                 {audio&&canManageRoomPresence(p)&&<><Small plain title={p.muted?appText('إلغاء الكتم'):appText('كتم')} onPress={()=>act(p.muted?'unmute':'mute',{uid:p.uid})}/>
                   {(p.uid===room.ownerUid?p.seat>=0:p.seat>0)&&<Small plain title={appText('إنزال')} onPress={()=>act('demote',{uid:p.uid})}/>}
                   <Small plain title={appText('طرد')} onPress={()=>act('eject',{uid:p.uid})}/></>}
-                {!audio&&p.seat>0&&p.uid!==room.ownerUid&&isHost&&<Small plain title={appText('إدارة الضيف')} onPress={()=>openGuestControls(p)}/>}
+                {!audio&&!pk&&p.seat>0&&p.uid!==room.ownerUid&&isHost&&<Small plain title={appText('إدارة الضيف')} onPress={()=>openGuestControls(p)}/>}
                 {videoRoomActions(p).map(option=><Small key={option.text} plain title={option.text} onPress={option.onPress}/>)}
                 {!blocked.includes(p.uid)&&<Small plain title={appText('حظر المستخدم')} onPress={()=>blockUser(p.uid)}/>}</View>}
             </View>)}
@@ -1689,7 +1690,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
             <RoomOption title={chatVisible?appText('إخفاء الدردشة'):appText('إظهار الدردشة')} onPress={()=>{setChatVisible(v=>!v);closeRoomMenu()}}/>
             {audio&&minimizeOption}
             {audio&&canApprove&&<RoomOption title={(stagePanelVisible?appText('إخفاء طلبات المقاعد'):appText('طلبات المقاعد'))+' ('+requests.length+')'} onPress={()=>{closeRoomMenu();setStagePanelVisible(value=>!value)}}/>}
-            {!audio&&canApprove&&<RoomOption title={appText('طلبات الاتصال')+' · '+requests.length} onPress={()=>setRoomMenu('callRequests')}/>}
+            {!audio&&!pk&&canApprove&&<RoomOption title={appText('طلبات الاتصال')+' · '+requests.length} onPress={()=>setRoomMenu('callRequests')}/>}
             {canApprove&&<RoomOption title={appText(membership.state?.shield?'إيقاف وضع الحماية':'تفعيل وضع الحماية')} disabled={roomActionPending}
               onPress={()=>updateRoomSettings({shield:!membership.state?.shield})}/>}
             {canApprove&&<>
@@ -1759,7 +1760,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {!audio&&<PkVideoStage split={pkSplit} height={pkVideoHeight}
       primary={<RoomMedia onGiftPacket={onGiftPacket} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} guestMedia={isHost?null:guestMedia??{mic:true,camera:self?.callMode!=='audio'}} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} mediaRevision={!!self?.muted} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}
         pkHost={pkSplit?{name:displayHostName,avatar:hostPhoto}:null}/>}
-      opponent={pkSplit?<PkOpponent key={pk.id} runtime={loadRoomMediaRuntime()} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted}/>:null}/>}
+      opponent={pkSplit?<PkOpponent key={pk.id} runtime={loadRoomMediaRuntime()} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted} onVisit={onVisitLive}/>:null}/>}
     <Modal visible={!!(report||messageMenu)&&!minimized} transparent animationType="fade"
       onRequestClose={()=>{setReport(null);setMessageMenu(null)}}>
       <View style={S.roomMenuOverlay}><View style={S.roomMenuPanel}>
@@ -1809,7 +1810,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       {!minimized&&!officialHelp&&<RoomHostCard textStyle={headerOnImage&&S.onVideo} hostName={displayHostName} portrait={hostPhoto} frame={people.find(person=>person.uid===room.ownerUid)?.premiumFrame} total={hostSummary.roomTotal}
           locale={locale} act={membership.act} lastGiftId={lastGiftId}
           onProfile={()=>offerProfileVisit({uid:room.ownerUid,name:hostSummary.profileName||room.ownerName||room.host,avatar:hostPhoto})}/>}
-      {!audio&&!minimized&&activeVideoGuest&&!blocked.includes(activeVideoGuest.uid)&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={appText('زيارة الحساب')+' · '+activeVideoGuest.name}
+      {!audio&&!pk&&!minimized&&activeVideoGuest&&!blocked.includes(activeVideoGuest.uid)&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={appText('زيارة الحساب')+' · '+activeVideoGuest.name}
         style={{alignSelf:'flex-end',flexDirection:'row',alignItems:'center',gap:6,padding:5,backgroundColor:'#102a2de0',borderRadius:14}}
         onPress={()=>offerProfileVisit(activeVideoGuest)}>
         {activeVideoGuest.avatar?.startsWith('data:image/')?<Image source={{uri:activeVideoGuest.avatar}} style={{width:25,height:25,borderRadius:13}}/>:<Text style={S.white}>{activeVideoGuest.avatar||'👤'}</Text>}
@@ -1861,11 +1862,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       narrow={!audio&&Object.keys(guests).length>0} onModerate={moderateMessage}/>
     <View style={[S.roomBottom,!audio&&S.videoChrome]}>
       {!keyboardOn&&!minimized&&<View style={S.roomQuickLinks}>
-        {!audio&&canApprove&&requests.length>0&&<Small title={appText('طلبات الاتصال')+' · '+requests.length} onPress={()=>setRoomMenu('callRequests')}/>}
+        {!audio&&!pk&&canApprove&&requests.length>0&&<Small title={appText('طلبات الاتصال')+' · '+requests.length} onPress={()=>setRoomMenu('callRequests')}/>}
         <Small plain title={appText('شروط الخدمة')} onPress={()=>setRoomMenu('terms')}/>
         <Small plain title={appText('سياسة الخصوصية')} onPress={()=>setRoomMenu('privacy')}/>
       </View>}
-      {!audio&&!keyboardOn&&!minimized&&<View style={S.roomSeatAction}>
+      {!audio&&!pk&&!keyboardOn&&!minimized&&<View style={S.roomSeatAction}>
         {isHost&&activeVideoGuest?<Small title={appText('إدارة الضيف')} onPress={()=>openGuestControls(activeVideoGuest)}/>:stagePanel()}
       </View>}
       <View style={S.roomDock}>
@@ -1892,7 +1893,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         </RoomAction>}
         {!audio&&isHost&&(!keyboardOn||pkOpen)&&<View ref={pkAnchor} collapsable={false}><RoomAction testID="pk-dock-button" label={pkRequests?appText('طلبات تحدي PK')+' · '+pkRequests:'PK'}
           active={pkOpen||!!pk} expanded={pkOpen} onPress={()=>pkOpen?closePkPanel():setPkOpen(true)}>
-          <Text style={S.pkDockGlyph}>PK</Text>
+          <Text style={[S.pkDockGlyph,(pkOpen||pk)&&S.pkDockGlyphActive]}>PK</Text>
           {pkRequests>0&&<View style={S.pkDockBadge}><Text style={S.pkDockCount}>{pkRequests}</Text></View>}
         </RoomAction></View>}
         <RoomAction icon="🎁" label={appText("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
@@ -3042,19 +3043,21 @@ export default function App(){
     if(own || uid===user.uid){go('profile');return;}
     setShortAuthor({uid,name:authorName,avatar:authorAvatar});go('shortAuthor',true);
   }
-  const shortPlayerProps={onAuthor:openShortAccount,translate:appText,liveRooms:rooms.filter(r=>!blockedUsers.includes(r.ownerUid)),onVisitLive:async room=>{
+  async function visitLiveRoom(roomId){
     const uid=user?.uid;
     if(!uid)return;
-    if(activeRoom?.id===room.id){setMini(false);return}
+    if(activeRoom?.id===roomId){setMini(false);return}
     if(activeRoom?.ownerUid===uid){Alert.alert(appText('أنهِ بثك الحالي قبل الانضمام إلى غرفة أخرى.'));return}
-    if(room.id===helpRoom.id){enterRoom(helpRoom);return;}
+    if(roomId===helpRoom.id){enterRoom(helpRoom);return;}
     try{
-      const snap=await firestore().collection('rooms').doc(room.id).get();
+      const snap=await firestore().collection('rooms').doc(roomId).get();
       if(auth().currentUser?.uid!==uid)return;
-      if(!snap.exists||snap.data()?.status!=='open'){Alert.alert(appText('انتهى البث'));return}
-      enterRoom({...snap.data(),id:room.id});
+      if(!snap.exists||snap.data()?.status!=='open'||blockedUsers.includes(snap.data()?.ownerUid)){Alert.alert(appText('انتهى البث'));return}
+      enterRoom({...snap.data(),id:roomId});
     }catch(e){Alert.alert(appText('تعذر الاتصال'),uiError(e))}
-  },
+  }
+  const shortPlayerProps={onAuthor:openShortAccount,translate:appText,liveRooms:rooms.filter(r=>!blockedUsers.includes(r.ownerUid)),
+    onVisitLive:room=>visitLiveRoom(room.id),
     onHiddenClip:id=>setInitialShort(current=>current===id?null:current),
     followRevision,onFollowChange,followLabels:menu,
     viewer:{uid:user?.uid,name:name||user?.displayName||'مستخدم كليبي',avatar},
@@ -3552,7 +3555,7 @@ export default function App(){
       {loginLanguages&&(page==='login'||page==='verify')&&<LoginLanguageSheet locale={locale} menu={menu} fieldRef={languageField} space={languageSpace} setSpace={setLanguageSpace}
         onClose={()=>setLoginLanguages(false)} onSelect={selectLanguage}/>}
       <PolicyModal page={policy} endpoint={MEDIA_ENDPOINT} onClose={()=>setPolicy(null)}/>
-      {activeRoom?.id&&user?.uid&&<View style={mini?{position:'absolute',width:1,height:1,overflow:'hidden',opacity:0,pointerEvents:'none'}:StyleSheet.absoluteFillObject}><RoomFailureBoundary key={activeRoom.id} label={appText("الغرفة")} onExit={()=>{setActiveRoom(null);setMini(false)}}><Room key={activeRoom.id} helpCoverImage={helpCoverImage} onHelpCoverChange={setHelpCover} inviteFriends={inviteRoomId===activeRoom.id} room={activeRoom} onHostProfile={openHostProfile} visitingProfile={mini&&!!roomProfileUid} locale={locale} userId={user.uid} username={name||'مستخدم'} avatar={avatar} equipped={equipped} diamonds={available} onShop={()=>{setMini(true);go('diamondShop')}} onWallet={()=>{setMini(true);go('wallet')}} onBet={spend}
+      {activeRoom?.id&&user?.uid&&<View style={mini?{position:'absolute',width:1,height:1,overflow:'hidden',opacity:0,pointerEvents:'none'}:StyleSheet.absoluteFillObject}><RoomFailureBoundary key={activeRoom.id} label={appText("الغرفة")} onExit={()=>{setActiveRoom(null);setMini(false)}}><Room key={activeRoom.id} helpCoverImage={helpCoverImage} onHelpCoverChange={setHelpCover} inviteFriends={inviteRoomId===activeRoom.id} room={activeRoom} onHostProfile={openHostProfile} onVisitLive={visitLiveRoom} visitingProfile={mini&&!!roomProfileUid} locale={locale} userId={user.uid} username={name||'مستخدم'} avatar={avatar} equipped={equipped} diamonds={available} onShop={()=>{setMini(true);go('diamondShop')}} onWallet={()=>{setMini(true);go('wallet')}} onBet={spend}
         onCredit={prize=>{if(auth().currentUser?.uid===user.uid)setBalance({...walletRef.current,welcome:walletRef.current.welcome+prize});}} minimized={mini} onMinimize={()=>setMini(true)} onExit={()=>{setActiveRoom(null);setMini(false)}}/></RoomFailureBoundary></View>}
       {user?.uid&&<InviteInbox key={user.uid} roomId={activeRoom?.id} locale={locale} blocked={blockedUsers} request={mediaRequest} onJoin={async id=>{
         if(activeRoom?.ownerUid===user.uid)throw Error(locale==='ar'?appText('أنهِ بثك الحالي قبل الانضمام إلى غرفة أخرى.'):appText('End your current broadcast before joining another room.'));
@@ -3625,7 +3628,8 @@ const S=StyleSheet.create({
   micCaption:{color:'#123747',backgroundColor:'#F4FDFF',borderRadius:6,overflow:'hidden',paddingHorizontal:4},
   hostSeatName:{fontWeight:'900',color:theme.ink,marginTop:2,fontSize:15},
   videoChrome:{backgroundColor:theme.glass},
-  pkDockGlyph:{color:theme.accent,fontWeight:'800',fontSize:18},
+  pkDockGlyph:{color:theme.accent,fontWeight:'900',fontSize:15,paddingHorizontal:8,paddingVertical:4,borderRadius:8,overflow:'hidden',backgroundColor:theme.mint},
+  pkDockGlyphActive:{color:theme.paper,backgroundColor:theme.accent},
   pkDockBadge:{position:'absolute',top:1,end:0,minWidth:16,height:16,paddingHorizontal:3,alignItems:'center',justifyContent:'center',borderRadius:8,backgroundColor:'#a32232'},
   pkDockCount:{color:'#fff',fontSize:10,fontWeight:'800'},
   roomTop:{direction:'ltr',flexDirection:'row',alignItems:'flex-start',gap:4,paddingHorizontal:8,paddingTop:Platform.OS==='android'?(StatusBar.currentHeight||0):0,paddingBottom:3,backgroundColor:'transparent'},
