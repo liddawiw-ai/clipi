@@ -410,6 +410,24 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     await act(host,'pkEnd',{id:invitation.id});
     assert.equal((await act(viewer,'poll')).pk.state,'finished');
   });
+  await t.test('Pi video rooms keep guest calls and PK mutually exclusive',async()=>{
+    const left='guest-pk-left',right='guest-pk-right',guest='guest-pk-viewer';
+    const act=(room,uid,op,extra={})=>call(uid,op,extra,'/room-control',room,room,'video',{network:'mainnet'});
+    await act(left,left,'join');
+    await act(right,right,'join');
+    await act(left,guest,'join');
+    await act(left,guest,'request',{callMode:'video'});
+    assert.equal((await act(left,left,'approve',{uid:guest})).status,200);
+    const invitation=(await act(left,left,'pkInvite',{targetRoom:right})).challenge;
+    assert.equal((await act(right,right,'pkAccept',{id:invitation.id})).status,409);
+    await act(left,guest,'stepDown');
+    await act(left,guest,'request',{callMode:'audio'});
+    assert.equal((await act(right,right,'pkAccept',{id:invitation.id})).status,200);
+    assert.equal((await act(left,left,'approve',{uid:guest})).status,409);
+    assert.equal((await act(left,guest,'request',{callMode:'video'})).status,409);
+    await act(right,right,'pkEnd',{id:invitation.id});
+    assert.equal((await act(left,left,'approve',{uid:guest})).status,200);
+  });
   await t.test('new hosts play another PK round on the same connection',async()=>{
     const q=await roomStore(db);
     const left='series-left',right='series-right';

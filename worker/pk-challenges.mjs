@@ -101,10 +101,16 @@ export async function pkOperation({q,input,room,user,host,type,now,json,mobile,p
      input.targetRoom||'',room,user,now-90,now,user,user,user).run();
   if(!inserted.meta.changes)return json({error:'A PK request is already pending or active'},409);
  }else if(op==='pkAccept'||op==='pkReject'){
+  const accepting=op==='pkAccept';
+  const guestGuard=accepting&&!mobile?` AND NOT EXISTS(SELECT 1 FROM room_member guest
+   WHERE ((guest.room=pk_challenge.fromRoom AND guest.uid<>pk_challenge.fromUid)
+       OR (guest.room=pk_challenge.toRoom AND guest.uid<>pk_challenge.toUid))
+     AND guest.banned=0 AND guest.seat>0 AND guest.seen>=?)`:'';
   const updated=await q(`UPDATE pk_challenge SET state=?,started=?,expires=CASE WHEN ?='active' THEN CASE WHEN ? AND EXISTS(
   SELECT 1 FROM pk_series_client client JOIN room_member member
   ON member.room=client.room AND member.uid=client.uid AND member.visit=client.visit
-  WHERE client.room=fromRoom AND client.uid=fromUid) THEN ? ELSE ? END ELSE expires END WHERE id=? AND toRoom=? AND toUid=? AND state='pending' AND expires>? AND EXISTS(SELECT 1 FROM room_member m WHERE m.room=fromRoom AND m.uid=fromUid AND m.seen>=? AND m.banned=0 AND m.seat>=0)`,op==='pkAccept'?'active':'rejected',op==='pkAccept'?now:null,op==='pkAccept'?'active':'rejected',Number(input.series===true),seriesExpiry,now+roundLength,String(input.id||''),room,user,now,now-90).run();
+  WHERE client.room=fromRoom AND client.uid=fromUid) THEN ? ELSE ? END ELSE expires END WHERE id=? AND toRoom=? AND toUid=? AND state='pending' AND expires>? AND EXISTS(SELECT 1 FROM room_member m WHERE m.room=fromRoom AND m.uid=fromUid AND m.seen>=? AND m.banned=0 AND m.seat>=0)`+guestGuard,
+   accepting?'active':'rejected',accepting?now:null,accepting?'active':'rejected',Number(input.series===true),seriesExpiry,now+roundLength,String(input.id||''),room,user,now,now-90,...(guestGuard?[now-90]:[])).run();
   if(!updated.meta.changes)return json({error:'PK invitation is no longer available'},409);
  }else if(op==='pkEnd'){
   const updated=await q("UPDATE pk_challenge SET state=CASE WHEN state='pending' THEN 'cancelled' ELSE 'finished' END,expires=MIN(expires,?) WHERE id=? AND ((fromRoom=? AND fromUid=?) OR (toRoom=? AND toUid=?)) AND state IN ('pending','active') AND (?=0 OR state='pending')",now,String(input.id||''),room,user,room,user,Number(input.pendingOnly===true)).run();

@@ -17,9 +17,28 @@ export function GiftPacketListener({onPacket}){
   return null;
 }
 
-function RoomSpeaker({muted,sources,backgroundListening}){
+function RoomSpeaker({muted,sources,voice,backgroundListening}){
   const room=useRoomContext();
   const {canPlayAudio,startAudio}=useAudioPlayback(room);
+  useEffect(()=>{
+    if(!voice)return;
+    const tuneMicrophone=(track,publication)=>{
+      if(publication.source!==Track.Source.Microphone||!track?.receiver)return;
+      if('jitterBufferTarget' in track.receiver)track.receiver.jitterBufferTarget=80;
+      else if('playoutDelayHint' in track.receiver)track.setPlayoutDelay(0.08);
+    };
+    const tuneSubscribed=()=>{
+      for(const participant of room.remoteParticipants.values()){
+        const publication=participant.getTrackPublication(Track.Source.Microphone);
+        if(publication)tuneMicrophone(publication.track,publication);
+      }
+    };
+    tuneSubscribed();
+    room.on(RoomEvent.TrackSubscribed,tuneMicrophone).on(RoomEvent.Reconnected,tuneSubscribed);
+    return ()=>{
+      room.off(RoomEvent.TrackSubscribed,tuneMicrophone).off(RoomEvent.Reconnected,tuneSubscribed);
+    };
+  },[room,voice]);
   useEffect(()=>{
     if(muted||!backgroundListening)return;
     const session=navigator.audioSession;
@@ -71,7 +90,7 @@ function RoomSpeaker({muted,sources,backgroundListening}){
   return sources?<VideoRoomPlayback muted={muted} sources={sources}/>:<RoomAudioRenderer muted={muted}/>;
 }
 export function LiveKitRoom({children,speakerMuted,mutedSources,voice=false,backgroundListening=false,renderAudio=true,...props}){
- return <BrowserRoom options={voice?voiceOptions:undefined} {...props}>{renderAudio&&<RoomSpeaker muted={speakerMuted} sources={mutedSources} backgroundListening={backgroundListening}/>}{children}</BrowserRoom>;
+ return <BrowserRoom options={voice?voiceOptions:undefined} {...props}>{renderAudio&&<RoomSpeaker muted={speakerMuted} sources={mutedSources} voice={voice} backgroundListening={backgroundListening}/>}{children}</BrowserRoom>;
 }
 export function VideoTrack({trackRef}){
  const [,refreshVideo]=useReducer(value=>value+1,0);

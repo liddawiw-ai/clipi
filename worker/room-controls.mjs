@@ -509,10 +509,14 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     }
   }
   const capacity=type==='audio'?8:1;
+  const pkGuestGuard=type==='video'&&!mobile?` AND NOT EXISTS(
+    SELECT 1 FROM pk_challenge WHERE state='active' AND expires>?
+      AND (fromRoom=room_member.room OR toRoom=room_member.room))`:'';
+  const pkGuestArgs=pkGuestGuard?[now]:[];
   const claim=(uid,condition,slot=null)=>q(`WITH RECURSIVE slots(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM slots WHERE n<?),
     available AS (SELECT MIN(n) AS n FROM slots WHERE (? IS NULL OR n=?) AND NOT EXISTS(SELECT 1 FROM room_lock WHERE room=? AND slot=n)
     AND NOT EXISTS(SELECT 1 FROM room_member WHERE room=? AND seat=n AND seen>=?))
-    UPDATE room_member SET seat=(SELECT n FROM available),waiting=0 WHERE room=? AND uid=? AND banned=0 AND seen>=? AND seat=0 AND (SELECT n FROM available) IS NOT NULL AND `+condition,capacity,slot,slot,room,room,cutoff,room,uid,cutoff);
+    UPDATE room_member SET seat=(SELECT n FROM available),waiting=0 WHERE room=? AND uid=? AND banned=0 AND seen>=? AND seat=0 AND (SELECT n FROM available) IS NOT NULL AND `+condition+pkGuestGuard,capacity,slot,slot,room,room,cutoff,room,uid,cutoff,...pkGuestArgs);
   if(op==='request'&&!host){
     const slot=input.slot;
     const call=input.callMode===undefined?null:callWaiting(input.callMode);
@@ -520,7 +524,9 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(call&&await q('SELECT 1 FROM room_member WHERE room=? AND uid<>? AND seat>0 AND banned=0 AND seen>=?',room,user,cutoff).first())return json({error:'مقعد الضيف مشغول'},409);
     if(slot!==undefined&&(type!=='audio'||!Number.isInteger(slot)||slot<0||slot>capacity))return json({error:'المقعد غير صالح'},400);
     if(slot!==undefined&&slot>0&&!input.permissionOnly)await claim(user,'NOT EXISTS(SELECT 1 FROM room_policy p WHERE p.room=room_member.room AND locked=1) AND NOT EXISTS(SELECT 1 FROM room_mic_mode f WHERE f.room=room_member.room AND f.free=0)',slot).run();
-    await q('UPDATE room_member SET waiting=? WHERE room=? AND uid=? AND seat=0',call??(input.permissionOnly===true&&slot!==undefined?slot+2:1),room,user).run();
+    const queued=await q('UPDATE room_member SET waiting=? WHERE room=? AND uid=? AND seat=0'+pkGuestGuard,
+      call??(input.permissionOnly===true&&slot!==undefined?slot+2:1),room,user,...pkGuestArgs).run();
+    if(pkGuestGuard&&!queued.meta.changes&&member.seat===0)return json({error:'طلبات الجيست غير متاحة أثناء PK'},409);
   }
   if(op==='cancel')await q('UPDATE room_member SET waiting=0 WHERE room=? AND uid=?',room,user).run();
   if(['videoGuestControl','videoGuestEnd','videoCommentMute'].includes(op)){
