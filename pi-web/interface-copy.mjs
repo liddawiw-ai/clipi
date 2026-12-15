@@ -2,6 +2,18 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "أضف سلعتك": "List your item",
+  "اسم السلعة": "Item name",
+  "بلد السلعة": "Item country",
+  "طريقة التوصيل": "Delivery method",
+  "اختر طريقة التوصيل": "Choose a delivery method",
+  "استلام شخصي": "In-person pickup",
+  "شحن داخل البلد": "Domestic shipping",
+  "شحن دولي": "International shipping",
+  "شحن محلي أو استلام شخصي": "Domestic shipping or in-person pickup",
+  "اتفق مع البائع على التوصيل": "Arrange delivery with the seller",
+  "الدفع عبر الوسيط غير متاح حاليًا.": "Payment through an intermediary is currently unavailable.",
+  "أدخل بلد السلعة واختر طريقة التوصيل": "Enter the item country and choose a delivery method",
   "السعر المعلن": "Listed price",
   "اسم المشتري": "Buyer’s name",
   "آي دي كليبي": "Clipi ID",

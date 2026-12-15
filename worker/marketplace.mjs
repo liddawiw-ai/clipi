@@ -6,7 +6,7 @@ export const marketplaceSchema=[
   `CREATE TABLE IF NOT EXISTS market_product (
     id TEXT PRIMARY KEY, seller TEXT NOT NULL, seller_name TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL,
     city TEXT NOT NULL, price INTEGER NOT NULL, photo TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0,
-    created INTEGER NOT NULL DEFAULT(unixepoch())
+    created INTEGER NOT NULL DEFAULT(unixepoch()), country TEXT, delivery TEXT
   )`,
   'CREATE INDEX IF NOT EXISTS market_seller_products ON market_product(seller,hidden,created DESC)',
   'CREATE INDEX IF NOT EXISTS market_visible_products ON market_product(hidden,created DESC)',
@@ -21,16 +21,25 @@ export const marketplaceSchema=[
   'CREATE INDEX IF NOT EXISTS market_buyer_orders ON market_order(buyer,created DESC)',
 ];
 
-export async function upgradeMarketplaceOrders(db,q){
-  const columns=['buyer_number TEXT','listed_price INTEGER'];
+export async function upgradeMarketplace(db,q){
+  const additions={
+    market_order:{buyer_number:'TEXT',listed_price:'INTEGER'},
+    market_product:{country:'TEXT',delivery:'TEXT'},
+  };
   const missingColumns=async()=>{
-    const {results}=await q('PRAGMA table_info(market_order)').all();
-    return columns.filter(column=>!results.some(row=>row.name===column.split(' ')[0]));
+    const missing=[];
+    for(const [table,columns] of Object.entries(additions)){
+      const {results}=await q(`PRAGMA table_info(${table})`).all();
+      for(const [name,type] of Object.entries(columns)){
+        if(!results.some(row=>row.name===name))missing.push(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+      }
+    }
+    return missing;
   };
   const missing=await missingColumns();
   if(!missing.length)return;
   try{
-    await db.batch(missing.map(column=>db.prepare('ALTER TABLE market_order ADD COLUMN '+column)));
+    await db.batch(missing.map(sql=>db.prepare(sql)));
   }catch(error){
     if(!/duplicate column name/i.test(error.message)||(await missingColumns()).length)throw error;
   }
@@ -46,6 +55,7 @@ const piId=id=>typeof id==='string'&&/^pi:[\w-]{1,128}$/.test(id);
 const field=(value,max)=>typeof value==='string'&&value.trim().length<=max?value.trim():'';
 const photoOk=photo=>typeof photo==='string'&&photo.length<=150000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(photo);
 const pageSize=9;
+const deliveryMethods=new Set(['pickup','local','international','local_or_pickup']);
 const visibleSeller=`NOT EXISTS(SELECT 1 FROM pi_account_deletion WHERE uid=p.seller)
   AND NOT EXISTS(SELECT 1 FROM case_action WHERE target=p.seller AND action='suspend' AND lifted_by IS NULL)
   AND NOT EXISTS(SELECT 1 FROM account_freeze WHERE target=p.seller AND (expires IS NULL OR expires>unixepoch()))`;
@@ -87,18 +97,21 @@ export async function marketplace(q,uid,identity,input,json,owner){
   }
   if(op==='marketSave'){
     const title=field(input.title,70),description=field(input.description,600),city=field(input.city,50);
-    const {price,photo}=input;
+    const country=field(input.country,60);
+    const {price,photo,delivery}=input;
     if((id!=null&&!uuid(id))||!title||!description||!city||!photoOk(photo)||!Number.isSafeInteger(price)||price<=0||price>1e10)
       return json({error:'تحقق من تفاصيل المنتج والصورة والسعر'},400);
+    if(!country||!deliveryMethods.has(delivery))
+      return json({error:'أدخل بلد السلعة واختر طريقة التوصيل'},400);
     if(id){
-      const saved=await q(`UPDATE market_product SET title=?,description=?,city=?,price=?,photo=?
-        WHERE id=? AND seller=? AND hidden=0`,title,description,city,price,photo,id,uid).run();
+      const saved=await q(`UPDATE market_product SET title=?,description=?,city=?,price=?,photo=?,country=?,delivery=?
+        WHERE id=? AND seller=? AND hidden=0`,title,description,city,price,photo,country,delivery,id,uid).run();
       return saved.meta.changes?json({id}):missing();
     }
     const productId=crypto.randomUUID();
-    const saved=await q(`INSERT INTO market_product(id,seller,seller_name,title,description,city,price,photo)
-      SELECT ?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM market_product WHERE seller=? AND hidden=0)<20`,
-      productId,uid,name,title,description,city,price,photo,uid).run();
+    const saved=await q(`INSERT INTO market_product(id,seller,seller_name,title,description,city,price,photo,country,delivery)
+      SELECT ?,?,?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM market_product WHERE seller=? AND hidden=0)<20`,
+      productId,uid,name,title,description,city,price,photo,country,delivery,uid).run();
     return saved.meta.changes?json({id:productId}):json({error:'الحد الأقصى 20 منتجًا منشورًا'},409);
   }
   if(op==='marketHide'||op==='marketFeature'){

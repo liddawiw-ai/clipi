@@ -6,7 +6,13 @@ import './marketplace.css';
 const market=(request,op,fields={},signal)=>request('/account-number',{op,...fields},signal);
 const priceText=price=>(price/1e6).toString();
 const priceLabel=price=>priceText(price)+' Pi';
-const emptyDraft={title:'',description:'',city:'',price:'',photo:''};
+const emptyDraft={title:'',description:'',city:'',price:'',photo:'',country:'',delivery:''};
+const deliveryLabels={
+  pickup:'استلام شخصي',
+  local:'شحن داخل البلد',
+  international:'شحن دولي',
+  local_or_pickup:'شحن محلي أو استلام شخصي',
+};
 const states={requested:'بانتظار رد البائع',accepted:'وافق البائع',sent:'تم الشحن',received:'تم الاستلام',cancelled:'ملغى',rejected:'رفض البائع'};
 
 function parsePi(value){
@@ -178,13 +184,23 @@ export default function Marketplace({uid,seller,productId,request,rooms,onMessag
       {tabs.map(([key,label])=><button key={key} disabled={busy} aria-pressed={tab===key} onClick={()=>changeTab(key)}>{ui(label)}</button>)}
     </nav>
     <p className="clipi-market-note">{ui('الأسعار معروضة بعملة Pi. إرسال الطلب لا يخصم أي مبلغ.')}</p>
+    {!draft&&!selected&&<div className="clipi-market-actions">
+      <button className="clipi-market-primary" disabled={busy} onClick={()=>{changeTab('mine');setDraft(emptyDraft)}}>{ui('أضف سلعتك')}</button>
+    </div>}
     {notice&&<p role="status">{notice}</p>}
     {error&&<p role="alert">{error}</p>}
     {draft?<form className="clipi-market-card" onSubmit={save}>
-      <label>{ui('اسم المنتج')}<input required maxLength={70} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
+      <h2>{ui(draft.id?'تعديل المنتج':'أضف سلعتك')}</h2>
+      <label>{ui('اسم السلعة')}<input required maxLength={70} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
       <label>{ui('وصف المنتج')}<textarea required maxLength={600} value={draft.description} onChange={e=>setDraft({...draft,description:e.target.value})}/></label>
+      <label>{ui('بلد السلعة')}<input required maxLength={60} value={draft.country??''} onChange={e=>setDraft({...draft,country:e.target.value})}/></label>
       <label>{ui('المدينة')}<input required maxLength={50} value={draft.city} onChange={e=>setDraft({...draft,city:e.target.value})}/></label>
       <label>{ui('السعر بعملة Pi')}<input required inputMode="decimal" maxLength={12} value={draft.price} onChange={e=>setDraft({...draft,price:e.target.value})}/></label>
+      <label>{ui('طريقة التوصيل')}<select required value={draft.delivery??''} onChange={e=>setDraft({...draft,delivery:e.target.value})}>
+        <option value="" disabled>{ui('اختر طريقة التوصيل')}</option>
+        {Object.entries(deliveryLabels).map(([key,label])=><option key={key} value={key}>{ui(label)}</option>)}
+      </select></label>
+      <p className="clipi-market-note">{ui('الدفع عبر الوسيط غير متاح حاليًا.')}</p>
       {draft.photo&&<img className="clipi-market-detail-image" src={draft.photo} alt={ui('صورة المنتج')}/>}
       <div className="clipi-market-actions">
         <button type="button" disabled={busy} onClick={pickPhoto}>{ui('اختيار صورة المنتج')}</button>
@@ -193,12 +209,12 @@ export default function Marketplace({uid,seller,productId,request,rooms,onMessag
       </div>
     </form>:<>
       {selected&&<button disabled={busy} onClick={()=>{setSelected(null);setNotice('')}}>{ui('رجوع للمنتجات')}</button>}
-      {!selected&&tab==='mine'&&<button className="clipi-market-primary" onClick={()=>setDraft(emptyDraft)}>{ui('إضافة منتج')}</button>}
       {!data&&!error&&<p role="status">{ui('جاري التحميل…')}</p>}
       {product&&<article className="clipi-market-card">
         <img className="clipi-market-detail-image" src={product.photo} alt={product.title}/>
         <h2><bdi>{product.title}</bdi></h2>
-        <p><bdi>{priceLabel(product.price)}</bdi> · <bdi>{product.city}</bdi></p>
+        <p><bdi>{priceLabel(product.price)}</bdi> · <bdi>{[product.city,product.country].filter(Boolean).join(' · ')}</bdi></p>
+        <p>{ui('طريقة التوصيل')} · {ui(deliveryLabels[product.delivery]||'اتفق مع البائع على التوصيل')}</p>
         <p className="clipi-market-description"><bdi>{product.description}</bdi></p>
         <p>{ui('البائع')} · <bdi>{product.seller_name}</bdi></p>
         <div className="clipi-market-actions">
@@ -219,7 +235,7 @@ export default function Marketplace({uid,seller,productId,request,rooms,onMessag
       }}/>}
       {data?.products&&<>{data.products.length?<div className="clipi-market-grid">{data.products.map(item=><button key={item.id} className="clipi-market-tile" onClick={()=>setSelected(item.id)}>
         <img src={item.photo} alt="" loading="lazy"/>
-        <strong><bdi>{item.title}</bdi></strong><span><bdi>{priceLabel(item.price)}</bdi></span><small><bdi>{item.city}</bdi></small>
+        <strong><bdi>{item.title}</bdi></strong><span><bdi>{priceLabel(item.price)}</bdi></span><small><bdi>{[item.city,item.country].filter(Boolean).join(' · ')}</bdi></small>
       </button>)}</div>:<p>{ui('لا توجد منتجات معروضة')}</p>}
       <div className="clipi-market-actions">{offset>0&&<button onClick={()=>setOffset(n=>n-9)}>{ui('السابق')}</button>}
       {data.more&&<button onClick={()=>setOffset(n=>n+9)}>{ui('عرض المزيد')}</button>}</div></>}

@@ -1,4 +1,4 @@
-import {marketplaceSchema,upgradeMarketplaceOrders} from './marketplace.mjs';
+import {marketplaceSchema,upgradeMarketplace} from './marketplace.mjs';
 import {recordedEntrances} from './android-entrance-catalog.mjs';
 import {androidNumberLeaseTriggers} from './android-number-lease.mjs';
 import {profileCommunitySchema} from './phone-profile-community.mjs';
@@ -195,7 +195,7 @@ async function scopeDiamondSpending(db,query) {
 }
 export const roomStore=schemaStore(tables,async(db,query)=>{
   await scopeDiamondSpending(db,query);
-  await upgradeMarketplaceOrders(db,query);
+  await upgradeMarketplace(db,query);
 });
 export const loginStore=schemaStore([appOwnerSchema,publicNumbersSchema,...moderationSchema,...registrationSchema]);
 // Existing audio rooms use seat 0 for the owner's main mic and for listeners.
