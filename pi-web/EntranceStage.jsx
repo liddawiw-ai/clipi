@@ -28,11 +28,12 @@ const roomLightScenes={
 export default function EntranceStage(props){
  const cinema=entranceCinema(props.ride);
  const [fallback,setFallback]=useState(null);
- if(props.inRoom)return <MotionStage {...props}/>;
+ const roomFilm=props.inRoom&&Boolean(cinema?.recording);
+ if(props.inRoom&&!roomFilm)return <MotionStage {...props}/>;
  if(cinema?.film&&fallback!==props.ride&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   return <EntranceFilm key={props.ride} scene={cinema} {...props} onEnd={()=>props.onDone?.(true)}
     onFailure={()=>setFallback(props.ride)}/>;
- // A car film already includes its own road. The old layered animation is not a safe fallback.
+ if(roomFilm)return <MotionStage {...props}/>;
  if(cinema?.road)return <MotionStage {...props} ride={0}/>;
  return <MotionStage {...props} cinema={cinema}/>;
 }

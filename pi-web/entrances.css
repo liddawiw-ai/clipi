@@ -155,3 +155,6 @@
 .fx-room-portal .clipi-entry-rig {
   background:radial-gradient(ellipse 49% 44%,transparent 61%,#a6f9ff88 67%,#cefbff 71%,#629dff7d 76%,transparent 92%);
 }
+
+.clipi-entry-in-room video.clipi-entry-film{visibility:hidden}
+.clipi-entry-in-room .clipi-entry-matte{inset:0 3%;width:94%;height:100%;object-fit:contain}
