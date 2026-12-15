@@ -34,6 +34,7 @@ const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() |
     ?.oauth_client?.find(client => client.client_type === 3)?.client_id || '';
 const googleIosScheme = process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME?.trim();
 const plugins = [
+  ['expo-notifications', {defaultChannel:'clipi-social'}],
   '@livekit/react-native-expo-plugin',
   '@config-plugins/react-native-webrtc',
   '@react-native-firebase/app',

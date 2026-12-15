@@ -1,5 +1,12 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "منشور صور": "Photo post",
+  "مشاركة الصور": "Share photo post",
+  "تنزيل الصورة": "Download photo",
+  "نسخ رابط الصور": "Copy photo post link",
+  "حذف منشور الصور": "Delete photo post",
+  "الصورة السابقة": "Previous photo",
+  "الصورة التالية": "Next photo",
   "تاج كليبي الزمردي": "Clipi Emerald Crown",
   "أسد كليبي الملتهب": "Clipi Blazing Lion",
   "أنهِ اتصال الجيست قبل بدء PK": "End the guest call before starting PK",

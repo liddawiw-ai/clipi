@@ -227,11 +227,11 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
         {liked?<Image source={redHeart} style={s.heart}/>:<Text style={s.icon}>♥</Text>}{likes!=null&&<Text style={s.count}>{likes}</Text>}
       </Button>
       <Button label={appText("التعليقات")} onPress={openComments}><Image source={commentIcon} style={s.commentIcon}/>{commentCount!=null&&<Text style={s.count}>{commentCount}</Text>}</Button>
-      <Button label={appText("مشاركة الفيديو")} onPress={()=>run(()=>shareShort(shareUrl))}><Image source={require('./assets/actions/share-left.png')} style={s.soundIcon}/><Text style={s.count}>{appText("مشاركة")}</Text></Button>
-      <Button label={appText("تنزيل الفيديو")} onPress={()=>run(()=>saveShort(item.id,item.photoCount?source+'?photo='+slide:source,!!item.photoCount))}><Image source={require('./assets/actions/download.png')} style={s.soundIcon}/></Button>
+      <Button label={appText(isPhotoPost?"مشاركة الصور":"مشاركة الفيديو")} onPress={()=>run(()=>shareShort(shareUrl))}><Image source={require('./assets/actions/share-left.png')} style={s.soundIcon}/><Text style={s.count}>{appText("مشاركة")}</Text></Button>
+      <Button label={appText(isPhotoPost?"تنزيل الصورة":"تنزيل الفيديو")} onPress={()=>run(()=>saveShort(item.id,item.photoCount?source+'?photo='+slide:source,!!item.photoCount))}><Image source={require('./assets/actions/download.png')} style={s.soundIcon}/></Button>
       <Button label={appText("المزيد")} onPress={()=>setDialog('more')}><Text style={s.label}>•••</Text></Button>
     </View>
-    <View pointerEvents="box-none" style={s.caption}>{!!caption&&<Text style={{alignSelf:"flex-start",backgroundColor:"rgba(0,0,0,.7)",color:"white",paddingHorizontal:6}}>{caption}</Text>}<Text style={s.label}>{authorName}</Text>{!!item.title&&<Text style={s.count}>{item.title}</Text>}
+    <View pointerEvents="box-none" style={s.caption}>{!!caption&&<Text style={{alignSelf:"flex-start",backgroundColor:"rgba(0,0,0,.7)",color:"white",paddingHorizontal:6}}>{caption}</Text>}<Text style={s.label}>{authorName}</Text>{isPhotoPost&&<Text style={s.photoBadge}>{translate('منشور صور')}</Text>}{!!item.title&&<Text style={s.count}>{item.title}</Text>}
       {showDeleteButton&&canDelete&&!dialog&&<Pressable accessibilityRole="button" accessibilityLabel={deleteLabel} onPress={openDelete} style={s.deleteChip}>
         <Text style={s.deleteLabel}>{deleteLabel}</Text>
       </Pressable>}
@@ -239,7 +239,7 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
       {!!message&&!dialog&&<Text accessibilityLiveRegion="polite" style={s.label}>{appText(message)}</Text>}</View>
     {dialog==='more'&&<VideoSettings closeLabel={translate('إغلاق')} onClose={()=>setDialog('')} actions={[
       ...(canDelete?[{label:deleteLabel,onPress:openDelete,destructive:true}]:[]),
-      {label:translate('نسخ رابط الفيديو'),onPress:copyLink},
+      {label:translate(isPhotoPost?'نسخ رابط الصور':'نسخ رابط الفيديو'),onPress:copyLink},
       {label:translate('إهداء الفيديو'),onPress:openGifts},
       ...(isAuthor?[{label:translate('إحصاءات الفيديو'),onPress:()=>setDialog('insights')}]:onHide?[{label:translate('غير مهتم'),onPress:hide}]:[]),
         ...(onReport?[{label:translate('إبلاغ عن الفيديو'),onPress:()=>{setDialog('');onReport(item.id);}}]:[])
@@ -471,6 +471,7 @@ export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],on
 export {default as ShortUpload} from './PostComposer';
 
 const s=StyleSheet.create({
+  photoBadge:{alignSelf:"flex-start",backgroundColor:"rgba(0,0,0,.72)",color:"#fff",paddingHorizontal:8,paddingVertical:4,borderRadius:5,fontWeight:"700"},
   refreshStatus:{position:'absolute',top:74,alignSelf:'center',flexDirection:'row',alignItems:'center',gap:8,paddingVertical:7,paddingHorizontal:14,borderRadius:16,backgroundColor:'#172023',zIndex:4},
   back:{position:'absolute',top:12,left:8,width:48,height:48,alignItems:'center',justifyContent:'center'},
   backIcon:{color:'white',fontSize:38,lineHeight:42,textShadowColor:'#151515',textShadowRadius:4},

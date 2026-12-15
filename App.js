@@ -1,3 +1,4 @@
+import {useSocialNotifications} from './SocialNotifications';
 import {useMicrophoneRecovery} from './room-microphone';
 import {enforceAccountSuspension} from './account-suspension';
 import AccountModeration from './AccountModeration';
@@ -2190,6 +2191,15 @@ export default function App(){
     return ()=>sub.remove();
   },[]);
   const [user,setUser]=useState(null);
+  const unregisterSocialNotifications=useSocialNotifications({
+    uid:user?.uid,locale,request:mediaRequest,onOpen:({kind,target})=>{
+      if(typeof target!=='string'||!/^[A-Za-z0-9_:-]{1,128}$/.test(target))return;
+      if(kind==='audioLive'||kind==='videoLive')void visitLiveRoom(target);
+      else if(kind==='message')openMessages({uid:target});
+      else if(kind==='follow')openPerson({uid:target});
+      else if(['video','like','comment'].includes(kind)){setInitialShort(target);go('home');}
+    },
+  });
   const [homeReadyUid,setHomeReadyUid]=useState(null);
   const homePending=Platform.OS==='android'&&page==='home'&&!!user?.uid&&homeReadyUid!==user.uid;
   const settleHome=useCallback(()=>{
@@ -2843,7 +2853,7 @@ export default function App(){
   function googleLogin(){return socialLogin('Google');}
   function facebookLogin(){return socialLogin('Facebook');}
   async function logout(){
-    try{await auth().signOut();try{await GoogleSignin.signOut()}catch(_e){}if(FACEBOOK_CONFIGURED){try{require('react-native-fbsdk-next').LoginManager.logOut()}catch(_e){}}setOwnerDemo(false);setOwnerGranted(false);setBalance({welcome:WELCOME,purchased:0,owner:0});setPayoutDrafts([]);setSupportLog([]);setReceived(0);setSpent(0);go('login')}
+    try{await unregisterSocialNotifications();await auth().signOut();try{await GoogleSignin.signOut()}catch(_e){}if(FACEBOOK_CONFIGURED){try{require('react-native-fbsdk-next').LoginManager.logOut()}catch(_e){}}setOwnerDemo(false);setOwnerGranted(false);setBalance({welcome:WELCOME,purchased:0,owner:0});setPayoutDrafts([]);setSupportLog([]);setReceived(0);setSpent(0);go('login')}
     catch(e){Alert.alert(appText('تعذر الخروج'),uiError(e))}
   }
   function toggleOwnerDemo(){
