@@ -114,3 +114,20 @@ test('Clipi Emerald Crown shares original synced transparent artwork with phone 
     if(extension==='.mp4')assert.deepEqual(Buffer.from(await response.arrayBuffer()),contents.subarray(0,64));
   }
 });
+
+test('Clipi Blazing Lion replaces the legacy tiger and keeps its entitlement',async()=>{
+  const lion=entranceCinema(20);
+  assert.equal(lion.recording.id,'royal-fire-tiger');
+  assert.equal(lion.recording.label,'أسد كليبي الملتهب');
+  assert.equal(lion.recording.roomSafe,true);
+  assert.equal(lion.duration,5500);
+  assert.match(lion.film,/^\/entrance-fx\/android-v1\/royal-fire-tiger\.mp4\?v=clipi-lion-1$/);
+  const legacy='/entrance-cinema/royal-fire-tiger.mp4';
+  const film=await readFile(new URL('./assets'+legacy,import.meta.url));
+  const response=await worker.fetch(new Request('https://clipi.test'+legacy,{headers:{Range:'bytes=0-31'}}),{
+    PI_GIFTS_NETWORK:'mainnet',CLIPI_APP:{fetch(){return new Response(film);}}
+  });
+  assert.equal(response.status,206);
+  assert.equal(response.headers.get('Cache-Control'),'no-cache');
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),film.subarray(0,32));
+});

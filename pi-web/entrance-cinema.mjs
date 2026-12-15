@@ -18,7 +18,6 @@ const scenes={
  17:['moonlit-ocean','#cfb882',false,'royal-ship',7300],
  18:['storm-cliffs','#ab92ff',false,'legend-fury',6996],
  19:['fire-canyon','#ff7b3f',false,'inferno-dragon',6072],
- 20:['royal-jungle','#f4ca6e',false,'royal-fire-tiger',5544],
  21:['star-field','#efc47d'],
  22:['light-portal','#80d9ff'],
 };
