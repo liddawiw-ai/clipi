@@ -21,7 +21,7 @@ assert(/export default function App\s*\(/.test(source), 'Expo AppEntry needs App
 assert(eas.build.preview.android.buildType==='apk');
 assert(eas.build.production.android.buildType==='app-bundle', 'Play Store production requires AAB');
 const configured=require('../app.config.js').expo;
-assert(configured.android.versionCode===(configured.extra.playStore ? 69 : process.env.EAS_BUILD_PROFILE === "facebookDirect63" ? 63 : process.env.EAS_BUILD_PROFILE === "walletDirect62" ? 62 : process.env.EAS_BUILD_PROFILE === "walletDirect61" ? 61 : process.env.EAS_BUILD_PROFILE === "walletDirect60" ? 60 : configured.extra.internalAndroidApk && process.env.CLIPI_APK_57_OTA === "1" ? 57 : 59), 'Incorrect Android versionCode for distribution');
+assert(configured.android.versionCode===(configured.extra.playStore ? 70 : process.env.EAS_BUILD_PROFILE === "facebookDirect63" ? 63 : process.env.EAS_BUILD_PROFILE === "walletDirect62" ? 62 : process.env.EAS_BUILD_PROFILE === "walletDirect61" ? 61 : process.env.EAS_BUILD_PROFILE === "walletDirect60" ? 60 : configured.extra.internalAndroidApk && process.env.CLIPI_APK_57_OTA === "1" ? 57 : 59), 'Incorrect Android versionCode for distribution');
 if (configured.extra.playStore) {
   assert(configured.android.blockedPermissions.includes('com.google.android.gms.permission.AD_ID'), 'Google Play build must exclude the advertising ID permission');
 }
@@ -40,7 +40,7 @@ assert(configured.android.package===configured.ios.bundleIdentifier, 'App identi
 assert(source.includes('blockedUsers.map(uid=>')&&source.includes('unblockUser'), 'Blocked-user management missing');
 assert(source.includes('roomSearch')&&source.includes('blockedUsers.includes(r.ownerUid)'), 'Room discovery safety missing');
 assert(source.includes('FACEBOOK_CONFIGURED')&&source.includes('busy||!FACEBOOK_CONFIGURED'), 'Disabled OAuth guard missing');
-assert(source.includes('canPublish&&state===ConnectionState.Connected')&&source.includes('canPublish={videoCanPublish}')&&source.includes('videoCanPublish=isHost?(self?.seat??0)>=0:isGuest'), 'Viewer camera guard missing');
+assert(source.includes('canPublish&&state===ConnectionState.Connected')&&source.includes('canPublish={videoCanPublish}')&&source.includes('videoCanPublish=isHost?(self?.seat??0)>=0:!pk&&isGuest'), 'Viewer camera guard missing');
 assert(source.includes('const update={avatar:photo,updatedAt:')&&source.includes('transaction.set(profile,update,{merge:true})')&&source.includes('onPhoto={pickAccountPhoto}'), 'Profile avatar save missing');
 assert(!source.includes('roomPass')&&!source.includes('joinPass')&&!source.includes("page==='password'"), 'Unsupported password-room UI remains');
 assert(source.includes('الغرفة عامة للمستخدمين المسجلين'), 'Public-room disclosure missing');
