@@ -19,10 +19,16 @@ const recordedMotion=Object.fromEntries(Object.entries(recordedEntranceByRide).m
  style:'recorded',ms:clip.ms,poses:[[0,.5,.52,.88,0],[.45,.5,.49,.93,0],[1,.5,.48,1.01,0]]
 }]));
 const asset=name=>name.startsWith('/')?name:entranceAsset(name);
+const roomLightScenes={
+  21:{...entranceScenes[21],image:null,style:'room-stars'},
+  22:{...entranceScenes[22],image:null,style:'room-portal'},
+};
+
 
 export default function EntranceStage(props){
  const cinema=entranceCinema(props.ride);
  const [fallback,setFallback]=useState(null);
+ if(props.inRoom)return <MotionStage {...props}/>;
  if(cinema?.film&&fallback!==props.ride&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   return <EntranceFilm key={props.ride} scene={cinema} {...props} onEnd={()=>props.onDone?.(true)}
     onFailure={()=>setFallback(props.ride)}/>;
@@ -31,8 +37,9 @@ export default function EntranceStage(props){
  return <MotionStage {...props} cinema={cinema}/>;
 }
 
-function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,onDone}){
-  const scene=entranceScenes[ride]||recordedMotion[ride],root=useRef(null),body=useRef(null),bitmap=useRef(null),surface=useRef(null),trail=useRef(null);
+function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,onDone,inRoom=false}){
+  const scene=(inRoom&&roomLightScenes[ride])||entranceScenes[ride]||recordedMotion[ride];
+  const root=useRef(null),body=useRef(null),bitmap=useRef(null),surface=useRef(null),trail=useRef(null);
   const done=useRef(onDone),silent=useRef(muted);done.current=onDone;silent.current=muted;
   const [started,setStarted]=useState(0);
   const [locked,setLocked]=useState(()=>effectsContext()?.state!=='running');
@@ -86,9 +93,11 @@ function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,onDo
         const elapsed=now-clock,t=Math.min(1,Math.max(0,elapsed/duration));
         if(visible){
           const [x,y,scale,angle]=reduced?stationary:entrancePose(scene.poses,t);
-          const aspect=img.naturalWidth/img.naturalHeight;
+          const aspect=img?img.naturalWidth/img.naturalHeight:1;
           const approach=road&&!reduced?entranceApproach(t):null;
-          const base=approach?width*approach.width:widescreen?width:Math.min(width,height*aspect*.94),h=base/aspect;
+          const naturalWidth=approach?width*approach.width:widescreen?width:Math.min(width,height*aspect*.94);
+          const base=inRoom?Math.min(naturalWidth,width*.84,height*aspect*.80):naturalWidth,h=base/aspect;
+          const scaleLimit=inRoom?Math.min(scale,width*.90/base,height*.87/h):scale;
           figure.style.width=base+'px';figure.style.height=h+'px';
           let anchorX=base/2,anchorY=h/2,rotation=angle,trackY=y*height;
           if(approach){
@@ -107,7 +116,7 @@ function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,onDo
             trail.current.style.transform='translate3d('+(x*width)+'px,'+trackY+'px,0)';
             trail.current.classList.toggle('is-skidding',!reduced&&t>.32&&t<.68);
           }
-          figure.style.transform='translate3d('+((approach?.x??x)*width-anchorX)+'px,'+(trackY-anchorY)+'px,0) rotate('+rotation+'deg) scale('+(approach?1:scale)+')';
+          figure.style.transform='translate3d('+((approach?.x??x)*width-anchorX)+'px,'+(trackY-anchorY)+'px,0) rotate('+rotation+'deg) scale('+(approach?1:scaleLimit)+')';
           figure.style.opacity=String(Math.max(0,Math.min(1,t/.07,(1-t)/.09)));
           if(renderer&&elapsed-lastDraw>=1000/30-1){
             lastDraw=elapsed;
@@ -121,14 +130,15 @@ function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,onDo
     }
     // Listening for load before adding the source also handles cached artwork.
     async function ready(){
-      img.onload=img.onerror=null;
+      if(img)img.onload=img.onerror=null;
       const sound=silent.current?null:loadEntranceSound(asset(scene.sound));
       if(sound)await Promise.race([sound,new Promise(resolve=>{audioWait=setTimeout(resolve,250)})]);
-      if(!disposed&&!finished)start(img.naturalWidth>0);
+      if(!disposed&&!finished)start(!img||img.naturalWidth>0);
     }
     if(scene){
       timer=setTimeout(finish,5000);
-      img.onload=ready;img.onerror=()=>start(false);img.src=asset(reduced&&scene.still?scene.still:scene.image);
+      if(img){img.onload=ready;img.onerror=()=>start(false);img.src=asset(reduced&&scene.still?scene.still:scene.image)}
+      else void ready();
     }else start(false);
     return ()=>{
       disposed=true;clearTimeout(timer);clearTimeout(audioWait);cancelAnimationFrame(raf);
@@ -136,18 +146,18 @@ function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,onDo
       renderer?.dispose();canvas?.remove();resize?.disconnect();window.removeEventListener('resize',measure);
       document.removeEventListener('visibilitychange',visibility);
     };
-  },[scene]);
+  },[scene,cinema,inRoom]);
   const scenery=scene?.style==='royal-road'?'road':scene?.style==='royal-sea'?'sea':null;
-  return <div ref={root} className="clipi-entry-stage" data-ride={ride}>
+  return <div ref={root} className={'clipi-entry-stage'+(inRoom?' clipi-entry-in-room':'')} data-ride={ride}>
     {cinema&&scene&&<div className="clipi-entry-backdrop" style={{
       '--entrance-scenery':'url('+cinema.image+')','--entrance-tint':cinema.accent}} aria-hidden="true"/>}
-    {scenery&&!cinema&&<div className={'clipi-entry-scenery scenery-'+scenery}
+    {scenery&&!cinema&&!inRoom&&<div className={'clipi-entry-scenery scenery-'+scenery}
       style={scene.texture?{'--entry-sea-texture':'url('+entranceAsset(scene.texture)+')'}:undefined} aria-hidden="true"/>}
     {scene?.effect&&<div ref={trail} className={'clipi-entry-trail trail-'+scene.effect} aria-hidden="true"><i/><i/></div>}
     {scene&&<div ref={body} className={'clipi-entry-body fx-'+scene.style+(scene.effect?' fx-'+scene.effect:'')}
       style={{'--entry-light':cinema?.accent||entranceLight[scene.effect]||entranceLight[scene.style]}} aria-hidden="true">
       <span className="clipi-entry-light"/>
-      <img ref={bitmap} alt="" draggable="false"/><span ref={surface} className="clipi-entry-rig"/>
+      {scene.image&&<img ref={bitmap} alt="" draggable="false"/>}<span ref={surface} className="clipi-entry-rig"/>
       <i className="clipi-entry-highlight"/>
     </div>}
     {scene&&started>0&&locked&&!muted&&<button className="clipi-entry-enable" type="button" onClick={unlockEffectsAudio}>{ui('تشغيل الصوت')}</button>}

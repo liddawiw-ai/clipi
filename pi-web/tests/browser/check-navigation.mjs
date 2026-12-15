@@ -184,10 +184,10 @@ async function checkRoomParticipantVisits(browser){
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,userAgent:'Mozilla/5.0 PiBrowser'});
     const host='test-'+type,roomId='cover-'+type,guest='pi:room-guest',viewer='pi:layout-fixture';
     const calls=[],profiles=[],marketCalls=[];
-    const people=[{uid:host,name:'Host '+type,seat:0},{uid:guest,name:'Room Guest',seat:1},{uid:viewer,name:'Viewer',seat:0}];
+    const people=[{uid:host,name:'Host '+type,seat:0},{uid:guest,name:'Room Guest',seat:1},{uid:viewer,name:'Viewer',seat:0,ride:17}];
     const pk=withPk?{id:'pk',state:'active',fromRoom:roomId,toRoom:'other',fromUid:host,toUid:'opponent',
       expires:130,serverTime:10,firstName:'Host video',secondName:'Opponent'}:null;
-    const state={people,pk,chat:[],lockedSlots:[],micFree:true,supportBalance:0,
+    const state={people,pk,chat:[{id:'chat',userUid:guest,userName:'Room Guest',text:'Visible during the entrance'}],lockedSlots:[],micFree:true,supportBalance:0,
       media:{token:'fixture',serverUrl:'wss://fixture.example',canPublish:false}};
     try{
       await page.addInitScript(()=>{localStorage.setItem('clipi.language.v2','en');window.mediaMounts=0;window.mediaUnmounts=0;});
@@ -197,6 +197,9 @@ async function checkRoomParticipantVisits(browser){
         if(pathname==='/room')return route.fulfill({contentType:'text/html',body:readFileSync(new URL('../../index.html',import.meta.url))});
         if(bundle.has(pathname))return route.fulfill({contentType:pathname.endsWith('.js')?'application/javascript':'text/css',body:Buffer.from(bundle.get(pathname))});
         const input=route.request().postDataJSON();
+        if(pathname==='/entrance-fx/v3/royal-ocean-liner.webp'){
+          return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../assets/entrances/royal-ocean-liner.webp',import.meta.url))});
+        }
         if(pathname==='/token')return route.fulfill({json:state.media});
         if(pathname==='/room-control'){
           calls.push(input);
@@ -225,7 +228,14 @@ async function checkRoomParticipantVisits(browser){
       const expectedMounts=withPk?2:1;
       await page.waitForFunction(count=>window.mediaMounts===count,expectedMounts);
       const shop=page.getByTestId('room-header').getByRole('button',{name:'Shop',exact:true});
-      assert.equal(await shop.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+      assert.equal(await shop.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(20, 93, 72)');
+      const close=await page.getByTestId('room-close').boundingBox();
+      assert.ok(close.x>=390-close.width-12,'Exit must be in the upper-right corner');
+      const ship=page.locator('.clipi-entry-in-room[data-ride="17"][data-playing]');
+      await ship.waitFor();
+      assert.equal(await ship.locator('.clipi-entry-backdrop,.clipi-entry-scenery,video').count(),0);
+      assert.equal(await ship.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+      await page.getByTestId('room-chat-feed').getByText(/Visible during the entrance/).waitFor();
       await shop.click();
       const market=page.locator('[data-clipi-page="marketplace"]');
       await market.getByRole('button',{name:/Community listing/}).waitFor();

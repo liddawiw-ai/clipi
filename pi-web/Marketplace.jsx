@@ -251,7 +251,7 @@ export function MarketShortcut({onClick,overMedia=false}){
   </button>;
 }
 
-export function MarketLiveProduct({seller,uid,request,onOpen}){
+function MarketLiveProduct({seller,request,onOpen}){
   const [product,setProduct]=useState(null);
   useEffect(()=>{
     const controller=new AbortController();
@@ -261,8 +261,17 @@ export function MarketLiveProduct({seller,uid,request,onOpen}){
     const timer=setInterval(refresh,12000);
     return ()=>{controller.abort();clearInterval(timer)};
   },[request,seller]);
-  if(!product&&seller!==uid)return null;
-  return <button className="clipi-market-live" onClick={()=>onOpen(seller,product?.id)}>
-    {product?<><bdi>{product.title}</bdi> · <bdi>{priceLabel(product.price)}</bdi></>:ui('منتجاتي')}
+  if(!product)return null;
+  return <button type="button" className="clipi-market-live" onClick={()=>onOpen(seller,product.id)}>
+    <bdi>{product.title}</bdi> · <bdi>{priceLabel(product.price)}</bdi>
   </button>;
+}
+
+export function RoomMarketActions({seller,uid,request,onOpen}){
+  return <div className="clipi-room-market-actions" dir={isRTL()?'rtl':'ltr'}>
+    <button type="button" className="clipi-market-live" onClick={()=>onOpen()}>{ui('تسوّق')}</button>
+    {seller===uid
+      ?<button type="button" className="clipi-market-live" onClick={()=>onOpen(uid)}>{ui('منتجاتي')}</button>
+      :seller?.startsWith('pi:')&&<MarketLiveProduct seller={seller} request={request} onOpen={onOpen}/>}
+  </div>;
 }

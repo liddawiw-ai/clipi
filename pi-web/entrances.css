@@ -139,3 +139,19 @@
  animation:clipi-entry-shimmer var(--entry-duration) both;
 }
 @media(prefers-reduced-motion:reduce){.clipi-entry-ribbon-premium .clipi-entry-ribbon-art::after{display:none}}
+
+.clipi-entry-in-room{inset:clamp(72px,17%,140px) 0 34%;z-index:auto}
+.clipi-entry-in-room .clipi-entry-ribbon{top:auto;bottom:1%;width:min(82%,460px)}
+.clipi-entry-in-room .clipi-entry-enable{top:auto;bottom:16%}
+.fx-room-stars .clipi-entry-rig {
+  background:
+    radial-gradient(circle at 50% 51%,#fff7ce 0 2%,#ffd872cc 3%,transparent 17%),
+    radial-gradient(circle at 28% 28%,#fff9df 0 1.5%,transparent 7%),
+    radial-gradient(circle at 76% 30%,#ffe49f 0 1.5%,transparent 6%),
+    radial-gradient(circle at 23% 66%,#ffe49f 0 1.5%,transparent 7%),
+    radial-gradient(circle at 73% 72%,#fff9df 0 1.5%,transparent 7%),
+    radial-gradient(circle,#ffc44d2e,transparent 65%);
+}
+.fx-room-portal .clipi-entry-rig {
+  background:radial-gradient(ellipse 49% 44%,transparent 61%,#a6f9ff88 67%,#cefbff 71%,#629dff7d 76%,transparent 92%);
+}

@@ -9,7 +9,7 @@ import OwnerProfileActions from './OwnerProfileActions';
 import AccountModeration from './AccountModeration';
 import {nameColors,nameSizes,validNameStyle,defaultNameStyle} from './profile-name-style.mjs';
 import DirectMessages from './DirectMessages';
-import Marketplace,{MarketLiveProduct,MarketShortcut} from './Marketplace';
+import Marketplace,{RoomMarketActions} from './Marketplace';
 import {GamePlayerMic} from './RoomGameLayout';
 import LiveRoomMusic from './LiveRoomMusic';
 import {uiError,ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
@@ -1180,8 +1180,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   </TouchableOpacity>;
   const closeRoomButton=<TouchableOpacity accessibilityRole="button"
     accessibilityLabel={isHost?appText('إغلاق البث'):appText('مغادرة الغرفة')}
-    style={S.roomMenuTrigger} onPress={isHost?closeHostedRoom:exitRoomOnce}>
-    <Text style={[audio?S.roomControlGlyph:S.roomCloseGlyph,headerOnImage&&S.onVideo]}>✕</Text>
+    testID="room-close" style={S.roomMenuTrigger} onPress={isHost?closeHostedRoom:exitRoomOnce}>
+    <Text style={[S.roomCloseGlyph,headerOnImage&&S.onVideo]}>✕</Text>
   </TouchableOpacity>;
   if(!membership.state&&!membership.error&&!membership.pinRequired)
     return <OpeningRoomStage room={room} onBack={isHost?closeHostedRoom:exitRoomOnce}/>;
@@ -1230,32 +1230,31 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     {roomSettings}
     {!!room.entryNotice&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{room.entryNotice}</Text>}
     {shareSheet}
+    {entrance.current&&!minimized&&<RoomEntrance key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
+      person={entrance.current} host={entrance.current.uid===room.ownerUid} muted={speakerMuted}
+      onDone={entrance.finish}/>}
     <div className={roomGameStage?'clipi-audio-game-flow':undefined} style={roomGameStage?undefined:{display:'contents'}}>
     <View collapsable={false} testID="room-mic-stage" onLayout={e=>setMicStageHeight(Math.round(e.nativeEvent.layout.height))}>
     <View style={S.roomTop} testID="room-header">
-      <View style={S.roomHeaderMain}>
-        {officialHelp&&!minimized&&<Small plain title={ui('اترك طلب مساعدة')} onPress={()=>startReport('help',room.id)}/>}
-        <View style={[S.roomTopRow,{direction:audio&&isRTL()?'rtl':'ltr'}]}>
-          {audio?closeRoomButton:<View>
-            {closeRoomButton}
-            {roomSettingsButton}
-          </View>}
-          <View style={S.roomIdentity}>
-            {!!room.name&&room.name.trim()!==displayHostName.trim()&&<Text style={[S.roomName,headerOnImage&&S.onVideo]} numberOfLines={1}>{room.name}</Text>}
-            <Text style={[S.roomType,headerOnImage&&S.onVideo]}>{audio?ui("🎙 غرفة صوتية"):ui("📹 بث فيديو")}</Text>
-          </View>
-          {!minimized&&userId.startsWith('pi:')&&<MarketShortcut overMedia={headerOnImage} onClick={()=>onOpenMarket()}/>}
-          {audio&&<>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("تصغير الغرفة")} style={S.roomMenuTrigger} onPress={onMinimize}><Text style={[S.roomControlGlyph,headerOnImage&&S.onVideo]}>−</Text></TouchableOpacity>
-            {roomSettingsButton}
-          </>}
+      <View style={S.roomTopRow}>
+        {roomSettingsButton}
+        {audio&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("تصغير الغرفة")} style={S.roomMenuTrigger} onPress={onMinimize}>
+          <Text style={[S.roomControlGlyph,headerOnImage&&S.onVideo]}>−</Text>
+        </TouchableOpacity>}
+        <View style={S.roomIdentity}>
+          {!!room.name&&room.name.trim()!==displayHostName.trim()&&<Text style={[S.roomName,headerOnImage&&S.onVideo]} numberOfLines={1}>{room.name}</Text>}
+          <Text style={[S.roomType,headerOnImage&&S.onVideo]}>{audio?ui("🎙 غرفة صوتية"):ui("📹 بث فيديو")}</Text>
         </View>
+        {closeRoomButton}
       </View>
-      {!minimized&&officialHelp&&<Image accessible accessibilityLabel={appText(helpRoom.name)} source={helpCoverImage} resizeMode="contain" style={{width:46,height:46,borderRadius:12}}/>}
-      {!minimized&&!officialHelp&&<RoomHostCard textStyle={headerOnImage&&S.onVideo} hostName={displayHostName} portrait={hostPhoto} total={hostSummary.roomTotal}
-          locale={locale} act={membership.act} lastGiftId={lastGiftId}
-          onProfile={()=>openParticipantMenu({uid:room.ownerUid,name:hostSummary.profileName||displayHostName,avatar:hostPhoto})}/>}
-      {!minimized&&room.ownerUid?.startsWith('pi:')&&userId.startsWith('pi:')&&<MarketLiveProduct seller={room.ownerUid} uid={userId} request={mediaRequest} onOpen={onOpenMarket}/>}
+      {!minimized&&<View style={S.roomHeaderDetails}>
+        {officialHelp?<Image accessible accessibilityLabel={appText(helpRoom.name)} source={helpCoverImage} resizeMode="contain" style={{width:38,height:38,borderRadius:10}}/>:
+          <RoomHostCard textStyle={headerOnImage&&S.onVideo} hostName={displayHostName} portrait={hostPhoto} total={hostSummary.roomTotal}
+            locale={locale} act={membership.act} lastGiftId={lastGiftId}
+            onProfile={()=>openParticipantMenu({uid:room.ownerUid,name:hostSummary.profileName||displayHostName,avatar:hostPhoto})}/>}
+        {officialHelp&&<Small plain title={ui('اترك طلب مساعدة')} onPress={()=>startReport('help',room.id)}/>}
+        {userId.startsWith('pi:')&&<RoomMarketActions seller={room.ownerUid} uid={userId} request={mediaRequest} onOpen={onOpenMarket}/>}
+      </View>}
     </View>
     {audio&&<RoomMedia onGiftPacket={onGiftPacket} gameSeats={roomGame&&!roomGameFinished?{players:audioTable.players,show:showAudioSeats,toggle:()=>setShowAudioSeats(v=>!v)}:null} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} autoMic={audioMicWanted??!mediaMinimized} onMicIntent={setAudioMicWanted} promptMic audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(audioCanPublish)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} onSeat={onSeat} speakerMuted={speakerMuted}/>}
     </View>
@@ -1349,9 +1348,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       </View>
     </View>
     {fx&&<div className="room-gift-effect" aria-hidden="true"><GiftFX key={fx.key} gift={fx.gift} moral={fx.moral} muted={speakerMuted||minimized} onDone={finishGift}/></div>}
-    {entrance.current&&!minimized&&<RoomEntrance key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
-      person={entrance.current} host={entrance.current.uid===room.ownerUid} muted={speakerMuted}
-      onDone={entrance.finish}/>}
     <View ref={roomSurface} collapsable={false} pointerEvents={seatMenu?'auto':'none'}
       style={[StyleSheet.absoluteFillObject,{direction:'ltr',zIndex:100,elevation:16}]}
       onLayout={()=>{menuRequest.current++;setSeatMenu(null)}}>
@@ -2587,10 +2583,10 @@ const S=StyleSheet.create({
   hostSeatName:{fontWeight:'900',color:theme.ink,marginTop:2,fontSize:15},
   videoTag:{backgroundColor:theme.glass,paddingHorizontal:6,borderRadius:8},
   videoChrome:{backgroundColor:theme.glass},
-  roomTop:{direction:'ltr',flexDirection:'row',alignItems:'flex-start',gap:4,paddingHorizontal:8,paddingTop:'env(safe-area-inset-top, 0px)',paddingBottom:3,backgroundColor:'transparent'},
+  roomTop:{direction:'ltr',paddingLeft:'max(8px, env(safe-area-inset-left, 0px))',paddingRight:'max(8px, env(safe-area-inset-right, 0px))',paddingTop:'env(safe-area-inset-top, 0px)',paddingBottom:3,backgroundColor:'transparent'},
   onVideo:{color:'#FFF',textShadowColor:'#10241D',textShadowOffset:{width:0,height:1},textShadowRadius:3},
-  roomHeaderMain:{flex:1,minWidth:0},
-  roomTopRow:{flexDirection:'row',alignItems:'flex-start',gap:2},roomIdentity:{flex:1,alignItems:'center',paddingHorizontal:3},roomName:{fontSize:19,fontWeight:'900',color:theme.ink},roomType:{color:theme.secondary,fontSize:11},
+  roomHeaderDetails:{flexDirection:'row',alignItems:'flex-start',justifyContent:'space-between',gap:6,minWidth:0},
+  roomTopRow:{direction:'ltr',flexDirection:'row',alignItems:'center',gap:2},roomIdentity:{flex:1,minWidth:0,alignItems:'center',paddingHorizontal:3},roomName:{fontSize:19,fontWeight:'900',color:theme.ink},roomType:{color:theme.secondary,fontSize:11},
   compact:{alignSelf:"center",maxWidth:"100%",paddingVertical:8,paddingHorizontal:13,borderRadius:12},
   orangeInk:{color:theme.ink,textAlign:"center"},
   roomMenuTrigger:{width:44,height:44,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:'transparent'},
