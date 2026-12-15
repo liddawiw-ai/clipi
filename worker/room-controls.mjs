@@ -1,4 +1,4 @@
-import {marketplaceSchema} from './marketplace.mjs';
+import {marketplaceSchema,upgradeMarketplaceOrders} from './marketplace.mjs';
 import {recordedEntrances} from './android-entrance-catalog.mjs';
 import {androidNumberLeaseTriggers} from './android-number-lease.mjs';
 import {profileCommunitySchema} from './phone-profile-community.mjs';
@@ -193,7 +193,10 @@ async function scopeDiamondSpending(db,query) {
       if(!await hasWalletScope(table))throw error;
   }
 }
-export const roomStore=schemaStore(tables,scopeDiamondSpending);
+export const roomStore=schemaStore(tables,async(db,query)=>{
+  await scopeDiamondSpending(db,query);
+  await upgradeMarketplaceOrders(db,query);
+});
 export const loginStore=schemaStore([appOwnerSchema,publicNumbersSchema,...moderationSchema,...registrationSchema]);
 // Existing audio rooms use seat 0 for the owner's main mic and for listeners.
 // Number 9 represents a deliberate move to the main mic. An off-stage owner uses -1.

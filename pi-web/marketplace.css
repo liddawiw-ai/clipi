@@ -17,3 +17,8 @@
 .clipi-market label{display:grid;gap:5px;font-weight:700}
 .clipi-market input,.clipi-market textarea{box-sizing:border-box;width:100%;padding:10px;border:1px solid #91aa9a;border-radius:7px;background:white;color:#143e36;font:inherit}
 .clipi-market textarea{min-height:85px;resize:vertical}
+.clipi-market-dialog{box-sizing:border-box;width:min(440px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:0;border:0;border-radius:12px;background:#fffdf8;color:#143e36}
+.clipi-market-dialog::backdrop{background:rgb(15 37 31 / 65%)}
+.clipi-market-dialog fieldset{display:grid;gap:8px;margin:0;padding:8px 12px 12px;border:1px solid #b3c7b6;border-radius:8px}
+.clipi-market-dialog fieldset label{display:flex;align-items:center;gap:8px;padding-block:4px}
+.clipi-market-dialog input[type=radio]{width:auto;margin:0;accent-color:#145d48}

@@ -1,3 +1,5 @@
+import {standardNumber} from './identity.mjs';
+import {piDisplayNumber} from './pi-number-store.mjs';
 import {isSuspended} from './moderation.mjs';
 
 export const marketplaceSchema=[
@@ -12,12 +14,32 @@ export const marketplaceSchema=[
   `CREATE TABLE IF NOT EXISTS market_order (
     id TEXT PRIMARY KEY, product TEXT NOT NULL, buyer TEXT NOT NULL, buyer_name TEXT NOT NULL, seller TEXT NOT NULL,
     seller_name TEXT NOT NULL, title TEXT NOT NULL, price INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'requested',
-    created INTEGER NOT NULL DEFAULT(unixepoch())
+    created INTEGER NOT NULL DEFAULT(unixepoch()), buyer_number TEXT, listed_price INTEGER
   )`,
   "CREATE UNIQUE INDEX IF NOT EXISTS market_one_open_order ON market_order(buyer,product) WHERE status IN ('requested','accepted','sent')",
   'CREATE INDEX IF NOT EXISTS market_seller_orders ON market_order(seller,created DESC)',
   'CREATE INDEX IF NOT EXISTS market_buyer_orders ON market_order(buyer,created DESC)',
 ];
+
+export async function upgradeMarketplaceOrders(db,q){
+  const columns=['buyer_number TEXT','listed_price INTEGER'];
+  const missingColumns=async()=>{
+    const {results}=await q('PRAGMA table_info(market_order)').all();
+    return columns.filter(column=>!results.some(row=>row.name===column.split(' ')[0]));
+  };
+  const missing=await missingColumns();
+  if(!missing.length)return;
+  try{
+    await db.batch(missing.map(column=>db.prepare('ALTER TABLE market_order ADD COLUMN '+column)));
+  }catch(error){
+    if(!/duplicate column name/i.test(error.message)||(await missingColumns()).length)throw error;
+  }
+}
+
+async function buyerNumber(q,uid){
+  const displayed=await q(`SELECT ${piDisplayNumber('subject.uid')} AS number FROM (SELECT ? AS uid) subject`,uid).first();
+  return displayed?.number??(await standardNumber(q,uid))?.number;
+}
 
 const uuid=id=>typeof id==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
 const piId=id=>typeof id==='string'&&/^pi:[\w-]{1,128}$/.test(id);
@@ -29,6 +51,7 @@ const visibleSeller=`NOT EXISTS(SELECT 1 FROM pi_account_deletion WHERE uid=p.se
   AND NOT EXISTS(SELECT 1 FROM account_freeze WHERE target=p.seller AND (expires IS NULL OR expires>unixepoch()))`;
 const noBlock=`NOT EXISTS(SELECT 1 FROM direct_block WHERE blocked=1 AND ((uid=? AND peer=p.seller) OR (uid=p.seller AND peer=?)))`;
 const transitions={
+  reject:{role:'seller',from:['requested'],to:'rejected'},
   accept:{role:'seller',from:['requested'],to:'accepted'},
   ship:{role:'seller',from:['accepted'],to:'sent'},
   receive:{role:'buyer',from:['sent'],to:'received'},
@@ -89,19 +112,30 @@ export async function marketplace(q,uid,identity,input,json,owner){
     await q('DELETE FROM market_feature WHERE seller=?',uid).run();
     return json({ok:true});
   }
+  if(op==='marketBuyer'){
+    const number=await buyerNumber(q,uid);
+    return number?json({name,number}):json({error:'تعذّر تحميل آي دي كليبي'},503);
+  }
   if(op==='marketOrders'){
     const {results}=await q('SELECT * FROM market_order WHERE seller=? OR buyer=? ORDER BY created DESC,rowid DESC LIMIT 50',uid,uid).all();
     return json({orders:results});
   }
   if(op==='marketOrder'){
     if(!uuid(id)||!Number.isSafeInteger(input.price))return missing();
+    const buyerName=input.buyerName===undefined?name:field(input.buyerName,60);
+    const offer=input.offerPrice;
+    if(!buyerName)return json({error:'أدخل اسم المشتري'},400);
+    if(offer!==undefined&&(!Number.isSafeInteger(offer)||offer<=0||offer>=input.price))
+      return json({error:'أدخل عرضًا أقل من السعر المعلن وأكبر من صفر'},400);
     const listing=await q('SELECT seller FROM market_product WHERE id=? AND hidden=0',id).first();
     if(!listing||listing.seller===uid||await isSuspended(q,listing.seller,owner))return missing();
-    const created=await q(`INSERT OR IGNORE INTO market_order(id,product,buyer,buyer_name,seller,seller_name,title,price)
-      SELECT ?,p.id,?,?,p.seller,p.seller_name,p.title,p.price FROM market_product p
+    const number=await buyerNumber(q,uid);
+    if(!number)return json({error:'تعذّر تحميل آي دي كليبي'},503);
+    const created=await q(`INSERT OR IGNORE INTO market_order(id,product,buyer,buyer_name,seller,seller_name,title,price,buyer_number,listed_price)
+      SELECT ?,p.id,?,?,p.seller,p.seller_name,p.title,COALESCE(?,p.price),?,p.price FROM market_product p
       WHERE p.id=? AND p.hidden=0 AND p.price=? AND ${visibleSeller} AND ${noBlock}
       AND (SELECT COUNT(*) FROM market_order WHERE buyer=? AND status IN ('requested','accepted','sent'))<20`,
-      crypto.randomUUID(),uid,name,id,input.price,uid,uid,uid).run();
+      crypto.randomUUID(),uid,buyerName,offer??null,number,id,input.price,uid,uid,uid).run();
     return created.meta.changes?json({ok:true}):json({error:'الطلب موجود بالفعل أو تغيّر توفر المنتج أو السعر'},409);
   }
   if(op==='marketOrderState'){
