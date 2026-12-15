@@ -1,3 +1,4 @@
+import {enqueueLivePush,registerSocialPush} from './social-push.mjs';
 import {marketplace} from './marketplace.mjs';
 import {marketFilePath,marketFileRequest} from './market-files.mjs';
 import {serveEntranceFilm} from './entrance-film.mjs';
@@ -355,6 +356,8 @@ export default {
       if(music)return putMusic(request,qAccount,uid,env,music[1],json);
       if(env.PI_GIFTS_NETWORK==='mainnet'&&['dmInbox','dmThread','dmSend','dmBlock','dmBlockSync'].includes(input?.op))
         return directMessages(qAccount,uid,input,json);
+      if(['pushRegister','pushUnregister'].includes(input?.op))
+        return mobile?registerSocialPush(qAccount,uid,input,json):json({error:'الإشعارات متاحة في تطبيق الهاتف'},403);
       if(input?.op==='musicList'&&env.PI_GIFTS_NETWORK==='mainnet')return musicList(qAccount,uid,env,json);
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA);
       if(phoneWheelOperations.includes(input?.op)){
@@ -839,6 +842,14 @@ export default {
         ? typeof visit === 'string' && /^[a-f0-9-]{36}$/.test(visit) && grant === await approvalKey(visit)
         : typeof grant === 'string' && !grant.startsWith('w:');
       const publisher = admission?.publisher ?? (host || approved);
+      if(host&&publisher&&roomId!==helpRoomId&&env.PI_GIFTS_NETWORK==='mainnet'&&context?.waitUntil){
+        const announce=async()=>{
+          const q=await roomStore(env.PI_GIFTS_DB);
+          const policy=await q('SELECT pin,locked FROM room_policy WHERE room=?',roomId).first();
+          if(!policy?.pin&&!policy?.locked)await enqueueLivePush(q,roomId,claims.sub,type);
+        };
+        context.waitUntil(announce().catch(()=>console.warn('Clipi live push enqueue failed')));
+      }
       return json(await mediaToken(publisher,admission?.micAllowed!==false,admission?.cameraAllowed!==false));
     } catch {
       return json({ error: 'Media service temporarily unavailable' }, 502);

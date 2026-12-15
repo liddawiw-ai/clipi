@@ -1,3 +1,4 @@
+import {socialPushSchema} from './social-push.mjs';
 import {marketplaceSchema,upgradeMarketplace} from './marketplace.mjs';
 import {recordedEntrances} from './android-entrance-catalog.mjs';
 import {androidNumberLeaseTriggers} from './android-number-lease.mjs';
@@ -122,6 +123,7 @@ const tables = [
   ...trialSchema,
   ...moralSupportSchema,
   ...shortSchema,
+  ...socialPushSchema,
   ...marketplaceSchema,
   ...tableSchema,
   'CREATE INDEX IF NOT EXISTS recent_paid_room_gifts ON paid_room_gift(room)',

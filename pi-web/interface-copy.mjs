@@ -2,6 +2,22 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "عنوان المنشور": "Post title",
+  "أؤكد أنني أملك حقوق نشر هذه الصور": "I confirm I have the rights to publish these photos",
+  "اختر حتى ١٠ صور للمنشور": "Choose up to 10 photos for this post",
+  "جارٍ رفع الصور…": "Uploading photos…",
+  "نشر الصور": "Publish photos",
+  "منشور صور": "Photo post",
+  "مشاركة الصور": "Share photo post",
+  "تنزيل الصورة": "Download photo",
+  "نسخ رابط الصور": "Copy photo post link",
+  "حذف منشور الصور؟": "Delete this photo post?",
+  "سيُحذف منشور الصور وتعليقاته نهائيًا.": "The photo post and its comments will be permanently deleted.",
+  "إهداء المنشور": "Send a gift",
+  "الإبلاغ عن منشور الصور": "Report photo post",
+  "حذف منشور الصور": "Delete photo post",
+  "الصورة السابقة": "Previous photo",
+  "الصورة التالية": "Next photo",
   "تاج كليبي الزمردي": "Clipi Emerald Crown",
   "أسد كليبي الملتهب": "Clipi Blazing Lion",
   "نوع المنتج": "Product type",

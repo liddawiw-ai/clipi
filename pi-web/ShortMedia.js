@@ -198,4 +198,4 @@ export async function shareShort(url){
   if(navigator.share)await navigator.share({url});
   else await copyShortLink(url);
 }
-export function saveShort(id,url){const a=document.createElement('a');a.href=url;a.download='Clipi-'+id+'.mp4';document.body.appendChild(a);a.click();a.remove();}
+export function saveShort(id,url,isPhoto=false){const a=document.createElement('a');a.href=url;a.download='Clipi-'+id+(isPhoto?'.jpg':'.mp4');document.body.appendChild(a);a.click();a.remove();}

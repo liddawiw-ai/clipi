@@ -53,3 +53,35 @@ export function makePhotoVideo(photos,signal,progress){
     worker.postMessage({type:'start',count:photos.length,seconds:photoSeconds,width,height});
   });
 }
+
+export async function exportPhotoAlbum(photos,signal,progress){
+  const width=720,height=1280;
+  const canvas=document.createElement('canvas');
+  canvas.width=width;
+  canvas.height=height;
+  const ctx=canvas.getContext('2d');
+  if(!ctx)throw Error('تعذّر تجهيز الصور');
+  const images=[];
+  for(const photo of photos){
+    if(signal.aborted)throw new DOMException('Cancelled','AbortError');
+    const image=new Image();
+    image.src=photo.url;
+    try{await image.decode();}catch{throw Error('تعذّرت قراءة الصورة');}
+    const look=photo.look;
+    const detector=changedLook(look)&&faceLook(look.id)?await getFaceDetector(look.id):null;
+    if(signal.aborted)throw new DOMException('Cancelled','AbortError');
+    const rendered=changedLook(look)?renderLookImage(image,look,detector):image;
+    const scale=Math.min(width/image.naturalWidth,height/image.naturalHeight);
+    const w=image.naturalWidth*scale,h=image.naturalHeight*scale;
+    ctx.fillStyle='#f5f6f3';
+    ctx.fillRect(0,0,width,height);
+    ctx.drawImage(rendered,(width-w)/2,(height-h)/2,w,h);
+    drawPhotoCaption(ctx,photo.caption,width,height);
+    let data=canvas.toDataURL('image/jpeg',.88).split(',')[1];
+    if(data.length>800000)data=canvas.toDataURL('image/jpeg',.65).split(',')[1];
+    if(data.length>800000)throw Error('حجم الصور أكبر من الحد المسموح');
+    images.push(data);
+    progress(images.length-1);
+  }
+  return images;
+}

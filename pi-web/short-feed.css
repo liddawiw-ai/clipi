@@ -90,3 +90,11 @@ button.clipi-profile-tile{position:relative;display:block;aspect-ratio:2 / 3;wid
 .clipi-feed-header .clipi-feed-live svg{color:#fff}
 .clipi-feed-header .clipi-download-app{min-width:0;max-width:65%;overflow-wrap:anywhere}
 .clipi-download-app:focus-visible{outline:2px solid #8ceecb;outline-offset:1px}
+
+.clipi-feed-album{position:absolute;inset:0;display:grid;place-items:center;background:#101010}
+.clipi-feed-album img{width:100%;height:100%;min-height:0;object-fit:contain}
+.clipi-feed-photo-note{position:absolute;bottom:37%;max-width:72%;padding:4px 9px;color:#fff;background:#000b;white-space:pre-wrap;text-align:center}
+.clipi-feed-photo-pages{position:absolute;z-index:2;bottom:26%;display:flex;align-items:center;gap:10px;padding:2px 7px;border-radius:24px;color:#fff;background:#000b}
+.clipi-feed-photo-pages button{width:44px;height:44px;background:transparent;border:0;color:inherit;font-size:26px;cursor:pointer}
+.clipi-feed-photo-pages button:disabled{opacity:.45;cursor:default}
+.clipi-feed-photo-label{display:inline-block;padding:4px 8px;border-radius:6px;color:#fff;background:#000b;font-weight:600}

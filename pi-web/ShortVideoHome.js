@@ -49,7 +49,9 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   const [playing,setPlaying]=useState(false),[streamFailed,setStreamFailed]=useState(false);
   const [buffering,setBuffering]=useState(false),[loadingVideo,setLoadingVideo]=useState(false);
   const [playbackBlocked,setPlaybackBlocked]=useState(false);
-  const shouldPlay=isCurrent&&playable&&!paused&&(!dialog||dialog==='comments'||dialog==='more');
+  const isPhotoPost=Boolean(item.photoCount);
+  const [photoIndex,setPhotoIndex]=useState(0);
+  const shouldPlay=!isPhotoPost&&isCurrent&&playable&&!paused&&(!dialog||dialog==='comments'||dialog==='more');
   const delayedVideo=shouldPlay&&!playbackBlocked&&(!playing||buffering);
   useEffect(()=>{
     if(!delayedVideo){setLoadingVideo(false);return;}
@@ -60,7 +62,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   const showPlay=paused||!playing;
   useEffect(()=>{if(!isCurrent){setPaused(false);setDialog('');setVisibleVideoHeight(null);}},[isCurrent]);
   function togglePlayback(){
-    if(!playable)return;
+    if(isPhotoPost||!playable)return;
     const player=playerRef.current;
     if(!player)return;
     if(player.paused||paused){
@@ -82,7 +84,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   const ownerUid=item.owner || stats?.owner;
   const [caption,setCaption]=useState('');
   useEffect(()=>{
-    if(!playable||!stats?.cues?.length){setCaption('');return}
+    if(isPhotoPost||!playable||!stats?.cues?.length){setCaption('');return}
     function update(){
       const time=playerRef.current?.currentTime||0;
       const cues=stats.cues;
@@ -91,7 +93,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
       setCaption(text);
     }
     update();const timer=setInterval(update,150);return()=>clearInterval(timer);
-  },[playable,stats?.cues]);
+  },[isPhotoPost,playable,stats?.cues]);
   const liveRoom=ownerUid&&liveRooms?.find(room=>room.ownerUid===ownerUid);
   const ownPost=!!viewer?.uid&&ownerUid===viewer.uid;
   const canDelete=viewer?.canModeratePosts===true||(stats?.canDelete ?? item.canDelete ?? ownPost);
@@ -119,7 +121,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   const usingStream=item.streamReady&&!streamFailed&&!initialVideo;
   const playbackSource=usingStream?shortStreamUrl(endpoint,item.id):source;
   const progress=useRef(null);
-  const api=(op,body={})=>request('/account-number',{op,clip:item.id,...body});
+  const api=(op,body={})=>request('/account-number',{op,clip:item.id,includePhotos:true,...body});
   const {liked,likes,like,initialize}=useClipLike(
     wanted=>api('shortLike',{liked:wanted,likeOnly:true}),
     ()=>setMessage(translate('تعذّر حفظ الإعجاب. حاول مرة ثانية'))
@@ -150,7 +152,8 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     document.addEventListener('visibilitychange',refresh);
     return ()=>{current=false;alive.current=false;document.removeEventListener('visibilitychange',refresh);};
   },[item.id,followRevision,isCurrent]);
-  const videoLink=source;
+  const photoUrl=source+'?photo='+photoIndex;
+  const videoLink=isPhotoPost?endpoint+'/#short='+encodeURIComponent(item.id):source;
   function copyLink(){
     setDialog('');
     run(async()=>{
@@ -200,19 +203,27 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     return ()=>{current=false;};
   },[dialog,item.id]);
   return <View style={s.fill}>
-    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}><Player source={playbackSource} adaptive={usingStream} initialVideo={initialVideo} preload={preload}
+    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{isPhotoPost?<div className="clipi-feed-album">
+      <img src={photoUrl} alt={translate('منشور صور')+' '+(photoIndex+1)} draggable={false}/>
+      {stats?.photos?.[photoIndex]&&<span className="clipi-feed-photo-note" dir="auto">{stats.photos[photoIndex]}</span>}
+      {item.photoCount>1&&<div className="clipi-feed-photo-pages" dir="ltr">
+        <button type="button" aria-label={translate('الصورة السابقة')} disabled={photoIndex===0} onClick={()=>setPhotoIndex(i=>Math.max(0,i-1))}>‹</button>
+        <span aria-live="polite">{photoIndex+1} / {item.photoCount}</span>
+        <button type="button" aria-label={translate('الصورة التالية')} disabled={photoIndex===item.photoCount-1} onClick={()=>setPhotoIndex(i=>Math.min(item.photoCount-1,i+1))}>›</button>
+      </div>}
+      </div>:<Player source={playbackSource} adaptive={usingStream} initialVideo={initialVideo} preload={preload}
       onPlayingChange={value=>{setPlaying(value);if(value)setPlaybackBlocked(false);}} onBufferingChange={setBuffering}
       onPlaybackError={()=>{setPlaying(false);if(usingStream)setStreamFailed(true);else setPlaybackBlocked(true);}}
       fit={showing?'contain':'cover'} onPlayBlocked={()=>{setPlaying(false);setPlaybackBlocked(true);}} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}
-      onTimeUpdate={e=>{const v=e.currentTarget;if(progress.current&&v.duration>0)progress.current.style.transform='scaleX('+v.currentTime/v.duration+')';}}/>
-      {dialog==='delete' && <DeleteVideoDialog translate={translate} busy={busyDelete} error={message}
+      onTimeUpdate={e=>{const v=e.currentTarget;if(progress.current&&v.duration>0)progress.current.style.transform='scaleX('+v.currentTime/v.duration+')';}}/>}
+      {dialog==='delete' && <DeleteVideoDialog isPhotoPost={isPhotoPost} translate={translate} busy={busyDelete} error={message}
         onCancel={cancelDelete} onConfirm={confirmDelete}/>}
       {!!stats?.overlay&&<div dir="auto" style={{position:'absolute',top:'36%',left:'10%',right:'10%',textAlign:'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:22,fontWeight:700,color:'#fff',textShadow:'0 2px 6px #000',pointerEvents:'none'}}>{stats.overlay}</div>}
     </View>
     {isCurrent&&!showing&&<>
-    <VideoTapSurface clipId={item.id} resumeOnTouch={!paused&&!playing} paused={showPlay} playing={playing} onPlaybackPress={togglePlayback}
+    {!isPhotoPost&&<VideoTapSurface clipId={item.id} resumeOnTouch={!paused&&!playing} paused={showPlay} playing={playing} onPlaybackPress={togglePlayback}
       playbackLabel={translate(showPlay?'استئناف الفيديو':'إيقاف الفيديو مؤقتًا')}
-      onDoubleTap={confirm=>like(true,confirm)}/>
+      onDoubleTap={confirm=>like(true,confirm)}/>}
     {loadingVideo&&delayedVideo&&<span className="clipi-short-loading" role="status">{translate('جارٍ تحميل الفيديو…')}</span>}
     <div aria-hidden="true" className="clipi-clip-shade"/>
     <div className="clipi-action-stack">
@@ -226,26 +237,26 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
       <FeedAction icon="like" label={liked?appText('إلغاء الإعجاب'):appText('إعجاب')} selected={liked} count={likes} onClick={()=>like()}/>
       <FeedAction icon="comment" label={appText("التعليقات")} count={commentCount} onClick={openComments}/>
 
-      <FeedAction icon="share" label={appText("مشاركة الفيديو")} onClick={()=>run(()=>shareShort(videoLink))}/>
-      <FeedAction icon="download" label={appText("تنزيل الفيديو")} onClick={()=>run(()=>saveShort(item.id,source))}/>
+      <FeedAction icon="share" label={appText(isPhotoPost?"مشاركة الصور":"مشاركة الفيديو")} onClick={()=>run(()=>shareShort(videoLink))}/>
+      <FeedAction icon="download" label={appText(isPhotoPost?"تنزيل الصورة":"تنزيل الفيديو")} onClick={()=>run(()=>saveShort(item.id,isPhotoPost?photoUrl:source,isPhotoPost))}/>
       <FeedAction icon="more" label={translate('المزيد')} onClick={()=>{setViewMode('more');setDialog('more')}}/>
     </div>
     <div className="clipi-caption">{!!caption&&<span dir="auto" style={{alignSelf:"flex-start",background:"#111b",color:"white",padding:"2px 6px",whiteSpace:"pre-wrap"}}>{caption}</span>}
       <h2 dir="auto">{authorName}</h2>{!!item.title&&<p dir="auto">{item.title}</p>}
       <div className="clipi-caption-meta">
 
-        <SoundControl {...{playerRef,muted,setMuted}}/>
+        {isPhotoPost?<span className="clipi-feed-photo-label">{translate('منشور صور')}</span>:<SoundControl {...{playerRef,muted,setMuted}}/>}
         
       </div>
       {!!message&&!dialog&&<p role="status">{appText(message)}</p>}
     </div>
-    <div className="clipi-progress" aria-hidden="true"><span ref={progress}/></div>
+    {!isPhotoPost&&<div className="clipi-progress" aria-hidden="true"><span ref={progress}/></div>}
     {dialog==='more'&&<FeedSheet title={translate('المزيد')} closeLabel={translate('إغلاق')} onClose={()=>{setDialog('');setViewMode('')}}
       choices={[
-        {icon:'share',label:translate('نسخ رابط الفيديو'),onClick:copyLink},
-        {icon:'gift',label:appText('إهداء الفيديو'),onClick:openGifts},
-        ...(canDelete?[{icon:'trash',label:translate('حذف الفيديو'),onClick:openDelete}]:[]),
-        ...(onReport?[{icon:'flag',label:appText('إبلاغ عن الفيديو'),onClick:()=>{setDialog('');setViewMode('');onReport(item.id);}}]:[])
+        {icon:'share',label:translate(isPhotoPost?'نسخ رابط الصور':'نسخ رابط الفيديو'),onClick:copyLink},
+        {icon:'gift',label:appText(isPhotoPost?'إهداء المنشور':'إهداء الفيديو'),onClick:openGifts},
+        ...(canDelete?[{icon:'trash',label:translate(isPhotoPost?'حذف منشور الصور':'حذف الفيديو'),onClick:openDelete}]:[]),
+        ...(onReport?[{icon:'flag',label:appText(isPhotoPost?'الإبلاغ عن منشور الصور':'إبلاغ عن الفيديو'),onClick:()=>{setDialog('');setViewMode('');onReport(item.id);}}]:[])
       ]}/>}
     </>}
     {showing&&<ShortCommentsSheet onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={stats?.owner} viewer={viewer} request={request} count={commentCount}
@@ -302,12 +313,12 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     page.current=null;loading.current=false;failedRead.current=null;
     (async()=>{
       try{
-        const {clips}=await request('/account-number',{op:'shortList',adaptive:true});
+        const {clips}=await request('/account-number',{op:'shortList',adaptive:true,includePhotos:true});
         if(!current)return;
         const all=clips.filter(c=>!removed.current.has(c.id));
         const selected=all.find(c=>c.id===initialId);
         if(initialId&&!selected&&!removed.current.has(initialId)&&/^[0-9a-f-]{36}$/i.test(initialId)){
-          const {clip}=await request('/account-number',{op:'shortLookup',clip:initialId,adaptive:true});
+          const {clip}=await request('/account-number',{op:'shortLookup',clip:initialId,adaptive:true,includePhotos:true});
           if(!current)return;
           if(clip&&!removed.current.has(clip.id))all.unshift(clip);
           else if(new URLSearchParams(location.hash.slice(1)).get('short')===initialId)setNotice(translate('هذا الفيديو لم يعد متاحًا'));
@@ -327,7 +338,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     const sequence=generation.current;
     loading.current=true;
     try{
-      const {clips}=await request('/account-number',{op:'shortList',before:page.current,adaptive:true});
+      const {clips}=await request('/account-number',{op:'shortList',before:page.current,adaptive:true,includePhotos:true});
       if(sequence!==generation.current)return;
       failedRead.current=null;setError('');
       page.current=clips.length===30?clips.at(-1).cursor:null;
@@ -566,8 +577,25 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     }catch(e){if(alive.current){setRetryUpload(true);setNotice(uiError(e,failure));}}
     finally{lookExport.current=null;lock.current=false;if(alive.current)setBusy(false);}
   }
-  if(photos)return <PhotoSlideshow files={photos} initialLook={photoLook} onPick={choosePhotos} onBack={()=>setPhotos(null)}
-    onMedia={media=>{setPhotos(null);photoOrVideo(media,naturalLook,false)}}/>;
+  async function publishPhotoAlbum(album,signal){
+    const token=await getToken();
+    if(signal.aborted)throw new DOMException('Cancelled','AbortError');
+    if(!album.id){
+      const prepared=await request('/account-number',{op:'shortPrepare',title:album.title,includePhotos:true,
+        photos:album.images.map(()=>''),profile:await shortProfile(viewer)});
+      album.id=prepared.id;
+    }
+    const result=await fetch(endpoint+'/shorts/media/'+album.id,{
+      method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify(album.images),signal,
+    });
+    if(!result.ok){
+      const error=await result.json().catch(()=>null);
+      throw Error(error?.error||'تعذّر رفع الصور');
+    }
+    if(alive.current)onDone(album.id);
+  }
+  if(photos)return <PhotoSlideshow files={photos} initialLook={photoLook} onPick={choosePhotos} onBack={()=>setPhotos(null)} onPublish={publishPhotoAlbum}/>;
   if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onPhotos={choosePhotos} onClose={onClose} {...{reading,notice}}/>;
   function openTool(next){
     if(pendingTrim){

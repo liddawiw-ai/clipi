@@ -1,7 +1,7 @@
 import {ui as appText} from './interface-language.mjs';
 import React, {useId, useLayoutEffect, useRef} from 'react';
 
-export default function DeleteVideoDialog({translate, busy, error, onCancel, onConfirm}) {
+export default function DeleteVideoDialog({translate, busy, error, onCancel, onConfirm, isPhotoPost=false}) {
   const ref = useRef(null);
   const titleId = useId();
   const noteId = useId();
@@ -47,8 +47,8 @@ export default function DeleteVideoDialog({translate, busy, error, onCancel, onC
 
   return <dialog ref={ref} className="clipi-video-delete-dialog" aria-labelledby={titleId} aria-describedby={noteId}
     onCancel={event => {event.preventDefault(); event.stopPropagation(); if (!busy) onCancel();}}>
-    <h2 id={titleId}>{translate('حذف الفيديو؟')}</h2>
-    <p id={noteId}>{translate('سيُحذف المقطع وتعليقاته نهائيًا.')}</p>
+    <h2 id={titleId}>{translate(isPhotoPost?'حذف منشور الصور؟':'حذف الفيديو؟')}</h2>
+    <p id={noteId}>{translate(isPhotoPost?'سيُحذف منشور الصور وتعليقاته نهائيًا.':'سيُحذف المقطع وتعليقاته نهائيًا.')}</p>
     {error && <p role="alert">{appText(error)}</p>}
     <div className="clipi-video-delete-actions">
       <button type="button" autoFocus disabled={busy} onClick={onCancel}>{translate('إلغاء')}</button>
