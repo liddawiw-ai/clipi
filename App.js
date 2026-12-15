@@ -1,3 +1,4 @@
+import LanguageDropdown from './LanguageDropdown';
 import {useSocialNotifications} from './SocialNotifications';
 import {useMicrophoneRecovery} from './room-microphone';
 import {enforceAccountSuspension} from './account-suspension';
@@ -1953,91 +1954,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   </KeyboardAvoidingView>;
 }
 
-const languages = ['en', 'ar', ...Object.keys(accountLabels).filter(code=>code!=='en' && code!=='ar')]
-  .map(code=>[code, accountLabels[code]]);
-
-function languageWheelFrame(field, viewport, rowHeight) {
-  const gap = 8;
-  const footer = rowHeight + 18;
-  const fieldTop = field.y - viewport.y;
-  const spaceAbove = Math.min(fieldTop, viewport.height) - gap;
-  const idealMinimum = Math.min(rowHeight * 3 + footer, viewport.height - field.height - 2 * gap);
-  const extraSpace = Math.max(0, Math.ceil(idealMinimum - spaceAbove));
-  const availableRows = Math.max(1, Math.floor((spaceAbove - footer) / rowHeight));
-  const rows = Math.min(7, availableRows % 2 ? availableRows : availableRows - 1);
-  const width = Math.min(208, field.width * .8, viewport.width - 2 * gap);
-  const left = Math.max(gap, Math.min(viewport.width - width - gap,
-    field.x - viewport.x + (field.width - width) / 2));
-  return {left, width, rows, top:Math.max(gap, Math.min(fieldTop, viewport.height) - rows * rowHeight - footer), extraSpace};
-}
-
-function LoginLanguageSheet({locale, menu, fieldRef, space, setSpace, onSelect, onClose}){
-  const surface = useRef(null), wheel = useRef(null);
-  const {width, height, fontScale} = useWindowDimensions();
-  const rowHeight = Math.ceil(44 * Math.max(1, fontScale));
-  const initial = Math.max(0, languages.findIndex(([code])=>code===locale));
-  const [index,setIndex] = useState(initial), current = useRef(initial);
-  const [frame,setFrame] = useState(null);
-  const measured = useRef(0);
-  const align = () => wheel.current?.scrollTo({y:current.current * rowHeight, animated:false});
-  function position(){
-    const ticket = ++measured.current;
-    surface.current?.measureInWindow((x,y,w,h)=>{
-      fieldRef.current?.measureInWindow((fx,fy,fw,fh)=>{
-        if (ticket!==measured.current || !w || !h || !fw || !fh) return;
-        const next = languageWheelFrame({x:fx,y:fy,width:fw,height:fh},
-          {x,y,width:w,height:h}, rowHeight);
-        if (next.extraSpace && space===0) {
-          setSpace(next.extraSpace);
-          return;
-        }
-        setFrame(next);
-      });
-    });
-  }
-  useEffect(()=>{
-    const raf = requestAnimationFrame(position);
-    const keyboard = Keyboard.addListener('keyboardDidHide',position);
-    return ()=>{cancelAnimationFrame(raf); keyboard.remove(); measured.current++;};
-  },[width,height,rowHeight,space]);
-  function track(event){
-    const offset = event.nativeEvent.contentOffset.y;
-    current.current = Math.max(0, Math.min(languages.length-1, Math.round(offset / rowHeight)));
-    setIndex(current.current);
-  }
-  return <Modal transparent animationType="fade" onShow={position} onRequestClose={onClose}>
-    <View ref={surface} collapsable={false} onLayout={position} style={{flex:1}}>
-      <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={onClose}/>
-      {frame && <View testID="login-language-popover" accessibilityViewIsModal
-        style={[S.languageSheet,{left:frame.left,top:frame.top,width:frame.width}]}>
-        <View style={{height:rowHeight * frame.rows}}>
-          <View pointerEvents="none" style={[S.languageHighlight,{top:rowHeight*(frame.rows-1)/2,height:rowHeight}]}/>
-          <ScrollView ref={wheel} testID="login-language-wheel" snapToInterval={rowHeight}
-            onContentSizeChange={align} decelerationRate="fast" showsVerticalScrollIndicator={false}
-            scrollEventThrottle={16} onScroll={track} contentContainerStyle={{paddingVertical:rowHeight*(frame.rows-1)/2}}>
-            {languages.map(([code,labels],i)=>
-              <TouchableOpacity key={code} accessibilityRole="button" accessibilityLabel={labels.languageName}
-                accessibilityState={{selected:i===index}} onPress={()=>onSelect(code)}
-                style={{height:rowHeight,alignItems:'center',justifyContent:'center'}}>
-                <Text numberOfLines={1} adjustsFontSizeToFit style={[S.languageName,
-                  Math.abs(i-index)===1 && S.languageNear, i===index && S.languageFocus]}>{labels.languageName}</Text>
-              </TouchableOpacity>)}
-          </ScrollView>
-        </View>
-        <View style={[S.languageFooter,{height:rowHeight}]}>
-          <TouchableOpacity accessibilityRole="button" style={S.languageApply}
-            onPress={()=>onSelect(languages[current.current][0])}>
-            <Text style={S.languageApplyText}>{appText('حفظ')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={menu.back} style={S.languageClose} onPress={onClose}>
-            <Text style={S.languageCloseIcon}>×</Text>
-          </TouchableOpacity>
-        </View>
-      </View>}
-    </View>
-  </Modal>;
-}
-
 const accountLanguageFile = FileSystem.documentDirectory + 'clipi-language.txt';
 const programTopics={social:'دردشة',games:'ألعاب',music:'موسيقى',help:'مساعدة',other:'أخرى'};
 function ProgramButton({label,onPress,selected=false,disabled=false}){
@@ -2127,9 +2043,6 @@ function useAndroidScreenAwake(){
 export default function App(){
   useAndroidScreenAwake();
   const [locale,setLocale] = useState('ar');
-  const [loginLanguages,setLoginLanguages]=useState(false);
-  const languageField=useRef(null);
-  const [languageSpace,setLanguageSpace]=useState(0);
   const [uploadOpen,setUploadOpen]=useState(false);
   function closeUpload(){setUploadOpen(false)}
   useSyncExternalStore(subscribeInterface,interfaceRevision,interfaceRevision);
@@ -2148,8 +2061,7 @@ export default function App(){
     savingLanguage.current = true;
     try {
       await FileSystem.writeAsStringAsync(accountLanguageFile, code);
-      setInterfaceLanguage(code);setLocale(code);setLoginLanguages(false);
-      if (pageRef.current === 'accountLanguage') go(auth().currentUser?'accountSettings':'login');
+      setInterfaceLanguage(code);setLocale(code);
     } catch {
       Alert.alert(menu.changeLanguage, appText('تعذّر حفظ اللغة / Could not save language'));
     } finally {
@@ -3076,11 +2988,7 @@ export default function App(){
   };
   const myProfile=<View style={S.card}><AccountPhoto avatar={avatar} onPress={pickAccountPhoto} label={appText("اختيار صورة من الاستوديو")}/><Text style={S.title}>{name||user?.displayName||appText('مستخدم')} {ownerDemo?'👑':''}</Text><CopyableId id={visibleNumber?.number} style={S.gold} showCopyButton>{'ID · '+(visibleNumber?.number??'…')}</CopyableId>{SHOW_UNRELEASED_DEMOS&&<Text style={S.big}>💎 {fmt(total)}</Text>}<Text style={S.white}>{appText(equipped.frame)}</Text><Text style={S.white}>{appText(equipped.ride)}</Text>{SHOW_UNRELEASED_DEMOS&&<Text style={S.muted}>{appText("دعم تجريبي تم إرساله: ")}{fmt(spent)}{appText(" ماسة")}</Text>}</View>;
 
-  const languageButton=<View style={{paddingTop:loginLanguages?languageSpace:0}}>
-    <TouchableOpacity ref={languageField} accessibilityRole="button" accessibilityLabel={menu.changeLanguage} accessibilityState={{expanded:loginLanguages}}
-    onPress={()=>{Keyboard.dismiss();setLanguageSpace(0);setLoginLanguages(true)}} style={S.languageButton}>
-    <Text style={S.languageFocus}>{menu.changeLanguage} · {menu.languageName}  ⌃</Text>
-    </TouchableOpacity></View>;
+  const languageButton=<LanguageDropdown locale={locale} label={menu.changeLanguage} onSelect={selectLanguage}/>;
   function renderPage(){
     if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error}/>;
   if(registrationAge.form)return registrationAge.form;
@@ -3493,19 +3401,16 @@ export default function App(){
   if(page==='help'||page==='deleteAccount')return <HelpCenter key={user.uid+page} request={supportRequest}
     newId={Crypto.randomUUID} lang={locale} initialKind={page==='deleteAccount'?'deletion':null} onBack={back}/>;
   if(page==='accountLanguage')return <HubScreen title={menu.changeLanguage} action={{label:menu.back,onPress:back}} dock={user?nav():null}>
-    <HubRows items={Object.entries(accountLabels).map(([code,labels])=>({
-      label:(code===locale?'✓ ':'')+labels.languageName,onPress:()=>selectLanguage(code)
-    }))}/>
+    {languageButton}
   </HubScreen>;
   if(page==='accountSettings'||page==='supervisors'){
     return <HubScreen title={menu.settings} action={{label:menu.back,onPress:back}} dock={nav()}>
-
+      {languageButton}
       <HubRows items={[
         ...(supervision?.manage||supervision?.supervise?[{label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')+(supervision.unread?' · '+supervision.unread:''),onPress:()=>go('supervisors')}]:[]),
         ...(canModerateAccounts?[{label:appText('إدارة حسابات كليبي'),onPress:()=>go('accountModeration')}]:[]),
         ...(supervision?.failed?[{label:appText('تحديث صلاحيات الحساب'),onPress:retryAccess}]:[]),
         {label:menu.edit,onPress:openOwnProfileEdit},
-        {label:menu.changeLanguage,onPress:()=>go('accountLanguage')},
         {label:appText('صندوق الوارد والدعم'),onPress:()=>go('help')},
         {label:appText('طلب حذف الحساب'),destructive:true,onPress:deleteAccount},
         {label:appText('سياسة الخصوصية'),onPress:()=>setPolicy('privacy')},
@@ -3562,8 +3467,6 @@ export default function App(){
     <View style={[{flex:1},captureVisible&&{opacity:0}]} pointerEvents={captureVisible?'none':'auto'}
       importantForAccessibility={captureVisible?'no-hide-descendants':'auto'} accessibilityElementsHidden={captureVisible}>
       {renderPage()}
-      {loginLanguages&&(page==='login'||page==='verify')&&<LoginLanguageSheet locale={locale} menu={menu} fieldRef={languageField} space={languageSpace} setSpace={setLanguageSpace}
-        onClose={()=>setLoginLanguages(false)} onSelect={selectLanguage}/>}
       <PolicyModal page={policy} endpoint={MEDIA_ENDPOINT} onClose={()=>setPolicy(null)}/>
       {activeRoom?.id&&user?.uid&&<View style={mini?{position:'absolute',width:1,height:1,overflow:'hidden',opacity:0,pointerEvents:'none'}:StyleSheet.absoluteFillObject}><RoomFailureBoundary key={activeRoom.id} label={appText("الغرفة")} onExit={()=>{setActiveRoom(null);setMini(false)}}><Room key={activeRoom.id} helpCoverImage={helpCoverImage} onHelpCoverChange={setHelpCover} inviteFriends={inviteRoomId===activeRoom.id} room={activeRoom} onHostProfile={openHostProfile} onVisitLive={visitLiveRoom} visitingProfile={mini&&!!roomProfileUid} locale={locale} userId={user.uid} username={name||'مستخدم'} avatar={avatar} equipped={equipped} diamonds={available} onShop={()=>{setMini(true);go('diamondShop')}} onWallet={()=>{setMini(true);go('wallet')}} onBet={spend}
         onCredit={prize=>{if(auth().currentUser?.uid===user.uid)setBalance({...walletRef.current,welcome:walletRef.current.welcome+prize});}} minimized={mini} onMinimize={()=>setMini(true)} onExit={()=>{setActiveRoom(null);setMini(false)}}/></RoomFailureBoundary></View>}
@@ -3590,14 +3493,6 @@ export default function App(){
 }
 
 const S=StyleSheet.create({
-  languageButton:{minHeight:48,marginTop:12,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:theme.line,borderRadius:14,backgroundColor:'#fff'},
-  languageSheet:{position:'absolute',paddingHorizontal:8,paddingVertical:6,borderWidth:1,borderColor:'#bcced2',borderRadius:16,backgroundColor:'rgba(255,255,255,.96)',elevation:8},
-  languageHighlight:{position:'absolute',left:0,right:0,backgroundColor:'#e7f3fb',borderTopWidth:1,borderBottomWidth:1,borderColor:'#4385bb'},
-  languageFooter:{flexDirection:'row',gap:6,marginTop:4},
-  languageApply:{flex:1,borderRadius:10,backgroundColor:'#086d60',alignItems:'center',justifyContent:'center'},
-  languageApplyText:{color:'#fff',fontWeight:'700'},languageClose:{width:44,alignItems:'center',justifyContent:'center'},
-  languageCloseIcon:{fontSize:24,color:'#173e38'},languageName:{color:'#546966',fontSize:15},
-  languageNear:{fontSize:16},languageFocus:{color:theme.ink,fontSize:17,fontWeight:'700'},
   roomGameLayer:{position:'absolute',left:0,right:0,bottom:0,zIndex:30,elevation:10,overflow:'hidden'},
   roomGamesPicker:{position:'absolute',left:0,right:0,bottom:0,zIndex:30,elevation:10,paddingTop:6,backgroundColor:'#fff',borderColor:theme.line},
   gameThumbnail:{width:40,height:40,borderRadius:20},
