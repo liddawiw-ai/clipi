@@ -92,11 +92,12 @@ test('distinct car films are available in the room and store and serve seekable 
   assert.ok(durations.size>=6);
 });
 
-test('Throne of Kings shares synced transparent artwork with phone and Pi',async()=>{
+test('Clipi Emerald Crown shares original synced transparent artwork with phone and Pi',async()=>{
   const scene=entranceCinema(23);
   assert.equal(scene.recording.id,'royal-throne');
   assert.equal(scene.recording.roomSafe,true);
   assert.equal(scene.duration,6125);
+  assert.ok(scene.film.endsWith('?v=clipi-crown-1'));
   for(const extension of ['.webp','-still.webp','.mp3','.mp4']){
     const name='royal-throne'+extension;
     const path='/entrance-fx/android-v1/'+name;
@@ -109,6 +110,7 @@ test('Throne of Kings shares synced transparent artwork with phone and Pi',async
       }}
     });
     assert.equal(response.status,extension==='.mp4'?206:200);
+    assert.equal(response.headers.get('Cache-Control'),'no-cache');
     if(extension==='.mp4')assert.deepEqual(Buffer.from(await response.arrayBuffer()),contents.subarray(0,64));
   }
 });

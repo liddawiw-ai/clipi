@@ -2,7 +2,7 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
-  "عرش الملوك": "Throne of Kings",
+  "تاج كليبي الزمردي": "Clipi Emerald Crown",
   "أضف سلعتك": "List your item",
   "اسم السلعة": "Item name",
   "بلد السلعة": "Item country",

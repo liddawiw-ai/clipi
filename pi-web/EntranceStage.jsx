@@ -4,7 +4,7 @@ import {dragonRenderer,softwareDragon} from './dragon-flight.mjs';
 import EntranceSound,{loadEntranceSound} from './EntranceSound';
 import {entranceCinema,entranceApproach} from './entrance-cinema.mjs';
 import EntranceFilm from './EntranceFilm';
-import {recordedEntranceByRide,recordedEntrancePath} from '../worker/android-entrance-catalog.mjs';
+import {recordedEntranceByRide,recordedEntranceMediaPath} from '../worker/android-entrance-catalog.mjs';
 import EntranceRibbon from './EntranceRibbon';
 import {effectsContext,unlockEffectsAudio} from './effect-audio.mjs';
 import {ui} from './interface-language.mjs';
@@ -15,7 +15,7 @@ const entranceLight={sport:'#ff7562',sedan:'#b0d4ff',midnight:'#c39aff',jet:'#a1
   'terrain-dust':'#bb963e','pearl-lights':'#eaefff','blue-reflection':'#6cc3ff','speed-trail':'#ff827c'};
 
 const recordedMotion=Object.fromEntries(Object.entries(recordedEntranceByRide).map(([ride,clip])=>[ride,{
- image:recordedEntrancePath(clip.id+'.webp'),still:recordedEntrancePath(clip.id+'-still.webp'),sound:recordedEntrancePath(clip.id+'.mp3'),
+ image:recordedEntranceMediaPath(clip.id+'.webp'),still:recordedEntranceMediaPath(clip.id+'-still.webp'),sound:recordedEntranceMediaPath(clip.id+'.mp3'),
  style:'recorded',ms:clip.ms,poses:[[0,.5,.52,.88,0],[.45,.5,.49,.93,0],[1,.5,.48,1.01,0]]
 }]));
 const asset=name=>name.startsWith('/')?name:entranceAsset(name);

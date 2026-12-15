@@ -132,8 +132,13 @@ export default {
       return response;
     }
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&path==='/gift-scenes/wedding-couple.webp')return env.CLIPI_APP.fetch(request);
-    if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&path===recordedEntrancePath('royal-throne.mp4'))
-      return serveEntranceFilm(request,env.CLIPI_APP);
+    if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&
+      ['.mp4','.mp3','.webp','-still.webp'].some(ext=>path===recordedEntrancePath('royal-throne'+ext))){
+      const asset=path.endsWith('.mp4')?await serveEntranceFilm(request,env.CLIPI_APP):await env.CLIPI_APP.fetch(request);
+      const response=new Response(asset.body,asset);
+      response.headers.set('Cache-Control','no-cache');
+      return response;
+    }
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&entranceAssets.has(path))return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)){
       const roomCar=/^\/entrance-cinema\/car-room-(?:[129]|1[0-6])\.(mp4|webp|mp3)$/.exec(path);
