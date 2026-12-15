@@ -1,3 +1,5 @@
+import {recordedEntranceByRide,recordedEntrancePath} from '../worker/android-entrance-catalog.mjs';
+
 const scenes={
  1:['crimson-court','#e65663',true],
  2:['silver-court','#eddabd',true],
@@ -22,6 +24,8 @@ const scenes={
 };
 const carDurations={1:3500,2:4250,9:4000,10:3750,11:4250,12:3750,13:4250,14:4500,15:3250,16:4750};
 export function entranceCinema(ride){
+ const recorded=recordedEntranceByRide[ride];
+ if(recorded?.roomSafe)return {recording:recorded,film:recordedEntrancePath(recorded.id+'.mp4'),duration:recorded.ms};
  const scene=scenes[ride];
  if(!scene)return null;
  const [background,accent,road,film,duration]=scene;
