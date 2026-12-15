@@ -1,6 +1,7 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
   "تاج كليبي الزمردي": "Clipi Emerald Crown",
+  "أسد كليبي الملتهب": "Clipi Blazing Lion",
   "أنهِ اتصال الجيست قبل بدء PK": "End the guest call before starting PK",
   "زيارة": "Visit",
   "زيارة بث المضيف": "Visit the host’s live room",
