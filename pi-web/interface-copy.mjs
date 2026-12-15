@@ -2,6 +2,7 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "التنقل داخل الفيديو": "Seek through video",
   "عنوان المنشور": "Post title",
   "أؤكد أنني أملك حقوق نشر هذه الصور": "I confirm I have the rights to publish these photos",
   "اختر حتى ١٠ صور للمنشور": "Choose up to 10 photos for this post",

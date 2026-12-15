@@ -20,8 +20,14 @@ button.clipi-feed-live{pointer-events:auto;display:inline-flex;align-items:cente
 .clipi-byline{font:italic 750 15px/1 -apple-system,BlinkMacSystemFont,Arial,sans-serif;letter-spacing:-.8px}
 .clipi-caption-meta .clipi-audio{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0;border:0;background:transparent;color:#f0f2f2;font-size:12px;text-shadow:0 1px 4px #000}
 .clipi-byline+.clipi-audio::before{content:"";height:12px;width:1px;background:#ffffff68;margin-inline-end:4px}
-.clipi-progress{position:absolute;bottom:0;inset-inline:0;height:2px;background:#ffffff2b;pointer-events:none;direction:ltr}
-.clipi-progress span{display:block;background:#d2ffed;width:100%;height:100%;transform:scaleX(0);transform-origin:left}
+.clipi-short-seek{position:absolute;bottom:0;left:14px;right:14px;height:30px;z-index:3;display:flex;align-items:flex-end;padding-bottom:1px}
+.clipi-short-seek input{position:relative;appearance:none;-webkit-appearance:none;width:100%;height:17px;margin:0;background:transparent;color:#d2ffed;touch-action:none;cursor:pointer}
+.clipi-short-seek input::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(to right,currentColor var(--clipi-short-progress),#ffffff66 var(--clipi-short-progress))}
+.clipi-short-seek input::-moz-range-track{height:3px;border-radius:2px;background:linear-gradient(to right,currentColor var(--clipi-short-progress),#ffffff66 var(--clipi-short-progress))}
+.clipi-short-seek input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:10px;height:10px;margin-top:-3.5px;border-radius:50%;background:currentColor}
+.clipi-short-seek input::-moz-range-thumb{width:10px;height:10px;border:0;border-radius:50%;background:currentColor}
+.clipi-short-seek input:disabled{opacity:.45;cursor:default}
+.clipi-short-seek span{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);white-space:nowrap;border-radius:5px;padding:3px 8px;color:#fff;background:#000c;font-size:12px;pointer-events:none}
 .clipi-short-loading{position:absolute;top:calc(50% + 34px);left:50%;transform:translateX(-50%);padding:5px 10px;border-radius:12px;background:#000a;color:#fff;white-space:nowrap;font-size:13px;pointer-events:none}
 .clipi-dock{display:flex;align-items:stretch;justify-content:space-evenly;background:#101519;border-top:1px solid #ffffff19;padding:4px max(4px,env(safe-area-inset-right)) max(5px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));color:#a6b0b4}
 .clipi-dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;flex:1;min-width:0;min-height:54px;max-width:135px;border:0;border-radius:9px;background:transparent;color:inherit;font-size:12px;line-height:1.3}

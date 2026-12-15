@@ -17,6 +17,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {FlatList,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,useWindowDimensions,View} from 'react-native';
 import ShortCommentsSheet,{ShortAvatar} from './ShortCommentsSheet';
 import VideoTapSurface from './VideoTapSurface';
+import ShortSeekBar from './ShortSeekBar';
 import DeleteVideoDialog from './DeleteVideoDialog';
 import {Player,shortsLookahead,shareShort,shortVideoUrl,shortStreamUrl,copyShortLink,saveShort,nonce,prepareShortFile,ShortFilePicker,uploadFile,releaseDraft} from './ShortMedia';
 import {RoomGiftSheet} from './RoomControls';
@@ -120,7 +121,6 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   const source=shortVideoUrl(endpoint,item.id);
   const usingStream=item.streamReady&&!streamFailed&&!initialVideo;
   const playbackSource=usingStream?shortStreamUrl(endpoint,item.id):source;
-  const progress=useRef(null);
   const api=(op,body={})=>request('/account-number',{op,clip:item.id,includePhotos:true,...body});
   const {liked,likes,like,initialize}=useClipLike(
     wanted=>api('shortLike',{liked:wanted,likeOnly:true}),
@@ -214,8 +214,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
       </div>:<Player source={playbackSource} adaptive={usingStream} initialVideo={initialVideo} preload={preload}
       onPlayingChange={value=>{setPlaying(value);if(value)setPlaybackBlocked(false);}} onBufferingChange={setBuffering}
       onPlaybackError={()=>{setPlaying(false);if(usingStream)setStreamFailed(true);else setPlaybackBlocked(true);}}
-      fit={showing?'contain':'cover'} onPlayBlocked={()=>{setPlaying(false);setPlaybackBlocked(true);}} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}
-      onTimeUpdate={e=>{const v=e.currentTarget;if(progress.current&&v.duration>0)progress.current.style.transform='scaleX('+v.currentTime/v.duration+')';}}/>}
+      fit={showing?'contain':'cover'} onPlayBlocked={()=>{setPlaying(false);setPlaybackBlocked(true);}} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>}
       {dialog==='delete' && <DeleteVideoDialog isPhotoPost={isPhotoPost} translate={translate} busy={busyDelete} error={message}
         onCancel={cancelDelete} onConfirm={confirmDelete}/>}
       {!!stats?.overlay&&<div dir="auto" style={{position:'absolute',top:'36%',left:'10%',right:'10%',textAlign:'center',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:22,fontWeight:700,color:'#fff',textShadow:'0 2px 6px #000',pointerEvents:'none'}}>{stats.overlay}</div>}
@@ -250,7 +249,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
       </div>
       {!!message&&!dialog&&<p role="status">{appText(message)}</p>}
     </div>
-    {!isPhotoPost&&<div className="clipi-progress" aria-hidden="true"><span ref={progress}/></div>}
+    {!isPhotoPost&&<ShortSeekBar key={playbackSource} playerRef={playerRef} label={translate('التنقل داخل الفيديو')}/>}
     {dialog==='more'&&<FeedSheet title={translate('المزيد')} closeLabel={translate('إغلاق')} onClose={()=>{setDialog('');setViewMode('')}}
       choices={[
         {icon:'share',label:translate(isPhotoPost?'نسخ رابط الصور':'نسخ رابط الفيديو'),onClick:copyLink},
