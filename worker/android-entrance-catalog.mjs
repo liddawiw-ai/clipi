@@ -13,4 +13,4 @@ export const recordedEntrancePath = file => '/entrance-fx/android-v1/' + file;
 
 export const recordedEntranceMediaPath = file => recordedEntrancePath(file) +
   (/^royal-throne(?:\.|-still\.)/.test(file)?'?v=clipi-crown-1':
-    /^royal-fire-tiger(?:\.|-still\.)/.test(file)?'?v=clipi-lion-2':'');
+    /^royal-fire-tiger(?:\.|-still\.)/.test(file)?'?v=clipi-lion-3':'');
