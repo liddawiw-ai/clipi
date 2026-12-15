@@ -1,6 +1,7 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
   "تاج كليبي الزمردي": "Clipi Emerald Crown",
+  "أسد كليبي الملتهب": "Clipi Blazing Lion",
   "متجر كليبي": "Clipi Store",
   "الإطارات": "Frames",
   "السيارات": "Cars",
