@@ -1,3 +1,5 @@
+import {readBoundedBytes,RequestBodyTooLarge} from './http-safety.mjs';
+import {marketMaxFileBytes} from '../pi-web/market-file-formats.mjs';
 import {readMusic} from '../pi-web/music-input.mjs';
 import {fastStartLayout, mediaSpans} from './mp4-fast-start.mjs';
 import {checkShortVideo, maxShortBytes, sizeError} from '../pi-web/short-upload-limits.mjs';
@@ -146,7 +148,41 @@ export class ClipiVideo {
     }});
   }
 
+  async marketFile(request){
+    if(request.method==='DELETE'){
+      this.sql.exec('DELETE FROM parts');
+      return new Response(null,{status:204});
+    }
+    if(request.method==='PUT'){
+      let bytes;
+      try{bytes=await readBoundedBytes(request,marketMaxFileBytes);}
+      catch(error){
+        if(error instanceof RequestBodyTooLarge)return failure('File too large',413);
+        throw error;
+      }
+      if(!bytes.length)return failure('Missing file',400);
+      this.storage.transactionSync(()=>{
+        if(this.size())throw Error('Market file already exists');
+        for(let offset=0;offset<bytes.length;offset+=chunkBytes)
+          this.sql.exec('INSERT INTO parts(part, bytes) VALUES(?,?)',offset/chunkBytes,bytes.slice(offset,offset+chunkBytes).buffer);
+      });
+      return new Response(null,{status:204});
+    }
+    if(request.method!=='GET')return failure('Method not allowed',405);
+    const size=this.size();
+    if(!size)return failure('Not found',404);
+    let offset=0;
+    const body=new ReadableStream({pull:controller=>{
+      const count=Math.min(chunkBytes,size-offset);
+      controller.enqueue(this.readBytes(offset,count));
+      offset+=count;
+      if(offset===size)controller.close();
+    }});
+    return new Response(withKnownLength(body,size),{headers:{'Content-Length':String(size),'Cache-Control':'no-store'}});
+  }
+
   async fetch(request) {
+    if(new URL(request.url).pathname==='/market-file')return this.marketFile(request);
     if(new URL(request.url).pathname==='/photo')return this.photo(request);
     if(new URL(request.url).pathname==='/music')return this.music(request);
     if (request.method === 'DELETE') {

@@ -52,3 +52,26 @@ export function secureResponse(request, response) {
   }
   return secured;
 }
+
+export async function readBoundedBytes(request,limit){
+  if(Number(request.headers.get('Content-Length'))>limit)throw new RequestBodyTooLarge();
+  if(!request.body)return new Uint8Array();
+  const reader=request.body.getReader(), chunks=[];
+  let size=0;
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)break;
+      size+=value.byteLength;
+      if(size>limit){
+        void reader.cancel().catch(()=>{});
+        throw new RequestBodyTooLarge();
+      }
+      chunks.push(value);
+    }
+  }finally{reader.releaseLock();}
+  const bytes=new Uint8Array(size);
+  let offset=0;
+  for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+  return bytes;
+}

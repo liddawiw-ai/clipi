@@ -1,4 +1,5 @@
 import {marketplace} from './marketplace.mjs';
+import {marketFilePath,marketFileRequest} from './market-files.mjs';
 import {serveEntranceFilm} from './entrance-film.mjs';
 import {shortStreamPlayback} from './short-stream.mjs';
 import {recordedEntrances,recordedEntrancePath} from './android-entrance-catalog.mjs';
@@ -225,12 +226,15 @@ export default {
       const code=checkBirthDate(birthDate);
       return code?ageError(code,json):json({eligible:true});
     }
+    const marketUpload=path==='/market-files'&&request.method==='POST';
+    const marketDownload=request.method==='GET'?marketFilePath.exec(path):null;
+    const marketMedia=marketUpload||marketDownload;
     const registration=path==='/registration/admit'&&request.method==='POST';
-    if(registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music||androidMusic)&&request.method==='PUT')){
+    if(marketMedia||registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music||androidMusic)&&request.method==='PUT')){
       const token=(request.headers.get('Authorization')||'').match(/^Bearer ([^ ]{1,8192})$/)?.[1];
       if(!token)return json({error:'سجل الدخول'},401);
       let input=null;
-      if(!registration&&!(shortFile||music||androidMusic)){
+      if(!marketMedia&&!registration&&!(shortFile||music||androidMusic)){
         try{
           input=JSON.parse(await boundedRequestText(request,1_048_576));
           if(!input||typeof input!=='object'||Array.isArray(input))return json({error:'طلب غير صالح'},400);
@@ -273,9 +277,13 @@ export default {
         if(denied)return denied;
       }
       if(registration)return json({eligible:true});
+      if(marketMedia){
+        if(!piNumbers)return json({error:'سجّل الدخول بحساب Pi'},403);
+        return marketFileRequest(request,marketDownload,env.PI_GIFTS_DB,qAccount,uid,identity,env,json);
+      }
       if(typeof input?.op==='string'&&input.op.startsWith('market')){
         if(!piNumbers)return json({error:'سجّل الدخول بحساب Pi'},403);
-        return marketplace(qAccount,uid,identity,input,json,env.CLIPI_OWNER_UID);
+        return marketplace(qAccount,uid,identity,input,json,env.CLIPI_OWNER_UID,{db:env.PI_GIFTS_DB,env});
       }
       if(mobile&&input.op==='supervisorAccess'){
         const result=await supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
