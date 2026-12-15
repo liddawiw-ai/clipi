@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import worker from '../worker/worker.mjs';
+import {entranceCinema} from './entrance-cinema.mjs';
 import {entranceAsset,entrancePose,entranceScenes,entranceSurface} from './entrance-scenes.mjs';
 
 test('every room entrance ships its artwork and a playable soundtrack on the Pi asset route',async()=>{
@@ -64,4 +65,29 @@ test('royal cars follow a straight rising path and the liner crosses the full st
   assert.ok(entranceScenes[17].contact[1]>.90);
   assert.equal(entranceSurface('royal-sea',0),entranceSurface('royal-sea',1));
   assert.ok(entrancePose(entranceScenes[17].poses,.5)[2]>=1.65);
+});
+
+
+test('distinct car films are available in the room and store and serve seekable video',async()=>{
+  const films=new Set(),durations=new Set();
+  for(const id of [1,2,9,10,11,12,13,14,15,16]){
+    const scene=entranceCinema(id);
+    assert.ok(scene.road&&scene.recording);
+    assert.match(scene.film,/^\/entrance-cinema\/room-drive-\d+\.mp4$/);
+    assert.ok(scene.duration>=3200&&scene.duration<=4800);
+    assert.ok(!films.has(scene.film));
+    films.add(scene.film);
+    durations.add(scene.duration);
+    const file=await readFile(new URL('./assets'+scene.film,import.meta.url));
+    assert.equal(file.toString('ascii',4,8),'ftyp');
+    for(const [c,u] of [['vide','video'],['soun','sound']])
+      assert.notEqual(file.indexOf(Buffer.from(c)),-1,u+' track');
+    const response=await worker.fetch(new Request('https://clipi.test'+scene.film,{headers:{Range:'bytes=0-31'}}),{
+      PI_GIFTS_NETWORK:'mainnet',CLIPI_APP:{fetch(){return new Response(file,{headers:{'Content-Type':'video/mp4'}});}}
+    });
+    assert.equal(response.status,206);
+    assert.equal(response.headers.get('Content-Range'),`bytes 0-31/${file.length}`);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),file.subarray(0,32));
+  }
+  assert.ok(durations.size>=6);
 });

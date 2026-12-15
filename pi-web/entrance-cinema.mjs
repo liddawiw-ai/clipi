@@ -20,14 +20,15 @@ const scenes={
  21:['star-field','#efc47d'],
  22:['light-portal','#80d9ff'],
 };
+const carDurations={1:3500,2:4250,9:4000,10:3750,11:4250,12:3750,13:4250,14:4500,15:3250,16:4750};
 export function entranceCinema(ride){
  const scene=scenes[ride];
  if(!scene)return null;
  const [background,accent,road,film,duration]=scene;
  const vehicle=road?'/entrance-cinema/car-room-'+ride:null;
- const recording=vehicle?{image:vehicle+'.webp',sound:vehicle+'.mp3',ms:3400}:null;
+ const recording=vehicle?{image:vehicle+'.webp',sound:vehicle+'.mp3',ms:carDurations[ride]}:null;
  return {image:'/entrance-cinema/'+background+'.webp',accent,road:Boolean(road),recording,
-  film:vehicle?vehicle+'.mp4':film?'/entrance-cinema/'+film+'.mp4':null,
+  film:vehicle?'/entrance-cinema/room-drive-'+ride+'.mp4':film?'/entrance-cinema/'+film+'.mp4':null,
   duration:recording?.ms??duration};
 }
 
