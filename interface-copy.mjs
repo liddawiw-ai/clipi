@@ -1,5 +1,6 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "التنقل داخل الفيديو": "Seek through video",
   "منشور صور": "Photo post",
   "مشاركة الصور": "Share photo post",
   "تنزيل الصورة": "Download photo",

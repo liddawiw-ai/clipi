@@ -59,7 +59,7 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
     setPlaying(false);latest.current.onPlayingChange?.(false);
     const detach=active?playback.attach(clipId??source,control):null;
     return ()=>{
-      changed.remove();ready.remove();life.remove();
+      changed.remove();statusChanged.remove();life.remove();
       audio.current=null;
       detach?.();
     };
