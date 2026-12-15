@@ -67,6 +67,7 @@ export const english = {
   "تم إرسال عرض السعر للبائع": "Offer sent to the seller",
   "سوق كليبي": "Clipi Market",
   "تسوّق": "Shop",
+  "بيع وشراء محلي ودولي": "Buy & sell locally and internationally",
   "كل المنتجات": "All products",
   "منتجاتي": "My products",
   "منتجات البائع": "Seller's products",

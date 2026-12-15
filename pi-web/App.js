@@ -2405,7 +2405,7 @@ export default function App(){
         onFollowChange();
       }}/>}/>
     <HubRows items={[{label:ui('نبذة شخصية'),onPress:()=>go('authorDetails')},{label:ui('لحظات'),onPress:()=>go('authorMoments')},
-      ...(shortAuthor.uid.startsWith('pi:')&&user.uid.startsWith('pi:')?[{label:ui('تسوّق'),onPress:()=>openMarket(shortAuthor.uid)}]:[]),
+      ...(shortAuthor.uid.startsWith('pi:')&&user.uid.startsWith('pi:')?[{label:ui('بيع وشراء محلي ودولي'),onPress:()=>openMarket(shortAuthor.uid)}]:[]),
       ...((supervision?.manage||supervision?.supervise)&&shortAuthor.uid!=='clipi:official'?
         [{label:ui('إدارة الحساب'),onPress:()=>go('authorModeration')}]:[])]}/>
     <ProfileCommunity key={'showcase|'+shortAuthor.uid} page="profileShowcase" uid={user.uid} owner={shortAuthor.uid} request={mediaRequest}/>
@@ -2482,7 +2482,7 @@ export default function App(){
       }}/>}/>
     <ProfileCommunity key={'showcase|'+user.uid} page="profileShowcase" uid={user.uid} owner={user.uid} request={mediaRequest}/>
     <HubRows items={[
-      ...(user.uid.startsWith('pi:')?[{label:ui('تسوّق'),onPress:()=>openMarket()}]:[]),
+      ...(user.uid.startsWith('pi:')?[{label:ui('بيع وشراء محلي ودولي'),onPress:()=>openMarket()}]:[]),
       {label:ui('مؤثرات الدخول'),onPress:()=>go('royalPreviews')},
       {label:ui('أرقام مميزة'),onPress:()=>go('premiumNumbers')},
       {label:ui('تفاصيل الملف الشخصي'),onPress:()=>go('profileDetails')},
