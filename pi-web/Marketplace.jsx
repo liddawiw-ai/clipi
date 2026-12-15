@@ -229,6 +229,12 @@ export default function Marketplace({uid,seller,productId,request,rooms,onMessag
   </section>;
 }
 
+export function MarketShortcut({onClick,overMedia=false}){
+  return <button type="button" className={'clipi-market-shortcut'+(overMedia?' on-media':'')} onClick={onClick}>
+    {ui('تسوّق')}
+  </button>;
+}
+
 export function MarketLiveProduct({seller,uid,request,onOpen}){
   const [product,setProduct]=useState(null);
   useEffect(()=>{

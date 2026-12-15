@@ -9,7 +9,7 @@ import OwnerProfileActions from './OwnerProfileActions';
 import AccountModeration from './AccountModeration';
 import {nameColors,nameSizes,validNameStyle,defaultNameStyle} from './profile-name-style.mjs';
 import DirectMessages from './DirectMessages';
-import Marketplace,{MarketLiveProduct} from './Marketplace';
+import Marketplace,{MarketLiveProduct,MarketShortcut} from './Marketplace';
 import {GamePlayerMic} from './RoomGameLayout';
 import LiveRoomMusic from './LiveRoomMusic';
 import {uiError,ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
@@ -1244,6 +1244,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
             {!!room.name&&room.name.trim()!==displayHostName.trim()&&<Text style={[S.roomName,headerOnImage&&S.onVideo]} numberOfLines={1}>{room.name}</Text>}
             <Text style={[S.roomType,headerOnImage&&S.onVideo]}>{audio?ui("🎙 غرفة صوتية"):ui("📹 بث فيديو")}</Text>
           </View>
+          {!minimized&&userId.startsWith('pi:')&&<MarketShortcut overMedia={headerOnImage} onClick={()=>onOpenMarket()}/>}
           {audio&&<>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("تصغير الغرفة")} style={S.roomMenuTrigger} onPress={onMinimize}><Text style={[S.roomControlGlyph,headerOnImage&&S.onVideo]}>−</Text></TouchableOpacity>
             {roomSettingsButton}
@@ -2258,7 +2259,8 @@ export default function App(){
     if(own || uid===user.uid){go('profile');return;}
     setRoomProfileUid(null);setShortAuthor({uid,name:authorName,avatar:authorAvatar});go('shortAuthor');
   }} {...shortPlayerProps} translate={ui} key={user?.uid} dock={nav()} initialId={initialShort} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
-    onOpenLive={id=>{if(id)setInitialShort(id);openBroadcastPage('liveOptions');}}/>
+    onOpenLive={id=>{if(id)setInitialShort(id);openBroadcastPage('liveOptions');}}
+    onOpenMarket={user.uid.startsWith('pi:')?id=>{if(id)setInitialShort(id);openMarket()}:undefined}/>
     <DailyLoginRewards key={user.uid} request={supportRequest}/></>;
   if(page==='liveOptions'){
     function openRooms(kind){
@@ -2388,7 +2390,8 @@ export default function App(){
     </>}/>
   </HubScreen>;
   if(page==='gifts')return layout(ui("الهدايا"),<><Text style={S.muted}>{ui("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><View style={S.giftGrid}>{GIFTS.map((g,i)=><View key={i} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{ui(g[1])}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View><Btn title={ui("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
-  if(page==='marketplace'&&user.uid.startsWith('pi:'))return <HubScreen title={ui('سوق كليبي')} action={{label:menu.back,onPress:closeMarket}} dock={nav()}>
+  if(page==='marketplace'&&user.uid.startsWith('pi:'))return <HubScreen title={ui('سوق كليبي')}
+    action={{label:visitingRoomMarket?ui('العودة للغرفة'):menu.back,onPress:closeMarket}} dock={nav()}>
     <Marketplace uid={user.uid} seller={marketView?.seller} productId={marketView?.productId} request={mediaRequest}
       rooms={rooms.filter(room=>!blockedUsers.includes(room.ownerUid))} onMessage={openMessages} onLive={visitLiveRoom}/>
   </HubScreen>;

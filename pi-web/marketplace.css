@@ -22,3 +22,7 @@
 .clipi-market-dialog fieldset{display:grid;gap:8px;margin:0;padding:8px 12px 12px;border:1px solid #b3c7b6;border-radius:8px}
 .clipi-market-dialog fieldset label{display:flex;align-items:center;gap:8px;padding-block:4px}
 .clipi-market-dialog input[type=radio]{width:auto;margin:0;accent-color:#145d48}
+.clipi-market-shortcut{pointer-events:auto;flex:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:44px;min-height:44px;padding:0 6px;border:0;border-radius:8px;background:transparent;color:#143e36;font:inherit;font-size:13px;font-weight:750;white-space:nowrap;cursor:pointer}
+.clipi-market-shortcut.on-media{color:white;text-shadow:0 1px 4px black,0 1px 2px black}
+.clipi-market-shortcut:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.clipi-feed-header .clipi-market-shortcut{margin-inline-end:auto}

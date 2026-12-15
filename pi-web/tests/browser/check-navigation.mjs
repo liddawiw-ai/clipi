@@ -38,9 +38,10 @@ async function buildAppFixture(mockMedia=false) {
               export const ConnectionState={Connected:'connected'};
               export const useConnectionState=()=>ConnectionState.Connected;
               export const Track={Source:{Camera:'camera',Microphone:'microphone',ScreenShareAudio:'music'}};
-              const local={localParticipant:{identity:'pi:layout-fixture'},isMicrophoneEnabled:false,isCameraEnabled:false};
+              const local={localParticipant:{identity:'pi:layout-fixture',async setMicrophoneEnabled(){},async setCameraEnabled(){}},isMicrophoneEnabled:false,isCameraEnabled:false};
               const none=[];
               export const useLocalParticipant=()=>local;
+              export const useLocalParticipantPermissions=()=>undefined;
               export const useParticipants=()=>none;
               export const useTracks=()=>none;
               export const isTrackReference=()=>false;
@@ -179,12 +180,12 @@ async function checkSavedPhoto(browser,bundle){
 
 async function checkRoomParticipantVisits(browser){
   const bundle=await buildAppFixture(true);
-  for(const type of ['audio','video']){
+  for(const [type,withPk] of [['audio',false],['video',false],['video',true]]){
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,userAgent:'Mozilla/5.0 PiBrowser'});
     const host='test-'+type,roomId='cover-'+type,guest='pi:room-guest',viewer='pi:layout-fixture';
-    const calls=[],profiles=[];
+    const calls=[],profiles=[],marketCalls=[];
     const people=[{uid:host,name:'Host '+type,seat:0},{uid:guest,name:'Room Guest',seat:1},{uid:viewer,name:'Viewer',seat:0}];
-    const pk=type==='video'?{id:'pk',state:'active',fromRoom:roomId,toRoom:'other',fromUid:host,toUid:'opponent',
+    const pk=withPk?{id:'pk',state:'active',fromRoom:roomId,toRoom:'other',fromUid:host,toUid:'opponent',
       expires:130,serverTime:10,firstName:'Host video',secondName:'Opponent'}:null;
     const state={people,pk,chat:[],lockedSlots:[],micFree:true,supportBalance:0,
       media:{token:'fixture',serverUrl:'wss://fixture.example',canPublish:false}};
@@ -196,6 +197,7 @@ async function checkRoomParticipantVisits(browser){
         if(pathname==='/room')return route.fulfill({contentType:'text/html',body:readFileSync(new URL('../../index.html',import.meta.url))});
         if(bundle.has(pathname))return route.fulfill({contentType:pathname.endsWith('.js')?'application/javascript':'text/css',body:Buffer.from(bundle.get(pathname))});
         const input=route.request().postDataJSON();
+        if(pathname==='/token')return route.fulfill({json:state.media});
         if(pathname==='/room-control'){
           calls.push(input);
           if(input.op==='micPortraits')return route.fulfill({json:{portraits:[{uid:guest,avatar:'🦊'}]}});
@@ -208,6 +210,10 @@ async function checkRoomParticipantVisits(browser){
           profiles.push(input.owner);
           return route.fulfill({json:{displayName:people.find(p=>p.uid===input.owner)?.name,number:'7654321'}});
         }
+        if(input?.op==='marketList'){
+          marketCalls.push(input);
+          return route.fulfill({json:{products:[{id:'listing',title:'Community listing',price:5000000}]}});
+        }
         const fixtures={profilePhotoRead:{avatar:null},read:{number:'1234567'},shortList:{clips:[]},shortProfileList:{clips:[]}};
         return route.fulfill({json:pathname==='/active-rooms'?{rooms:[roomId]}:(fixtures[input?.op]??{})});
       });
@@ -216,8 +222,21 @@ async function checkRoomParticipantVisits(browser){
       const visit=page.getByRole('button',{name:'Visit profile',exact:true});
       const back=page.getByRole('button',{name:'Back to room',exact:true});
       const profile=page.locator('[data-clipi-page="shortAuthor"]');
-      const expectedMounts=type==='audio'?1:2;
+      const expectedMounts=withPk?2:1;
       await page.waitForFunction(count=>window.mediaMounts===count,expectedMounts);
+      const shop=page.getByTestId('room-header').getByRole('button',{name:'Shop',exact:true});
+      assert.equal(await shop.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+      await shop.click();
+      const market=page.locator('[data-clipi-page="marketplace"]');
+      await market.getByRole('button',{name:/Community listing/}).waitFor();
+      assert.equal(marketCalls.at(-1).seller,undefined);
+      await market.getByRole('button',{name:'Back to room',exact:true}).click();
+      await shop.waitFor();
+      assert.deepEqual(await page.evaluate(()=>[window.mediaMounts,window.mediaUnmounts]),[expectedMounts,0]);
+      if(withPk){
+        console.log('PASS opening the market from PK preserves both media connections');
+        continue;
+      }
       await seat.click();
       const selectedProfile=page.waitForResponse(response=>response.request().postDataJSON()?.op==='shortProfileSocial');
       await visit.click();
@@ -310,6 +329,7 @@ export async function checkNavigation(browser) {
         buy: {number:numberOffer.number,balance:250,offers:[replacement]},
         wallet: { diamonds: 0, history: [] },
         dmInbox: { threads: [], next: null },
+        marketList: {products:[{id:'listing',title:'Community listing',price:5000000}]},
         shortSocialStats: {},
         shortIdentity: {}
       };
@@ -332,6 +352,13 @@ export async function checkNavigation(browser) {
     const root = p.locator('[data-clipi-page]'),
       dock = p.locator('.clipi-dock'),
       home = () => dock.getByRole('tab').nth(0).click();
+    const shop=p.locator('.clipi-feed-header .clipi-market-shortcut');
+    assert.equal(await shop.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+    await shop.click();
+    const market=p.locator('[data-clipi-page="marketplace"]');
+    await market.getByRole('button',{name:/Community listing/}).waitFor();
+    await home();
+    await shop.waitFor();
     const pageFull = async (name) => {
       await p.locator('[data-clipi-page="' + name + '"]').waitFor();
       for (const element of [root, root.locator(':scope > :first-child')]) {
