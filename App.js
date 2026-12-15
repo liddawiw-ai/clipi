@@ -1900,7 +1900,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       </View>
     </View>
     {fx&&<GiftFX key={fx.key} gift={fx.gift} fullScreen muted={speakerMuted||minimized} onDone={finishGift}/>}
-    {entrance.current&&!minimized&&<RoomEntrance key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
+    {entrance.current&&!minimized&&<RoomEntrance inRoom key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
       person={entrance.current} host={entrance.current.uid===room.ownerUid} muted={speakerMuted}
       onDone={entrance.finish}/>}
     <View ref={roomSurface} collapsable={false} pointerEvents={seatMenu||pkOpen?'auto':'none'}

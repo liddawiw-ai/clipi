@@ -9,7 +9,7 @@ import {recordedEntrancePath} from './android-entrance-catalog.mjs';
 const origin='https://clipi-mainnet.liddawiw.workers.dev';
 const source=(id,ext,override)=>origin+(override??recordedEntrancePath(id+ext));
 
-export default function RecordedRoomEntrance({person,host,recording,muted,onDone,cinema}){
+export default function RecordedRoomEntrance({person,host,recording,muted,onDone,cinema,inRoom}){
   const image=useRef(null),done=useRef(onDone);
   done.current=onDone;
   const progress=useRef(new Animated.Value(0)).current;
@@ -50,9 +50,9 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
     animation.start(({finished})=>{if(finished)done.current(person);});
   },[ready,person,player,progress,recording.ms]);
 
-  return <View pointerEvents="none" style={styles.overlay}
+  return <View pointerEvents="none" style={[styles.overlay,inRoom&&recording.roomSafe&&styles.roomSafe]}
     onLayout={({nativeEvent:{layout:{width:w,height:h}}})=>{if(w>1&&h>1)setArea({w,h});}}>
-    <EntranceBackdrop scene={cinema} progress={progress}/>
+    {!recording.roomSafe&&<EntranceBackdrop scene={cinema} progress={progress}/>}
     <Image ref={image} accessible={false} autoplay={false} cachePolicy="disk" contentFit="contain"
       source={source(recording.id,'.webp',recording.image)} style={StyleSheet.absoluteFillObject}
       onDisplay={()=>setImageReady(true)} onError={()=>done.current(person)}/>
@@ -61,5 +61,6 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
 }
 
 const styles=StyleSheet.create({
-  overlay:{...StyleSheet.absoluteFillObject,zIndex:75,elevation:13,overflow:'hidden'}
+  overlay:{...StyleSheet.absoluteFillObject,zIndex:75,elevation:13,overflow:'hidden'},
+  roomSafe:{top:'13%',bottom:'30%',zIndex:4,elevation:0}
 });

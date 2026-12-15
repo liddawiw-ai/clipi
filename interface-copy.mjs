@@ -1,5 +1,6 @@
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "عرش الملوك": "Throne of Kings",
   "أنهِ اتصال الجيست قبل بدء PK": "End the guest call before starting PK",
   "زيارة": "Visit",
   "زيارة بث المضيف": "Visit the host’s live room",
