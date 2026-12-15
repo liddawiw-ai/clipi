@@ -40,6 +40,7 @@ test('Pi marketplace listings, pinned products and order permissions',async()=>{
     assert.equal(oldListing.title,'Legacy listing');
     assert.equal(oldListing.country,null);
     assert.equal(oldListing.delivery,null);
+    assert.deepEqual((await call(buyer,'marketList',{search:'OLD SELLER',category:'physical'})).products.map(p=>p.id),[oldListing.id]);
     const identity=await call(buyer,'marketBuyer');
     assert.match(identity.number,/^\d{7}$/);
     const fields={title:'Handmade bag',description:'Cotton',city:'Amman',country:'Jordan',delivery:'local_or_pickup',price:5000000,photo:'data:image/jpeg;base64,/9j/AA=='};
@@ -53,6 +54,8 @@ test('Pi marketplace listings, pinned products and order permissions',async()=>{
     assert.equal((await call(seller,'marketSave',{...fields,id,delivery:'pickup'})).status,200);
     assert.equal((await call(buyer,'marketProduct',{id})).product.delivery,'pickup');
     assert.equal((await call(buyer,'marketList',{seller})).products[0].id,id);
+    assert.deepEqual((await call(buyer,'marketList',{search:'cotton',category:'physical'})).products.map(p=>p.id),[id]);
+    assert.deepEqual((await call(buyer,'marketList',{search:'cotton',category:'digital'})).products,[]);
     assert.equal((await call(buyer,'marketSave',{...fields,id})).status,404);
     assert.equal((await call(buyer,'marketFeature',{id})).status,404);
     assert.equal((await call(seller,'marketFeature',{id})).status,200);
@@ -96,6 +99,7 @@ test('Pi marketplace listings, pinned products and order permissions',async()=>{
     assert.equal((await call(buyer,'marketOrders')).orders[0].price,3500000);
     await q('INSERT INTO direct_block(uid,peer,blocked) VALUES(?,?,1)',stranger,seller).run();
     assert.deepEqual((await call(stranger,'marketList',{seller})).products,[]);
+    assert.deepEqual((await call(stranger,'marketList',{search:'cotton',category:'physical'})).products,[]);
     assert.equal((await call(stranger,'marketProduct',{id})).status,404);
     assert.equal((await call(stranger,'marketFeatured',{seller})).product,null);
     assert.equal((await call(stranger,'marketOrder',{id,price:fields.price})).status,409);

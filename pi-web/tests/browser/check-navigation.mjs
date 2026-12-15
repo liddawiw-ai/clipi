@@ -534,34 +534,29 @@ async function checkLoginLanguages(page, initialLanguage) {
   if (initialLanguage !== 'ar') {
     await trigger.click();
     await sheet.getByRole('button', {name:'العربية',exact:true}).click();
-    await sheet.getByRole('button', {name:'Confirm',exact:true}).click();
+    await sheet.waitFor({state:'hidden'});
   }
   await trigger.scrollIntoViewIfNeeded();
-  const before = await trigger.boundingBox();
+  const before=await trigger.boundingBox();
   await trigger.click();
   await sheet.waitFor();
-  await page.waitForFunction(() => !document.querySelector('dialog').getAnimations().some(a => a.playState === 'running'));
-  const bounds = await sheet.boundingBox(), field = await trigger.boundingBox();
-  assert.ok(bounds.y >= 0 && Math.abs(bounds.y + bounds.height - field.y) < 2,
-    JSON.stringify({ message:'The list must open above the language field', bounds, field }));
-  assert.ok(bounds.width < field.width && Math.abs(bounds.x + bounds.width/2 - field.x - field.width/2) < 2);
-  if (before.y > 240) assert.ok(Math.abs(before.y-field.y) < 2, 'Opening the picker moved the language field');
-  assert.match(await sheet.evaluate(el => getComputedStyle(el).backgroundImage), /linear-gradient/);
+  const bounds=await sheet.boundingBox(),field=await trigger.boundingBox();
+  assert.ok(bounds.y>=0&&bounds.x>=0&&bounds.width<=260);
+  assert.ok(bounds.y+bounds.height<=page.viewportSize().height+1);
+  assert.ok(Math.abs(before.y-field.y)<2,'Opening the picker moved the language field');
   await list.getByRole('button',{name:'العربية',exact:true,pressed:true}).waitFor();
   assert.ok(await list.evaluate(el=>el.scrollHeight>el.clientHeight));
   await list.getByRole('button',{name:'English',exact:true}).click();
-  await list.getByRole('button',{name:'English',exact:true,pressed:true}).waitFor();
-  await sheet.getByRole('button', {name:'تأكيد',exact:true}).click();
-  const english = page.getByRole('button', {name:/Change language/});
+  await sheet.waitFor({state:'hidden'});
+  const english=page.getByRole('button',{name:/Change language/});
   await english.waitFor();
   await page.reload();
   await english.click();
-  await sheet.getByRole('button', {name:'العربية',exact:true}).click();
-  await sheet.getByRole('button', {name:'Confirm',exact:true}).click();
-  await page.getByRole('button', {name:/تغيير اللغة/}).waitFor();
+  await sheet.getByRole('button',{name:'العربية',exact:true}).click();
+  await page.getByRole('button',{name:/تغيير اللغة/}).waitFor();
   await trigger.click();
   await page.keyboard.press('Escape');
   await sheet.waitFor({state:'hidden'});
-  assert.equal(await page.evaluate(() => localStorage.getItem('clipi.language.v2')), 'ar');
-  console.log('PASS translucent list above the Pi language field, checked selection, save, reload and cancel');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('clipi.language.v2')),'ar');
+  console.log('PASS floating language list, immediate selection, reload and dismissal');
 }

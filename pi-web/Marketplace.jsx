@@ -3,6 +3,7 @@ import {ui,uiError,isRTL} from './interface-language.mjs';
 import {choosePhoto} from './photo';
 import {fileExtension,fileFormats,marketMaxFileBytes} from './market-file-formats.mjs';
 import {downloadMarketFile,payMarketOrder,uploadMarketFile} from './market-files';
+import {FeedIcon} from './FeedControls';
 import './marketplace.css';
 
 const market=(request,op,fields={},signal)=>request('/account-number',{op,...fields},signal);
@@ -128,6 +129,10 @@ export default function Marketplace({uid,seller,productId,request,rooms,onMessag
   const [error,setError]=useState(''),[notice,setNotice]=useState('');
   const [offset,setOffset]=useState(0),[revision,refresh]=useState(0);
   const [data,setData]=useState(null);
+  const [searchInput,setSearchInput]=useState(''),[search,setSearch]=useState('');
+  const [category,setCategory]=useState('');
+  const catalogue=useRef(null);
+  const browsing=tab==='all'&&!draft&&!selected;
   const sellerFilter=tab==='mine'?uid:tab==='seller'?seller:undefined;
   useEffect(()=>{
     const controller=new AbortController();
@@ -136,14 +141,14 @@ export default function Marketplace({uid,seller,productId,request,rooms,onMessag
     const query=selected?market(request,'marketProduct',{id:selected},controller.signal):
       tab==='orders'?market(request,'marketOrders',{offset},controller.signal):
       tab==='sales'?market(request,'marketSales',{offset},controller.signal):
-      market(request,'marketList',{seller:sellerFilter,offset},controller.signal);
+      market(request,'marketList',{seller:sellerFilter,offset,search,category},controller.signal);
     query.then(result=>{
       if(!controller.signal.aborted){setData(result);if(typeof result.owner==='boolean')setOwner(result.owner);}
     }).catch(error=>{
       if(!controller.signal.aborted)setError(uiError(error));
     });
     return ()=>controller.abort();
-  },[request,selected,tab,sellerFilter,offset,revision]);
+  },[request,selected,tab,sellerFilter,offset,revision,search,category]);
 
   function changeTab(next){
     setBuying(false);
@@ -154,6 +159,7 @@ export default function Marketplace({uid,seller,productId,request,rooms,onMessag
     setSettling(null);
     setReceipt('');
     setOffset(0);
+    setSearchInput('');setSearch('');setCategory('');
     setError('');
     setNotice('');
   }
@@ -226,13 +232,48 @@ export default function Marketplace({uid,seller,productId,request,rooms,onMessag
   const tabs=[['all','كل المنتجات'],['mine','منتجاتي'],['orders','طلباتي']];
   if(owner)tabs.push(['sales','مبيعات الملفات']);
   return <section className="clipi-market" dir={isRTL()?'rtl':'ltr'}>
-    <nav className="clipi-market-actions" aria-label={ui('سوق كليبي')}>
+    {browsing&&<form className="clipi-market-search" role="search" onSubmit={event=>{
+      event.preventDefault();setOffset(0);setSearch(searchInput.trim());
+    }}>
+      <input type="search" dir="auto" value={searchInput} maxLength={80}
+        aria-label={ui('ابحث في سوق كليبي')} placeholder={ui('ابحث عن منتج أو بائع')}
+        onChange={event=>{const value=event.target.value;setSearchInput(value);
+          if(!value.trim()&&search){setSearch('');setOffset(0);}
+        }}/>
+      <button type="submit" className="clipi-market-primary">{ui('بحث')}</button>
+    </form>}
+    {browsing&&!search&&<>
+      <div className="clipi-market-hero">
+        <div>
+          <h2>{ui('اكتشف سوق كليبي')}</h2>
+          <p>{ui('تسوّق منتجات محلية ودولية وملفات رقمية بعملة Pi.')}</p>
+          <button type="button" onClick={()=>catalogue.current?.scrollIntoView({block:'start'})}>{ui('تصفّح المنتجات')}</button>
+        </div>
+        <span className="clipi-market-hero-mark" aria-hidden="true"><FeedIcon name="store" size={52}/></span>
+      </div>
+      <div className="clipi-market-shortcuts">
+        <button type="button" disabled={busy} onClick={()=>{changeTab('mine');openDraft()}}>
+          <span className="clipi-market-icon"><FeedIcon name="create" size={20}/></span>{ui('أضف سلعتك')}
+        </button>
+        <button type="button" disabled={busy} onClick={()=>changeTab('orders')}>
+          <span className="clipi-market-icon"><FeedIcon name="messages" size={20}/></span>{ui('سجل الطلبات')}
+        </button>
+      </div>
+    </>}
+    <nav className="clipi-market-actions clipi-market-nav" aria-label={ui('سوق كليبي')}>
       {tab==='seller'&&<button aria-pressed="true">{ui('منتجات البائع')}</button>}
       {tabs.map(([key,label])=><button key={key} disabled={busy} aria-pressed={tab===key} onClick={()=>changeTab(key)}>{ui(label)}</button>)}
     </nav>
-    <p className="clipi-market-note">{ui('الأسعار معروضة بعملة Pi. إرسال الطلب لا يخصم أي مبلغ.')}</p>
-    {!draft&&!selected&&<div className="clipi-market-actions">
-      <button className="clipi-market-primary" disabled={busy} onClick={()=>{changeTab('mine');openDraft()}}>{ui('أضف سلعتك')}</button>
+    {browsing&&<div className="clipi-market-catalogue" ref={catalogue}>
+      <h2>{ui(search?'نتائج البحث':'تسوّق حسب النوع')}</h2>
+      <p className="clipi-market-note">{ui('الأسعار معروضة بعملة Pi. إرسال الطلب لا يخصم أي مبلغ.')}</p>
+      <div className="clipi-market-actions" aria-label={ui('نوع المنتج')}>
+        {[['','الكل'],['digital','ملفات رقمية'],['physical','سلع للتوصيل']].map(([value,label])=>
+          <button type="button" key={value} aria-pressed={category===value} onClick={()=>{setCategory(value);setOffset(0);}}>{ui(label)}</button>)}
+      </div>
+    </div>}
+    {!draft&&!selected&&tab==='mine'&&<div className="clipi-market-actions">
+      <button className="clipi-market-primary" disabled={busy} onClick={()=>openDraft()}>{ui('أضف سلعتك')}</button>
     </div>}
     {notice&&<p role="status">{notice}</p>}
     {error&&<p role="alert">{error}</p>}
@@ -301,11 +342,15 @@ export default function Marketplace({uid,seller,productId,request,rooms,onMessag
         changeTab('orders');
         setNotice(ui(offered?'تم إرسال عرض السعر للبائع':product.file_name?'تابع إلى الدفع من طلباتي':'تم إرسال الطلب للبائع'));
       }}/>}
-      {data?.products&&<>{data.products.length?<div className="clipi-market-grid">{data.products.map(item=><button key={item.id} className="clipi-market-tile" onClick={()=>setSelected(item.id)}>
+      {data?.products&&<>{data.products.length?<div className="clipi-market-grid">{data.products.map(item=><button disabled={busy} key={item.id} className="clipi-market-tile" onClick={()=>setSelected(item.id)}>
         <img src={item.photo} alt="" loading="lazy"/>
-        <strong><bdi>{item.title}</bdi></strong><span><bdi>{priceLabel(item.price)}</bdi></span><small><bdi>{item.file_name?formatLabel(item.file_name):[item.city,item.country].filter(Boolean).join(' · ')}</bdi></small>
-      </button>)}</div>:<p>{ui('لا توجد منتجات معروضة')}</p>}
-      <div className="clipi-market-actions">{offset>0&&<button onClick={()=>setOffset(n=>n-9)}>{ui('السابق')}</button>}
+        <div className="clipi-market-tile-copy">
+          <small><bdi>{item.file_name?formatLabel(item.file_name):[item.city,item.country].filter(Boolean).join(' · ')||ui('سلعة للتوصيل')}</bdi></small>
+          <strong><bdi>{item.title}</bdi></strong>
+          <span className="clipi-market-price"><bdi>{priceLabel(item.price)}</bdi></span>
+        </div>
+      </button>)}</div>:<p role="status">{ui(search?'ما لقينا منتجات مطابقة':'لا توجد منتجات معروضة')}</p>}
+      <div className="clipi-market-actions">{offset>0&&<button onClick={()=>setOffset(n=>Math.max(0,n-9))}>{ui('السابق')}</button>}
       {data.more&&<button onClick={()=>setOffset(n=>n+9)}>{ui('عرض المزيد')}</button>}</div></>}
       {data?.orders&&(data.orders.length?data.orders.map(order=><OrderCard key={order.id} order={order} uid={uid} owner={owner} busy={busy} onMessage={onMessage}
         onPay={order=>run(()=>payMarketOrder(uid,order),null,result=>result)} onDownload={download}

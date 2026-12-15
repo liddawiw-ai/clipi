@@ -29,3 +29,27 @@
 .clipi-room-market-actions{display:flex;align-items:flex-start;justify-content:flex-end;gap:5px;min-width:0;max-width:70%}
 .clipi-room-market-actions .clipi-market-live{max-width:100%;min-width:0;min-height:34px;padding:4px 9px;font-size:12px}
 .clipi-room-market-actions .clipi-market-live:first-child{flex:none}
+
+.clipi-market-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;padding:5px;border:1px solid #a2baab;border-radius:15px;background:#fffdf8}
+.clipi-market-search input{min-width:0;min-height:42px;border:0;background:transparent}
+.clipi-market-search button{border-radius:11px}
+.clipi-market-hero{display:grid;position:relative;isolation:isolate;overflow:hidden;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;min-height:166px;border:1px solid #b7ccac;border-radius:20px;background:linear-gradient(141deg,#e5efe0,#f5f0d9 88%);padding:18px;color:#173f35}
+.clipi-market-hero>div{display:grid;gap:9px;justify-items:start}
+.clipi-market-hero h2{font-size:clamp(1.3rem,5vw,1.8rem);line-height:1.14;letter-spacing:-.015em}
+.clipi-market-hero p{font-size:.9rem;line-height:1.5;color:#315f4c}
+.clipi-market .clipi-market-hero button{min-height:42px;margin-top:6px;border-radius:999px;background:#145d48;color:#fff;border-color:#145d48}
+.clipi-market-hero-mark{display:grid;place-items:center;width:clamp(65px,23vw,112px);aspect-ratio:1;border-radius:35%;border:1px solid #9abb9a;color:#246643;background:#ffffff66;box-shadow:0 10px 22px #315f4c15;transform:rotate(-8deg)}
+.clipi-market-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.clipi-market .clipi-market-shortcuts button{display:flex;min-height:65px;align-items:center;gap:8px;text-align:start;border-radius:15px}
+.clipi-market-icon{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:10px;background:#deeee2;color:#145d48}
+.clipi-market-nav{padding-top:5px}
+.clipi-market-nav button,.clipi-market-catalogue button{border-radius:24px}
+.clipi-market-catalogue{display:grid;gap:9px;border-top:1px solid #dbe5d7;padding-top:12px}
+.clipi-market-catalogue h2{font-size:1.05rem}
+.clipi-market .clipi-market-tile{padding:0;overflow:hidden;border-radius:15px;gap:0}
+.clipi-market-tile img{border-radius:0;aspect-ratio:1.18;object-fit:contain;background:#f4f3e9;display:block}
+.clipi-market-tile-copy{display:grid;align-content:start;gap:5px;padding:9px;min-width:0}
+.clipi-market-tile-copy strong{font-size:.94rem;line-height:1.3}
+.clipi-market-tile-copy small{color:#4d6b5b;font-size:.73rem}
+.clipi-market-price{justify-self:start;background:#e2f1e5;color:#145d48;border-radius:24px;padding:4px 8px;margin-top:2px;font-size:.85rem}
+.clipi-market button:focus-visible,.clipi-market-search input:focus-visible{outline:2px solid #29745b;outline-offset:-2px}

@@ -44,6 +44,8 @@ test('digital listing previews stay public to signed-in users and only verified 
   const uploadResponse=await upload('قالب.txt');
   assert.equal(uploadResponse.status,200,await uploadResponse.clone().text());
   const {id}=await uploadResponse.json();
+  const matches=await (await call(buyer,'marketList',{search:'قالب',category:'digital'})).json();
+  assert.deepEqual(matches.products.map(p=>p.id),[id]);
   const download=uid=>{
     const path='/market-files/'+id;
     return marketFileRequest(new Request('https://clipi.test'+path),marketFilePath.exec(path),db,q,uid,{},env,json);

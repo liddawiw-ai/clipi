@@ -2,6 +2,18 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "ابحث في سوق كليبي": "Search Clipi Market",
+  "ابحث عن منتج أو بائع": "Find a product or seller",
+  "اكتشف سوق كليبي": "Explore Clipi Market",
+  "تسوّق منتجات محلية ودولية وملفات رقمية بعملة Pi.": "Shop local and international goods and digital files with Pi.",
+  "تصفّح المنتجات": "Browse products",
+  "سجل الطلبات": "Order history",
+  "نتائج البحث": "Search results",
+  "تسوّق حسب النوع": "Shop by type",
+  "ملفات رقمية": "Digital files",
+  "سلع للتوصيل": "Goods for delivery",
+  "سلعة للتوصيل": "Goods for delivery",
+  "ما لقينا منتجات مطابقة": "No matching products",
   "التنقل داخل الفيديو": "Seek through video",
   "عنوان المنشور": "Post title",
   "أؤكد أنني أملك حقوق نشر هذه الصور": "I confirm I have the rights to publish these photos",

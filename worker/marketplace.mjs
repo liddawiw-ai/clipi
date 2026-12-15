@@ -90,11 +90,17 @@ export async function marketplace(q,uid,identity,input,json,owner,{db,env,file,s
     const seller=input.seller??'';
     if(seller&&!piId(seller))return missing();
     const offset=Number.isInteger(input.offset)?Math.min(900,Math.max(0,input.offset)):0;
+    const search=field(input.search,80).toLowerCase();
+    const category=['digital','physical'].includes(input.category)?input.category:'';
     const {results}=await q(`SELECT p.*,f.product IS NOT NULL AS featured,${fileProjection} FROM market_product p
       LEFT JOIN market_file mf ON mf.product=p.id
       LEFT JOIN market_feature f ON f.seller=p.seller AND f.product=p.id
       WHERE p.hidden=0 AND (?='' OR p.seller=?) AND ${visibleSeller} AND ${noBlock}
-      ORDER BY p.created DESC,p.rowid DESC LIMIT ? OFFSET ?`,seller,seller,uid,uid,pageSize+1,offset).all();
+      AND (?='' OR (?='digital' AND mf.product IS NOT NULL) OR (?='physical' AND mf.product IS NULL))
+      AND (?='' OR instr(lower(p.title||' '||p.description||' '||p.seller_name||' '||coalesce(p.city,'')||' '||coalesce(p.country,'')||' '||
+        coalesce(mf.name,'')||' '||coalesce(mf.purpose,'')),?)>0)
+      ORDER BY p.created DESC,p.rowid DESC LIMIT ? OFFSET ?`,
+      seller,seller,uid,uid,category,category,category,search,search,pageSize+1,offset).all();
     return json({products:results.slice(0,pageSize),more:results.length>pageSize});
   }
   if(op==='marketProduct'){
