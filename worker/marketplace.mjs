@@ -1,0 +1,117 @@
+import {isSuspended} from './moderation.mjs';
+
+export const marketplaceSchema=[
+  `CREATE TABLE IF NOT EXISTS market_product (
+    id TEXT PRIMARY KEY, seller TEXT NOT NULL, seller_name TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL,
+    city TEXT NOT NULL, price INTEGER NOT NULL, photo TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0,
+    created INTEGER NOT NULL DEFAULT(unixepoch())
+  )`,
+  'CREATE INDEX IF NOT EXISTS market_seller_products ON market_product(seller,hidden,created DESC)',
+  'CREATE INDEX IF NOT EXISTS market_visible_products ON market_product(hidden,created DESC)',
+  'CREATE TABLE IF NOT EXISTS market_feature (seller TEXT PRIMARY KEY, product TEXT NOT NULL)',
+  `CREATE TABLE IF NOT EXISTS market_order (
+    id TEXT PRIMARY KEY, product TEXT NOT NULL, buyer TEXT NOT NULL, buyer_name TEXT NOT NULL, seller TEXT NOT NULL,
+    seller_name TEXT NOT NULL, title TEXT NOT NULL, price INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'requested',
+    created INTEGER NOT NULL DEFAULT(unixepoch())
+  )`,
+  "CREATE UNIQUE INDEX IF NOT EXISTS market_one_open_order ON market_order(buyer,product) WHERE status IN ('requested','accepted','sent')",
+  'CREATE INDEX IF NOT EXISTS market_seller_orders ON market_order(seller,created DESC)',
+  'CREATE INDEX IF NOT EXISTS market_buyer_orders ON market_order(buyer,created DESC)',
+];
+
+const uuid=id=>typeof id==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
+const piId=id=>typeof id==='string'&&/^pi:[\w-]{1,128}$/.test(id);
+const field=(value,max)=>typeof value==='string'&&value.trim().length<=max?value.trim():'';
+const photoOk=photo=>typeof photo==='string'&&photo.length<=150000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(photo);
+const pageSize=9;
+const visibleSeller=`NOT EXISTS(SELECT 1 FROM pi_account_deletion WHERE uid=p.seller)
+  AND NOT EXISTS(SELECT 1 FROM case_action WHERE target=p.seller AND action='suspend' AND lifted_by IS NULL)
+  AND NOT EXISTS(SELECT 1 FROM account_freeze WHERE target=p.seller AND (expires IS NULL OR expires>unixepoch()))`;
+const noBlock=`NOT EXISTS(SELECT 1 FROM direct_block WHERE blocked=1 AND ((uid=? AND peer=p.seller) OR (uid=p.seller AND peer=?)))`;
+const transitions={
+  accept:{role:'seller',from:['requested'],to:'accepted'},
+  ship:{role:'seller',from:['accepted'],to:'sent'},
+  receive:{role:'buyer',from:['sent'],to:'received'},
+  cancel:{role:null,from:['requested','accepted'],to:'cancelled'},
+};
+
+export async function marketplace(q,uid,identity,input,json,owner){
+  const {op,id}=input;
+  const name=field(identity.displayName,35)||'مستخدم كليبي';
+  const missing=()=>json({error:'المنتج غير متاح'},404);
+  if(op==='marketList'){
+    const seller=input.seller??'';
+    if(seller&&!piId(seller))return missing();
+    const offset=Number.isInteger(input.offset)?Math.min(900,Math.max(0,input.offset)):0;
+    const {results}=await q(`SELECT p.*,f.product IS NOT NULL AS featured FROM market_product p
+      LEFT JOIN market_feature f ON f.seller=p.seller AND f.product=p.id
+      WHERE p.hidden=0 AND (?='' OR p.seller=?) AND ${visibleSeller} AND ${noBlock}
+      ORDER BY p.created DESC,p.rowid DESC LIMIT ? OFFSET ?`,seller,seller,uid,uid,pageSize+1,offset).all();
+    return json({products:results.slice(0,pageSize),more:results.length>pageSize});
+  }
+  if(op==='marketProduct'){
+    if(!uuid(id))return missing();
+    const product=await q(`SELECT p.*,f.product IS NOT NULL AS featured FROM market_product p
+      LEFT JOIN market_feature f ON f.seller=p.seller AND f.product=p.id
+      WHERE p.id=? AND p.hidden=0 AND ${visibleSeller} AND ${noBlock}`,id,uid,uid).first();
+    return product?json({product}):missing();
+  }
+  if(op==='marketFeatured'){
+    if(!piId(input.seller))return missing();
+    const product=await q(`SELECT p.id,p.title,p.price,p.seller FROM market_feature f JOIN market_product p ON p.id=f.product AND p.seller=f.seller
+      WHERE f.seller=? AND p.hidden=0 AND ${visibleSeller} AND ${noBlock}`,input.seller,uid,uid).first();
+    return json({product:product??null});
+  }
+  if(op==='marketSave'){
+    const title=field(input.title,70),description=field(input.description,600),city=field(input.city,50);
+    const {price,photo}=input;
+    if((id!=null&&!uuid(id))||!title||!description||!city||!photoOk(photo)||!Number.isSafeInteger(price)||price<=0||price>1e10)
+      return json({error:'تحقق من تفاصيل المنتج والصورة والسعر'},400);
+    if(id){
+      const saved=await q(`UPDATE market_product SET title=?,description=?,city=?,price=?,photo=?
+        WHERE id=? AND seller=? AND hidden=0`,title,description,city,price,photo,id,uid).run();
+      return saved.meta.changes?json({id}):missing();
+    }
+    const productId=crypto.randomUUID();
+    const saved=await q(`INSERT INTO market_product(id,seller,seller_name,title,description,city,price,photo)
+      SELECT ?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM market_product WHERE seller=? AND hidden=0)<20`,
+      productId,uid,name,title,description,city,price,photo,uid).run();
+    return saved.meta.changes?json({id:productId}):json({error:'الحد الأقصى 20 منتجًا منشورًا'},409);
+  }
+  if(op==='marketHide'||op==='marketFeature'){
+    if(!uuid(id))return missing();
+    const result=op==='marketHide'?await q('UPDATE market_product SET hidden=1,photo=\'\' WHERE seller=? AND id=? AND hidden=0',uid,id).run():
+      await q(`INSERT INTO market_feature(seller,product) SELECT seller,id FROM market_product WHERE seller=? AND id=? AND hidden=0
+        ON CONFLICT(seller) DO UPDATE SET product=excluded.product`,uid,id).run();
+    return result.meta.changes?json({id}):missing();
+  }
+  if(op==='marketUnfeature'){
+    await q('DELETE FROM market_feature WHERE seller=?',uid).run();
+    return json({ok:true});
+  }
+  if(op==='marketOrders'){
+    const {results}=await q('SELECT * FROM market_order WHERE seller=? OR buyer=? ORDER BY created DESC,rowid DESC LIMIT 50',uid,uid).all();
+    return json({orders:results});
+  }
+  if(op==='marketOrder'){
+    if(!uuid(id)||!Number.isSafeInteger(input.price))return missing();
+    const listing=await q('SELECT seller FROM market_product WHERE id=? AND hidden=0',id).first();
+    if(!listing||listing.seller===uid||await isSuspended(q,listing.seller,owner))return missing();
+    const created=await q(`INSERT OR IGNORE INTO market_order(id,product,buyer,buyer_name,seller,seller_name,title,price)
+      SELECT ?,p.id,?,?,p.seller,p.seller_name,p.title,p.price FROM market_product p
+      WHERE p.id=? AND p.hidden=0 AND p.price=? AND ${visibleSeller} AND ${noBlock}
+      AND (SELECT COUNT(*) FROM market_order WHERE buyer=? AND status IN ('requested','accepted','sent'))<20`,
+      crypto.randomUUID(),uid,name,id,input.price,uid,uid,uid).run();
+    return created.meta.changes?json({ok:true}):json({error:'الطلب موجود بالفعل أو تغيّر توفر المنتج أو السعر'},409);
+  }
+  if(op==='marketOrderState'){
+    const step=Object.hasOwn(transitions,input.action)?transitions[input.action]:null;
+    if(!step||!uuid(id))return json({error:'طلب غير صالح'},400);
+    const access=step.role?step.role+'=?':'(buyer=? OR seller=?)';
+    const params=step.role?[uid]:[uid,uid];
+    const result=await q(`UPDATE market_order SET status=? WHERE id=? AND ${access} AND status IN (${step.from.map(()=>'?').join(',')})`,
+      step.to,id,...params,...step.from).run();
+    return result.meta.changes?json({ok:true}):json({error:'تعذّر تحديث حالة الطلب'},409);
+  }
+  return json({error:'طلب غير صالح'},400);
+}

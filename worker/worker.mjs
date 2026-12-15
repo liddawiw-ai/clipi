@@ -1,3 +1,4 @@
+import {marketplace} from './marketplace.mjs';
 import {serveEntranceFilm} from './entrance-film.mjs';
 import {shortStreamPlayback} from './short-stream.mjs';
 import {recordedEntrances,recordedEntrancePath} from './android-entrance-catalog.mjs';
@@ -262,6 +263,10 @@ export default {
         if(denied)return denied;
       }
       if(registration)return json({eligible:true});
+      if(typeof input?.op==='string'&&input.op.startsWith('market')){
+        if(!piNumbers)return json({error:'سجّل الدخول بحساب Pi'},403);
+        return marketplace(qAccount,uid,identity,input,json,env.CLIPI_OWNER_UID);
+      }
       if(mobile&&input.op==='supervisorAccess'){
         const result=await supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
         const standard=await standardNumber(qAccount,uid);
