@@ -39,7 +39,7 @@ const ticks=Array.from({length:41},(_,index)=>index/40);
 
 export function RoomEntrance(props){
   const ride=Number(props.person.ride);
-  const cinema=entranceCinema(ride),[failed,setFailed]=useState(null);
+  const cinema=entranceCinema(ride,{gift:props.gift}),[failed,setFailed]=useState(null);
   const attempt=failed?.ride===ride?failed.attempt:0;
   const [reduceMotion,setReduceMotion]=useState(null);
   useEffect(()=>{

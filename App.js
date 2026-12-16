@@ -1904,7 +1904,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         <RoomAction icon="🎁" label={appText("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
-    {videoGiftRide&&!minimized?<RoomEntrance inRoom key={'gift:'+fx.key} person={{ride:videoGiftRide,name:appText(fx.gift[1])}}
+    {videoGiftRide&&!minimized?<RoomEntrance inRoom gift key={'gift:'+fx.key} person={{ride:videoGiftRide,name:appText(fx.gift[1])}}
       muted={speakerMuted} onDone={finishGift}/>:fx&&<GiftFX key={fx.key} gift={fx.gift} fullScreen muted={speakerMuted||minimized} onDone={finishGift}/>}
     {entrance.current&&!minimized&&!videoGiftRide&&<RoomEntrance inRoom key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
       person={entrance.current} host={entrance.current.uid===room.ownerUid} muted={speakerMuted}
