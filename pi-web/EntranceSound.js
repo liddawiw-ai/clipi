@@ -27,7 +27,7 @@ export default function EntranceSound({source,startedAt,muted}){
       const offset=Math.max(0,(performance.now()-startedAt)/1000);
       if(stopped||document.hidden||context.state!=='running'||!buffer||offset>=buffer.duration-.04)return;
       node=context.createBufferSource();node.buffer=buffer;
-      gain=context.createGain();gain.gain.value=.64;node.connect(gain);gain.connect(context.destination);
+      gain=context.createGain();gain.gain.value=.90;node.connect(gain);gain.connect(context.destination);
       node.start(0,offset);
     }
     void play();window.addEventListener('clipi-effects-ready',play);

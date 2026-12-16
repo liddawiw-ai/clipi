@@ -1,3 +1,4 @@
+import {isRetiredCarEntrance} from '../pi-web/entranceStyles.mjs';
 import {diamondBalance,shopOrderSchema} from './diamond-wallet.mjs';
 import {shopItems,shopNewPremium,shopBundle,shopBundleItems} from '../pi-web/shop-catalog.mjs';
 import {recordedEntrances} from './android-entrance-catalog.mjs';
@@ -39,6 +40,7 @@ const activeSql=`granted IS NOT NULL AND (sku<>'vip' OR granted+${week}>unixepoc
   AND NOT EXISTS(SELECT 1 FROM premium_order_expiry e WHERE e.order_id=premium_order.id AND e.expires<=unixepoch())`;
 function validSku(sku){return sku==='vip'||sku===limitedOffer.id||sku===shopBundle.id||Object.hasOwn(premiumItems,sku)}
 function canUse(sku,access,ownerAccess){
+  if(isRetiredCarEntrance(premiumItems[sku]?.ride))return false;
   return ownerAccess||access.has(sku)||(access.has(shopBundle.id)&&shopBundleItems.includes(sku))||(access.has(limitedOffer.id)&&limitedOffer.items.includes(sku))||
     (access.has('vip')&&premiumItems[sku]?.includedInVip);
 }
@@ -144,7 +146,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
     const {number,requestId,recipient}=input;
     if(typeof number!=='string'||!/^\d{1,15}$/.test(number))return json({error:'معرّف غير صالح'},400);
     if(op==='premiumGift'){
-      if(!validSku(sku)||typeof requestId!=='string'||!/^[a-f0-9-]{36}$/.test(requestId)||typeof recipient!=='string')
+      if(!validSku(sku)||isRetiredCarEntrance(premiumItems[sku]?.ride)||typeof requestId!=='string'||!/^[a-f0-9-]{36}$/.test(requestId)||typeof recipient!=='string')
         return json({error:'طلب غير صالح'},400);
       const prior=await q('SELECT sender,recipient,sku,expires FROM premium_gift WHERE id=?',requestId).first();
       if(prior)return prior.sender===uid&&prior.recipient===recipient&&prior.sku===sku?
@@ -167,7 +169,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
   }
   if(op==='premiumPrice'){
     if(!await isAppOwner(q,uid,env.CLIPI_OWNER_UID))return json({error:'غير مصرح'},403);
-    if(!(Object.hasOwn(sharedPremiumItems,sku)||Object.hasOwn(shopItems,sku))||premiumItems[sku].limitedOnly||!Number.isSafeInteger(input.price)||input.price<1||input.price>1000000000000||!allowedPrice(sku,input.price))
+    if(!(Object.hasOwn(sharedPremiumItems,sku)||Object.hasOwn(shopItems,sku))||isRetiredCarEntrance(premiumItems[sku]?.ride)||premiumItems[sku].limitedOnly||!Number.isSafeInteger(input.price)||input.price<1||input.price>1000000000000||!allowedPrice(sku,input.price))
       return json({error:'سعر غير صالح'},400);
     await q('INSERT INTO premium_price(sku,price) VALUES(?,?) ON CONFLICT(sku) DO UPDATE SET price=excluded.price',sku,input.price).run();
     return json({saved:true});
@@ -184,7 +186,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
   if(!env.PI_NETWORK_API_KEY)return json({error:'الدفع غير متاح حالياً.'},503);
   if(op==='premiumQuote'){
     if(mobile)return json({error:'غير مصرح'},403);
-    if(!validSku(sku)||premiumItems[sku]?.limitedOnly)return json({error:'طلب غير صالح'},400);
+    if(!validSku(sku)||isRetiredCarEntrance(premiumItems[sku]?.ride)||premiumItems[sku]?.limitedOnly)return json({error:'طلب غير صالح'},400);
     const price=await priceFor(sku);
     if(!price||price!==input.price)return json({error:'تغيّر السعر. حدّث العرض.'},409);
     const id=crypto.randomUUID();

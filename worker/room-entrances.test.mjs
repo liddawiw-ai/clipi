@@ -16,11 +16,11 @@ test('entrance selection, self entry, host re-entry and repeated polls',async()=
   }
   const host=await call('host','join',{ride:equippedEntrance({ride:'🏎️ دخول سيارة فاخرة'})});
   let guests=incomingEntries(null,host.people,'host');
-  assert.deepEqual(guests.arrivals.map(p=>[p.uid,p.ride]),[['host',1]]);
+  assert.deepEqual(guests.arrivals.map(p=>[p.uid,p.ride]),[['host',0]]);
   const rider=await call('guest','join',{ride:equippedEntrance({ride:'دخول بسيارة'})});
-  assert.deepEqual(incomingEntries(null,rider.people,'guest').arrivals.map(p=>[p.uid,p.ride]),[['guest',2]]);
+  assert.deepEqual(incomingEntries(null,rider.people,'guest').arrivals.map(p=>[p.uid,p.ride]),[['guest',0]]);
   const now=await call('host','poll');guests=incomingEntries(guests.known,now.people,'host');
-  assert.deepEqual(guests.arrivals.map(p=>[p.uid,p.ride]),[['guest',2]]);
+  assert.deepEqual(guests.arrivals.map(p=>[p.uid,p.ride]),[['guest',0]]);
   assert.deepEqual(incomingEntries(guests.known,(await call('host','poll')).people,'host').arrivals,[]);
   const guestView=guests.known;
   await call('host','leave');sessions.delete('host');
@@ -29,8 +29,14 @@ test('entrance selection, self entry, host re-entry and repeated polls',async()=
   assert.deepEqual(incomingEntries(incomingEntries(null,hostBack.people,'host').known,(await call('host','join',{ride:4})).people,'host').arrivals,[]);
   for(const id of [3,4])assert.equal(equippedEntrance({ride:'دخول رياضي',entryStyle:id}),id);
   assert.equal(equippedEntrance({ride:'دخول بصاروخ'}),6);assert.equal(equippedEntrance({ride:'',entryStyle:3}),0);
-  for (const retired of [5,7]) assert.equal((await call('retired'+retired,'join',{ride:retired})).people.find(p=>p.uid==='retired'+retired).ride,0);
-  assert.equal((await call('legacy','join',{ride:true})).people.find(p=>p.uid==='legacy').ride,1);
+  for (const retired of [1,2,5,7,9,16]) assert.equal((await call('retired'+retired,'join',{ride:retired})).people.find(p=>p.uid==='retired'+retired).ride,0);
+  assert.equal((await call('legacy','join',{ride:true})).people.find(p=>p.uid==='legacy').ride,0);
+  sql.exec(`INSERT INTO premium_gift VALUES ('old-car','owner','legacy','midnight-car',unixepoch(),NULL),
+    ('corvette','owner','plain','red-flame-corvette',unixepoch(),NULL);
+    INSERT INTO premium_look VALUES ('legacy','entrance','midnight-car'),('plain','entrance','red-flame-corvette');`);
+  assert.equal((await call('legacy','join')).people.find(p=>p.uid==='legacy').ride,0);
+  assert.equal((await call('plain','join')).people.find(p=>p.uid==='plain').ride,24);
+  sql.exec("DELETE FROM premium_look WHERE uid='plain' AND slot='entrance';");
   assert.equal((await call('plain','join',{ride:false})).people.find(p=>p.uid==='plain').ride,0);
   const mobile={mobile:true};
   const forged=await call('plain','join',{ride:17},mobile);

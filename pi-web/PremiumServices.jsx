@@ -28,7 +28,7 @@ function EntrancePlayer({asset,label}){
   </div>;
 }
 
-const headings=['الإطارات','السيارات والجيبات','مؤثرات الدخول'];
+const headings=['الإطارات','مؤثرات الدخول'];
 const expiresOn=stamp=>new Intl.DateTimeFormat(interfaceLocale(),{dateStyle:'medium',timeStyle:'short'}).format(stamp*1000);
 
 function ProductShelf({uid,name,avatar}){

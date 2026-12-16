@@ -1,3 +1,4 @@
+import {isRetiredCarEntrance} from './entranceStyles.mjs';
 import {shopNewPremium,shopItems} from './shop-catalog.mjs';
 // Proposed prices are integer millionths of Pi, never diamond balances.
 // The Worker quotes and verifies each available purchase.
@@ -36,20 +37,18 @@ export const premiumItems = Object.freeze({
 
 export const royalFrames=Object.freeze(Object.keys(premiumItems).filter(id=>premiumItems[id].slot==='frame'&&!premiumItems[id].includedInVip));
 export const hasRoyalFrame=id=>premiumItems[id]?.slot==='frame';
-export const royalCars=Object.freeze(['olive-sport-suv','pearl-sport-suv','obsidian-sport-suv',
-  'midnight-executive-suv','midnight-car','royal-sedan','cherry-supercar','imperial-limousine']);
 
 export const limitedOffer=Object.freeze({
   id:'royal-limited',label:'المجموعة الملكية المحدودة',price:100000000,days:7,
-  items:['naval-crown','imperial-limousine','royal-ocean-liner']
+  items:['naval-crown','royal-ocean-liner']
 });
 export const premiumItemDays=sku=>sku==='vip'||sku===limitedOffer.id||[
   'ember-dragon-frame','golden-phoenix','cherry-supercar','imperial-limousine','royal-ocean-liner','naval-crown'
 ].includes(sku)?7:null;
 export const vipTiers=Object.freeze([
-  {id:'vip1',label:'VIP 1',groups:[['emerald-crown','silver-sapphire','crown','jade'],royalCars.slice(0,3),['ember-dragon']]},
-  {id:'vip2',label:'VIP 2',groups:[['ember-dragon-frame','golden-phoenix'],['midnight-executive-suv','midnight-car','royal-sedan'],['ember-dragon']]},
-  {id:'vip3',label:'VIP 3',groups:[['golden-phoenix','ember-dragon-frame'],['cherry-supercar','imperial-limousine'],['ember-dragon','royal-ocean-liner']]},
+  {id:'vip1',label:'VIP 1',groups:[['emerald-crown','silver-sapphire','crown','jade'],['ember-dragon']]},
+  {id:'vip2',label:'VIP 2',groups:[['ember-dragon-frame','golden-phoenix'],['ember-dragon']]},
+  {id:'vip3',label:'VIP 3',groups:[['golden-phoenix','ember-dragon-frame'],['ember-dragon','royal-ocean-liner']]},
   {id:'limited',label:'محدودة',groups:limitedOffer.items.map(sku=>[sku])}
 ]);
-export const giftablePremium=['vip',limitedOffer.id,...Object.keys(premiumItems)];
+export const giftablePremium=['vip',limitedOffer.id,...Object.keys(premiumItems).filter(sku=>!isRetiredCarEntrance(premiumItems[sku].ride))];

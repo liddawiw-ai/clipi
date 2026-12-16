@@ -80,12 +80,12 @@ for(const network of ['Pi Testnet','Pi Network']){
     const next=(await invoke('premiumQuote',{sku:'jade',price:250000})).data;
     assert.notEqual(next.id,cancelled.id);assert.equal((await state()).data.owned.length,0);
 
-    assert.equal((await invoke('premiumPrice',{sku:'midnight-car',price:5000000},'pi:owner')).status,200);
-    const carQuote=()=>invoke('premiumQuote',{sku:'midnight-car',price:5000000});
+    assert.equal((await invoke('premiumPrice',{sku:'red-flame-corvette',price:5000000},'pi:owner')).status,200);
+    const carQuote=()=>invoke('premiumQuote',{sku:'red-flame-corvette',price:5000000});
     const carOrder=(await carQuote()).data;
     const car={paymentId:'carReceipt',accessToken:'test'};
     const checkCar={...car,closeUnpaid:true};
-    dto={...dto,identifier:car.paymentId,amount:5,metadata:{kind:'premium_service',order:carOrder.id,sku:'midnight-car'},status:unpaid(),transaction:null};
+    dto={...dto,identifier:car.paymentId,amount:5,metadata:{kind:'premium_service',order:carOrder.id,sku:'red-flame-corvette'},status:unpaid(),transaction:null};
     await invoke('premiumApprove',car);
     assert.equal((await invoke('premiumRestore',car)).status,409);
     assert.equal(cancelCalls,0);
@@ -105,7 +105,7 @@ for(const network of ['Pi Testnet','Pi Network']){
     // A transaction appears between lookup and the cancellation response.
     txid='e'.repeat(64);
     assert.equal((await invoke('premiumRestore',nextCar)).data.completed,true);
-    assert.equal((await state()).data.owned[0].sku,'midnight-car');
+    assert.equal((await state()).data.owned[0].sku,'red-flame-corvette');
 
     const frameSku='golden-phoenix';
     const frameOrder=(await invoke('premiumQuote',{sku:frameSku,price:20000000})).data;
@@ -244,14 +244,16 @@ test('phone store purchase debits once and unlocks the selected ribbon',async t=
   assert.equal((await call('premiumEquip',{sku:'ribbon-violet'})).status,403);
 });
 
-test('the 100 Pi bundle grants the eight catalog items without modifying the older bundle',async t=>{
+test('the 100 Pi bundle grants the current items and rejects retired car entrances',async t=>{
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
   for(const sql of [...premiumSchema,appOwnerSchema])db.exec(sql);
   const q=(sql,...args)=>{const stmt=db.prepare(sql);return {first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})}};
   const uid='pi:bundle';
   const call=(op,input)=>premiumAccount(q,uid,{op,...input},{PI_GIFTS_NETWORK:'mainnet',PI_NETWORK_API_KEY:'fixture'},(data,status=200)=>({data,status}));
   assert.ok(Object.values(shopItems).every(item=>item.pi>=5_000_000&&item.pi<=30_000_000&&item.diamonds>=200&&item.diamonds<=5000));
-  assert.equal(new Set(shopBundleItems).size,8);
+  assert.equal(new Set(shopBundleItems).size,7);
+  assert.ok(shopBundleItems.includes('red-flame-corvette'));
+  assert.equal((await call('premiumQuote',{sku:'midnight-car',price:12_000_000})).status,400);
   const order=(await call('premiumQuote',{sku:shopBundle.id,price:100_000_000})).data;
   assert.ok(order.id);
   assert.equal((await call('premiumEquip',{sku:shopBundleItems[0]})).status,403);
@@ -263,4 +265,5 @@ test('the 100 Pi bundle grants the eight catalog items without modifying the old
   assert.equal((await call('premiumComplete',{paymentId,txid,accessToken:'fixture'})).data.completed,true);
   for(const sku of shopBundleItems)assert.equal((await call('premiumEquip',{sku})).status,200);
   assert.equal((await call('premiumEquip',{sku:'naval-crown'})).status,403);
+  assert.equal((await call('premiumEquip',{sku:'midnight-car'})).status,403);
 });

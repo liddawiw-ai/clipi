@@ -1,5 +1,34 @@
 let context;
 export const effectsContext=()=>context;
+const videoSources=new WeakMap();
+export function boostEntranceVideo(video){
+  let source,gain,limiter;
+  function connect(){
+    if(source||context?.state!=='running')return;
+    try{
+      gain=context.createGain();
+      gain.gain.value=1.45;
+      limiter=context.createDynamicsCompressor();
+      limiter.threshold.value=-6;
+      limiter.knee.value=3;
+      limiter.ratio.value=12;
+      limiter.attack.value=.003;
+      source=videoSources.get(video)??context.createMediaElementSource(video);
+      videoSources.set(video,source);
+      source.connect(gain);
+      gain.connect(limiter);
+      limiter.connect(context.destination);
+    }catch{}
+  }
+  window.addEventListener('clipi-effects-ready',connect);
+  connect();
+  return ()=>{
+    window.removeEventListener('clipi-effects-ready',connect);
+    source?.disconnect();
+    gain?.disconnect();
+    limiter?.disconnect();
+  };
+}
 export function unlockEffectsAudio(){
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!Audio)return;

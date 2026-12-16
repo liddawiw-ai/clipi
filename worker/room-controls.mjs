@@ -285,7 +285,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       await q('UPDATE room_attempt SET hits=hits-1 WHERE room=? AND uid=? AND bucket=? AND hits>0',room,user,bucket).run();
     }
     const look=await premiumAppearance(q,user,env.CLIPI_OWNER_UID,!mobile&&env.PI_GIFTS_NETWORK==='mainnet');
-    const legacyRide=input.ride===true?1:Number.isInteger(input.ride)&&[0,1,2,3,4,6].includes(input.ride)?input.ride:0;
+    const legacyRide=[0,3,4,6].includes(input.ride)?input.ride:0;
     const ride=premiumItems[look.entrance]?.ride??shopNewPremium[look.entrance]?.ride??recordedEntrances[look.entrance]?.ride??legacyRide;
     const entered=await q(`INSERT INTO room_member(room,uid,visit,name,frame,ride,joined,seen,seat)
       SELECT ?,?,?,?,?,?,?,?,CASE WHEN ? AND (

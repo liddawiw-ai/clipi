@@ -1,7 +1,7 @@
 import React,{useEffect,useImperativeHandle,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import EntranceRibbon from './EntranceRibbon';
-import {unlockEffectsAudio} from './effect-audio.mjs';
+import {boostEntranceVideo,unlockEffectsAudio} from './effect-audio.mjs';
 import {ui} from './interface-language.mjs';
 import {paintEntranceMatte} from './entrance-matte.mjs';
 
@@ -15,6 +15,7 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
  const startupLimit=inRoom?1800:4800;
  const [playing,setPlaying]=useState(false),[locked,setLocked]=useState(false);
  const callbacks=useRef({onEnd,onFailure});
+ useEffect(()=>boostEntranceVideo(video.current),[]);
  callbacks.current={onEnd,onFailure};
  const finished=useRef(false);
  const finish=success=>{
