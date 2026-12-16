@@ -22,9 +22,10 @@ const scenes={
 };
 export function entranceCinema(ride,{gift=false}={}){
  if(ride===25){
-  const poster=recordedEntrancePath('king-entrance-still.webp');
-  return {film:recordedEntrancePath('king-entrance.mp4'),poster,duration:8000,fullScreen:true,fitAspect:16/9,startupMs:6500,
-   fallback:{id:'king-entrance',image:poster,sound:recordedEntrancePath('king-entrance.mp3'),ms:8000,roomSafe:true}};
+  const recording=recordedEntranceByRide[ride];
+  const poster=recordedEntrancePath(recording.id+'-still.webp');
+  return {recording,film:recordedEntrancePath(recording.id+'.mp4'),poster,duration:recording.ms,
+   fallback:{...recording,image:poster}};
  }
  if(ride===17)return {
   film:gift?'/entrance-cinema/golden-ship-fast-wide.mp4':'/entrance-cinema/royal-ship.mp4?v=golden-lion-heart-1',

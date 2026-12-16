@@ -12,6 +12,7 @@ export const recordedEntranceByRide = Object.fromEntries(
 );
 
 export const recordedEntrancePath = file => '/entrance-fx/android-v1/' + file +
-  (/^royal-throne(?:\.|-still\.)/.test(file)?'?v=clipi-crown-1':
+  (/^king-entrance(?:\.|-still\.)/.test(file)?'?v=king-room-layer-1':
+    /^royal-throne(?:\.|-still\.)/.test(file)?'?v=clipi-crown-1':
     file==='royal-fire-tiger.mp4'?'?v=clipi-lion-4':
     /^royal-fire-tiger(?:\.|-still\.)/.test(file)?'?v=clipi-lion-3':'');
