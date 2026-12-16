@@ -10,7 +10,7 @@ export default function EntranceFilm({scene,person,host,muted,onDone,onFailure})
  const source=origin+(usePortrait?scene.portraitFilm:scene.film);
  const player=useVideoPlayer(source,p=>{
   p.audioMixingMode='mixWithOthers';
-  p.volume=.52;
+  p.volume=.76;
   p.muted=muted;
  });
  const progress=useRef(new Animated.Value(0)).current;

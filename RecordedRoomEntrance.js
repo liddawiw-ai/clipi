@@ -22,7 +22,7 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
   const [soundDeadline,setSoundDeadline]=useState(false);
   const player=useVideoPlayer(lion?lionSound:source(recording.id,'.mp3',recording.sound),p=>{
     p.audioMixingMode='mixWithOthers';
-    p.volume=.42;
+    p.volume=.65;
     p.muted=muted;
   });
   useEffect(()=>{player.muted=muted;},[player,muted]);

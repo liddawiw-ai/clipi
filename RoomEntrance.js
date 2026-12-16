@@ -1,3 +1,4 @@
+import {isRetiredCarEntrance} from './entranceStyles.mjs';
 import {recordedEntranceByRide} from './android-entrance-catalog.mjs';
 import RecordedRoomEntrance from './RecordedRoomEntrance';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
@@ -14,7 +15,7 @@ export function useRoomEntrances(minimized,blocked){
   const [queue,setQueue]=useState([]);
   const add=people=>{
     if(minimized)return;
-    const visible=people.filter(p=>!blocked.includes(p.uid));
+    const visible=people.filter(p=>!blocked.includes(p.uid)&&(!isRetiredCarEntrance(Number(p.ride))||p.ribbon)).map(p=>isRetiredCarEntrance(Number(p.ride))?{...p,ride:0}:p);
     if(visible.length)setQueue(old=>old.concat(visible));
   };
   useEffect(()=>{

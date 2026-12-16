@@ -25,7 +25,7 @@ export default function EntranceSound({file,active,muted,onReady}){
   const played=useRef(false);
   const player=useVideoPlayer(soundtracks[file],p=>{
     p.audioMixingMode='mixWithOthers';
-    p.volume=0.42;
+    p.volume=0.65;
     p.muted=muted;
   });
   useEffect(()=>{player.muted=muted;},[player,muted]);

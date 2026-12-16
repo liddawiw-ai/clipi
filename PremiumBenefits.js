@@ -1,3 +1,4 @@
+import {isRetiredCarEntrance} from './entranceStyles.mjs';
 import {recordedEntrances,recordedEntranceByRide,recordedEntrancePath} from './android-entrance-catalog.mjs';
 import {entranceCinema} from './entrance-cinema.mjs';
 import React,{useEffect,useRef,useState} from 'react';
@@ -47,7 +48,7 @@ export default function PremiumBenefits({request,locale,vip,catalogOnly,name,ava
     record=>record.sku===item||(record.sku===limitedOffer.id&&limitedOffer.items.includes(item))||
       (record.sku==='vip'&&meta.includedInVip));
   const choices=tier?tier.groups.flat().filter(sku=>premiumItems[sku].slot===group):
-    Object.keys(premiumItems).filter(sku=>premiumItems[sku].slot===group&&
+    Object.keys(premiumItems).filter(sku=>premiumItems[sku].slot===group&&!isRetiredCarEntrance(premiumItems[sku].ride)&&
       (Platform.OS!=='android'||!Object.hasOwn(recordedEntrances,sku)));
   function choose(sku){setPreview(false);setGift(null);select(sku);}
   function playFeatured(sku){
@@ -84,7 +85,7 @@ export default function PremiumBenefits({request,locale,vip,catalogOnly,name,ava
     </View>}
     <View style={s.row}>{[['frame','إطارات'],['entrance','مؤثرات الدخول']].map(([slot,label])=>
       <Action key={slot} label={ui(label)} selected={group===slot} onPress={()=>{
-        setGroup(slot);choose(tier?tier.groups.flat().find(sku=>premiumItems[sku].slot===slot):slot==='frame'?'emerald-crown':'imperial-limousine');
+        setGroup(slot);choose(tier?tier.groups.flat().find(sku=>premiumItems[sku].slot===slot):slot==='frame'?'emerald-crown':'red-flame-corvette');
       }}/>)}</View>
     <View style={s.showcase}>
       {(art||recorded)?preview?

@@ -34,7 +34,7 @@ export default function ClipiCollection({copy,goods,identity,inventory,equipped,
   return <View><View style={s.strip}><Text style={s.title}>{appText(copy.store)}</Text><Text style={s.light}>{identity?.balance??'…'} 💎</Text></View>
     <View style={s.tabs}>{tabs.map(k=><TouchableOpacity key={k} accessibilityRole="tab" accessibilityState={{selected:k===tab}} onPress={()=>select(k)} style={[s.tab,k===tab&&s.selected]}><Text style={[s.label,k===tab&&s.light]}>{appText(copy[k])}</Text></TouchableOpacity>)}</View>
     {tab==='ride'&&!!equipped.ride&&<View><Text style={s.label}>{copy.translate('شكل دخولك')}</Text><View style={s.tabs}>
-      {entranceOverrides.map(id=>{
+      {entranceOverrides.filter(id=>!id||id!==equippedEntrance({ride:equipped.ride})).map(id=>{
         const chosen=(equipped.entryStyle||0)===id;
         const label=id?entranceNames[id]:entranceNames[equippedEntrance({ride:equipped.ride})];
         return <TouchableOpacity key={id} accessibilityRole="button" accessibilityState={{selected:chosen}} onPress={()=>onEntranceStyle(id)} style={[s.tab,chosen&&s.selected]}>
