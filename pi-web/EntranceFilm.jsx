@@ -9,6 +9,7 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
  const video=useRef(null),canvas=useRef(null);
  const fullScreenFilm=scene.fullScreen||scene.recording?.fullScreen;
  const fullScreen=inRoom&&Boolean(fullScreenFilm);
+ const fitAspect=fullScreen?scene.fitAspect:null;
  const matte=Boolean(scene.recording&&!fullScreenFilm);
  const startupLimit=inRoom?1800:4800;
  const [playing,setPlaying]=useState(false),[locked,setLocked]=useState(false);
@@ -63,7 +64,8 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
  }
  const entrance=<div className={'clipi-entry-stage'+(fullScreen?' clipi-entry-fullscreen':inRoom?' clipi-entry-in-room':previewPlayer?' clipi-entry-preview':'')}
   data-ride={ride} data-playing={playing||undefined} style={{'--entry-duration':scene.duration+'ms'}}>
-  <video ref={video} src={scene.film} className={'clipi-entry-film'+(!matte&&playing?' is-playing':'')}
+  <video ref={video} src={scene.film} className={'clipi-entry-film'+(fitAspect?' clipi-entry-film-fit':'')+(!matte&&playing?' is-playing':'')}
+   style={fitAspect?{'--entry-film-aspect':fitAspect}:undefined}
    playsInline preload="auto" disablePictureInPicture aria-hidden="true"
    onPlaying={()=>setPlaying(true)} onEnded={()=>finish(true)} onError={()=>finish(false)}/>
   {matte&&<canvas ref={canvas} className="clipi-entry-film clipi-entry-matte is-playing" aria-hidden="true"/>}
