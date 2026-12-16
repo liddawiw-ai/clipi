@@ -200,7 +200,7 @@ def login_and_play(email, password):
         ('open native previews', exact_label('معاينة المقتنيات ومؤثرات الدخول','Preview collectibles and entrances'), True, True),
         ('load the Emerald Crown frame', lambda n:n.get('resource-id','').endswith('royal-frame-ready-emerald-crown'), False, False),
         ('open the Entrances tab', exact_label('مؤثرات الدخول','Entrances'), True, False),
-        ('choose the ocean liner', exact_label('الباخرة الملكية العملاقة','Royal ocean liner'), True, True),
+        ('choose Golden Lion Heart', exact_label('قلب الأسد الذهبي','Golden Lion Heart'), True, True),
     ]
     for description, predicate, click, scroll in steps:
         try:

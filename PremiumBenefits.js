@@ -1,4 +1,5 @@
 import {recordedEntrances,recordedEntranceByRide,recordedEntrancePath} from './android-entrance-catalog.mjs';
+import {entranceCinema} from './entrance-cinema.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {AppState,Image,Platform,Pressable,StyleSheet,Text,View} from 'react-native';
 import {canEquipPremium,limitedOffer,premiumItems,serviceCatalog,vipTiers} from './premium-catalog.mjs';
@@ -88,7 +89,7 @@ export default function PremiumBenefits({request,locale,vip,catalogOnly,name,ava
     <View style={s.showcase}>
       {(art||recorded)?preview?
         <RoomEntrance key={item} person={{ride:meta.ride,name:name||ui('مستخدم كليبي')}} muted={false} onDone={()=>setPreview(false)}/>:
-        <Image accessibilityLabel={ui(meta.label)} source={{uri:origin+(recorded?recordedEntrancePath(recorded.id+'-still.webp'):entranceAsset(art.image))}} resizeMode="contain" style={s.ride}/>:
+        <Image accessibilityLabel={ui(meta.label)} source={{uri:origin+(entranceCinema(meta.ride)?.poster??(recorded?recordedEntrancePath(recorded.id+'-still.webp'):entranceAsset(art.image)))}} resizeMode="contain" style={s.ride}/>:
         <RoyalFrame key={item} id={item} size={166}>
           {avatar?.startsWith('data:image/')?<Image source={{uri:avatar}} style={StyleSheet.absoluteFillObject}/>:
             <Text style={s.initial}>{avatar||Array.from(name||'👤')[0]}</Text>}

@@ -1520,7 +1520,7 @@ export const english = {
   "السيدان الملكية": "Royal sedan",
   "الكوبيه الخارقة": "Exotic coupé",
   "الليموزين الإمبراطورية": "Imperial limousine",
-  "الباخرة الملكية العملاقة": "Royal ocean liner",
+  "قلب الأسد الذهبي": "Golden Lion Heart",
   "إطار التاج البحري": "Naval Crown Frame",
   "تشغيل المؤثر": "Play entrance",
   "رسالة": "Message",

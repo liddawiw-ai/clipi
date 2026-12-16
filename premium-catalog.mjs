@@ -32,7 +32,7 @@ export const premiumItems = Object.freeze({
   'royal-sedan': {slot:'entrance', label:'السيدان الملكية', ride:14},
   'cherry-supercar': {slot:'entrance', label:'الكوبيه الخارقة', ride:15},
   'imperial-limousine': {slot:'entrance', label:'الليموزين الإمبراطورية', ride:16},
-  'royal-ocean-liner': {slot:'entrance', label:'الباخرة الملكية العملاقة', ride:17},
+  'royal-ocean-liner': {slot:'entrance', label:'قلب الأسد الذهبي', ride:17},
   'naval-crown': {slot:'frame',label:'إطار التاج البحري'}
 });
 
