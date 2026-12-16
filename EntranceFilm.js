@@ -19,6 +19,12 @@ export default function EntranceFilm({scene,person,host,muted,onDone,onFailure})
  callbacks.current={onDone,onFailure,person};
  const started=useRef(false);
  const [visible,setVisible]=useState(false),[area,setArea]=useState(null);
+ let fitStyle;
+ if(scene.fitAspect&&area){
+  const fittedWidth=Math.min(area.w,area.h*scene.fitAspect);
+  const fittedHeight=fittedWidth/scene.fitAspect;
+  fitStyle={width:fittedWidth,height:fittedHeight,left:(area.w-fittedWidth)/2,top:(area.h-fittedHeight)/2,right:undefined,bottom:undefined};
+ }
  useEffect(()=>{player.muted=muted},[player,muted]);
  useEffect(()=>{
   let ended=false,animation,deadline,stall;
@@ -62,8 +68,8 @@ export default function EntranceFilm({scene,person,host,muted,onDone,onFailure})
   setArea(old=>old?.w===w&&old?.h===h?old:{w,h});
  }}>
   <VideoView player={player} nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false}
-   surfaceType="textureView" contentFit={scene.fullScreen?"cover":"contain"}
-   style={[styles.film,scene.fullScreen&&styles.fullScreenFilm,!visible&&styles.hidden]}/>
+   surfaceType="textureView" contentFit={scene.fullScreen&&!scene.fitAspect?"cover":"contain"}
+   style={[styles.film,scene.fullScreen&&styles.fullScreenFilm,fitStyle,(!visible||(scene.fitAspect&&!area))&&styles.hidden]}/>
   {visible&&area&&person.name&&<EntranceRibbon name={person.name} role={host?'صاحب الغرفة':null}
    area={area} timeline={progress} sku={person.ribbon} avatar={person.ribbonAvatar}/>}
  </View>;
