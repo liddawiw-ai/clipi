@@ -1,11 +1,13 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Animated,StyleSheet,View} from 'react-native';
+import {Animated,StyleSheet,View,useWindowDimensions} from 'react-native';
 import {VideoView,useVideoPlayer} from 'expo-video';
 import EntranceRibbon from './EntranceRibbon';
 
 const origin='https://clipi-mainnet.liddawiw.workers.dev';
 export default function EntranceFilm({scene,person,host,muted,onDone,onFailure}){
- const source=origin+scene.film;
+ const {width,height}=useWindowDimensions();
+ const [usePortrait]=useState(()=>Boolean(scene.portraitFilm)&&width/height<=4/3);
+ const source=origin+(usePortrait?scene.portraitFilm:scene.film);
  const player=useVideoPlayer(source,p=>{
   p.audioMixingMode='mixWithOthers';
   p.volume=.52;
@@ -16,12 +18,6 @@ export default function EntranceFilm({scene,person,host,muted,onDone,onFailure})
  callbacks.current={onDone,onFailure,person};
  const started=useRef(false);
  const [visible,setVisible]=useState(false),[area,setArea]=useState(null);
- let fitStyle;
- if(scene.fitAspect&&area){
-  const width=Math.min(area.w,area.h*scene.fitAspect);
-  const height=width/scene.fitAspect;
-  fitStyle={width,height,left:(area.w-width)/2,top:(area.h-height)/2,right:undefined,bottom:undefined};
- }
  useEffect(()=>{player.muted=muted},[player,muted]);
  useEffect(()=>{
   let ended=false,animation;
@@ -61,8 +57,8 @@ export default function EntranceFilm({scene,person,host,muted,onDone,onFailure})
   setArea(old=>old?.w===w&&old?.h===h?old:{w,h});
  }}>
   <VideoView player={player} nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false}
-   surfaceType="textureView" contentFit={scene.fullScreen&&!scene.fitAspect?"cover":"contain"}
-   style={[styles.film,scene.fullScreen&&styles.fullScreenFilm,fitStyle,(!visible||(scene.fitAspect&&!area))&&styles.hidden]}/>
+   surfaceType="textureView" contentFit={scene.fullScreen?"cover":"contain"}
+   style={[styles.film,scene.fullScreen&&styles.fullScreenFilm,!visible&&styles.hidden]}/>
   {visible&&area&&person.name&&<EntranceRibbon name={person.name} role={host?'صاحب الغرفة':null}
    area={area} timeline={progress} sku={person.ribbon} avatar={person.ribbonAvatar}/>}
  </View>;
