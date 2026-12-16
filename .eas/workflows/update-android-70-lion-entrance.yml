@@ -1,0 +1,13 @@
+name: Update Clipi Android 70 lion entrance
+on:
+  workflow_dispatch: {}
+jobs:
+  publish_android:
+    name: Publish the full-screen lion entrance for Android 70
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+    params:
+      platform: android
+      channel: production

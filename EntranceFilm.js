@@ -50,12 +50,13 @@ export default function EntranceFilm({scene,person,host,muted,onDone,onFailure})
    for(const step of steps)step.remove();
   };
  },[player,progress,scene.duration]);
- return <View pointerEvents="none" style={styles.overlay} onLayout={e=>{
+ return <View pointerEvents="none" style={[styles.overlay,scene.fullScreen&&styles.fullScreenOverlay]} onLayout={e=>{
   const {width:w,height:h}=e.nativeEvent.layout;
   setArea(old=>old?.w===w&&old?.h===h?old:{w,h});
  }}>
   <VideoView player={player} nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false}
-   surfaceType="textureView" contentFit="contain" style={[styles.film,!visible&&styles.hidden]}/>
+   surfaceType="textureView" contentFit={scene.fullScreen?"cover":"contain"}
+   style={[styles.film,scene.fullScreen&&styles.fullScreenFilm,!visible&&styles.hidden]}/>
   {visible&&area&&person.name&&<EntranceRibbon name={person.name} role={host?'صاحب الغرفة':null}
    area={area} timeline={progress} sku={person.ribbon} avatar={person.ribbonAvatar}/>}
  </View>;
@@ -63,5 +64,7 @@ export default function EntranceFilm({scene,person,host,muted,onDone,onFailure})
 const styles=StyleSheet.create({
  overlay:{...StyleSheet.absoluteFillObject,zIndex:75,elevation:13,overflow:'hidden'},
  film:{position:'absolute',top:'9%',bottom:'21%',left:0,right:0},
+ fullScreenOverlay:{zIndex:120,elevation:24},
+ fullScreenFilm:{...StyleSheet.absoluteFillObject,backgroundColor:'#000'},
  hidden:{opacity:0},
 });

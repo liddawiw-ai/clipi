@@ -1,3 +1,5 @@
+import {recordedEntranceByRide,recordedEntrancePath} from './android-entrance-catalog.mjs';
+
 const scenes={
  1:['crimson-court','#e65663',true],
  2:['silver-court','#eddabd',true],
@@ -20,6 +22,8 @@ const scenes={
  22:['light-portal','#80d9ff'],
 };
 export function entranceCinema(ride){
+ const recorded=recordedEntranceByRide[ride];
+ if(recorded?.fullScreen)return {film:recordedEntrancePath(recorded.id+'.mp4'),duration:recorded.filmMs,fullScreen:true};
  const scene=scenes[ride];
  if(!scene)return null;
  const [background,accent,road,film,duration]=scene;
