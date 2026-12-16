@@ -25,6 +25,14 @@ export function entranceCinema(ride){
   film:'/entrance-cinema/golden-ship-room-wide.mp4',
   portraitFilm:'/entrance-cinema/golden-ship-room-portrait.mp4',
   poster:'/entrance-cinema/golden-lion-heart.webp',
+  startupMs:6500,
+  fallback:{
+   id:'golden-ship-room',
+   image:'/entrance-cinema/golden-ship-room-wide.webp',
+   portraitImage:'/entrance-cinema/golden-ship-room-portrait.webp',
+   sound:'/entrance-cinema/golden-ship-room.mp3',
+   ms:8000,roomSafe:true,fullScreenStill:true
+  },
   duration:16000,
   fullScreen:true
  };

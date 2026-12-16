@@ -44,14 +44,15 @@ export default function EntranceFilm({scene,person,host,muted,onDone,onFailure})
    player.addListener('playToEnd',()=>finish(true)),
   ];
   if(player.playing)start();else status(player.status);
-  const startup=setTimeout(()=>{if(!started.current)finish(false)},5200);
-  const deadline=setTimeout(()=>finish(true),scene.duration+5500);
+  const startupMs=scene.startupMs??5200;
+  const startup=setTimeout(()=>{if(!started.current)finish(false)},startupMs);
+  const deadline=setTimeout(()=>finish(true),scene.duration+startupMs+300);
   return ()=>{
    ended=true;
    clearTimeout(startup);clearTimeout(deadline);animation?.stop();
    for(const step of steps)step.remove();
   };
- },[player,progress,scene.duration]);
+ },[player,progress,scene.duration,scene.startupMs]);
  return <View pointerEvents="none" style={[styles.overlay,scene.fullScreen&&styles.fullScreenOverlay]} onLayout={e=>{
   const {width:w,height:h}=e.nativeEvent.layout;
   setArea(old=>old?.w===w&&old?.h===h?old:{w,h});

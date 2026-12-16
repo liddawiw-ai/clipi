@@ -4,6 +4,7 @@ import {shopArtwork,shopBundle,shopItems,shopByCategory,shopOwns,shopTabs} from 
 import {premiumItems,limitedOffer} from './premium-catalog.mjs';
 import {recordedEntrances,recordedEntranceByRide,recordedEntrancePath} from './android-entrance-catalog.mjs';
 import {entranceScenes,entranceAsset} from './entrance-scenes.mjs';
+import {entranceCinema} from './entrance-cinema.mjs';
 import {RoomEntrance} from './RoomEntrance';
 import RoyalFrame from './RoyalFrame';
 import {ui,uiError,interfaceLocale} from './interface-language.mjs';
@@ -12,8 +13,9 @@ const origin='https://clipi-mainnet.liddawiw.workers.dev';
 const priceLabel=diamonds=>new Intl.NumberFormat(interfaceLocale()).format(diamonds)+' 💎';
 const rideFor=sku=>premiumItems[sku]?.ride??recordedEntrances[sku]?.ride;
 function assetFor(sku,art){
- if(art)return shopArtwork(art);
  const ride=rideFor(sku),recorded=recordedEntranceByRide[ride],scene=entranceScenes[ride];
+ const poster=entranceCinema(ride)?.poster;
+ if(poster||art)return poster??shopArtwork(art);
  return recorded?recordedEntrancePath(recorded.id+'-still.webp'):scene?entranceAsset(scene.image):null;
 }
 function Button({label,onPress,selected,disabled,dark=false}){

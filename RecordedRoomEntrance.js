@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Animated,Easing,StyleSheet,View} from 'react-native';
+import {Animated,Easing,StyleSheet,View,useWindowDimensions} from 'react-native';
 import {Image} from 'expo-image';
 import {useVideoPlayer} from 'expo-video';
 import EntranceBackdrop from './EntranceBackdrop';
@@ -13,6 +13,8 @@ const source=(id,ext,override)=>origin+(override??recordedEntrancePath(id+ext));
 
 export default function RecordedRoomEntrance({person,host,recording,muted,onDone,cinema,inRoom}){
   const image=useRef(null),done=useRef(onDone);
+  const {width,height}=useWindowDimensions();
+  const [usePortrait]=useState(()=>Boolean(recording.portraitImage)&&width/height<=4/3);
   const lion=recording.id==='royal-fire-tiger';
   done.current=onDone;
   const progress=useRef(new Animated.Value(0)).current;
@@ -53,11 +55,12 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
     animation.start(({finished})=>{if(finished)done.current(person);});
   },[ready,person,player,progress,recording.ms]);
 
-  return <View pointerEvents="none" style={[styles.overlay,inRoom&&recording.roomSafe&&styles.roomSafe]}
+  return <View pointerEvents="none" style={[styles.overlay,inRoom&&recording.roomSafe&&styles.roomSafe,inRoom&&recording.fullScreenStill&&styles.fullScreen]}
     onLayout={({nativeEvent:{layout:{width:w,height:h}}})=>{if(w>1&&h>1)setArea({w,h});}}>
     {!recording.roomSafe&&<EntranceBackdrop scene={cinema} progress={progress}/>}
-    <Image ref={image} accessible={false} autoplay={false} cachePolicy="disk" contentFit="contain"
-      source={lion?lionImage:source(recording.id,'.webp',recording.image)} style={StyleSheet.absoluteFillObject}
+    <Image ref={image} accessible={false} autoplay={false} cachePolicy="disk" contentFit={inRoom&&recording.fullScreenStill?'cover':'contain'}
+      source={lion?lionImage:source(recording.id,'.webp',usePortrait?recording.portraitImage:recording.image)}
+      style={[StyleSheet.absoluteFillObject,inRoom&&recording.fullScreenStill&&styles.fullScreenImage]}
       onDisplay={()=>setImageReady(true)} onError={()=>done.current(person)}/>
     {ready&&<EntranceRibbon name={person.name} sku={person.ribbon} avatar={person.ribbonAvatar} role={host?'صاحب الغرفة':null} area={area} timeline={progress}/>}
   </View>;
@@ -65,5 +68,7 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
 
 const styles=StyleSheet.create({
   overlay:{...StyleSheet.absoluteFillObject,zIndex:75,elevation:13,overflow:'hidden'},
-  roomSafe:{top:'13%',bottom:'30%',zIndex:4,elevation:0}
+  roomSafe:{top:'13%',bottom:'30%',zIndex:4,elevation:0},
+  fullScreen:{...StyleSheet.absoluteFillObject,zIndex:120,elevation:24},
+  fullScreenImage:{opacity:.82}
 });
