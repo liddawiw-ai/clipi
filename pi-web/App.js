@@ -31,6 +31,7 @@ import AgencyScreen from './AgencyScreen';
 import MyAgencyScreen from './MyAgencyScreen';
 import HostCenterReport from './HostCenterReport';
 import {RoomEntrance,useRoomEntrances} from './RoomEntrance';
+import {roomVideoGifts,roomVideoGiftByName} from '../room-video-gifts.mjs';
 import {ShortVideoHome,ShortUpload} from './ShortVideoHome';
 import ProfileShorts from './ProfileShorts';
 import GiftMark from './GiftMark';
@@ -82,6 +83,7 @@ const SHOW_UNRELEASED_DEMOS=__DEV__;
 // ضع Web OAuth Client ID من Firebase/Google Cloud بعد تفعيل Google.
 const GIFTS=[["🌹","وردة حمراء",10,"rose","رومانسي"],["💙","وردة زرقاء",30,"rose","رومانسي"],["💖","قلب",50,"heart","رومانسي"],["🫶","قلب الأصابع",100,"heart","رومانسي"],["💋","قبلة",150,"kiss","رومانسي"],["💞","أحبك",200,"heart","رومانسي"],["💘","قفل الحب",80,"heart","رومانسي"],["👏","تصفيق",5,"clap","تفاعل"],["🍭","مصاص",100,"candy","تفاعل"],["🧊","برودة الصيف",105,"ice","تفاعل"],["🔥","نسر ناري",120,"phoenix","تفاعل"],["🎂","كيكة",100,"cake","تفاعل"],["🍰","كعكة ماكرون",150,"cake","تفاعل"],["🧸","دبدوب",300,"bear","تفاعل"],["🎁","صندوق الكنز",100,"treasure","تفاعل"],["💰","حقيبة ذهبية",500,"gold","تفاعل"],["🪄","صولجان",2000,"magic","فاخر"],["👑","تاج الجواهر",60,"crown","فاخر"],["👑","تاج ملكي",5000,"crown","فاخر"],["👑","التاج الأعلى",5000,"crown","فاخر"],["💍","خاتم",500,"ring","فاخر"],["💒","مرافقة مدى الحياة",190000,"fairy","فاخر"],["🏰","قصر",10000,"castle","فاخر"],["🗼","صاروخ أعلى",10000,"rocket","فاخر"],["🛸","مركبة فضائية",3000,"spaceship","مركبات"],["🚁","مروحية الماس",9990,"helicopter","مركبات"],["✈️","الطائرات الماسية",19990,"plane","مركبات"],["🚀","هدية الصاروخ",100,"rocket","مركبات"],["🚀","صاروخ",2500,"rocket","مركبات"],["🏎️","سيارة سباق ذهبية",1000,"car","مركبات"],["🚙","سيارة لينكولن بيضاء",7000,"car","مركبات"],["🚘","رولز رويس الماسية",19990,"car","مركبات"],["🏎️","سيارة فاخرة",1000,"car","مركبات"],["🐉","تنين ذهبي",25000,"dragon","أسطوري"],["🦅","نسر",120,"phoenix","أسطوري"],["🤖","روبوت خارق",1000,"robot","أسطوري"],["🐈‍⬛","قطة تحت النجوم",500,"cat","أسطوري"],["🦆","بطة ساحرة",300,"duck","أسطوري"],["🐹","Capybara",1000,"animal","أسطوري"],["🎊","Happy",3000,"party","تفاعل"],["🎉","حفلة البخت",50000,"party","فاخر"],["🌸","أزهار الكرز",200,"flower","رومانسي"],["🌺","زهرة بيضاء",200,"flower","رومانسي"],["🍓","عصير فواكه",100,"fruit","تفاعل"],["🌵","نرقص سويا",300,"dance","تفاعل"],["🔫","مسدس الماء",1700,"water","تفاعل"],["💸","طابع الأموال",1350,"money","فاخر"],["🪙","نيزك",10,"meteor","تفاعل"],["🧑‍🚀","مسافر الفضاء",2000,"space","مركبات"],["🐑","غنم",2000,"animal","أسطوري"],["🏳️","علم",50,"flag","تفاعل"],["🍽️","طاولة الوجبات",50,"dinner","تفاعل"],["🎀","حزمة حمراء",100,"bundle","تفاعل"],["🧁","Pistachio",20,"candy","تفاعل"],["💐","باقة ورد",500,"flower","رومانسي"],["🧴","عطر",50,"perfume","رومانسي"],["🎸","سيجارة",50,"smoke","تفاعل"],["🪅","علم الوطن",50,"flag","تفاعل"],["🦋","فراشة لامعة",500,"butterfly","أسطوري"],["💎","نيرز",10,"gem","تفاعل"]];
 // Decorative luck previews only: no paid stakes, prizes, points, wallet changes or cash value.
+const roomGiftCatalog=[...GIFTS,...roomVideoGifts];
 const GOODS=[['👑','👑 إطار فاخر',0,'frame'],['🏎️','🏎️ دخول سيارة فاخرة',0,'ride'],['🖼️','إطار فضي',250,'frame'],['💜','إطار بنفسجي',1200,'frame'],['👑','إطار أسطوري',5000,'frame'],['🚙','دخول بسيارة',1500,'ride'],['🏎️','دخول رياضي',4000,'ride'],['🚀','دخول بصاروخ',9000,'ride']];
 const COUNTRIES=[['🇯🇴 الأردن','+962'],['🇸🇦 السعودية','+966'],['🇦🇪 الإمارات','+971'],['🇵🇸 فلسطين','+970'],['🇪🇬 مصر','+20'],['🇱🇧 لبنان','+961'],['🇸🇾 سوريا','+963'],['🇮🇶 العراق','+964']];
 const AVATARS=['👤','😎','👩','👨','🧑','👸','🤴','🦁','🐼','🦊','🌸','⭐'];
@@ -624,13 +626,14 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     if(!minimized)setEffects(queue=>[...queue,{key:eventKey,gift,moral}]);
   }
   const fx=effects[0];
+  const videoGiftRide=fx?.gift[5];
   const giftPacketHandler=useRef(null);
   giftPacketHandler.current=({from,payload})=>{
     if(from||!payload||payload.length>2048)return;
     try{
       const {sender,nonce,gift,scope}=JSON.parse(new TextDecoder().decode(payload));
       if(scope!=='pi'||typeof sender!=='string'||typeof nonce!=='string'||blocked.includes(sender))return;
-      showGift('giftEvents|'+sender+'|'+nonce,GIFTS.find(item=>item[1]===gift),false);
+      showGift('giftEvents|'+sender+'|'+nonce,roomVideoGiftByName.get(gift)??GIFTS.find(item=>item[1]===gift),false);
     }catch{/* Polling continues to deliver confirmed events. */}
   };
   const onGiftPacket=useCallback(packet=>giftPacketHandler.current(packet),[]);
@@ -653,7 +656,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       const previous=eventCursor.current[kind];
       for(const event of events){
         if(previous!==undefined&&event.id>previous)
-          showGift(kind+'|'+event.sender+'|'+event.nonce,GIFTS.find(gift=>gift[1]===event.gift),moral);
+          showGift(kind+'|'+event.sender+'|'+event.nonce,roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift),moral);
       }
       eventCursor.current[kind]=Math.max(previous??0,...events.map(event=>event.id));
     }
@@ -1230,7 +1233,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     {roomSettings}
     {!!room.entryNotice&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{room.entryNotice}</Text>}
     {shareSheet}
-    {entrance.current&&!minimized&&<RoomEntrance key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
+    {entrance.current&&!minimized&&!videoGiftRide&&<RoomEntrance key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
       person={entrance.current} host={entrance.current.uid===room.ownerUid} muted={speakerMuted}
       onDone={entrance.finish}/>}
     <div className={roomGameStage?'clipi-audio-game-flow':undefined} style={roomGameStage?undefined:{display:'contents'}}>
@@ -1288,7 +1291,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     </div>
     <RoomGiftSheet recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId} allowSelf={isHost}
         act={membership.act} onSelect={openGifts}/>} visible={giftOpen&&!minimized} recipientReady={recipientReady}
-      gifts={GIFTS} allLabel="الكل" translate={ui}
+      gifts={roomGiftCatalog} allLabel="الكل" translate={ui}
       copy={{title:ui("صندوق الهدايا"),close:ui("إغلاق"),balance:ui("الماس المشترى"),wallet:ui("المحفظة"),send:ui("إرسال")}}
       recipient={selectedPerson?.name||ui("اختر مستلمًا للهدية")}
       balance={paidBalance} moralBalance={membership.moralBalance}
@@ -1347,7 +1350,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
         <RoomAction icon="🎁" label={ui("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
-    {fx&&<div className="room-gift-effect" aria-hidden="true"><GiftFX key={fx.key} gift={fx.gift} moral={fx.moral} muted={speakerMuted||minimized} onDone={finishGift}/></div>}
+    {videoGiftRide&&!minimized?<RoomEntrance key={'gift:'+fx.key} person={{ride:videoGiftRide,name:ui(fx.gift[1])}}
+      muted={speakerMuted} onDone={finishGift}/>:fx&&<div className="room-gift-effect" aria-hidden="true">
+        <GiftFX key={fx.key} gift={fx.gift} moral={fx.moral} muted={speakerMuted||minimized} onDone={finishGift}/>
+      </div>}
     <View ref={roomSurface} collapsable={false} pointerEvents={seatMenu?'auto':'none'}
       style={[StyleSheet.absoluteFillObject,{direction:'ltr',zIndex:100,elevation:16}]}
       onLayout={()=>{menuRequest.current++;setSeatMenu(null)}}>

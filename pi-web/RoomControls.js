@@ -86,7 +86,8 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
   const [pending,setPending]=useState(false);
   const [moral,setMoral]=useState(false);
   const sending=useRef(false);
-  const categories=[allLabel,...new Set(gifts.map(gift=>gift[4]))];
+  const availableGifts=moral?gifts.filter(gift=>!gift[5]):gifts;
+  const categories=[allLabel,...new Set(availableGifts.map(gift=>gift[4]))];
   const available=moral?moralBalance:balance;
   const insufficient=selected&&Number.isSafeInteger(available)&&available<selected[2];
   const canSend=Boolean(selected && recipientReady && !pending && (!moral||!insufficient));
@@ -110,7 +111,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
     {recipientPicker}
     {Number.isSafeInteger(moralBalance)&&<TouchableOpacity accessibilityRole="button"
       accessibilityState={{selected:moral,disabled:pending}} disabled={pending}
-      onPress={()=>setMoral(value=>!value)} style={[s.tab,moral&&s.active]}>
+      onPress={()=>{setMoral(value=>!value);if(selected?.[5])setSelected(null);}} style={[s.tab,moral&&s.active]}>
       <Text style={[s.sub,moral&&s.activeGlyph]}>{translate('رصيد تفاعلي')} · {moralBalance.toLocaleString()} 💎 {moral?' ✓':''}</Text>
     </TouchableOpacity>}
     <ScrollView horizontal style={s.tabs} showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabContent}>
@@ -123,7 +124,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
       </TouchableOpacity>)}
     </ScrollView>
     <ScrollView style={s.catalog} contentContainerStyle={s.grid} keyboardShouldPersistTaps="handled">
-      {gifts.filter(gift=>category===allLabel||category===gift[4]).map(gift=>
+      {availableGifts.filter(gift=>category===allLabel||category===gift[4]).map(gift=>
         <TouchableOpacity key={gift[1]} accessibilityRole="button" accessibilityState={{selected:selected===gift}}
           disabled={pending} onPress={()=>setSelected(gift)} style={[s.gift,selected===gift&&s.selectedGift]}>
           {selected===gift&&<Text accessible={false} style={s.check}>✓</Text>}

@@ -33,6 +33,30 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       updateParticipant:async(uid,sources)=>permissions.push({uid,sources}),mediaToken:async canPublish=>({canPublish})});
     return result;
   };
+  await t.test('luxury videos charge the catalog price once in each paid wallet',async t=>{
+    const q=await roomStore(db);
+    sql.exec('SAVEPOINT luxury_gifts_fixture');
+    t.after(()=>sql.exec('ROLLBACK TO luxury_gifts_fixture; RELEASE luxury_gifts_fixture'));
+    for(const mobile of [false,true]){
+      const scope=mobile?'phone':'pi';
+      const room='luxury-room-'+scope,host='luxury-host-'+scope,sender='luxury-sender-'+scope;
+      const act=(uid,op,input={})=>call(uid,op,input,'/room-control',room,host,'audio',{mobile,network:'mainnet'});
+      await act(host,'join');
+      await act(sender,'join');
+      const payment=mobile?'owner-recharge:luxury-phone':'luxury-pi';
+      await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)',payment,sender,200000,'luxury-transaction-'+scope).run();
+      for(const [gift,cost] of [['قلب الأسد الذهبي',90000],['أسد كليبي الملتهب',70000]]){
+        const input={gift,cost,recipient:host,nonce:crypto.randomUUID()};
+        assert.equal((await act(sender,'paidGift',{...input,cost:cost-1})).status,400);
+        assert.equal((await act(sender,mobile?'phoneTrialGift':'moralGift',input)).status,400);
+        const receipt=await act(sender,'paidGift',input);
+        assert.equal(receipt.status,200);
+        assert.deepEqual(await act(sender,'paidGift',input),receipt);
+      }
+      assert.equal((await readWallet(q,sender,null,mobile)).diamonds,40000);
+      assert.equal((await readWallet(q,sender,null,!mobile)).diamonds,0);
+    }
+  });
   await t.test('paid phone gifts allocate 70/14/16 once and snapshot the agency without changing Pi',async t=>{
     await roomStore(db);
     sql.exec('SAVEPOINT phone_allocation_fixture');
