@@ -149,7 +149,7 @@ export default {
       if(roomCar)return roomCar[1]==='mp4'?serveEntranceFilm(request,env.CLIPI_APP):env.CLIPI_APP.fetch(request);
       if(/^\/entrance-cinema\/room-drive-(?:[129]|1[0-6])\.mp4$/.test(path))return serveEntranceFilm(request,env.CLIPI_APP);
       if(/^\/entrance-cinema\/[a-z-]+\.webp$/.test(path))return env.CLIPI_APP.fetch(request);
-      if(/^\/entrance-cinema\/(?:royal-(?:car|ship)|road-(?:[129]|1[0-6])|legend-fury|inferno-dragon)\.mp4$/.test(path))
+      if(/^\/entrance-cinema\/(?:royal-(?:car|ship)|golden-ship-room-(?:portrait|wide)|road-(?:[129]|1[0-6])|legend-fury|inferno-dragon)\.mp4$/.test(path))
         return serveEntranceFilm(request,env.CLIPI_APP);
     }
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/store-art\/[a-z0-9-]+\.webp$/.test(path))

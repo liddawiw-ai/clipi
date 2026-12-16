@@ -23,11 +23,11 @@ const scenes={
 const carDurations={1:3500,2:4250,9:4000,10:3750,11:4250,12:3750,13:4250,14:4500,15:3250,16:4750};
 export function entranceCinema(ride){
  if(ride===17)return {
-  film:'/entrance-cinema/royal-ship.mp4?v=golden-lion-heart-1',
+  film:'/entrance-cinema/golden-ship-room-wide.mp4',
+  portraitFilm:'/entrance-cinema/golden-ship-room-portrait.mp4',
   poster:'/entrance-cinema/golden-lion-heart.webp',
   duration:16000,
-  fullScreen:true,
-  fitAspect:16/9
+  fullScreen:true
  };
  const recorded=recordedEntranceByRide[ride];
  if(recorded?.roomSafe)return {recording:recorded,film:recordedEntranceMediaPath(recorded.id+'.mp4'),duration:recorded.ms};
