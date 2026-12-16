@@ -1350,7 +1350,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
         <RoomAction icon="🎁" label={ui("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
-    {videoGiftRide&&!minimized?<RoomEntrance key={'gift:'+fx.key} person={{ride:videoGiftRide,name:ui(fx.gift[1])}}
+    {videoGiftRide&&!minimized?<RoomEntrance key={'gift:'+fx.key} gift person={{ride:videoGiftRide,name:ui(fx.gift[1])}}
       muted={speakerMuted} onDone={finishGift}/>:fx&&<div className="room-gift-effect" aria-hidden="true">
         <GiftFX key={fx.key} gift={fx.gift} moral={fx.moral} muted={speakerMuted||minimized} onDone={finishGift}/>
       </div>}

@@ -17,6 +17,6 @@ export function useRoomEntrances(minimized,blocked){
   return {current:queue[0],add,finish};
 }
 
-export function RoomEntrance({person,host,muted,onDone}){
-  return <EntranceStage inRoom ride={Number(person.ride)} name={person.name} ribbon={person.ribbon} avatar={person.ribbonAvatar} host={host} muted={muted} onDone={()=>onDone(person)}/>;
+export function RoomEntrance({person,host,muted,onDone,gift}){
+  return <EntranceStage inRoom gift={gift} ride={Number(person.ride)} name={person.name} ribbon={person.ribbon} avatar={person.ribbonAvatar} host={host} muted={muted} onDone={()=>onDone(person)}/>;
 }

@@ -21,15 +21,15 @@ const scenes={
  22:['light-portal','#80d9ff'],
 };
 const carDurations={1:3500,2:4250,9:4000,10:3750,11:4250,12:3750,13:4250,14:4500,15:3250,16:4750};
-export function entranceCinema(ride){
+export function entranceCinema(ride,{gift=false}={}){
  if(ride===25){
   const poster=recordedEntranceMediaPath('king-entrance-still.webp');
   return {film:recordedEntranceMediaPath('king-entrance.mp4'),poster,duration:8000,fullScreen:true,fitAspect:16/9,startupMs:6500,
    fallback:{image:poster,sound:recordedEntranceMediaPath('king-entrance.mp3'),ms:8000,fitAspect:16/9}};
  }
  if(ride===17)return {
-  film:'/entrance-cinema/golden-ship-fast-wide.mp4',
-  portraitFilm:'/entrance-cinema/golden-ship-fast-portrait.mp4',
+  film:gift?'/entrance-cinema/golden-ship-fast-wide.mp4':'/entrance-cinema/royal-ship.mp4?v=golden-lion-heart-1',
+  portraitFilm:gift?'/entrance-cinema/golden-ship-fast-portrait.mp4':null,
   backupVideo:{
    film:'/entrance-cinema/golden-ship-room-wide.mp4',
    portraitFilm:'/entrance-cinema/golden-ship-room-portrait.mp4'

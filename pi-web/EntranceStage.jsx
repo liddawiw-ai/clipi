@@ -27,7 +27,7 @@ const roomLightScenes={
 
 
 export default function EntranceStage(props){
- const cinema=entranceCinema(props.ride);
+ const cinema=entranceCinema(props.ride,{gift:props.gift});
  const [failed,setFailed]=useState(null);
  const attempt=failed?.ride===props.ride?failed.attempt:0;
  const roomFilm=props.inRoom&&Boolean(cinema?.recording||cinema?.fullScreen);
