@@ -28,7 +28,7 @@ const roomLightScenes={
 export default function EntranceStage(props){
  const cinema=entranceCinema(props.ride);
  const [fallback,setFallback]=useState(null);
- const roomFilm=props.inRoom&&Boolean(cinema?.recording||cinema?.roomFilm);
+ const roomFilm=props.inRoom&&Boolean(cinema?.recording||cinema?.fullScreen);
  if(props.inRoom&&!roomFilm)return <MotionStage {...props}/>;
  if(cinema?.film&&fallback!==props.ride&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   return <EntranceFilm key={props.ride} scene={cinema} {...props} onEnd={()=>props.onDone?.(true)}

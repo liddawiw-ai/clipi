@@ -26,7 +26,7 @@ export function entranceCinema(ride){
   film:'/entrance-cinema/royal-ship.mp4?v=golden-lion-heart-1',
   poster:'/entrance-cinema/golden-lion-heart.webp',
   duration:16000,
-  roomFilm:true
+  fullScreen:true
  };
  const recorded=recordedEntranceByRide[ride];
  if(recorded?.roomSafe)return {recording:recorded,film:recordedEntranceMediaPath(recorded.id+'.mp4'),duration:recorded.ms};
