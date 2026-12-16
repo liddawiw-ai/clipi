@@ -28,12 +28,15 @@ const roomLightScenes={
 
 export default function EntranceStage(props){
  const cinema=entranceCinema(props.ride);
- const [fallback,setFallback]=useState(null);
+ const [failed,setFailed]=useState(null);
+ const attempt=failed?.ride===props.ride?failed.attempt:0;
  const roomFilm=props.inRoom&&Boolean(cinema?.recording||cinema?.fullScreen);
  if(props.inRoom&&!roomFilm)return <MotionStage {...props}/>;
- if(cinema?.film&&fallback!==props.ride&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-  return <EntranceFilm key={props.ride} scene={cinema} {...props} onEnd={()=>props.onDone?.(true)}
-    onFailure={()=>setFallback(props.ride)}/>;
+ const video=attempt===0?cinema:attempt===1&&cinema?.backupVideo?{...cinema,...cinema.backupVideo}:null;
+ if(video?.film&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  return <EntranceFilm key={props.ride+':'+attempt} {...props} scene={video}
+    retry={attempt>0} onEnd={()=>props.onDone?.(true)}
+    onFailure={()=>setFailed({ride:props.ride,attempt:attempt+1})}/>;
  if(cinema?.fallback)return <EntranceStill {...props} scene={cinema.fallback}/>;
  if(roomFilm)return <MotionStage {...props}/>;
  if(cinema?.road)return <MotionStage {...props} ride={0}/>;
