@@ -19,7 +19,7 @@ const groups={
  ],
  entrances:[
   ['store-stars','نجوم',0,'store-stars'],['store-portal','بوابة ضوء',1,'store-portal'],
-  ['royal-ocean-liner','سفينة ذهبية',2,'royal-ocean-liner'],['ember-dragon','تنين ملكي',3,'ember-dragon'],
+  ['royal-ocean-liner','قلب الأسد الذهبي',2,'royal-ocean-liner'],['ember-dragon','تنين ملكي',3,'ember-dragon'],
   ['legend-fury','غضب الأساطير',2],['inferno-dragon','تنين الجحيم',3],['royal-fire-tiger','أسد كليبي الملتهب',3],['royal-throne','تاج كليبي الزمردي',3]
  ],
  ribbons:[
@@ -39,7 +39,7 @@ export const shopBundle=Object.freeze({
  items:[
   ['golden-phoenix','إطار ملكي فاخر','bundle-gold-frame'],['royal-violet','إطار ياقوتي فاخر','bundle-violet-frame'],
   ['royal-sedan','سيارة رياضية ذهبية','royal-sedan'],['midnight-car','سيارة رياضية سوداء بنفسجية','midnight-car'],
-  ['ember-dragon','تنين زمردي فاخر','bundle-dragon'],['royal-ocean-liner','سفينة شراعية فاخرة','bundle-ship'],
+  ['ember-dragon','تنين زمردي فاخر','bundle-dragon'],['royal-ocean-liner','قلب الأسد الذهبي','bundle-ship'],
   ['ribbon-emerald','شريط دخول ذهبي أخضر','bundle-emerald'],['ribbon-violet','شريط دخول بنفسجي فاخر','bundle-violet']
  ]
 });

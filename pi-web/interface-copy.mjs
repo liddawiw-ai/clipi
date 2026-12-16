@@ -557,7 +557,7 @@ export const english = {
   "السيدان الملكية": "Royal sedan",
   "الكوبيه الخارقة": "Exotic coupé",
   "الليموزين الإمبراطورية": "Imperial limousine",
-  "الباخرة الملكية العملاقة": "Royal ocean liner",
+  "قلب الأسد الذهبي": "Golden Lion Heart",
   "ضمن العضوية": "Included with membership",
   "السعر عند التوفر": "Price when available",
   "تفعيل امتيازات المالك مجانًا": "Enable free owner benefits",

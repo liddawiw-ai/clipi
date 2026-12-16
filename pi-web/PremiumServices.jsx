@@ -1,4 +1,5 @@
 import EntranceStage from './EntranceStage';
+import {entranceCinema} from './entrance-cinema.mjs';
 import {entranceScenes,entranceAsset} from './entrance-scenes.mjs';
 import {unlockEffectsAudio} from './effect-audio.mjs';
 import React,{useEffect,useRef,useState} from 'react';
@@ -21,7 +22,7 @@ function EntrancePlayer({asset,label}){
   }
   return <div className="premium-film" role="group" aria-label={ui(label)}>
     {playing?<EntranceStage ride={ride} muted={muted} onDone={ok=>{setFailed(!ok);setPlaying(false)}}/>:
-      <img className="entry-preview-still" alt="" src={entranceAsset(entranceScenes[ride].image)}/>}
+      <img className="entry-preview-still" alt="" src={entranceCinema(ride)?.poster??entranceAsset(entranceScenes[ride].image)}/>}
     {playing?<button type="button" onClick={()=>setMuted(v=>!v)}>{ui(muted?'تشغيل الصوت':'كتم الصوت')}</button>:
       <button type="button" onClick={play}>{ui(failed?'تعذّر تشغيل المؤثر. أعد المحاولة.':'تشغيل المؤثر')} ▸</button>}
   </div>;

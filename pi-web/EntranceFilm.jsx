@@ -60,7 +60,7 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
   element.muted=false;
   void element.play().then(()=>setLocked(false),()=>{element.muted=true;});
  }
- const entrance=<div className={'clipi-entry-stage'+(fullScreen?' clipi-entry-fullscreen':inRoom?' clipi-entry-in-room':previewPlayer?' clipi-entry-preview':'')}
+ const entrance=<div className={'clipi-entry-stage'+(fullScreen?' clipi-entry-fullscreen':inRoom?' clipi-entry-in-room'+(scene.roomFilm?' clipi-entry-room-wide':''):previewPlayer?' clipi-entry-preview':'')}
   data-ride={ride} data-playing={playing||undefined} style={{'--entry-duration':scene.duration+'ms'}}>
   <video ref={video} src={scene.film} className={'clipi-entry-film'+(!matte&&playing?' is-playing':'')}
    playsInline preload="auto" disablePictureInPicture aria-hidden="true"

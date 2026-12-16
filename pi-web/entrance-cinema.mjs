@@ -15,7 +15,6 @@ const scenes={
  14:['gold-palace','#ffd27a',true],
  15:['cherry-tunnel','#ff638d',true],
  16:['imperial-court','#dbb770',true],
- 17:['moonlit-ocean','#cfb882',false,'royal-ship',7300],
  18:['storm-cliffs','#ab92ff',false,'legend-fury',6996],
  19:['fire-canyon','#ff7b3f',false,'inferno-dragon',6072],
  21:['star-field','#efc47d'],
@@ -23,6 +22,12 @@ const scenes={
 };
 const carDurations={1:3500,2:4250,9:4000,10:3750,11:4250,12:3750,13:4250,14:4500,15:3250,16:4750};
 export function entranceCinema(ride){
+ if(ride===17)return {
+  film:'/entrance-cinema/royal-ship.mp4?v=golden-lion-heart-1',
+  poster:'/entrance-cinema/golden-lion-heart.webp',
+  duration:16000,
+  roomFilm:true
+ };
  const recorded=recordedEntranceByRide[ride];
  if(recorded?.roomSafe)return {recording:recorded,film:recordedEntranceMediaPath(recorded.id+'.mp4'),duration:recorded.ms};
  const scene=scenes[ride];
