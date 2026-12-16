@@ -12,7 +12,7 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
  const [usePortrait]=useState(()=>fullScreen&&Boolean(scene.portraitFilm)&&window.matchMedia('(max-aspect-ratio: 4/3)').matches);
  const source=usePortrait?scene.portraitFilm:scene.film;
  const matte=Boolean(scene.recording&&!fullScreenFilm);
- const startupLimit=inRoom?1800:4800;
+ const startupLimit=scene.startupMs??(inRoom?1800:4800);
  const [playing,setPlaying]=useState(false),[locked,setLocked]=useState(false);
  const callbacks=useRef({onEnd,onFailure});
  useEffect(()=>boostEntranceVideo(video.current),[]);

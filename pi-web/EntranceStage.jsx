@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {entranceScenes,entranceAsset,entrancePose,entranceSurface} from './entrance-scenes.mjs';
 import {dragonRenderer,softwareDragon} from './dragon-flight.mjs';
 import EntranceSound,{loadEntranceSound} from './EntranceSound';
@@ -33,9 +34,28 @@ export default function EntranceStage(props){
  if(cinema?.film&&fallback!==props.ride&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   return <EntranceFilm key={props.ride} scene={cinema} {...props} onEnd={()=>props.onDone?.(true)}
     onFailure={()=>setFallback(props.ride)}/>;
+ if(cinema?.fallback)return <EntranceStill {...props} scene={cinema.fallback}/>;
  if(roomFilm)return <MotionStage {...props}/>;
  if(cinema?.road)return <MotionStage {...props} ride={0}/>;
  return <MotionStage {...props} cinema={cinema}/>;
+}
+
+function EntranceStill({scene,inRoom,muted,name,ribbon,avatar,host,onDone}){
+  const [started,setStarted]=useState(0);
+  const [portrait]=useState(()=>inRoom&&window.matchMedia('(max-aspect-ratio: 4/3)').matches);
+  const done=useRef(onDone);
+  done.current=onDone;
+  useEffect(()=>{
+    const timer=setTimeout(()=>done.current?.(Boolean(started)),started?scene.ms:3500);
+    return ()=>clearTimeout(timer);
+  },[scene.ms,started]);
+  const still=<div className={'clipi-entry-stage '+(inRoom?'clipi-entry-fullscreen':'clipi-entry-preview')}>
+    <img className={'clipi-entry-film'+(started?' is-playing':'')} alt="" src={portrait?scene.portraitImage:scene.image}
+      onLoad={()=>setStarted(performance.now())} onError={()=>done.current?.(false)}/>
+    {started>0&&<EntranceSound source={scene.sound} startedAt={started} muted={muted}/>}
+    {started>0&&name&&<EntranceRibbon name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
+  </div>;
+  return inRoom?createPortal(still,document.body):still;
 }
 
 function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,onDone,inRoom=false}){

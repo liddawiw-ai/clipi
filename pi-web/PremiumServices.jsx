@@ -153,7 +153,7 @@ function ProductShelf({uid,name,avatar}){
           <button type="button" className="premium-item-card" disabled={busy} aria-haspopup="dialog"
             onClick={()=>{setItem(sku);setDraft('');setStatus('')}}>
             <span className={'premium-card-art frame-'+sku}>
-              {meta.ride?<img src={entranceAsset(entranceScenes[meta.ride].image)} alt="" loading="lazy"/>:
+              {meta.ride?<img src={entranceCinema(meta.ride)?.poster??entranceAsset(entranceScenes[meta.ride].image)} alt="" loading="lazy"/>:
                 <RoyalFrame id={sku} className="royal-frame-card">{sku==='crown'?'♛':sku==='jade'?'✦':null}</RoyalFrame>}
             </span>
             <strong>{ui(meta.label)}</strong>

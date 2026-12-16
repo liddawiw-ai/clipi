@@ -5,6 +5,7 @@ import {limitedOffer,premiumItems} from './premium-catalog.mjs';
 import RoyalFrame from './RoyalFrame';
 import {recordedEntrances,recordedEntranceByRide,recordedEntranceMediaPath} from '../worker/android-entrance-catalog.mjs';
 import EntranceStage from './EntranceStage';
+import {entranceCinema} from './entrance-cinema.mjs';
 import {entranceAsset,entranceScenes} from './entrance-scenes.mjs';
 import {unlockEffectsAudio} from './effect-audio.mjs';
 import {premiumRequest,purchasePremium} from './premium-payment';
@@ -15,7 +16,7 @@ const amount=price=>new Intl.NumberFormat(interfaceLocale(),{maximumFractionDigi
 const rideFor=sku=>premiumItems[sku]?.ride??shopNewPremium[sku]?.ride??recordedEntrances[sku]?.ride;
 const artFor=(sku,art)=>{
  const ride=rideFor(sku),scene=entranceScenes[ride],recorded=recordedEntranceByRide[ride];
- return art?shopArtwork(art):scene?entranceAsset(scene.image):recorded?recordedEntranceMediaPath(recorded.id+'-still.webp'):null;
+ return entranceCinema(ride)?.poster??(art?shopArtwork(art):scene?entranceAsset(scene.image):recorded?recordedEntranceMediaPath(recorded.id+'-still.webp'):null);
 };
 
 export default function ClipiStore({uid,name,avatar,other,initialTab='frames',ownedOnly=false}){
