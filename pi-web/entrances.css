@@ -156,5 +156,11 @@
   background:radial-gradient(ellipse 49% 44%,transparent 61%,#a6f9ff88 67%,#cefbff 71%,#629dff7d 76%,transparent 92%);
 }
 
+.clipi-entry-fullscreen{position:fixed;inset:0;z-index:2147483000}
+.clipi-entry-fullscreen[data-playing]{background:#000}
+.clipi-entry-fullscreen .clipi-entry-film{inset:0;width:100%;height:100%;object-fit:cover;mask-image:none}
+.clipi-entry-fullscreen .clipi-entry-ribbon{top:auto;bottom:max(8%,env(safe-area-inset-bottom))}
+.clipi-entry-fullscreen .clipi-entry-enable{top:auto;bottom:max(17%,env(safe-area-inset-bottom))}
+
 .clipi-entry-in-room video.clipi-entry-film{visibility:hidden}
 .clipi-entry-in-room .clipi-entry-matte{inset:0 3%;width:94%;height:100%;object-fit:contain}

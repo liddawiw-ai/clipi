@@ -2,7 +2,7 @@ export const recordedEntrances = Object.freeze({
   'royal-throne': {slot:'entrance',label:'تاج كليبي الزمردي',ride:23,ms:6125,roomSafe:true},
   'legend-fury': {slot:'entrance',label:'غضب الأساطير',ride:18,ms:6996},
   'inferno-dragon': {slot:'entrance',label:'تنين الجحيم',ride:19,ms:6072},
-  'royal-fire-tiger': {slot:'entrance',label:'أسد كليبي الملتهب',ride:20,ms:5500,roomSafe:true},
+  'royal-fire-tiger': {slot:'entrance',label:'أسد كليبي الملتهب',ride:20,ms:8000,roomSafe:true,fullScreen:true},
 });
 
 export const recordedEntranceByRide = Object.fromEntries(
@@ -13,4 +13,4 @@ export const recordedEntrancePath = file => '/entrance-fx/android-v1/' + file;
 
 export const recordedEntranceMediaPath = file => recordedEntrancePath(file) +
   (/^royal-throne(?:\.|-still\.)/.test(file)?'?v=clipi-crown-1':
-    /^royal-fire-tiger(?:\.|-still\.)/.test(file)?'?v=clipi-lion-3':'');
+    /^royal-fire-tiger(?:\.|-still\.)/.test(file)?'?v=clipi-lion-4':'');

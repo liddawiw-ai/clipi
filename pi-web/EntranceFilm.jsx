@@ -1,4 +1,5 @@
 import React,{useEffect,useImperativeHandle,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import EntranceRibbon from './EntranceRibbon';
 import {unlockEffectsAudio} from './effect-audio.mjs';
 import {ui} from './interface-language.mjs';
@@ -6,7 +7,8 @@ import {paintEntranceMatte} from './entrance-matte.mjs';
 
 export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,ribbon,avatar,host,onEnd,onFailure,previewPlayer}){
  const video=useRef(null),canvas=useRef(null);
- const matte=Boolean(scene.recording);
+ const fullScreen=inRoom&&Boolean(scene.recording?.fullScreen);
+ const matte=Boolean(scene.recording&&!scene.recording.fullScreen);
  const startupLimit=inRoom?1800:4800;
  const [playing,setPlaying]=useState(false),[locked,setLocked]=useState(false);
  const callbacks=useRef({onEnd,onFailure});
@@ -58,7 +60,7 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
   element.muted=false;
   void element.play().then(()=>setLocked(false),()=>{element.muted=true;});
  }
- return <div className={'clipi-entry-stage'+(inRoom?' clipi-entry-in-room':previewPlayer?' clipi-entry-preview':'')}
+ const entrance=<div className={'clipi-entry-stage'+(fullScreen?' clipi-entry-fullscreen':inRoom?' clipi-entry-in-room':previewPlayer?' clipi-entry-preview':'')}
   data-ride={ride} data-playing={playing||undefined} style={{'--entry-duration':scene.duration+'ms'}}>
   <video ref={video} src={scene.film} className={'clipi-entry-film'+(!matte&&playing?' is-playing':'')}
    playsInline preload="auto" disablePictureInPicture aria-hidden="true"
@@ -67,4 +69,5 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
   {name&&<EntranceRibbon name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
   {locked&&playing&&!muted&&<button className="clipi-entry-enable" type="button" onClick={enable}>{ui('تشغيل الصوت')}</button>}
  </div>;
+ return fullScreen?createPortal(entrance,document.body):entrance;
 }
