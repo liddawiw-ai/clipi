@@ -20,7 +20,8 @@ const groups={
  entrances:[
   ['store-stars','نجوم',0,'store-stars'],['store-portal','بوابة ضوء',1,'store-portal'],
   ['royal-ocean-liner','قلب الأسد الذهبي',2,'royal-ocean-liner'],['ember-dragon','تنين ملكي',3,'ember-dragon'],
-  ['legend-fury','غضب الأساطير',2],['inferno-dragon','تنين الجحيم',3],['royal-fire-tiger','أسد كليبي الملتهب',3],['royal-throne','تاج كليبي الزمردي',3]
+  ['legend-fury','غضب الأساطير',2],['inferno-dragon','تنين الجحيم',3],['royal-fire-tiger','أسد كليبي الملتهب',3],['royal-throne','تاج كليبي الزمردي',3],
+  ['red-flame-corvette','كورفيت حمراء مشتعلة',3]
  ],
  ribbons:[
   ['ribbon-silver','شريط دخول فضي',0,'ribbon-silver'],['ribbon-sapphire','شريط دخول ياقوتي',1,'ribbon-sapphire'],
