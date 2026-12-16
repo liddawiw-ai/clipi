@@ -65,6 +65,6 @@ const styles=StyleSheet.create({
  overlay:{...StyleSheet.absoluteFillObject,zIndex:75,elevation:13,overflow:'hidden'},
  film:{position:'absolute',top:'9%',bottom:'21%',left:0,right:0},
  fullScreenOverlay:{zIndex:120,elevation:24},
- fullScreenFilm:{...StyleSheet.absoluteFillObject,backgroundColor:'#000'},
+ fullScreenFilm:{...StyleSheet.absoluteFillObject,opacity:.82},
  hidden:{opacity:0},
 });
