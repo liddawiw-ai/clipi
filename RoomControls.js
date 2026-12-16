@@ -76,8 +76,9 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
   const [pending,setPending]=useState(false);
   const sending=useRef(false);
   const categories=[allLabel,...new Set(gifts.map(gift=>gift[4]))];
+  useEffect(()=>{if(selected&&!gifts.includes(selected))setSelected(null);},[gifts,selected]);
   const insufficient=selected&&Number.isSafeInteger(balance)&&balance<selected[2];
-  const canSend=Boolean(selected && !pending);
+  const canSend=Boolean(selected && gifts.includes(selected) && !pending);
   const status=pending?translate("جارٍ إرسال الهدية"):feedback||
     (!recipientReady?translate("اختر مستلمًا للهدية"):insufficient?translate(copy.insufficient||"رصيد الماس المشترى غير كافٍ"):'');
   async function send(){

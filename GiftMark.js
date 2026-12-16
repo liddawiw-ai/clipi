@@ -1,5 +1,5 @@
 import React from 'react';
-import {Animated, Text, View} from 'react-native';
+import {Animated, Image, Text, View} from 'react-native';
 import {giftScores} from './giftScores';
 
 const petals = [[-49,1], [49,1], [-32,.91], [32,.91], [-15,.80], [15,.80], [0,.62]];
@@ -21,6 +21,7 @@ function Rose({size, isBlue, progress}) {
   </View>;
 }
 export default function GiftMark({gift, size=26, progress}) {
+  if(gift[6])return <Image accessible={false} source={{uri:'https://clipi-mainnet.liddawiw.workers.dev'+gift[6]}} resizeMode="contain" style={{width:size*1.5,height:size*1.3,borderRadius:5}}/>;
   const score=giftScores[gift[1]];
   if(score?.motion==='bloom')return <Rose size={size} progress={progress} isBlue={gift[1]==='وردة زرقاء'}/>;
   return <Text allowFontScaling={false} style={{fontSize:size,lineHeight:size*1.3,textAlign:'center'}}>{score?.glyph??gift[0]}</Text>;

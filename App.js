@@ -36,6 +36,7 @@ import ProfileMoments from './ProfileMoments';
 import {ProfilePeople} from './ProfilePeople';
 import CopyableId from './CopyableId';
 import {RoomEntrance,useRoomEntrances} from './RoomEntrance';
+import {roomVideoGifts,roomVideoGiftByName} from './room-video-gifts.mjs';
 import {ShortVideoHome,ShortUpload} from './ShortVideoHome';
 import ProfileShorts from './ProfileShorts';
 import GiftMark from './GiftMark';
@@ -113,6 +114,7 @@ const GOOGLE_WEB_CLIENT_ID=Constants.expoConfig?.extra?.googleWebClientId||'';
 const FACEBOOK_CONFIGURED=Constants.expoConfig?.extra?.facebookConfigured===true;
 const GIFTS=[["🌹","وردة حمراء",10,"rose","رومانسي"],["💙","وردة زرقاء",30,"rose","رومانسي"],["💖","قلب",50,"heart","رومانسي"],["🫶","قلب الأصابع",100,"heart","رومانسي"],["💋","قبلة",150,"kiss","رومانسي"],["💞","أحبك",200,"heart","رومانسي"],["💘","قفل الحب",80,"heart","رومانسي"],["👏","تصفيق",5,"clap","تفاعل"],["🍭","مصاص",100,"candy","تفاعل"],["🧊","برودة الصيف",105,"ice","تفاعل"],["🔥","نسر ناري",120,"phoenix","تفاعل"],["🎂","كيكة",100,"cake","تفاعل"],["🍰","كعكة ماكرون",150,"cake","تفاعل"],["🧸","دبدوب",300,"bear","تفاعل"],["🎁","صندوق الكنز",100,"treasure","تفاعل"],["💰","حقيبة ذهبية",500,"gold","تفاعل"],["🪄","صولجان",2000,"magic","فاخر"],["👑","تاج الجواهر",60,"crown","فاخر"],["👑","تاج ملكي",5000,"crown","فاخر"],["👑","التاج الأعلى",5000,"crown","فاخر"],["💍","خاتم",500,"ring","فاخر"],["🧚","مرافقة مدى الحياة",190000,"fairy","فاخر"],["🏰","قصر",10000,"castle","فاخر"],["🗼","صاروخ أعلى",10000,"rocket","فاخر"],["🛸","مركبة فضائية",3000,"spaceship","مركبات"],["🚁","مروحية الماس",9990,"helicopter","مركبات"],["✈️","الطائرات الماسية",19990,"plane","مركبات"],["🚀","هدية الصاروخ",100,"rocket","مركبات"],["🚀","صاروخ",2500,"rocket","مركبات"],["🏎️","سيارة سباق ذهبية",1000,"car","مركبات"],["🚙","سيارة لينكولن بيضاء",7000,"car","مركبات"],["🚘","رولز رويس الماسية",19990,"car","مركبات"],["🏎️","سيارة فاخرة",1000,"car","مركبات"],["🐉","تنين ذهبي",25000,"dragon","أسطوري"],["🦅","نسر",120,"phoenix","أسطوري"],["🤖","روبوت خارق",1000,"robot","أسطوري"],["🐈‍⬛","قطة تحت النجوم",500,"cat","أسطوري"],["🦆","بطة ساحرة",300,"duck","أسطوري"],["🐹","Capybara",1000,"animal","أسطوري"],["🎊","Happy",3000,"party","تفاعل"],["🎉","حفلة البخت",50000,"party","فاخر"],["🌸","أزهار الكرز",200,"flower","رومانسي"],["🌺","زهرة بيضاء",200,"flower","رومانسي"],["🍓","عصير فواكه",100,"fruit","تفاعل"],["🌵","نرقص سويا",300,"dance","تفاعل"],["🔫","مسدس الماء",1700,"water","تفاعل"],["💸","طابع الأموال",1350,"money","فاخر"],["🪙","نيزك",10,"meteor","تفاعل"],["🧑‍🚀","مسافر الفضاء",2000,"space","مركبات"],["🐑","غنم",2000,"animal","أسطوري"],["🏳️","علم",50,"flag","تفاعل"],["🍽️","طاولة الوجبات",50,"dinner","تفاعل"],["🎀","حزمة حمراء",100,"bundle","تفاعل"],["🧁","Pistachio",20,"candy","تفاعل"],["💐","باقة ورد",500,"flower","رومانسي"],["🧴","عطر",50,"perfume","رومانسي"],["🎸","سيجارة",50,"smoke","تفاعل"],["🪅","علم الوطن",50,"flag","تفاعل"],["🦋","فراشة لامعة",500,"butterfly","أسطوري"],["💎","نيرز",10,"gem","تفاعل"]];
 // Decorative luck previews only: no paid stakes, prizes, points, wallet changes or cash value.
+const roomGiftCatalog=[...GIFTS,...roomVideoGifts];
 const GOODS=[['👑','👑 إطار فاخر',0,'frame'],['🏎️','🏎️ دخول سيارة فاخرة',0,'ride'],['🖼️','إطار فضي',250,'frame'],['💜','إطار بنفسجي',1200,'frame'],['👑','إطار أسطوري',5000,'frame'],['🚙','دخول بسيارة',1500,'ride'],['🏎️','دخول رياضي',4000,'ride'],['🚀','دخول بصاروخ',9000,'ride']];
 const greedyStarCover=require('./assets/greedy-star.jpg');
 const FOOD=[['🥕','جزر',5],['🦐','جمبري',10],['🥦','بروكلي',5],['🥩','لحم',15],['🥬','خضار',5],['🍗','دجاج',25],['🌽','ذرة',5],['🐟','سمك',45]];
@@ -1168,11 +1170,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     try{
       const event=JSON.parse(decodeURIComponent(Array.from(payload,byte=>'%'+byte.toString(16).padStart(2,'0')).join('')));
       if(typeof event.sender!=='string'||typeof event.nonce!=='string'||(event.trial===true&&!ANDROID_TRIAL_DIAMONDS))return;
-      showGift(event.sender+'|'+event.nonce,GIFTS.find(gift=>gift[1]===event.gift));
+      showGift(event.sender+'|'+event.nonce,roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift));
     }catch{}
   };
   const onGiftPacket=useCallback(packet=>handleGiftPacket.current(packet),[]);
   const fx=effects[0];
+  const videoGiftRide=fx?.gift[5];
   function finishGift(){setEffects(queue=>queue.slice(1))}
   const entrance=useRoomEntrances(minimized,blocked);
   const membership=useRoomSession(room.id,isHost?(room.ownerName||username):username,equipped,entrance.add,reason=>{if(closingByHostRef.current){exitRoomOnce();return;}if(exitHandledRef.current)return;Alert.alert(appText('الغرفة'),uiError(reason));exitRoomOnce()},avatar,isHost?room.initialGame:null,minimized,ANDROID_TRIAL_DIAMONDS,Platform.OS==='android'&&!audio);
@@ -1195,7 +1198,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       const previous=eventCursor.current[field];
       for(const event of events){
         if(previous!=null&&event.id>previous){
-          showGift(event.sender+'|'+event.nonce,GIFTS.find(gift=>gift[1]===event.gift));
+          showGift(event.sender+'|'+event.nonce,roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift));
         }
       }
       eventCursor.current[field]=Math.max(previous??0,...events.map(event=>event.id));
@@ -1850,7 +1853,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         setGiftSource(value);setGiftIssue('');setGiftTarget(null);
       }}:null} recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId} allowSelf={allowSelfGift}
         act={membership.act} onSelect={selectGiftRecipient}/>} visible={giftOpen&&!minimized} recipientReady={recipientReady}
-      gifts={GIFTS} allLabel="الكل" translate={appText}
+      gifts={trialGift?GIFTS:roomGiftCatalog} allLabel="الكل" translate={appText}
       copy={{title:appText("صندوق الهدايا"),close:"إغلاق",balance:trialGift?'ألماس تجريبي':'ألماس حقيقي للدعم',insufficient:trialGift?'رصيد الألماس التجريبي غير كافٍ':null,wallet:"المحفظة",shop:"شراء الماس",send:"إرسال"}}
       recipient={recipientUid===userId?appText("نفسي"):selectedPerson?.name||appText("اختر مستلمًا للهدية")}
       feedback={giftIssue||(giftTarget&&!selectedPerson?appText("المستلم غير متاح"):'')}
@@ -1901,8 +1904,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         <RoomAction icon="🎁" label={appText("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
-    {fx&&<GiftFX key={fx.key} gift={fx.gift} fullScreen muted={speakerMuted||minimized} onDone={finishGift}/>}
-    {entrance.current&&!minimized&&<RoomEntrance inRoom key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
+    {videoGiftRide&&!minimized?<RoomEntrance inRoom key={'gift:'+fx.key} person={{ride:videoGiftRide,name:appText(fx.gift[1])}}
+      muted={speakerMuted} onDone={finishGift}/>:fx&&<GiftFX key={fx.key} gift={fx.gift} fullScreen muted={speakerMuted||minimized} onDone={finishGift}/>}
+    {entrance.current&&!minimized&&!videoGiftRide&&<RoomEntrance inRoom key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
       person={entrance.current} host={entrance.current.uid===room.ownerUid} muted={speakerMuted}
       onDone={entrance.finish}/>}
     <View ref={roomSurface} collapsable={false} pointerEvents={seatMenu||pkOpen?'auto':'none'}
