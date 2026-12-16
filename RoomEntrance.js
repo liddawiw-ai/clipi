@@ -39,7 +39,8 @@ const ticks=Array.from({length:41},(_,index)=>index/40);
 
 export function RoomEntrance(props){
   const ride=Number(props.person.ride);
-  const cinema=entranceCinema(ride),[fallback,setFallback]=useState(null);
+  const cinema=entranceCinema(ride),[failed,setFailed]=useState(null);
+  const attempt=failed?.ride===ride?failed.attempt:0;
   const [reduceMotion,setReduceMotion]=useState(null);
   useEffect(()=>{
     if(!cinema?.film)return;
@@ -50,8 +51,9 @@ export function RoomEntrance(props){
   if(cinema?.film&&reduceMotion===null&&Platform.OS==='android')return null;
   if(cinema?.recording&&!reduceMotion&&Platform.OS==='android')
     return <RecordedRoomEntrance key={ride} {...props} recording={cinema.recording}/>;
-  if(cinema?.film&&!cinema.recording&&fallback!==ride&&!reduceMotion&&Platform.OS==='android')
-    return <EntranceFilm key={ride} {...props} scene={cinema} onFailure={()=>setFallback(ride)}/>;
+  const video=attempt===0?cinema:attempt===1&&cinema?.backupVideo?{...cinema,...cinema.backupVideo}:null;
+  if(video?.film&&!video.recording&&!reduceMotion&&Platform.OS==='android')
+    return <EntranceFilm key={ride+':'+attempt} {...props} scene={video} onFailure={()=>setFailed({ride,attempt:attempt+1})}/>;
   const recording=cinema?.fallback??recordedEntranceByRide[ride];
   return recording?<RecordedRoomEntrance {...props} recording={recording} cinema={cinema}/>:
     <AnimatedRoomEntrance {...props} cinema={cinema}/>;

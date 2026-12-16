@@ -8,6 +8,7 @@ export default function EntranceFilm({scene,person,host,muted,onDone,onFailure})
  const {width,height}=useWindowDimensions();
  const [usePortrait]=useState(()=>Boolean(scene.portraitFilm)&&width/height<=4/3);
  const source=origin+(usePortrait?scene.portraitFilm:scene.film);
+ const retryStalls=Boolean(scene.backupVideo);
  const player=useVideoPlayer(source,p=>{
   p.audioMixingMode='mixWithOthers';
   p.volume=.76;
@@ -20,7 +21,8 @@ export default function EntranceFilm({scene,person,host,muted,onDone,onFailure})
  const [visible,setVisible]=useState(false),[area,setArea]=useState(null);
  useEffect(()=>{player.muted=muted},[player,muted]);
  useEffect(()=>{
-  let ended=false,animation;
+  let ended=false,animation,deadline,stall;
+  const startupMs=scene.startupMs??5200;
   function finish(ok){
    if(ended)return;
    ended=true;
@@ -28,15 +30,19 @@ export default function EntranceFilm({scene,person,host,muted,onDone,onFailure})
    if(ok)onDone(person);else onFailure();
   }
   function start(){
+   clearTimeout(stall);stall=undefined;
    if(started.current||ended)return;
    started.current=true;
    setVisible(true);
+   deadline=setTimeout(()=>finish(true),scene.duration+5200);
    animation=Animated.timing(progress,{toValue:1,duration:scene.duration,useNativeDriver:true,isInteraction:false});
    animation.start();
   }
   function status(value){
    if(value==='error')finish(false);
    else if(value==='readyToPlay')player.play();
+   else if(value==='loading'&&retryStalls&&started.current&&!stall)
+    stall=setTimeout(()=>finish(false),startupMs);
   }
   const steps=[
    player.addListener('statusChange',({status:value})=>status(value)),
@@ -44,15 +50,13 @@ export default function EntranceFilm({scene,person,host,muted,onDone,onFailure})
    player.addListener('playToEnd',()=>finish(true)),
   ];
   if(player.playing)start();else status(player.status);
-  const startupMs=scene.startupMs??5200;
   const startup=setTimeout(()=>{if(!started.current)finish(false)},startupMs);
-  const deadline=setTimeout(()=>finish(true),scene.duration+startupMs+300);
   return ()=>{
    ended=true;
-   clearTimeout(startup);clearTimeout(deadline);animation?.stop();
+   clearTimeout(startup);clearTimeout(deadline);clearTimeout(stall);animation?.stop();
    for(const step of steps)step.remove();
   };
- },[player,progress,scene.duration,scene.startupMs]);
+ },[player,progress,scene.duration,scene.startupMs,retryStalls]);
  return <View pointerEvents="none" style={[styles.overlay,scene.fullScreen&&styles.fullScreenOverlay]} onLayout={e=>{
   const {width:w,height:h}=e.nativeEvent.layout;
   setArea(old=>old?.w===w&&old?.h===h?old:{w,h});

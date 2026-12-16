@@ -22,8 +22,12 @@ const scenes={
 };
 export function entranceCinema(ride){
  if(ride===17)return {
-  film:'/entrance-cinema/golden-ship-room-wide.mp4',
-  portraitFilm:'/entrance-cinema/golden-ship-room-portrait.mp4',
+  film:'/entrance-cinema/golden-ship-fast-wide.mp4',
+  portraitFilm:'/entrance-cinema/golden-ship-fast-portrait.mp4',
+  backupVideo:{
+   film:'/entrance-cinema/golden-ship-room-wide.mp4',
+   portraitFilm:'/entrance-cinema/golden-ship-room-portrait.mp4'
+  },
   poster:'/entrance-cinema/golden-lion-heart.webp',
   startupMs:6500,
   fallback:{
