@@ -1,4 +1,5 @@
 export const recordedEntrances = Object.freeze({
+  'king-entrance': {slot:'entrance',label:'دخول الملك',ride:25,ms:8000,roomSafe:true},
   'red-flame-corvette': {slot:'entrance',label:'كورفيت حمراء مشتعلة',ride:24,ms:8000,roomSafe:true},
   'royal-throne': {slot:'entrance',label:'تاج كليبي الزمردي',ride:23,ms:6125,roomSafe:true},
   'legend-fury': {slot:'entrance',label:'غضب الأساطير',ride:18,ms:6996},

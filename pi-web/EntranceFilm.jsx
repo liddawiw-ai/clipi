@@ -79,7 +79,8 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
  }
  const entrance=<div className={'clipi-entry-stage'+(fullScreen?' clipi-entry-fullscreen':inRoom?' clipi-entry-in-room':previewPlayer?' clipi-entry-preview':'')}
   data-ride={ride} data-playing={playing||undefined} style={{'--entry-duration':scene.duration+'ms'}}>
-  <video ref={video} src={source} className={'clipi-entry-film'+(!matte&&playing?' is-playing':'')}
+  <video ref={video} src={source} className={'clipi-entry-film'+(scene.fitAspect?' clipi-entry-film-fit':'')+(!matte&&playing?' is-playing':'')}
+   style={scene.fitAspect?{'--entry-film-aspect':scene.fitAspect}:undefined}
    playsInline preload="auto" disablePictureInPicture aria-hidden="true"
    onPlaying={()=>setPlaying(true)} onEnded={()=>finish(true)} onError={()=>finish(false)}/>
   {matte&&<canvas ref={canvas} className="clipi-entry-film clipi-entry-matte is-playing" aria-hidden="true"/>}

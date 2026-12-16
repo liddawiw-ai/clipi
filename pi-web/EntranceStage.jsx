@@ -53,7 +53,8 @@ function EntranceStill({scene,inRoom,muted,name,ribbon,avatar,host,onDone}){
     return ()=>clearTimeout(timer);
   },[scene.ms,started]);
   const still=<div className={'clipi-entry-stage '+(inRoom?'clipi-entry-fullscreen':'clipi-entry-preview')}>
-    <img className={'clipi-entry-film'+(started?' is-playing':'')} alt="" src={portrait?scene.portraitImage:scene.image}
+    <img className={'clipi-entry-film'+(scene.fitAspect?' clipi-entry-film-fit':'')+(started?' is-playing':'')} alt=""
+      style={scene.fitAspect?{'--entry-film-aspect':scene.fitAspect}:undefined} src={portrait&&scene.portraitImage?scene.portraitImage:scene.image}
       onLoad={()=>setStarted(performance.now())} onError={()=>done.current?.(false)}/>
     {started>0&&<EntranceSound source={scene.sound} startedAt={started} muted={muted}/>}
     {started>0&&name&&<EntranceRibbon name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
