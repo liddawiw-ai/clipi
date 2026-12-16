@@ -44,8 +44,8 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       await act(host,'join');
       await act(sender,'join');
       const payment=mobile?'owner-recharge:luxury-phone':'luxury-pi';
-      await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)',payment,sender,200000,'luxury-transaction-'+scope).run();
-      for(const [gift,cost] of [['قلب الأسد الذهبي',90000],['أسد كليبي الملتهب',70000]]){
+      await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)',payment,sender,260000,'luxury-transaction-'+scope).run();
+      for(const [gift,cost] of [['قلب الأسد الذهبي',90000],['أسد كليبي الملتهب',70000],['كورفيت حمراء مشتعلة',60000]]){
         const input={gift,cost,recipient:host,nonce:crypto.randomUUID()};
         assert.equal((await act(sender,'paidGift',{...input,cost:cost-1})).status,400);
         assert.equal((await act(sender,mobile?'phoneTrialGift':'moralGift',input)).status,400);
