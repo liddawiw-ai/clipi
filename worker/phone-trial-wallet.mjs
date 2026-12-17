@@ -14,7 +14,11 @@ export const phoneTrialSchema=[
   `CREATE TABLE IF NOT EXISTS phone_wheel_bet(uid TEXT NOT NULL,nonce TEXT NOT NULL,round INTEGER NOT NULL,
     sector INTEGER NOT NULL,stake INTEGER NOT NULL CHECK(stake>0),PRIMARY KEY(uid,nonce))`,
   'CREATE INDEX IF NOT EXISTS phone_wheel_bet_uid_round ON phone_wheel_bet(uid,round,sector)',
-  'CREATE INDEX IF NOT EXISTS phone_wheel_bet_round ON phone_wheel_bet(round)'
+  'CREATE INDEX IF NOT EXISTS phone_wheel_bet_round ON phone_wheel_bet(round)',
+  `CREATE TABLE IF NOT EXISTS phone_trial_dice(uid TEXT NOT NULL, nonce TEXT NOT NULL, choice TEXT NOT NULL,
+    stake INTEGER NOT NULL CHECK(stake>0), die1 INTEGER NOT NULL, die2 INTEGER NOT NULL,
+    payout INTEGER NOT NULL CHECK(payout>=0), created INTEGER NOT NULL DEFAULT(unixepoch()),
+    PRIMARY KEY(uid,nonce))`
 ];
 
 export const phoneTrialBalance=`(SELECT COALESCE(SUM(diamonds),0) FROM phone_trial_grant WHERE uid=?)
@@ -22,8 +26,11 @@ export const phoneTrialBalance=`(SELECT COALESCE(SUM(diamonds),0) FROM phone_tri
     SELECT sender,cost FROM phone_trial_gift
     UNION ALL SELECT uid,trial_delta FROM phone_diamond_balance_reset
   ) WHERE sender=?)
-  + (SELECT COALESCE(SUM(CASE WHEN b.sector=r.winner THEN b.stake*r.multiplier ELSE 0 END-b.stake),0)
-      FROM phone_wheel_bet b LEFT JOIN phone_wheel_round r ON r.round=b.round WHERE b.uid=?)`;
+  + (SELECT COALESCE(SUM(delta),0) FROM (
+      SELECT b.uid, CASE WHEN b.sector=r.winner THEN b.stake*r.multiplier ELSE 0 END-b.stake AS delta
+      FROM phone_wheel_bet b LEFT JOIN phone_wheel_round r ON r.round=b.round
+      UNION ALL SELECT uid,payout-stake FROM phone_trial_dice
+    ) WHERE uid=?)`;
 
 export async function phoneTrialGrant(q,actor,owner,input,json){
   if(!await isAppOwner(q,actor,owner))return json({error:'غير مصرح'},403);

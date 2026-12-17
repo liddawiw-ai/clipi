@@ -3,6 +3,7 @@ import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {readWallet} from './diamond-wallet.mjs';
 import {phoneWheelAccount,settlePhoneWheel} from './phone-wheel.mjs';
+import {phoneTrialDiceAccount} from './phone-trial-dice.mjs';
 import {phoneTrialBalance,phoneTrialGift,phoneTrialGrant} from './phone-trial-wallet.mjs';
 import {roomStore} from './room-controls.mjs';
 import {communityPath} from './community-path.mjs';
@@ -22,6 +23,37 @@ async function fixture(t){
   const q=await roomStore({prepare:stmt,batch:items=>items.map(item=>item.all())});
   return {q,now};
 }
+
+test('only owners can play dice, and settlement affects only the trial balance once',async t=>{
+  const {q}=await fixture(t);
+  await q("INSERT INTO diamond_purchase VALUES('store:PLAY_STORE:owner-paid','owner',500,'paid')").run();
+  const call=(uid,input,total=7)=>{
+    const rolls=[Math.floor(total/2),Math.ceil(total/2)];
+    return phoneTrialDiceAccount(q,uid,'owner',input,json,()=>rolls.shift());
+  };
+  const seven={op:'phoneTrialDicePlay',nonce:nonce(901),choice:'seven',stake:100};
+  assert.equal((await call('host',seven)).status,403);
+  assert.equal((await call('host',{op:'phoneTrialDiceState'})).status,403);
+  assert.equal((await call('owner',seven)).status,409);
+  await q("INSERT INTO phone_trial_grant(actor,nonce,uid,number,diamonds) VALUES('owner','seed','owner','1234567',400)").run();
+  const result=await call('owner',seven);
+  assert.equal(result.data.diamonds,540);
+  assert.deepEqual({...result.data.round},{nonce:seven.nonce,choice:'seven',stake:100,die1:3,die2:4,
+    payout:240,winner:'seven',total:300,prizePool:240,trialPlatformShare:60});
+  assert.deepEqual((await call('owner',seven,9)).data,result.data);
+  assert.equal((await call('owner',{...seven,stake:10})).status,409);
+  const noWinner=await call('owner',{...seven,nonce:nonce(902),choice:'small'});
+  assert.equal(noWinner.data.diamonds,440);
+  assert.equal(noWinner.data.round.prizePool,0);
+  assert.equal(noWinner.data.round.trialPlatformShare,300);
+  const small=await call('owner',{...seven,nonce:nonce(903),choice:'small'},4);
+  assert.equal(small.data.round.payout,120);
+  assert.equal(small.data.diamonds,460);
+  assert.equal((await call('owner',{op:'phoneTrialDiceState'})).data.round.nonce,nonce(903));
+  assert.equal((await readWallet(q,'owner','owner',true)).diamonds,500);
+  assert.equal((await q('SELECT count(*) AS n FROM phone_gift_earnings').first()).n,0);
+  assert.equal(communityPath('/account-number',seven),'/mobile-community/account-number');
+});
 
 test('only owner trial grants fund the wheel and gifts, independent of purchased balances',async t=>{
   const {q,now}=await fixture(t);

@@ -18,6 +18,7 @@ import {communityPath} from './community-path.mjs';
 import {piOwnerAction} from './pi-owner-actions.mjs';
 import {ownerDiamondRecharge} from './owner-diamond-recharge.mjs';
 import {phoneWheelAccount,phoneWheelOperations} from './phone-wheel.mjs';
+import {phoneTrialDiceAccount,phoneTrialDiceOperations} from './phone-trial-dice.mjs';
 import {phoneTrialBalance,phoneTrialGrant,phoneTrialGrantOperations} from './phone-trial-wallet.mjs';
 import {rechargeAgentStock} from './recharge-agent-stock.mjs';
 import {hasRechargeAgentAccess,rechargeAgentAccess} from './recharge-agent-access.mjs';
@@ -362,6 +363,12 @@ export default {
         return mobile?registerSocialPush(qAccount,uid,input,json):json({error:'الإشعارات متاحة في تطبيق الهاتف'},403);
       if(input?.op==='musicList'&&env.PI_GIFTS_NETWORK==='mainnet')return musicList(qAccount,uid,env,json);
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA);
+      if(phoneTrialDiceOperations.includes(input?.op)){
+        if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))return json({error:'غير مصرح'},403);
+        if(input.op==='phoneTrialDicePlay'&&env.WALLET_WRITE_RATE&&!(await env.WALLET_WRITE_RATE.limit({key:'dice:'+uid})).success)
+          return json({error:'محاولات الرهان كثيرة. حاول بعد دقيقة.'},429);
+        return phoneTrialDiceAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+      }
       if(phoneWheelOperations.includes(input?.op)){
         if(!mobile)return json({error:'خيار غير متاح'},403);
         if(input.op==='phoneWheelBet'&&env.WALLET_WRITE_RATE&&!(await env.WALLET_WRITE_RATE.limit({key:'wheel:'+uid})).success)

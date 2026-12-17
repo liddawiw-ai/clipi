@@ -1,6 +1,7 @@
 import {agencyJoinOperations} from './agency-membership.mjs';
 import {agencyBroadcastOperation} from './agency-broadcast.mjs';
 import {phoneWheelOperations} from './phone-wheel.mjs';
+import {phoneTrialDiceOperations} from './phone-trial-dice.mjs';
 import {phoneTrialGrantOperations} from './phone-trial-wallet.mjs';
 // These authenticated community operations are shared with mobile sign-ins. Payments retain their Pi sign-in requirements.
 const account=new Set(['pushRegister','pushUnregister','phoneProfilePhotoSave',agencyBroadcastOperation,'hostCenterReport','phoneProfileCommunity',...agencyJoinOperations,'supervisorAccess','supervisorAccountState','supervisorAccountAction','supervisorLookup','supervisorSet','supervisorResolve','supervisorRoster','supervisorQueue','supervisorDecision','supervisorStart','roomTag','caseCreate','caseList','shortComment','shortComments','shortList','shortRandom','shortLookup','shortState','shortProfileList','shortProfileSocial','shortProfileFollow','shortProfilePeople','shortFriend','shortFollow','dmInbox','dmThread','dmSend','dmBlock','dmBlockSync','shortOfficialState','shortOfficialFollow','hostLevels','walletManageDevice','walletPocket','walletOverview','walletRead','walletSavePin','walletExchangePoints','hostEarnings','saveReceivingMethod','linkReceivingContact','requestWithdrawalReview','tableWaiting','tableList','tableMatch','tableCreate','tableJoin','tableRead','tableStart','tableRematch','tableMove','tableLeave','tableRanking','tableCosmetics','tableEquipCosmetic','tableBuyCosmetic','premiumState','premiumEquip','premiumPhoneBuy','premiumGiftPreview','premiumGift','premiumEnableOwnerAccess','musicList','shortPrepare','shortIndexProfile','shortLike','shortWatch','shortInsights','shortHistory','shortSearch','shortHide','rechargeAgentList','rechargeAgentAdd','rechargeAgentAccessLookup','rechargeAgentAccessSet','rechargeAgentAllocate','rechargeAgentAllocations','rechargeAgentTransfer','rechargeAgentTransfers','rechargeAgentRecipient','ownerDiamondLookup','ownerDiamondRecharge','ownerDiamondHistory','ownerDiamondDeductionLookup','ownerDiamondDeduct','ownerDiamondDeductionHistory','shortDelete','shortCommentLike','shortGift','eventCreate','eventList','eventCancel','eventRemind','eventSeen','roomCover','roomNumber','findRoomNumber','roomInviteInbox','dismissRoomInvite','myRoomContinuations']);
@@ -8,7 +9,7 @@ const room=new Set(['join','poll','leave','message','supervisorLive','move','req
 export function communityPath(path,body){
   if(path==='/account-number'&&body?.op==='ownerRemoveProfilePhoto')return '/mobile-community'+path;
   if(path==='/account-number'&&body?.op==='externalStoreAccount'&&body.store==='PLAY_STORE')return '/mobile-community'+path;
-  if(path==='/account-number'&&[...phoneWheelOperations,...phoneTrialGrantOperations].includes(body?.op))return '/mobile-community'+path;
+  if(path==='/account-number'&&[...phoneWheelOperations,...phoneTrialGrantOperations,...phoneTrialDiceOperations].includes(body?.op))return '/mobile-community'+path;
   if(path==='/room-control'&&body?.op==='phoneTrialGift')return '/mobile-community'+path;
   if(path==='/account-number'&&account.has(body?.op)||path==='/room-control'&&room.has(body?.op)||path==='/token'&&Boolean(body?.session))return '/mobile-community'+path;
   return path;
