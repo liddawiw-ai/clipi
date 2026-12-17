@@ -4,6 +4,7 @@ import {marketFilePath,marketFileRequest} from './market-files.mjs';
 import {serveEntranceFilm} from './entrance-film.mjs';
 import {shortStreamPlayback} from './short-stream.mjs';
 import {recordedEntrances,recordedEntrancePath} from './android-entrance-catalog.mjs';
+import {recordedRoomGiftIds} from '../room-video-gifts.mjs';
 import {phoneProfileCommunity} from './phone-profile-community.mjs';
 import {boundedRequestText,RequestBodyTooLarge} from './http-safety.mjs';
 import {dailyLoginReward,interactiveBalance,moralSupportBalance} from './moral-support.mjs';
@@ -136,7 +137,7 @@ export default {
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&path==='/gift-scenes/wedding-couple.webp')return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&
       (path==='/entrance-cinema/royal-fire-tiger.mp4'||
-        ['royal-throne','royal-fire-tiger','red-flame-corvette','king-entrance','fire-phoenix','golden-ship-overlay','blazing-lion-overlay','dream-wedding'].some(id=>
+        ['royal-throne','royal-fire-tiger','red-flame-corvette','king-entrance','fire-phoenix','golden-ship-overlay','blazing-lion-overlay',...recordedRoomGiftIds].some(id=>
           ['.mp4','.mp3','.webp','-still.webp','-glow.webp'].some(ext=>path===recordedEntrancePath(id+ext))))){
       const asset=path.endsWith('.mp4')?await serveEntranceFilm(request,env.CLIPI_APP):await env.CLIPI_APP.fetch(request);
       const response=new Response(asset.body,asset);

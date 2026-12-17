@@ -51,7 +51,11 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       for(const op of ['paidGift','moralGift','phoneTrialGift'])assert.equal((await act(sender,op,retired)).status,400);
       assert.equal((await readWallet(q,sender,null,mobile)).diamonds,funded);
       const phoenixCost=mobile?90000:120000;
-      for(const [gift,cost] of [['قلب الأسد الذهبي',90000],['أسد كليبي الملتهب',70000],['كورفيت حمراء مشتعلة',60000],['العنقاء الناري',phoenixCost],['زفاف الأحلام',mobile?160000:500000]]){
+      for(const [gift,cost] of [
+        ['قلب الأسد الذهبي',90000],['أسد كليبي الملتهب',70000],['كورفيت حمراء مشتعلة',60000],
+        ['العنقاء الناري',phoenixCost],['زفاف الأحلام',mobile?160000:500000],
+        ['وردة الحب',10],['نجمة ذهبية',20],['قلب لامع',35],['دبدوب الحب',50],['صندوق القبلات',75],['تاج ذهبي',100]
+      ]){
         const input={gift,cost,recipient:host,nonce:crypto.randomUUID()};
         assert.equal((await act(sender,'paidGift',{...input,cost:cost-1})).status,400);
         if(gift==='العنقاء الناري')assert.equal((await act(sender,'paidGift',{...input,cost:mobile?120000:90000})).status,400);
@@ -72,9 +76,9 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
         assert.equal(receipt.status,200);
         assert.deepEqual(await act(sender,'paidGift',input),receipt);
       }
-      assert.equal((await readWallet(q,sender,null,mobile)).diamonds,mobile?70000:40000);
+      assert.equal((await readWallet(q,sender,null,mobile)).diamonds,mobile?69710:39710);
       assert.equal((await readWallet(q,sender,null,!mobile)).diamonds,0);
-      if(!mobile)assert.equal(await interactiveBalance(q,sender),40000);
+      if(!mobile)assert.equal(await interactiveBalance(q,sender),39710);
     }
   });
   await t.test('paid phone gifts allocate 70/14/16 once and snapshot the agency without changing Pi',async t=>{

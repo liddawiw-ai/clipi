@@ -52,14 +52,15 @@ function EntranceStill({scene,inRoom,muted,name,ribbon,avatar,host,onDone}){
     const timer=setTimeout(()=>done.current?.(Boolean(started)),started?scene.ms:3500);
     return ()=>clearTimeout(timer);
   },[scene.ms,started]);
-  const still=<div className={'clipi-entry-stage '+(inRoom?'clipi-entry-fullscreen':'clipi-entry-preview')}>
+  const roomSize=inRoom&&scene.roomGift&&!scene.fullScreenGift;
+  const still=<div className={'clipi-entry-stage '+(roomSize?'clipi-entry-in-room':inRoom?'clipi-entry-fullscreen':'clipi-entry-preview')}>
     <img className={'clipi-entry-film'+(scene.fitAspect?' clipi-entry-film-fit':'')+(started?' is-playing':'')} alt=""
       style={scene.fitAspect?{'--entry-film-aspect':scene.fitAspect}:undefined} src={portrait&&scene.portraitImage?scene.portraitImage:scene.image}
       onLoad={()=>setStarted(performance.now())} onError={()=>done.current?.(false)}/>
     {started>0&&<EntranceSound source={scene.sound} startedAt={started} muted={muted}/>}
     {started>0&&name&&<EntranceRibbon name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
   </div>;
-  return inRoom?createPortal(still,document.body):still;
+  return inRoom&&!roomSize?createPortal(still,document.body):still;
 }
 
 function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,onDone,inRoom=false}){

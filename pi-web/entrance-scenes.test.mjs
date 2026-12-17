@@ -3,7 +3,30 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import worker from '../worker/worker.mjs';
 import {entranceCinema} from './entrance-cinema.mjs';
+import {roomVideoGifts} from '../room-video-gifts.mjs';
 import {entranceAsset,entrancePose,entranceScenes,entranceSurface} from './entrance-scenes.mjs';
+
+test('small video gifts keep their original audio and are served as transparent room effects',async()=>{
+  const small=roomVideoGifts.filter(gift=>gift[4]==='هدايا صغيرة');
+  assert.deepEqual(small.map(gift=>gift[2]),[10,20,35,50,75,100]);
+  assert.equal(roomVideoGifts.length,11);
+  for(const [, , ,id, ,ride] of small){
+    assert.equal(entranceCinema(ride),null);
+    const scene=entranceCinema(ride,{gift:true});
+    assert.equal(scene.duration,4000);
+    assert.equal(scene.recording.fullScreenGift,false);
+    for(const ext of ['.mp4','.webp','-still.webp','.mp3']){
+      const name=id+ext,path='/entrance-fx/android-v1/'+name;
+      const contents=await readFile(new URL('./assets/android-entrances/'+name,import.meta.url));
+      if(ext.endsWith('.webp'))assert.ok(contents.includes(Buffer.from('ALPH')));
+      if(ext==='.webp')assert.ok(contents.includes(Buffer.from('ANIM')));
+      const response=await worker.fetch(new Request('https://clipi.test'+path,{
+        headers:ext==='.mp4'?{Range:'bytes=0-63'}:{}
+      }),{PI_GIFTS_NETWORK:'mainnet',CLIPI_APP:{fetch(){return new Response(contents);}}});
+      assert.equal(response.status,ext==='.mp4'?206:200);
+    }
+  }
+});
 
 test('every room entrance ships its artwork and a playable soundtrack on the Pi asset route',async()=>{
   const ids=Object.keys(entranceScenes).map(Number);
