@@ -11,14 +11,16 @@ const lionImage=require('./assets/entrances/blazing-lion-motion.webp');
 const lionSound=require('./assets/entrances/blazing-lion-roar.mp3');
 const source=(id,ext,override)=>origin+(override??recordedEntrancePath(id+ext));
 
-export default function RecordedRoomEntrance({person,host,recording,muted,onDone,cinema,inRoom}){
-  const image=useRef(null),done=useRef(onDone);
+export default function RecordedRoomEntrance({person,host,recording,muted,onDone,onFailure,cinema,inRoom}){
+  const image=useRef(null),done=useRef(onDone),failure=useRef(onFailure);
   const {width,height}=useWindowDimensions();
   const [usePortrait]=useState(()=>Boolean(recording.portraitImage)&&width/height<=4/3);
   const lion=recording.id==='royal-fire-tiger';
   done.current=onDone;
+  failure.current=onFailure;
   const progress=useRef(new Animated.Value(0)).current;
   const ambient=inRoom&&recording.ambient;
+  const openRoom=inRoom&&Boolean(ambient||recording.openRoom);
   const [area,setArea]=useState(null);
   const [imageReady,setImageReady]=useState(false);
   const [soundReady,setSoundReady]=useState(false);
@@ -41,7 +43,7 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
   const started=useRef(false),running=useRef(null);
   useEffect(()=>()=>running.current?.stop(),[]);
   useEffect(()=>{
-    const deadline=setTimeout(()=>{if(!started.current)done.current(person);},8000);
+    const deadline=setTimeout(()=>{if(!started.current)(failure.current??done.current)(person);},8000);
     return ()=>clearTimeout(deadline);
   },[person]);
   useEffect(()=>{
@@ -56,7 +58,7 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
     animation.start(({finished})=>{if(finished)done.current(person);});
   },[ready,person,player,progress,recording.ms]);
 
-  return <View pointerEvents="none" style={[styles.overlay,inRoom&&recording.roomSafe&&styles.roomSafe,(ambient||inRoom&&recording.fullScreenStill)&&styles.fullScreen]}
+  return <View pointerEvents="none" style={[styles.overlay,inRoom&&recording.roomSafe&&styles.roomSafe,(openRoom||inRoom&&recording.fullScreenStill)&&styles.fullScreen]}
     onLayout={({nativeEvent:{layout:{width:w,height:h}}})=>{if(w>1&&h>1)setArea({w,h});}}>
     {!recording.roomSafe&&<EntranceBackdrop scene={cinema} progress={progress}/>}
     {ambient&&<Animated.Image accessible={false} source={{uri:origin+ambient}} resizeMode="stretch"
@@ -65,8 +67,8 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
       })}]}/>}
     <Image ref={image} accessible={false} autoplay={false} cachePolicy="disk" contentFit={inRoom&&recording.fullScreenStill?'cover':'contain'}
       source={lion?lionImage:source(recording.id,'.webp',usePortrait?recording.portraitImage:recording.image)}
-      style={[StyleSheet.absoluteFillObject,ambient&&styles.ambientSubject,inRoom&&recording.fullScreenStill&&styles.fullScreenImage]}
-      onDisplay={()=>setImageReady(true)} onError={()=>done.current(person)}/>
+      style={[StyleSheet.absoluteFillObject,openRoom&&styles.roomSubject,inRoom&&recording.fullScreenStill&&styles.fullScreenImage]}
+      onDisplay={()=>setImageReady(true)} onError={()=> (failure.current??done.current)(person)}/>
     {ready&&<EntranceRibbon name={person.name} sku={person.ribbon} avatar={person.ribbonAvatar} role={host?'صاحب الغرفة':null} area={area} timeline={progress}/>}
   </View>;
 }
@@ -75,6 +77,6 @@ const styles=StyleSheet.create({
   overlay:{...StyleSheet.absoluteFillObject,zIndex:75,elevation:13,overflow:'hidden'},
   roomSafe:{top:'13%',bottom:'30%',zIndex:4,elevation:0},
   fullScreen:{...StyleSheet.absoluteFillObject,zIndex:120,elevation:24},
-  ambientSubject:{top:'12%',bottom:'20%',left:'2%',right:'2%'},
+  roomSubject:{top:'12%',bottom:'20%',left:'2%',right:'2%'},
   fullScreenImage:{opacity:.82}
 });
