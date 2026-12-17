@@ -9,6 +9,7 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
  const video=useRef(null),canvas=useRef(null);
  const fullScreenFilm=scene.fullScreen||scene.recording?.fullScreen;
  const fullScreen=inRoom&&Boolean(fullScreenFilm);
+ const ambient=inRoom&&scene.recording?.ambient;
  const [usePortrait]=useState(()=>fullScreen&&Boolean(scene.portraitFilm)&&window.matchMedia('(max-aspect-ratio: 4/3)').matches);
  const source=usePortrait?scene.portraitFilm:scene.film;
  const matte=Boolean(scene.recording&&!fullScreenFilm);
@@ -77,8 +78,9 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
   element.muted=false;
   void element.play().then(()=>setLocked(false),()=>{element.muted=true;});
  }
- const entrance=<div className={'clipi-entry-stage'+(fullScreen?' clipi-entry-fullscreen':inRoom?' clipi-entry-in-room':previewPlayer?' clipi-entry-preview':'')}
+ const entrance=<div className={'clipi-entry-stage'+(ambient?' clipi-entry-fullscreen clipi-entry-ambient-room':fullScreen?' clipi-entry-fullscreen':inRoom?' clipi-entry-in-room':previewPlayer?' clipi-entry-preview':'')}
   data-ride={ride} data-playing={playing||undefined} style={{'--entry-duration':scene.duration+'ms'}}>
+  {ambient&&playing&&<div className="clipi-entry-ambient-glow" style={{backgroundImage:'url('+ambient+')'}} aria-hidden="true"/>}
   <video ref={video} src={source} className={'clipi-entry-film'+(scene.fitAspect?' clipi-entry-film-fit':'')+(!matte&&playing?' is-playing':'')}
    style={scene.fitAspect?{'--entry-film-aspect':scene.fitAspect}:undefined}
    playsInline preload="auto" disablePictureInPicture aria-hidden="true"
@@ -87,5 +89,5 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
   {name&&<EntranceRibbon name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
   {locked&&playing&&!muted&&<button className="clipi-entry-enable" type="button" onClick={enable}>{ui('تشغيل الصوت')}</button>}
  </div>;
- return fullScreen?createPortal(entrance,document.body):entrance;
+ return fullScreen||ambient?createPortal(entrance,document.body):entrance;
 }

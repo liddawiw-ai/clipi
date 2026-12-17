@@ -603,7 +603,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const readInteractiveBalance=()=>appStaff?moralSupportBalance(q,user,env.CLIPI_OWNER_UID):interactiveBalance(q,user);
   if(op==='paidGift'||op==='moralGift'||op==='phoneTrialGift'){
     const {gift,cost,nonce}=input;
-    const giftCost=diamondGifts.get(gift)?.cost??(op==='paidGift'?roomVideoGiftByName.get(gift)?.[2]:undefined);
+    const giftCost=diamondGifts.get(gift)?.cost??(op==='phoneTrialGift'?undefined:roomVideoGiftByName.get(gift)?.[2]);
     const recipient=input.recipient??ownerUid;
     if(typeof recipient!=='string'||!recipient||(recipient===user&&!host)||giftCost!==cost||!Number.isSafeInteger(cost)||typeof nonce!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(nonce))return json({error:'Invalid support gift'},400);
     if(op==='phoneTrialGift'){

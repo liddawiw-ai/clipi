@@ -33,7 +33,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       updateParticipant:async(uid,sources)=>permissions.push({uid,sources}),mediaToken:async canPublish=>({canPublish})});
     return result;
   };
-  await t.test('luxury videos charge the catalog price once in each paid wallet',async t=>{
+  await t.test('luxury videos charge the selected paid or interactive wallet once',async t=>{
     const q=await roomStore(db);
     sql.exec('SAVEPOINT luxury_gifts_fixture');
     t.after(()=>sql.exec('ROLLBACK TO luxury_gifts_fixture; RELEASE luxury_gifts_fixture'));
@@ -44,17 +44,30 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       await act(host,'join');
       await act(sender,'join');
       const payment=mobile?'owner-recharge:luxury-phone':'luxury-pi';
-      await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)',payment,sender,260000,'luxury-transaction-'+scope).run();
-      for(const [gift,cost] of [['قلب الأسد الذهبي',90000],['أسد كليبي الملتهب',70000],['كورفيت حمراء مشتعلة',60000]]){
+      await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)',payment,sender,380000,'luxury-transaction-'+scope).run();
+      if(!mobile)await q('INSERT INTO moral_support_activity(uid,nonce,delta) VALUES(?,?,?)',sender,'luxury-interactive',380000).run();
+      for(const [gift,cost] of [['قلب الأسد الذهبي',90000],['أسد كليبي الملتهب',70000],['كورفيت حمراء مشتعلة',60000],['العنقاء الناري',120000]]){
         const input={gift,cost,recipient:host,nonce:crypto.randomUUID()};
         assert.equal((await act(sender,'paidGift',{...input,cost:cost-1})).status,400);
-        assert.equal((await act(sender,mobile?'phoneTrialGift':'moralGift',input)).status,400);
+        if(mobile){
+          assert.equal((await act(sender,'phoneTrialGift',input)).status,400);
+          assert.equal((await act(sender,'moralGift',input)).status,403);
+        }else{
+          assert.equal((await act(sender,'moralGift',{...input,cost:cost-1})).status,400);
+          const interactive=await act(sender,'moralGift',input);
+          assert.equal(interactive.status,200);
+          assert.equal(interactive.receipt.moral,true);
+          assert.deepEqual(await act(sender,'moralGift',input),interactive);
+          const paid=await q('SELECT COUNT(*) AS total FROM paid_room_gift WHERE sender=? AND nonce=?',sender,input.nonce).first();
+          assert.equal(paid.total,0);
+        }
         const receipt=await act(sender,'paidGift',input);
         assert.equal(receipt.status,200);
         assert.deepEqual(await act(sender,'paidGift',input),receipt);
       }
       assert.equal((await readWallet(q,sender,null,mobile)).diamonds,40000);
       assert.equal((await readWallet(q,sender,null,!mobile)).diamonds,0);
+      if(!mobile)assert.equal(await interactiveBalance(q,sender),40000);
     }
   });
   await t.test('paid phone gifts allocate 70/14/16 once and snapshot the agency without changing Pi',async t=>{

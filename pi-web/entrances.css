@@ -169,5 +169,18 @@
 .clipi-entry-fullscreen .clipi-entry-ribbon{top:auto;bottom:max(8%,env(safe-area-inset-bottom))}
 .clipi-entry-fullscreen .clipi-entry-enable{top:auto;bottom:max(17%,env(safe-area-inset-bottom))}
 
+.clipi-entry-ambient-room video.clipi-entry-film{visibility:hidden}
+.clipi-entry-ambient-room .clipi-entry-matte{
+ inset:12% 2% 20%;width:96%;height:68%;object-fit:contain;mask-image:none;
+}
+.clipi-entry-ambient-glow{
+ position:absolute;inset:0;background-size:100% 100%;
+ animation:clipi-entry-ambient var(--entry-duration) ease-in-out both;
+}
+@keyframes clipi-entry-ambient{
+ 0%,100%{opacity:0} 14%,80%{opacity:.64}
+ 28%,64%{opacity:.84} 44%{opacity:.53} 92%{opacity:.9}
+}
+
 .clipi-entry-in-room video.clipi-entry-film{visibility:hidden}
 .clipi-entry-in-room .clipi-entry-matte{inset:0 3%;width:94%;height:100%;object-fit:contain}
