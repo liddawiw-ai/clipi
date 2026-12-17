@@ -136,7 +136,7 @@ export default {
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&path==='/gift-scenes/wedding-couple.webp')return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&
       (path==='/entrance-cinema/royal-fire-tiger.mp4'||
-        ['royal-throne','royal-fire-tiger','red-flame-corvette','king-entrance','fire-phoenix','golden-ship-overlay','blazing-lion-overlay'].some(id=>
+        ['royal-throne','royal-fire-tiger','red-flame-corvette','king-entrance','fire-phoenix','golden-ship-overlay','blazing-lion-overlay','dream-wedding'].some(id=>
           ['.mp4','.mp3','.webp','-still.webp','-glow.webp'].some(ext=>path===recordedEntrancePath(id+ext))))){
       const asset=path.endsWith('.mp4')?await serveEntranceFilm(request,env.CLIPI_APP):await env.CLIPI_APP.fetch(request);
       const response=new Response(asset.body,asset);

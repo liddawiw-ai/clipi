@@ -170,6 +170,8 @@
 .clipi-entry-fullscreen .clipi-entry-enable{top:auto;bottom:max(17%,env(safe-area-inset-bottom))}
 
 .clipi-entry-ambient-room video.clipi-entry-film{visibility:hidden}
+.clipi-entry-gift-matte video.clipi-entry-film{visibility:hidden}
+.clipi-entry-gift-matte .clipi-entry-matte{object-fit:contain;mask-image:none}
 .clipi-entry-ambient-room .clipi-entry-matte{
  inset:12% 2% 20%;width:96%;height:68%;object-fit:contain;mask-image:none;
 }

@@ -1,5 +1,9 @@
 import {googleAccess} from './pi-login.mjs';
 import {walletDeviceSecret} from './wallet-secret.mjs';
+import payoutCountries from '../pi-web/payout-countries.json' with {type:'json'};
+
+const payoutCountryByCode=new Map(payoutCountries);
+const reviewChannels=new Map([['bank','التحويل البنكي'],['wallet','المحافظ الإلكترونية']]);
 
 async function deviceGrantValid(secret,uid,version,grant){
   if(!secret||typeof grant!=='string'||grant.length>700||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(grant))return false;
@@ -63,7 +67,13 @@ export async function hostEarnings(q, uid, input, json, env, identity, mobile=fa
   const contact=await q('SELECT contact FROM host_receiving_contact WHERE uid=?',uid).first();
   const pi=await q('SELECT address FROM host_pi_wallet WHERE uid=?',uid).first();
   if(input.op==='requestWithdrawalReview'){
-    const destination=pi?.address?'Pi · '+pi.address.slice(0,6)+'…'+pi.address.slice(-6):contact?.contact||method?.label;
+    let destination=pi?.address?'Pi · '+pi.address.slice(0,6)+'…'+pi.address.slice(-6):contact?.contact||method?.label;
+    if(mobile&&input.destination!==undefined){
+      const {country,channel}=input.destination||{};
+      const label=reviewChannels.get(channel),countryName=payoutCountryByCode.get(country);
+      if(!label||!countryName)return json({error:'اختر الدولة ووسيلة السحب'},400);
+      destination=countryName+' ('+country+') · '+label;
+    }
     if(!await requestWithdrawalReview(q,uid,input.points,funded,destination))
       return json({error:'تحقّق من وسيلة الاستلام والرصيد وموعد طلب السحب'},409);
   }
