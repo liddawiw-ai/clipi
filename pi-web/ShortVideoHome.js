@@ -377,7 +377,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     {fromProfile ? !viewMode && <Pressable accessibilityRole="button" accessibilityLabel={translate('رجوع')}
       onPress={profileFeed.onClose} style={s.back}><Text style={s.backIcon}>‹</Text></Pressable> : (
       <div className="clipi-feed-header" style={viewMode?{visibility:'hidden'}:undefined}>
-      {onOpenMessages&&<button type="button" onClick={()=>onOpenMessages(items[active]?.id)} className="clipi-feed-live">
+      {onOpenMessages&&<button type="button" onClick={()=>onOpenMessages(items[active]?.id)} className="clipi-feed-messages">
         <span aria-hidden="true">✉</span>{translate('الرسائل')}
       </button>}
       {onOpenMarket&&<MarketShortcut overMedia onClick={()=>onOpenMarket(items[active]?.id)}/>}
