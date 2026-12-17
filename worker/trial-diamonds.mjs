@@ -1,4 +1,4 @@
-import {diamondGifts} from './diamond-gifts.mjs';
+import {roomVideoGiftCost} from '../room-video-gifts.mjs';
 
 const ownerNumber='9056366';
 const trialPacks=new Map([[1,1000],[5,5000],[10,10000]]);
@@ -9,7 +9,7 @@ export const trialSchema=[
     delta INTEGER NOT NULL,result INTEGER,round INTEGER,pick INTEGER,PRIMARY KEY(uid,bucket,nonce))`,
   'CREATE INDEX IF NOT EXISTS trial_balance_by_uid ON clipi_trial_activity(uid,bucket)'
 ];
-export async function trialAccount(q,uid,ownerUid,input,json,now=Date.now()){
+export async function trialAccount(q,uid,ownerUid,input,json,now=Date.now(),mobile=false){
   const owner=Boolean(ownerUid&&uid===ownerUid&&await q('SELECT 1 FROM public_numbers WHERE uid=? AND number=?',uid,ownerNumber).first());
   if(owner)await q("INSERT OR IGNORE INTO clipi_trial_activity VALUES(?,'owner','grant','grant','owner',1000000,NULL,NULL,NULL)",uid).run();
   const round=Math.floor(now/40000),elapsed=now%40000;
@@ -33,9 +33,9 @@ export async function trialAccount(q,uid,ownerUid,input,json,now=Date.now()){
     if(!['card','wallet'].includes(method))return json({error:'طريقة المحاكاة غير معروفة'},400);
     selection=input.usd+'/'+method;
   }else if(input.op==='trialGift'){
-    const gift=diamondGifts.get(input.gift);
-    if(!gift)return json({error:'هدية غير معروفة'},400);
-    selection=input.gift;cost=gift.cost;delta=-cost;
+    cost=roomVideoGiftCost(input.gift,mobile);
+    if(cost===undefined)return json({error:'هدية غير معروفة'},400);
+    selection=input.gift;delta=-cost;
   }else if(input.op==='trialPlay'){
     cost=input.amount;
     if(!Number.isInteger(input.pick)||input.pick<0||input.pick>7||![10,100,500,1000,10000].includes(cost)||!Number.isSafeInteger(input.round))return json({error:'اختيار غير صالح'},400);

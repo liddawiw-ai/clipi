@@ -4,7 +4,7 @@ import {bucketPlayback} from './bucket-playback.mjs';
 import {getVideo,putVideo,removeVideo,readMp4,playback} from './video-storage.mjs';
 import {authorState,profilePeople,profileSocial,saveShortProfile,socialComments,socialSchema} from './short-social.mjs';
 import {diamondBalance,walletScope,giftWalletScope} from './diamond-wallet.mjs';
-import {diamondGifts} from './diamond-gifts.mjs';
+import {roomVideoGiftCost} from '../room-video-gifts.mjs';
 
 import {validMusic} from './music-library.mjs';
 import {moderationSchema} from './moderation.mjs';
@@ -208,12 +208,12 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
   }
   if (['shortComment','shortComments','shortCommentLike','shortFollow'].includes(op))return socialComments(q,uid,input,json,owner);
   if (op === 'shortGift') {
-    const gift=diamondGifts.get(input.gift);
-    if (!gift || !publishedId.test(input.nonce)) return json({error:'هدية غير صالحة'},400);
+    const cost=roomVideoGiftCost(input.gift,mobile);
+    if (cost===undefined || !publishedId.test(input.nonce)) return json({error:'هدية غير صالحة'},400);
     // Video support uses the sender's platform wallet and does not earn host points.
     const room='short/'+clip;
     await q(`INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits,wallet_scope) SELECT ?,?,?,'',?,?,0,? WHERE (${diamondBalance(mobile)})>=? AND EXISTS(SELECT 1 FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL) ON CONFLICT(sender,nonce) DO NOTHING`,
-      uid,input.nonce,room,input.gift,gift.cost,walletScope(mobile),uid,uid,gift.cost,clip).run();
+      uid,input.nonce,room,input.gift,cost,walletScope(mobile),uid,uid,cost,clip).run();
     const receipt=await q(`SELECT room,gift FROM paid_room_gift g WHERE sender=? AND nonce=? AND (${giftWalletScope})=?`,uid,input.nonce,walletScope(mobile)).first();
     if (receipt?.room!==room || receipt?.gift!==input.gift) return json({error:'تعذّر إرسال الهدية. تحقّق من رصيد الماس المشترى'},409);
     return json({sent:true});

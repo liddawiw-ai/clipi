@@ -47,6 +47,9 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       const funded=mobile?540000:880000;
       await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)',payment,sender,funded,'luxury-transaction-'+scope).run();
       if(!mobile)await q('INSERT INTO moral_support_activity(uid,nonce,delta) VALUES(?,?,?)',sender,'luxury-interactive',funded).run();
+      const retired={gift:'وردة حمراء',cost:10,recipient:host,nonce:crypto.randomUUID()};
+      for(const op of ['paidGift','moralGift','phoneTrialGift'])assert.equal((await act(sender,op,retired)).status,400);
+      assert.equal((await readWallet(q,sender,null,mobile)).diamonds,funded);
       const phoenixCost=mobile?90000:120000;
       for(const [gift,cost] of [['قلب الأسد الذهبي',90000],['أسد كليبي الملتهب',70000],['كورفيت حمراء مشتعلة',60000],['العنقاء الناري',phoenixCost],['زفاف الأحلام',mobile?160000:500000]]){
         const input={gift,cost,recipient:host,nonce:crypto.randomUUID()};
@@ -54,7 +57,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
         if(gift==='العنقاء الناري')assert.equal((await act(sender,'paidGift',{...input,cost:mobile?120000:90000})).status,400);
         if(gift==='زفاف الأحلام')assert.equal((await act(sender,'paidGift',{...input,cost:mobile?500000:160000})).status,400);
         if(mobile){
-          assert.equal((await act(sender,'phoneTrialGift',input)).status,400);
+          assert.equal((await act(sender,'phoneTrialGift',input)).status,403);
           assert.equal((await act(sender,'moralGift',input)).status,403);
         }else{
           assert.equal((await act(sender,'moralGift',{...input,cost:cost-1})).status,400);
@@ -85,30 +88,30 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     const q=await roomStore(db);
     const add=await q('INSERT INTO clipi_agency(name,agent) VALUES(?,?) RETURNING id','phone-earnings-agency',agent).first();
     await q('INSERT INTO clipi_agency_member(uid,agency) VALUES(?,?)',host,add.id).run();
-    const gift={recipient:host,nonce:crypto.randomUUID(),gift:'وردة حمراء',cost:10};
+    const gift={recipient:host,nonce:crypto.randomUUID(),gift:'أسد كليبي الملتهب',cost:70000};
     assert.equal((await act(sender,'paidGift',gift)).status,409);
     assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,0);
-    await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)','owner-recharge:phone-test-payment',sender,1000,'phone-test-transaction').run();
+    await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)','owner-recharge:phone-test-payment',sender,1000000,'phone-test-transaction').run();
     assert.equal((await act(sender,'paidGift',gift)).status,200);
     assert.equal((await act(sender,'paidGift',gift)).status,200);
-    assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,700);
+    assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,4900000);
     assert.equal((await readPhoneGiftEarnings(q,host,false)).platformUnits,undefined);
-    assert.equal((await readPhoneGiftEarnings(q,agent,false)).agentUnits,140);
-    assert.equal((await readPhoneGiftEarnings(q,'host',true)).platformUnits,160);
+    assert.equal((await readPhoneGiftEarnings(q,agent,false)).agentUnits,980000);
+    assert.equal((await readPhoneGiftEarnings(q,'host',true)).platformUnits,1120000);
     await q('DELETE FROM clipi_agency_member WHERE uid=?',host).run();
     assert.equal((await act(sender,'paidGift',{...gift,nonce:crypto.randomUUID()})).status,200);
     const piGift={...gift,nonce:crypto.randomUUID()};
     assert.equal((await act(sender,'paidGift',piGift,false)).status,409);
     assert.equal((await readWallet(q,sender,null)).diamonds,0);
-    assert.equal((await readWallet(q,sender,null,true)).diamonds,980);
-    await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)','pi-payment',sender,40,'pi-test-transaction').run();
+    assert.equal((await readWallet(q,sender,null,true)).diamonds,860000);
+    await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)','pi-payment',sender,90000,'pi-test-transaction').run();
     assert.equal((await act(sender,'paidGift',piGift,false)).status,200);
     assert.equal((await act(sender,'paidGift',piGift,true)).status,409);
-    assert.equal((await readWallet(q,sender,null)).diamonds,30);
-    assert.equal((await readWallet(q,sender,null,true)).diamonds,980);
-    assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,1400);
-    assert.equal((await readPhoneGiftEarnings(q,agent,false)).agentUnits,140);
-    assert.equal((await readPhoneGiftEarnings(q,'host',true)).platformUnits,460);
+    assert.equal((await readWallet(q,sender,null)).diamonds,20000);
+    assert.equal((await readWallet(q,sender,null,true)).diamonds,860000);
+    assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,9800000);
+    assert.equal((await readPhoneGiftEarnings(q,agent,false)).agentUnits,980000);
+    assert.equal((await readPhoneGiftEarnings(q,'host',true)).platformUnits,3220000);
   });
   await t.test('phone point exchange debits and credits exactly once without creating a paid purchase',async t=>{
     const q=await roomStore(db);
@@ -277,14 +280,14 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     const grants=await Promise.all([act('host','poll'),act('host','poll')]);
     assert.ok(grants.every(result=>result.moralBalance===1_000_000_000));
     await act('secondary-owner','join');
-    const gift={recipient,nonce:crypto.randomUUID(),gift:'وردة حمراء',cost:10};
+    const gift={recipient,nonce:crypto.randomUUID(),gift:'أسد كليبي الملتهب',cost:70000};
     assert.equal((await act('secondary-owner','moralGift',gift)).status,403);
     assert.equal((await act('host','moralGift',gift,{...options,mobile:true})).status,403);
     assert.equal((await act('host','moralGift',{...gift,cost:1})).status,400);
     assert.equal((await act('host','paidGift',gift)).status,409);
     const receipts=await Promise.all([act('host','moralGift',gift),act('host','moralGift',gift)]);
-    assert.ok(receipts.every(result=>result.moralBalance===999_999_990&&result.receipt.moral));
-    assert.equal((await act('host','moralGift',{...gift,gift:'قلب',cost:50})).status,409);
+    assert.ok(receipts.every(result=>result.moralBalance===999_930_000&&result.receipt.moral));
+    assert.equal((await act('host','moralGift',{...gift,gift:'كورفيت حمراء مشتعلة',cost:60000})).status,409);
     const audience=await act(recipient,'poll');
     assert.equal(audience.moralBalance,undefined);
     assert.equal(audience.moralGiftEvents.length,1);
@@ -305,36 +308,36 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     const act=(uid,op,extra)=>call(uid,op,extra,'/room-control',helpRoomId,'','audio',{network:'mainnet'});
     for(const uid of [sender,recipient,other])assert.equal((await act(uid,'join')).status,200);
 
-    await q('INSERT INTO moral_support_activity(uid,nonce,delta) VALUES(?,?,?)',sender,'help-grant',60).run();
-    await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)','help-payment',sender,60,'help-tx').run();
-    const gift={gift:'قلب',cost:50,recipient,nonce:crypto.randomUUID()};
+    await q('INSERT INTO moral_support_activity(uid,nonce,delta) VALUES(?,?,?)',sender,'help-grant',130000).run();
+    await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)','help-payment',sender,130000,'help-tx').run();
+    const gift={gift:'أسد كليبي الملتهب',cost:70000,recipient,nonce:crypto.randomUUID()};
     const moral=await act(sender,'moralGift',gift);
     assert.equal(moral.receipt?.recipient,recipient);
-    assert.equal(moral.moralBalance,10);
-    assert.equal((await act(sender,'moralGift',gift)).moralBalance,10);
+    assert.equal(moral.moralBalance,60000);
+    assert.equal((await act(sender,'moralGift',gift)).moralBalance,60000);
     assert.equal((await act(sender,'moralGift',{...gift,nonce:crypto.randomUUID()})).status,409);
 
     const paidGift={...gift,nonce:crypto.randomUUID()};
     const paid=await act(sender,'paidGift',paidGift);
     assert.equal(paid.receipt?.recipient,recipient);
-    assert.equal(paid.senderDiamonds,10);
-    assert.equal((await act(sender,'paidGift',paidGift)).senderDiamonds,10);
+    assert.equal(paid.senderDiamonds,60000);
+    assert.equal((await act(sender,'paidGift',paidGift)).senderDiamonds,60000);
     assert.equal((await act(recipient,'poll')).moralGiftEvents.filter(event=>event.nonce===gift.nonce).length,1);
     assert.equal((await readWallet(q,other)).receivedDiamonds,0);
 
     await act(recipient,'leave');
-    const rose={gift:'وردة حمراء',cost:10,recipient,nonce:crypto.randomUUID()};
-    assert.equal((await act(sender,'moralGift',rose)).status,409);
-    assert.equal((await act(sender,'paidGift',rose)).status,409);
-    assert.equal(await interactiveBalance(q,sender),10);
-    assert.equal((await readWallet(q,sender)).diamonds,10);
+    const affordable={gift:'كورفيت حمراء مشتعلة',cost:60000,recipient,nonce:crypto.randomUUID()};
+    assert.equal((await act(sender,'moralGift',affordable)).status,409);
+    assert.equal((await act(sender,'paidGift',affordable)).status,409);
+    assert.equal(await interactiveBalance(q,sender),60000);
+    assert.equal((await readWallet(q,sender)).diamonds,60000);
 
     const liveRoom='help-gift-regular-room',host='help-gift-live-host';
     const live=(uid,op,extra)=>call(uid,op,extra,'/room-control',liveRoom,host,'audio',{network:'mainnet'});
     for(const uid of [host,sender,other])assert.equal((await live(uid,'join')).status,200);
     await live(host,'leave');
-    assert.equal((await live(sender,'moralGift',{...rose,recipient:other})).status,409);
-    assert.equal((await live(sender,'paidGift',{...rose,recipient:other})).status,409);
+    assert.equal((await live(sender,'moralGift',{...affordable,recipient:other})).status,409);
+    assert.equal((await live(sender,'paidGift',{...affordable,recipient:other})).status,409);
   });
   await t.test('daily claims reward consecutive days once and fund only interaction gifts',async()=>{
     const q=await roomStore(db);
@@ -367,11 +370,12 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     const act=(account,op,extra,client=options)=>call(account,op,extra,'/room-control',room,host,'audio',client);
     await act(host,'join');
     assert.equal((await act(uid,'join')).moralBalance,185);
-    const gift={gift:'وردة حمراء',cost:10,recipient:host,nonce:crypto.randomUUID()};
+    await q('INSERT INTO moral_support_activity(uid,nonce,delta) VALUES(?,?,?)',uid,'test-gift-funding',70000).run();
+    const gift={gift:'أسد كليبي الملتهب',cost:70000,recipient:host,nonce:crypto.randomUUID()};
     assert.equal((await act(uid,'paidGift',gift)).status,409);
     assert.equal((await act(uid,'moralGift',gift,{...options,mobile:true})).status,403);
     const sent=await act(uid,'moralGift',gift);
-    assert.equal(sent.moralBalance,175);
+    assert.equal(sent.moralBalance,185);
     assert.equal(sent.receipt.moral,true);
     assert.equal((await act(host,'poll')).moralGiftEvents.length,1);
     const receiver=await readWallet(q,host);
@@ -416,31 +420,31 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     const senderA='viewer-a';
     await enter('pk-first',senderA,host);
     for(const [sender,recipient,roomId] of [[senderA,host,'pk-first'],[viewer,other,'pk-second']]){
-      await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)',sender,sender,100,sender).run();
-      const gift={gift:'وردة حمراء',cost:10,nonce:crypto.randomUUID(),recipient};
+      await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)',sender,sender,100000,sender).run();
+      const gift={gift:'أسد كليبي الملتهب',cost:70000,nonce:crypto.randomUUID(),recipient};
       const send=()=>call(sender,'paidGift',gift,'/room-control',roomId,recipient,'video');
       const result=await send();
       assert.equal(result.receipt.recipient,recipient);
       assert.deepEqual((await send()).receipt,result.receipt);
       const seen=await act(recipient,'poll');
       assert.equal(seen.giftEvents.filter(e=>e.nonce===gift.nonce).length,1);
-      assert.equal((await readWallet(q,sender)).diamonds,90);
-      assert.equal((await readWallet(q,recipient)).progress,10);
+      assert.equal((await readWallet(q,sender)).diamonds,30000);
+      assert.equal((await readWallet(q,recipient)).progress,0);
     }
     for(const uid of [host,other,viewer]){
       const {pk}=await act(uid,'poll');
-      assert.deepEqual([pk.first,pk.second],[10,10]);
+      assert.deepEqual([pk.first,pk.second],[70000,70000]);
     }
-    const expected=[10,10];
+    const expected=[70000,70000];
     for(const [index,uid] of [host,other].entries()){
-      await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)','pk-self-'+index,uid,100,'self-support-'+index).run();
-      const selfGift={nonce:crypto.randomUUID(),recipient:uid,gift:'قلب الأصابع',cost:100};
+      await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)','pk-self-'+index,uid,90000,'self-support-'+index).run();
+      const selfGift={nonce:crypto.randomUUID(),recipient:uid,gift:'قلب الأسد الذهبي',cost:90000};
       const first=await act(uid,'paidGift',selfGift);
-      assert.equal(first.receipt.diamonds,100);
+      assert.equal(first.receipt.diamonds,90000);
       assert.deepEqual((await act(uid,'paidGift',selfGift)).receipt,first.receipt);
       assert.equal((await act(uid,'paidGift',{...selfGift,nonce:crypto.randomUUID()})).status,409);
       assert.equal((await readWallet(q,uid)).diamonds,0);
-      expected[index]+=100;
+      expected[index]+=90000;
       for(const observer of [host,other,viewer]){
         const {pk}=await act(observer,'poll');
         assert.deepEqual([pk.first,pk.second],expected);
@@ -517,10 +521,10 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
         assert.equal(joined.media.canPublish,false);
         assert.equal((await act(uid,'poll')).bootstrap,undefined);
       }
-      await q('INSERT INTO phone_trial_grant(actor,nonce,uid,number,diamonds) VALUES(?,?,?,?,100)',
+      await q('INSERT INTO phone_trial_grant(actor,nonce,uid,number,diamonds) VALUES(?,?,?,?,700000)',
         'host',crypto.randomUUID(),uid,'12345').run();
     }
-    const giftTo=recipient=>({recipient,nonce:crypto.randomUUID(),gift:'وردة حمراء',cost:10});
+    const giftTo=recipient=>({recipient,nonce:crypto.randomUUID(),gift:'أسد كليبي الملتهب',cost:70000});
     const early=giftTo(right);
     assert.equal((await act(viewer,'phoneTrialGift',early)).status,200);
     assert.deepEqual(pushed.at(-1),{sender:viewer,nonce:early.nonce,gift:early.gift,trial:true});
@@ -546,26 +550,26 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       const received=await act(recipient,'poll');
       assert.equal(received.giftEvents.filter(event=>event.nonce===gift.nonce).length,1);
     }
-    await expectScores(10,20);
-    assert.equal((await act(left,'poll')).supportBalance,90);
-    assert.equal((await act(right,'poll')).supportBalance,90);
-    assert.equal((await act(viewer,'poll')).supportBalance,80);
+    await expectScores(70000,140000);
+    assert.equal((await act(left,'poll')).supportBalance,630000);
+    assert.equal((await act(right,'poll')).supportBalance,630000);
+    assert.equal((await act(viewer,'poll')).supportBalance,560000);
     for(const host of [left,right])assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,0);
     const paid=giftTo(right);
     await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)',
-      'owner-recharge:pk-dual-paid',viewer,25,'pk-dual-paid').run();
+      'owner-recharge:pk-dual-paid',viewer,175000,'pk-dual-paid').run();
     assert.equal((await act(right,'paidGift',giftTo(right))).status,403);
     const paidReceipt=await act(viewer,'paidGift',paid);
     assert.equal(paidReceipt.status,200);
     assert.deepEqual(await act(viewer,'paidGift',paid),paidReceipt);
     const balances=await act(viewer,'poll',{dualGifts:true});
-    assert.equal(balances.supportBalance,80);
-    assert.equal(balances.paidSupportBalance,15);
+    assert.equal(balances.supportBalance,560000);
+    assert.equal(balances.paidSupportBalance,105000);
     assert.equal(balances.paidGiftEvents.filter(event=>event.nonce===paid.nonce).length,1);
     assert.equal(balances.giftEvents.some(event=>event.nonce===paid.nonce),false);
     assert.equal((await act(viewer,'poll')).paidGiftEvents,undefined);
-    assert.equal((await readPhoneGiftEarnings(q,right,false)).hostUnits,700);
-    await expectScores(10,30);
+    assert.equal((await readPhoneGiftEarnings(q,right,false)).hostUnits,4900000);
+    await expectScores(70000,210000);
     assert.equal((await act(right,'pkEnd',{id:challenge.id})).status,200);
     assert.equal((await act(right,'phoneTrialGift',giftTo(right))).status,409);
     const rematch=(await act(left,'pkInvite',{targetRoom:'trial-pk-right'})).challenge;
@@ -739,25 +743,25 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       const host=type+'-gifter-host',sender=type+'-sender',listener=type+'-audience';
       const room=type+'-gift-room',q=await roomStore(db);
       const act=(uid,op,extra={})=>call(uid,op,extra,'/room-control',room,host,type);
-      const gift={gift:'وردة حمراء',cost:10,nonce:crypto.randomUUID()};
+      const gift={gift:'أسد كليبي الملتهب',cost:70000,nonce:crypto.randomUUID()};
       await act(host,'join');
       await act(sender,'join');
       await act(listener,'join',{avatar:'🌱'});
-      await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)',room,sender,100,room).run();
+      await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)',room,sender,200000,room).run();
       assert.equal((await act(sender,'giftRecipient',{recipient:listener})).recipient.avatar,'🌱');
       assert.equal((await act(sender,'paidGift',gift)).receipt.recipient,host);
       const chosen={...gift,nonce:crypto.randomUUID(),recipient:listener};
       const [one,two]=await Promise.all([act(sender,'paidGift',chosen),act(sender,'paidGift',chosen)]);
       assert.equal(one.receipt.recipient,listener);
       assert.deepEqual(two.receipt,one.receipt);
-      assert.equal((await readWallet(q,listener)).progress,10);
-      assert.equal((await readWallet(q,host)).progress,10);
-      assert.equal((await act(host,'hostCard',{roomTotal:true})).roomTotal,20);
+      assert.equal((await readWallet(q,listener)).receivedDiamonds,70000);
+      assert.equal((await readWallet(q,host)).receivedDiamonds,70000);
+      assert.equal((await act(host,'hostCard',{roomTotal:true})).roomTotal,140000);
       await act(listener,'leave');
       assert.equal((await act(sender,'paidGift',{...chosen,nonce:crypto.randomUUID()})).status,409);
       assert.equal((await act(sender,'giftRecipient',{recipient:listener})).status,409);
       assert.equal((await act(sender,'paidGift',{...gift,recipient:sender})).status,400);
-      assert.equal((await readWallet(q,sender)).diamonds,80);
+      assert.equal((await readWallet(q,sender)).diamonds,60000);
     });
   }
   await t.test('microphone permission follows the chosen seat and only app staff moderates the host',async t=>{
@@ -1036,32 +1040,33 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.equal((await complete()).completed,true);
   }finally{globalThis.fetch=originalFetch}
   assert.equal((await readWallet(q,buyer)).diamonds,500);
-  const support={gift:'خاتم',cost:500,nonce:crypto.randomUUID()};
+  await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)','supplement',buyer,69500,'supplement-tx').run();
+  const support={gift:'أسد كليبي الملتهب',cost:70000,nonce:crypto.randomUUID()};
   assert.equal((await call(buyer,'paidGift',support)).status,200);
   assert.equal((await call(buyer,'paidGift',support)).status,200);
   assert.equal((await readWallet(q,buyer)).diamonds,0);
   const hostWallet=await readWallet(q,'host');
-  assert.equal(hostWallet.rewardPi,0);
-  assert.equal(hostWallet.progress,500);
+  assert.equal(hostWallet.rewardPi,35);
+  assert.equal(hostWallet.progress,0);
   sql.prepare("INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits) VALUES('older','old','oldroom','host','old',500,5)").run();
   sql.prepare("INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits) VALUES('other','next','otherroom','host','new',19500,0)").run();
   const cumulative=await readWallet(q,'host');
-  assert.equal(cumulative.rewardPi,10);
-  assert.equal(cumulative.progress,0);
+  assert.equal(cumulative.rewardPi,40);
+  assert.equal(cumulative.progress,9500);
   assert.equal(cumulative.earningsUnits/20,0.25);
   assert.equal(hostWallet.history.length,1);
   const second='pi:second-buyer';
   await call(second,'join');
-  sql.prepare('INSERT INTO diamond_purchase VALUES(?,?,?,?)').run('second-pack',second,1000,'second-tx');
-  assert.equal((await call(second,'paidGift',{gift:'وردة حمراء',cost:10,nonce:crypto.randomUUID()})).status,200);
-  assert.equal((await readWallet(q,second,'host')).diamonds,990);
+  sql.prepare('INSERT INTO diamond_purchase VALUES(?,?,?,?)').run('second-pack',second,1000000,'second-tx');
+  assert.equal((await call(second,'paidGift',{gift:'أسد كليبي الملتهب',cost:70000,nonce:crypto.randomUUID()})).status,200);
+  assert.equal((await readWallet(q,second,'host')).diamonds,930000);
   assert.equal((await readWallet(q,second,'host')).ownerBox,undefined);
   await call('u0','join',{avatar:'🦊'});
   const revisionBeforeGift=(await call(second,'poll')).chatRevision;
   const target=await call(second,'giftRecipient',{recipient:'u0'});
   assert.equal(target.recipient.avatar,'🦊');
-  assert.equal(target.senderDiamonds,990);
-  const routed={gift:'وردة حمراء',cost:10,recipient:'u0',nonce:crypto.randomUUID()};
+  assert.equal(target.senderDiamonds,930000);
+  const routed={gift:'أسد كليبي الملتهب',cost:70000,recipient:'u0',nonce:crypto.randomUUID()};
   const credited=await call(second,'paidGift',routed);
   assert.equal(credited.status,200);
   assert.equal((await call(second,'poll')).chatRevision,revisionBeforeGift);
@@ -1071,15 +1076,15 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
   assert.equal(giftAudience.giftEvents.filter(e=>e.sender===second&&e.nonce===routed.nonce&&e.gift===routed.gift).length,1);
   assert.equal((await call('host','message',{text:'🎁 وردة زرقاء · 30 💎'})).giftEvents.length,giftAudience.giftEvents.length);
   assert.equal((await call(second,'paidGift',{...routed,recipient:'host'})).status,409);
-  assert.equal((await readWallet(q,second)).diamonds,980);
-  assert.equal((await readWallet(q,'u0')).progress,10);
+  assert.equal((await readWallet(q,second)).diamonds,860000);
+  assert.equal((await readWallet(q,'u0')).progress,0);
   await call('host','demote',{uid:'u0'});
   await call('u0','leave');
   assert.equal((await call(second,'paidGift',{...routed,nonce:crypto.randomUUID()})).status,409);
   const ownerWallet=await readWallet(q,'host','host');
-  assert.equal(ownerWallet.progress,10);
-  assert.equal(ownerWallet.receivedDiamonds,20510);
-  assert.equal(ownerWallet.ownerBox.sold,1500);
+  assert.equal(ownerWallet.progress,9500);
+  assert.equal(ownerWallet.receivedDiamonds,160000);
+  assert.equal(ownerWallet.ownerBox.sold,1070000);
   assert.equal((await readWallet(q,buyer)).diamonds,0);
   assert.equal((await call(buyer,'paidGift',{...support,nonce:crypto.randomUUID()})).status,409);
   const giftRoom=(uid,op,extra={})=>call(uid,op,extra,'/room-control','nine-gifts','gift-host');
@@ -1093,13 +1098,13 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       await giftRoom(recipient,'request',{slot:seat});
     }
     assert.equal((await giftRoom(second,'giftRecipient',{recipient})).recipient.avatar,photo);
-    const transaction={recipient,gift:'وردة حمراء',cost:10,nonce:crypto.randomUUID()};
+    const transaction={recipient,gift:'أسد كليبي الملتهب',cost:70000,nonce:crypto.randomUUID()};
     const sent=await giftRoom(second,'paidGift',transaction);
     assert.equal(sent.receipt.recipient,recipient);
     assert.deepEqual((await giftRoom(second,'paidGift',transaction)).receipt,sent.receipt);
-    assert.equal((await readWallet(q,recipient)).progress,10);
+    assert.equal((await readWallet(q,recipient)).progress,0);
   }
-  assert.equal((await readWallet(q,second)).diamonds,890);
+  assert.equal((await readWallet(q,second)).diamonds,230000);
   assert.equal((await readWallet(q,'host')).receivedDiamonds,ownerWallet.receivedDiamonds);
   const numbers=(uid,op,number)=>account(q,uid,{op,number},100,(data,status=200)=>({...data,status}));
   const standard=await numbers('buyer','read');
@@ -1120,8 +1125,8 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     const uid='pi:pack-buyer',recipient='gift-seat-8';
     const txid='b'.repeat(64),paymentId='target-test-pack';
     const payment={
-      identifier:paymentId,user_uid:'pack-buyer',direction:'user_to_app',network:'Pi Network',amount:16,
-      metadata:{kind:'diamond_pack',uid,diamonds:16000,rate:1000},transaction:{txid},
+      identifier:paymentId,user_uid:'pack-buyer',direction:'user_to_app',network:'Pi Network',amount:100,
+      metadata:{kind:'diamond_pack',uid,diamonds:100000,rate:1000},transaction:{txid},
       status:{developer_approved:true,developer_completed:true,transaction_verified:true}
     };
     const fetchBeforePack=globalThis.fetch;
@@ -1133,11 +1138,11 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       assert.equal((await complete()).completed,true);
       assert.equal((await complete()).completed,true);
     }finally{globalThis.fetch=fetchBeforePack}
-    assert.equal((await giftRoom(uid,'join')).supportBalance,16000);
+    assert.equal((await giftRoom(uid,'join')).supportBalance,100000);
     const before=await readWallet(q,recipient);
-    assert.equal(before.receivedDiamonds,10);
+    assert.equal(before.receivedDiamonds,70000);
     for(const [gift,cost,remaining,total,progress] of [
-      ['مروحية الماس',9990,6010,10000,0],['خاتم',500,5510,10500,500]
+      ['كورفيت حمراء مشتعلة',60000,40000,130000,0]
     ]){
       const payload={recipient,gift,cost,nonce:crypto.randomUUID()};
       const result=await giftRoom(uid,'paidGift',payload);
@@ -1150,11 +1155,11 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       const credited=await readWallet(q,recipient);
       assert.equal(credited.receivedDiamonds,total);
       assert.equal(credited.progress,progress);
-      assert.equal(credited.rewardPi,5);
+      assert.equal(credited.rewardPi,65);
       assert.equal(credited.diamonds,before.diamonds);
     }
-    assert.equal((await readWallet(q,'gift-host')).receivedDiamonds,10);
-    assert.equal((await readWallet(q,second)).diamonds,890);
+    assert.equal((await readWallet(q,'gift-host')).receivedDiamonds,70000);
+    assert.equal((await readWallet(q,second)).diamonds,230000);
   });
 });
 

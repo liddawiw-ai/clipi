@@ -69,13 +69,14 @@ test('video uploads, playback ranges, likes, comments and non-cash gifts',async(
   const asset={...clip,body:'',media:'heart',nonce:crypto.randomUUID()};
   assert.equal((await api('viewer','shortComment',asset)).comments[0].media,'heart');
   assert.equal((await api('viewer','shortComment',{...asset,media:'invalid'})).status,400);
-  await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)','p','viewer',30,'tx').run();
-  const gift={...clip,nonce:crypto.randomUUID(),gift:'وردة حمراء'};
+  await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)','p','viewer',90000,'tx').run();
+  const gift={...clip,nonce:crypto.randomUUID(),gift:'أسد كليبي الملتهب'};
+  assert.equal((await api('viewer','shortGift',{...gift,gift:'وردة حمراء'})).status,400);
   for(let n=0;n<2;n++)assert.equal((await api('viewer','shortGift',gift)).status,200);
-  assert.equal((await readWallet(q,'viewer')).diamonds,20);
+  assert.equal((await readWallet(q,'viewer')).diamonds,20000);
   const owner=await readWallet(q,'owner');assert.equal(owner.earningsUnits,0);assert.equal(owner.collected,0);assert.equal(owner.rewardPi,0);
-  assert.equal((await api('viewer','shortGift',{...gift,nonce:crypto.randomUUID(),gift:'قلب'})).status,409);
-  assert.equal((await readWallet(q,'viewer')).diamonds,20);
+  assert.equal((await api('viewer','shortGift',{...gift,nonce:crypto.randomUUID(),gift:'كورفيت حمراء مشتعلة'})).status,409);
+  assert.equal((await readWallet(q,'viewer')).diamonds,20000);
   const remove=(uid,target,storage=bucket)=>deleteShort(q,uid,target,json,storage);
   assert.equal((await remove('viewer',id)).status,403);
   assert.equal((await remove('owner','palace')).status,403);
@@ -92,7 +93,7 @@ test('video uploads, playback ranges, likes, comments and non-cash gifts',async(
   for(const table of ['short_comment','short_comment_meta','short_comment_heart','short_like','short_overlay']){
     assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM '+table).get().n,0);
   }
-  assert.equal((await readWallet(q,'viewer')).diamonds,20);
+  assert.equal((await readWallet(q,'viewer')).diamonds,20000);
 });
 
 test('three-minute fragmented MP4 may start after timestamp zero', async () => {

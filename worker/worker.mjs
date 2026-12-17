@@ -464,7 +464,7 @@ export default {
         return json({links:(await q('SELECT previous,session FROM room_continuation WHERE owner=?',uid).all()).results});
       }
       if(typeof input?.op==='string'&&input.op.startsWith('table'))return profileTables(qAccount,uid,input,json,mobile);
-      if(typeof input?.op==='string'&&input.op.startsWith('trial'))return trialAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+      if(typeof input?.op==='string'&&input.op.startsWith('trial'))return trialAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json,Date.now(),mobile);
       if(input?.op==='piFamily'){
         if(mobile||env.PI_GIFTS_NETWORK!=='mainnet'||!['family','familyCreate','familyJoin','familyDecision','familyLeave','familyNotice'].includes(input.action))
           return json({error:'خيار غير متاح'},403);

@@ -30,7 +30,6 @@ import {rechargeAgentAccessSchema} from './recharge-agent-access.mjs';
 import {rechargeAgentDetailsSchema,rechargeAgentSchema} from './recharge-agents.mjs';
 import {shortSchema} from './short-videos.mjs';
 import {walletSchema,diamondBalance,walletScope,giftWalletScope,diamondSpendScopeMigrations} from './diamond-wallet.mjs';
-import {diamondGifts} from './diamond-gifts.mjs';
 import {roomVideoGiftCost} from '../room-video-gifts.mjs';
 import {phoneGiftEarningsSchema,phoneGiftEarning} from './phone-gift-earnings.mjs';
 import {phoneTrialBalance,phoneTrialGift,phoneTrialSchema} from './phone-trial-wallet.mjs';
@@ -603,8 +602,9 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const readInteractiveBalance=()=>appStaff?moralSupportBalance(q,user,env.CLIPI_OWNER_UID):interactiveBalance(q,user);
   if(op==='paidGift'||op==='moralGift'||op==='phoneTrialGift'){
     const {gift,cost,nonce}=input;
-    const giftCost=diamondGifts.get(gift)?.cost??(op==='phoneTrialGift'?undefined:roomVideoGiftCost(gift,mobile));
+    const giftCost=roomVideoGiftCost(gift,mobile);
     const recipient=input.recipient??ownerUid;
+    if(giftCost===undefined)return json({error:'هذه الهدية لم تعد متاحة للإرسال'},400);
     if(typeof recipient!=='string'||!recipient||(recipient===user&&!host)||giftCost!==cost||!Number.isSafeInteger(cost)||typeof nonce!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(nonce))return json({error:'Invalid support gift'},400);
     if(op==='phoneTrialGift'){
       if(!trialGifts)return json({error:'خيار غير متاح'},403);
