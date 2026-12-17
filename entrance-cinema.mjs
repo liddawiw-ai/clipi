@@ -1,4 +1,5 @@
 import {recordedEntranceByRide,recordedEntrancePath} from './android-entrance-catalog.mjs';
+import {dreamWeddingSceneForRide} from './room-video-gifts.mjs';
 
 const scenes={
  1:['crimson-court','#e65663',true],
@@ -21,6 +22,8 @@ const scenes={
  22:['light-portal','#80d9ff'],
 };
 export function entranceCinema(ride,{gift=false}={}){
+ const wedding=gift&&dreamWeddingSceneForRide(ride);
+ if(wedding)return wedding;
  if(ride===25||ride===26){
   const recording=recordedEntranceByRide[ride];
   const poster=recordedEntrancePath(recording.id+'-still.webp');

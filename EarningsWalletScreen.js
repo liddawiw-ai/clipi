@@ -96,6 +96,7 @@ export default function EarningsWalletScreen({request,playStore=false,onBack}){
  const requestEpochRef=useRef(0);
  const [data,setData]=useState(null),[pin,setPin]=useState(''),[oldPin,setOldPin]=useState(''),[busy,setBusy]=useState(false);
  const [conversion,setConversion]=useState(null),[balanceError,setBalanceError]=useState('');
+ const [payoutData,setPayoutData]=useState(null);
  const [exchangeInput,setExchangeInput]=useState('1000'),[exchangeError,setExchangeError]=useState('');
  const uid=auth().currentUser?.uid;
  const [security,setSecurity]=useState(null),[securityError,setSecurityError]=useState('');
@@ -145,6 +146,15 @@ export default function EarningsWalletScreen({request,playStore=false,onBack}){
   const invoke=signal=>android?walletRequest(request,op,input,signal):request(op,input,undefined,signal);
   return op==='hostEarnings'?readWalletWithDeadline(invoke):invoke();
  },[request]);
+ useEffect(()=>{
+  setPayoutData(null);
+  if(!android||!playStore||conversion!=='cash'||!grant)return;
+  let current=true;
+  call('getEarningsWallet')({deviceGrant:grant}).then(({data})=>{
+   if(current&&data?.payoutsEnabled)setPayoutData(data);
+  }).catch(()=>{});
+  return ()=>{current=false};
+ },[conversion,playStore,grant,data]);
  const load=useCallback(async()=>{
   setBusy(true);
   const epoch=++requestEpochRef.current;
@@ -299,7 +309,8 @@ export default function EarningsWalletScreen({request,playStore=false,onBack}){
    {phoneAccess}
   </View>:
   <PayoutPicker verifyEmail={()=>auth().currentUser.sendEmailVerification()} request={protectedRequest} call={protectedCall}
-    data={data} reload={load} confirmedUsdMinor={android?data?.availablePoints:undefined}/>);
+    data={payoutData??data} reload={load} confirmedUsdMinor={android?data?.availablePoints:undefined}
+    manualChannels={android&&playStore}/>);
  return <ScrollView style={S.page} contentContainerStyle={S.body}>
   {!!grant&&btn('قفل المحفظة',clear,false)}
   <Text accessibilityRole="header" style={S.heading}>{appText('النقاط والسحب النقدي')}</Text>
