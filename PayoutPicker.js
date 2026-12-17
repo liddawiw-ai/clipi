@@ -6,9 +6,11 @@ import countries from './payout-countries.json';
 import {walletErrorMessage} from './WalletDeviceAccess';
 const normalize=v=>v.trim().toLowerCase().replace(/[أآإ]/g,'ا');
 const digits=v=>v.replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace('٫','.');
-export default function PayoutPicker({data,call,reload,request,verifyEmail,confirmedUsdMinor}){
+const channels={bank:'التحويل البنكي',wallet:'المحافظ الإلكترونية'};
+export default function PayoutPicker({data,call,reload,request,verifyEmail,confirmedUsdMinor,manualChannels=false}){
  const [open,setOpen]=useState(false),[search,filter]=useState(''),[country,choose]=useState(null);
  const [options,setOptions]=useState(null),[method,setMethod]=useState(null),[amount,setAmount]=useState(''),[pin,setPin]=useState('');
+ const [channel,setChannel]=useState(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[result,setResult]=useState(''),[retry,refresh]=useState(0);
  const lock=useRef(false),alive=useRef(true);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
@@ -24,7 +26,7 @@ export default function PayoutPicker({data,call,reload,request,verifyEmail,confi
    request('hostEarnings').then(summary=>{
      if(!mounted)return;
      setPreference(summary);
-     if(summary.method)choose(countries.find(([code])=>code===summary.method.country)||null);
+     if(summary.method)choose(current=>current||countries.find(([code])=>code===summary.method.country)||null);
    }).catch(e=>{if(mounted)setError(walletErrorMessage(e))});
    return ()=>{mounted=false};
  },[request]);
@@ -50,7 +52,7 @@ export default function PayoutPicker({data,call,reload,request,verifyEmail,confi
  const countryName=([code,fallback])=>regions?.of(code)||appText(fallback);
  const points=Math.round(Number(digits(amount))*100);
  const can=Boolean(data?.payoutsEnabled&&data?.canRequest&&method&&/^\d+(\.\d{1,2})?$/.test(digits(amount))&&points>=data.minimumPoints&&points<=data.availablePoints&&method.bands.some(b=>points>=Math.round(b.min*100)&&points<=Math.round(b.max*100)));
- const manual=!data?.payoutsEnabled;
+ const manual=!data?.payoutsEnabled||manualChannels&&options?.length===0;
  // A successful protected read of the Android cash ledger remains valid if the
  // separate request for withdrawal status fails. Submitting still requires that request.
  const funded=manual?preference?.funded:data;
@@ -58,14 +60,15 @@ export default function PayoutPicker({data,call,reload,request,verifyEmail,confi
  const availableUsdMinor=Number.isSafeInteger(confirmedBalance)&&confirmedBalance>=0?confirmedBalance:null;
  const review=preference?.review;
  const waiting=review&&(!review.reply||review.created*1000+15*86400000>Date.now());
- const reviewable=!!(preference?.contact||preference?.walletAddress||preference?.method)&&!waiting&&
+ const destination=manualChannels&&country&&channel?{country:country[0],channel}:null;
+ const reviewable=!!(manualChannels?destination:preference?.contact||preference?.walletAddress||preference?.method)&&!waiting&&
    !funded?.activeWithdrawal&&funded?.withdrawal?.state!=='pending'&&!(preference?.funded?.nextEligibleAt>Date.now())&&
    /^\d+(\.\d{1,2})?$/.test(digits(amount))&&points>=2000&&points<=preference?.funded?.availableUsdMinor;
  async function reviewAction(send=false){
    if(lock.current)return;
    lock.current=true;setBusy(true);setError('');
    try{
-     const next=await request(send?'requestWithdrawalReview':'hostEarnings',send?{points}:{});
+     const next=await request(send?'requestWithdrawalReview':'hostEarnings',send?{points,...(destination&&{destination})}:{});
      if(alive.current){setPreference(next);if(send)setAmount('')}
    }catch(e){if(alive.current)setError(walletErrorMessage(e))}
    finally{lock.current=false;if(alive.current)setBusy(false)}
@@ -109,18 +112,21 @@ export default function PayoutPicker({data,call,reload,request,verifyEmail,confi
  {funded?.withdrawal&&<Text style={S.label}>{appText('حالة طلب السحب')} · {appText(({pending:'قيد المعالجة',issued:'صدر رابط الاستلام',canceled:'ملغى'})[funded.withdrawal.state]||'قيد المعالجة')} · ${(funded.withdrawal.points/100).toFixed(2)}</Text>}
  <Text style={S.label}>{appText("الرصيد المتاح للسحب ")}{availableUsdMinor!==null?'$'+(availableUsdMinor/100).toFixed(2):appText(manual&&!preference&&!error?'جارٍ التحقق...':'تعذّر تأكيد الرصيد')}</Text>
  {review&&<Text selectable style={S.label}>{appText('مراجعة سحب الأرباح')} · {review.detail} · {review.reply||appText('قيد المراجعة')}</Text>}
+ {(!manual||manualChannels)&&<>
+ <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:open}} onPress={()=>setOpen(!open)} style={S.selection}><Text style={S.value}>{country?countryName(country):appText('اختر الدولة')}　{open?'▴':'▾'}</Text></TouchableOpacity>
+ {open&&<View><TextInput accessibilityLabel={appText("البحث عن دولة")} placeholder={appText("ابحث باسم الدولة أو رمزها")} placeholderTextColor={theme.secondary} value={search} onChangeText={filter} style={S.input}/>
+ <ScrollView nestedScrollEnabled style={{maxHeight:215}} keyboardShouldPersistTaps="handled">{countries.filter(([code,name])=>(normalize(name).includes(normalize(search))||normalize(countryName([code,name])).includes(normalize(search)))||code.includes(search.trim().toUpperCase())).map(c=><TouchableOpacity accessibilityRole="button" key={c[0]} onPress={()=>{if(c!==country)setChannel(null);choose(c);setOpen(false);filter('')}} style={S.row}><Text style={S.value}>{countryName(c)}</Text></TouchableOpacity>)}</ScrollView></View>}
+ </>}
  {manual?<View style={{gap:8}}>
    <Text style={S.label}>{appText('يراجع المالك الطلب ويرسل الرد إلى صندوق الوارد. إرسال الطلب لا يحوّل المال.')}</Text>
+   {manualChannels&&country&&Object.entries(channels).map(([id,label])=><TouchableOpacity key={id} accessibilityRole="radio" accessibilityState={{selected:channel===id}} onPress={()=>setChannel(id)} style={S.row}><Text style={S.value}>{channel===id?'●':'○'}　{appText(label)}</Text></TouchableOpacity>)}
    <TextInput placeholderTextColor={theme.secondary} accessibilityLabel={appText('مبلغ السحب بالدولار')} keyboardType="decimal-pad" placeholder={appText('المبلغ بالدولار')} value={amount} onChangeText={setAmount} style={S.input}/>
    {action(appText('إرسال طلب مراجعة السحب'),()=>reviewAction(true),busy||!reviewable)}
    {action(appText('تحديث حالة الطلب'),()=>reviewAction(),busy)}
  </View>:<>
- <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:open}} onPress={()=>setOpen(!open)} style={S.selection}><Text style={S.value}>{country?countryName(country):appText('اختر الدولة')}　{open?'▴':'▾'}</Text></TouchableOpacity>
- {open&&<View><TextInput accessibilityLabel={appText("البحث عن دولة")} placeholder={appText("ابحث باسم الدولة أو رمزها")} placeholderTextColor={theme.secondary} value={search} onChangeText={filter} style={S.input}/>
- <ScrollView nestedScrollEnabled style={{maxHeight:215}} keyboardShouldPersistTaps="handled">{countries.filter(([code,name])=>(normalize(name).includes(normalize(search))||normalize(countryName([code,name])).includes(normalize(search)))||code.includes(search.trim().toUpperCase())).map(c=><TouchableOpacity accessibilityRole="button" key={c[0]} onPress={()=>{choose(c);setOpen(false);filter('')}} style={S.row}><Text style={S.value}>{countryName(c)}</Text></TouchableOpacity>)}</ScrollView></View>}
  {country&&!options&&!error&&<Text style={S.label}>{appText("جارٍ جلب طرق السحب…")}</Text>}
  {options?.length===0&&<Text style={S.label}>{appText("لا تتوفر وسيلة سحب بالدولار لهذه الدولة حاليًا.")}</Text>}
- {['bank','wallet'].map(t=>options?.some(m=>m.type===t)&&<View key={t}><Text style={S.label}>{t==='bank'?appText('التحويل البنكي'):appText('المحافظ الإلكترونية')}</Text>
+ {Object.entries(channels).map(([t,label])=>options?.some(m=>m.type===t)&&<View key={t}><Text style={S.label}>{appText(label)}</Text>
  {options.filter(m=>m.type===t).map(m=><TouchableOpacity key={m.id} accessibilityRole="radio" accessibilityState={{selected:method?.id===m.id}} onPress={()=>setMethod(m)} style={S.row}><Text style={S.value}>{method?.id===m.id?'●':'○'}　{m.name}</Text></TouchableOpacity>)}</View>)}
  {method&&action(appText('ربط وسيلة الاستلام'),saveMethod,busy||preference?.method?.product===method.id&&preference?.method?.country===country?.[0])}
  {method&&<TextInput accessibilityLabel={appText("مبلغ السحب بالدولار")} keyboardType="decimal-pad" placeholder={appText("المبلغ بالدولار")} value={amount} onChangeText={setAmount} placeholderTextColor={theme.secondary} style={S.input}/>}

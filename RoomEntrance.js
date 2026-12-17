@@ -49,8 +49,9 @@ export function RoomEntrance(props){
     return ()=>{live=false;};
   },[cinema?.film]);
   if(cinema?.film&&reduceMotion===null&&Platform.OS==='android')return null;
-  if(cinema?.recording&&!reduceMotion&&Platform.OS==='android')
-    return <RecordedRoomEntrance key={ride} {...props} recording={cinema.recording}/>;
+  if(cinema?.recording&&!reduceMotion&&Platform.OS==='android'&&!attempt)
+    return <RecordedRoomEntrance key={ride} {...props} recording={cinema.recording}
+      onUnavailable={cinema.recording.roomGift?()=>setFailed({ride,attempt:1}):undefined}/>;
   const video=attempt===0?cinema:attempt===1&&cinema?.backupVideo?{...cinema,...cinema.backupVideo}:null;
   if(video?.film&&!video.recording&&!reduceMotion&&Platform.OS==='android')
     return <EntranceFilm key={ride+':'+attempt} {...props} scene={video} onFailure={()=>setFailed({ride,attempt:attempt+1})}/>;
