@@ -27,7 +27,7 @@ export function entranceCinema(ride,{gift=false,inRoom=false}={}){
  if(overlay)return overlay;
  if(ride===25||ride===26||entrance&&ride===24){
   const original=recordedEntranceByRide[ride];
-  const recording=entrance?{...original,openRoom:true}:original;
+  const recording=entrance&&ride!==25?{...original,openRoom:true}:original;
   const poster=recordedEntrancePath(recording.id+'-still.webp');
   return {recording,film:recordedEntrancePath(recording.id+'.mp4'),poster,duration:recording.ms,
    fallback:{...recording,image:poster,ambient:null}};
