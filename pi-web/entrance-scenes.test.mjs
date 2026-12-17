@@ -3,8 +3,25 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import worker from '../worker/worker.mjs';
 import {entranceCinema} from './entrance-cinema.mjs';
-import {roomVideoGifts} from '../room-video-gifts.mjs';
+import {roomLuckGifts,roomVideoGiftCost,roomVideoGifts} from '../room-video-gifts.mjs';
 import {entranceAsset,entrancePose,entranceScenes,entranceSurface} from './entrance-scenes.mjs';
+
+test('luck test effects are playable and absent from the paid gift catalog',async()=>{
+  assert.deepEqual(roomLuckGifts.map(gift=>gift[2]),[20,40,60,100,150,200]);
+  for(const [,name,,id,,ride] of roomLuckGifts){
+    assert.equal(roomVideoGiftCost(name,false),undefined);
+    assert.equal(roomVideoGiftCost(name,true),undefined);
+    assert.equal(entranceCinema(ride),null);
+    const scene=entranceCinema(ride,{gift:true});
+    assert.equal(scene.duration,4000);
+    const file=id+'.mp4';
+    const bytes=await readFile(new URL('./assets/android-entrances/'+file,import.meta.url));
+    const response=await worker.fetch(new Request('https://clipi.test'+scene.film,{headers:{Range:'bytes=0-63'}}),{
+      PI_GIFTS_NETWORK:'mainnet',CLIPI_APP:{fetch(){return new Response(bytes);}}
+    });
+    assert.equal(response.status,206);
+  }
+});
 
 test('small video gifts keep their original audio and are served as transparent room effects',async()=>{
   const small=roomVideoGifts.filter(gift=>gift[4]==='هدايا صغيرة');

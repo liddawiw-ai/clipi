@@ -1,3 +1,4 @@
+import {luckMultiplier,sendLuckGiftTest,readLuckGiftTest} from './luck-gift-test.mjs';
 import worker from './worker.mjs';
 import {invitationInbox} from './broadcast-access.mjs';
 import {reserveBroadcast} from './room-history.mjs';
@@ -33,6 +34,40 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       updateParticipant:async(uid,sources)=>permissions.push({uid,sources}),mediaToken:async canPublish=>({canPublish})});
     return result;
   };
+  await t.test('owner luck gifts use only a separate test ledger, with funded odds and replay protection',async t=>{
+    const q=await roomStore(db);
+    sql.exec('SAVEPOINT luck_gifts_fixture');
+    t.after(()=>sql.exec('ROLLBACK TO luck_gifts_fixture; RELEASE luck_gifts_fixture'));
+    const room='luck-test-room';
+    const act=(uid,op,input={},mobile=false)=>call(uid,op,input,'/room-control',room,'host','audio',{mobile,network:'mainnet'});
+    assert.deepEqual([74,75,98,99].map(luckMultiplier),[0,1,1,10]);
+    await act('host','join');
+    assert.equal((await act('guest','join')).luckTest,undefined);
+    const gift={gift:'ورقة الحظ',cost:20,nonce:crypto.randomUUID()};
+    assert.equal((await act('guest','luckGiftTest',gift)).status,403);
+    for(const op of ['paidGift','moralGift','phoneTrialGift'])assert.equal((await act('host',op,gift)).status,400);
+    assert.deepEqual((await act('host','poll')).luckTest,{balance:10000,fund:20000});
+    const send=(input,roll)=>sendLuckGiftTest({q,uid:'host',scope:'pi',room,input,
+      json:(body,status=200)=>({status,...body}),roll:()=>roll});
+    const wins=await Promise.all([send(gift,99),send(gift,0)]);
+    assert.deepEqual(wins[0],wins[1]);
+    assert.deepEqual(wins[0].receipt,{...gift,award:200,multiplier:10,hostShare:4,agentShare:0,platformShare:-184});
+    assert.deepEqual(wins[0].luckTest,{balance:10180,fund:19800});
+    const stake={gift:'كيس الذهب',cost:200};
+    const loss=await send({...stake,nonce:crypto.randomUUID()},74);
+    assert.equal(loss.receipt.hostShare,40);
+    assert.equal(loss.receipt.agentShare,0);
+    assert.equal(loss.receipt.platformShare,160);
+    for(let i=0;i<9;i++)assert.equal((await send({...stake,nonce:crypto.randomUUID()},99)).status,200);
+    const before=await readLuckGiftTest(q,'host','pi');
+    assert.equal(before.fund,1800);
+    assert.equal((await send({...stake,nonce:crypto.randomUUID()},0)).status,409);
+    assert.deepEqual(await readLuckGiftTest(q,'host','pi'),before);
+    assert.deepEqual(await readLuckGiftTest(q,'host','phone'),{balance:10000,fund:20000});
+    assert.equal((await readWallet(q,'host')).diamonds,0);
+    assert.equal((await readWallet(q,'host')).receivedDiamonds,0);
+    assert.equal((await readPhoneGiftEarnings(q,'host',false)).hostUnits,0);
+  });
   await t.test('luxury videos charge the selected paid or interactive wallet once',async t=>{
     const q=await roomStore(db);
     sql.exec('SAVEPOINT luxury_gifts_fixture');

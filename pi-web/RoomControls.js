@@ -1,3 +1,4 @@
+import {luckGiftOdds} from '../room-video-gifts.mjs';
 import {ui as appText} from './interface-language.mjs';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
@@ -70,26 +71,29 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
         request={request} onSelect={onSelect}/>}/>;
 }
 
-export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, children}) {
+export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, luckTest, children}) {
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
     <View style={s.overlay}>
       <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={onClose}/>
       {visible&&<GiftPanel recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
-        recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} moralBalance={moralBalance} onClose={onClose} onSend={onSend}>{children}</GiftPanel>}
+        recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} moralBalance={moralBalance} onClose={onClose} onSend={onSend} luckTest={luckTest}>{children}</GiftPanel>}
     </View>
   </Modal>;
 }
 
-function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, children}) {
+function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, luckTest, children}) {
   const [category,setCategory]=useState(allLabel);
   const [selected,setSelected]=useState(null);
   const [pending,setPending]=useState(false);
   const [moral,setMoral]=useState(false);
   const sending=useRef(false);
   const categories=[allLabel,...new Set(gifts.map(gift=>gift[4]))];
-  const available=moral?moralBalance:balance;
-  const insufficient=selected&&Number.isSafeInteger(available)&&available<selected[2];
-  const canSend=Boolean(selected && recipientReady && !pending && (!moral||!insufficient));
+  const luckSelected=Boolean(luckTest&&(selected?.[4]==='هدايا الحظ'||category==='هدايا الحظ'));
+  const luckReady=selected?.[4]==='هدايا الحظ'&&luckTest?.balance>=selected[2]&&luckTest?.fund>=selected[2]*10;
+
+  const available=luckSelected?luckTest.balance:moral?moralBalance:balance;
+  const insufficient=!luckSelected&&selected&&Number.isSafeInteger(available)&&available<selected[2];
+  const canSend=Boolean(selected && !pending && (luckSelected?luckReady:recipientReady&&(!moral||!insufficient)));
   async function send(){
     if(!canSend||sending.current)return;
     sending.current=true;
@@ -108,7 +112,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
       <RoomAction icon="×" label={appText(copy.close)} onPress={onClose}/>
     </View>
     {recipientPicker}
-    {Number.isSafeInteger(moralBalance)&&<TouchableOpacity accessibilityRole="button"
+    {!luckSelected&&Number.isSafeInteger(moralBalance)&&<TouchableOpacity accessibilityRole="button"
       accessibilityState={{selected:moral,disabled:pending}} disabled={pending}
       onPress={()=>setMoral(value=>!value)} style={[s.tab,moral&&s.active]}>
       <Text style={[s.sub,moral&&s.activeGlyph]}>{translate('رصيد تفاعلي')} · {moralBalance.toLocaleString()} 💎 {moral?' ✓':''}</Text>
@@ -133,22 +137,27 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
         </TouchableOpacity>
       )}
     </ScrollView>
+    {luckSelected&&<Text style={s.sub}>
+      {translate('اختبار المالك برصيد تجريبي')} · {translate('صندوق الجوائز')} {luckTest.fund.toLocaleString()} 💎
+      {'\n'}{luckGiftOdds.map(({multiplier,chance})=>'×'+multiplier+' '+chance+'%').join(' · ')}
+      {selected?.[4]==='هدايا الحظ'&&!luckReady&&'\n'+translate('الرصيد أو صندوق التجربة لا يكفي')}
+    </Text>}
     {children}
     {insufficient&&<Text accessibilityLiveRegion="polite" style={s.sub}>{translate(moral?"الرصيد التفاعلي غير كافٍ":"رصيد الماس المشترى غير كافٍ")}</Text>}
     <View style={s.footer}>
-      <TouchableOpacity accessibilityRole="button" disabled={pending} onPress={onWallet} style={s.edgeAction}>
+      {!luckSelected&&<TouchableOpacity accessibilityRole="button" disabled={pending} onPress={onWallet} style={s.edgeAction}>
         <Text style={s.walletText}>{appText(copy.wallet)}</Text>
-      </TouchableOpacity>
+      </TouchableOpacity>}
       <View style={s.funds}>
-        <Text style={s.balance}>{appText(moral?'رصيد تفاعلي':copy.balance)} · {Number.isSafeInteger(available)?available.toLocaleString():available??'…'} 💎</Text>
-        {onShop&&<TouchableOpacity accessibilityRole="button" disabled={pending} onPress={onShop} style={s.shop}>
+        <Text style={s.balance}>{appText(luckSelected?'رصيد التجربة':moral?'رصيد تفاعلي':copy.balance)} · {Number.isSafeInteger(available)?available.toLocaleString():available??'…'} 💎</Text>
+        {onShop&&!luckSelected&&<TouchableOpacity accessibilityRole="button" disabled={pending} onPress={onShop} style={s.shop}>
           <Text style={s.shopText}>{appText(copy.shop)}</Text>
         </TouchableOpacity>}
       </View>
       <TouchableOpacity accessibilityRole="button" disabled={!canSend}
         accessibilityState={{disabled:!canSend,busy:pending}}
         style={s.edgeAction} onPress={send}>
-        <Text style={[s.sendText,!canSend&&s.inactive]}>{appText(copy.send)}</Text>
+        <Text style={[s.sendText,!canSend&&s.inactive]}>{appText(luckSelected?'جرّب الهدية':copy.send)}</Text>
       </TouchableOpacity>
     </View>
   </View>;

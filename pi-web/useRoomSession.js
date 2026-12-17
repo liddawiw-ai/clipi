@@ -34,6 +34,13 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     if(alive.current&&Number.isInteger(count)&&index>lastPkCount.current){
       lastPkCount.current=index;setPkInvitationCount(count);
     }
+    if(op==='luckGiftTest'){
+      if(alive.current&&data.luckTest&&index>lastApplied.current){
+        lastApplied.current=index;
+        setState(previous=>previous&&{...previous,luckTest:data.luckTest});
+      }
+      return data.receipt;
+    }
     const diamonds=data.senderDiamonds??data.supportBalance;
     if(alive.current&&index>lastBalanceResponse.current&&Number.isSafeInteger(diamonds)){
       lastBalanceResponse.current=index;
