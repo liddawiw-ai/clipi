@@ -11,11 +11,12 @@ const groups={
   ['golden-phoenix','ذهبي',2,'golden-phoenix'],['royal-violet','ملكي',3,'royal-violet'],
   ['emerald-crown','التاج الزمردي',3],['ember-dragon-frame','إطار تنين الجمر',3]
  ],
+ cars:[['king-entrance','دخول الملك',3]],
  entrances:[
   ['store-stars','نجوم',0,'store-stars'],['store-portal','بوابة ضوء',1,'store-portal'],
   ['royal-ocean-liner','قلب الأسد الذهبي',2,'royal-ocean-liner'],['ember-dragon','تنين ملكي',3,'ember-dragon'],
   ['legend-fury','غضب الأساطير',2],['inferno-dragon','تنين الجحيم',3],['royal-fire-tiger','أسد كليبي الملتهب',3],['royal-throne','تاج كليبي الزمردي',3],
-  ['red-flame-corvette','كورفيت حمراء مشتعلة',3],['king-entrance','دخول الملك',3]
+  ['red-flame-corvette','كورفيت حمراء مشتعلة',3],['fire-phoenix','العنقاء الناري',3]
  ],
  ribbons:[
   ['ribbon-silver','شريط دخول فضي',0,'ribbon-silver'],['ribbon-sapphire','شريط دخول ياقوتي',1,'ribbon-sapphire'],
@@ -27,8 +28,8 @@ export const shopItems=Object.freeze(Object.fromEntries(Object.entries(groups).f
   sku,label,category,art,pi:shopPriceTiers[tier][0]*1000000,diamonds:shopPriceTiers[tier][1]
  })])
 )));
-export const shopByCategory=category=>category==='cars'?[shopItems['red-flame-corvette']]:
- Object.values(shopItems).filter(item=>item.category===category);
+export const shopByCategory=category=>Object.values(shopItems).filter(item=>item.category===category||
+ (category==='cars'&&item.sku==='red-flame-corvette'));
 export const shopArtwork=art=>'/store-art/'+art+'.webp';
 export const shopBundle=Object.freeze({
  id:'clipi-premium-bundle',price:100000000,label:'البكج المميز',

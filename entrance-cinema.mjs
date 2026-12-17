@@ -21,11 +21,11 @@ const scenes={
  22:['light-portal','#80d9ff'],
 };
 export function entranceCinema(ride,{gift=false}={}){
- if(ride===25){
+ if(ride===25||ride===26){
   const recording=recordedEntranceByRide[ride];
   const poster=recordedEntrancePath(recording.id+'-still.webp');
   return {recording,film:recordedEntrancePath(recording.id+'.mp4'),poster,duration:recording.ms,
-   fallback:{...recording,image:poster}};
+   fallback:{...recording,image:poster,ambient:null}};
  }
  if(ride===17)return {
   film:gift?'/entrance-cinema/golden-ship-fast-wide.mp4':'/entrance-cinema/royal-ship.mp4?v=golden-lion-heart-1',

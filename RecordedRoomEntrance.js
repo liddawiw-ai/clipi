@@ -18,6 +18,7 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
   const lion=recording.id==='royal-fire-tiger';
   done.current=onDone;
   const progress=useRef(new Animated.Value(0)).current;
+  const ambient=inRoom&&recording.ambient;
   const [area,setArea]=useState(null);
   const [imageReady,setImageReady]=useState(false);
   const [soundReady,setSoundReady]=useState(false);
@@ -55,12 +56,16 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
     animation.start(({finished})=>{if(finished)done.current(person);});
   },[ready,person,player,progress,recording.ms]);
 
-  return <View pointerEvents="none" style={[styles.overlay,inRoom&&recording.roomSafe&&styles.roomSafe,inRoom&&recording.fullScreenStill&&styles.fullScreen]}
+  return <View pointerEvents="none" style={[styles.overlay,inRoom&&recording.roomSafe&&styles.roomSafe,(ambient||inRoom&&recording.fullScreenStill)&&styles.fullScreen]}
     onLayout={({nativeEvent:{layout:{width:w,height:h}}})=>{if(w>1&&h>1)setArea({w,h});}}>
     {!recording.roomSafe&&<EntranceBackdrop scene={cinema} progress={progress}/>}
+    {ambient&&<Animated.Image accessible={false} source={{uri:origin+ambient}} resizeMode="stretch"
+      style={[StyleSheet.absoluteFillObject,{opacity:progress.interpolate({
+        inputRange:[0,.14,.28,.44,.64,.80,.92,1],outputRange:[0,.64,.84,.53,.84,.64,.9,0]
+      })}]}/>}
     <Image ref={image} accessible={false} autoplay={false} cachePolicy="disk" contentFit={inRoom&&recording.fullScreenStill?'cover':'contain'}
       source={lion?lionImage:source(recording.id,'.webp',usePortrait?recording.portraitImage:recording.image)}
-      style={[StyleSheet.absoluteFillObject,inRoom&&recording.fullScreenStill&&styles.fullScreenImage]}
+      style={[StyleSheet.absoluteFillObject,ambient&&styles.ambientSubject,inRoom&&recording.fullScreenStill&&styles.fullScreenImage]}
       onDisplay={()=>setImageReady(true)} onError={()=>done.current(person)}/>
     {ready&&<EntranceRibbon name={person.name} sku={person.ribbon} avatar={person.ribbonAvatar} role={host?'صاحب الغرفة':null} area={area} timeline={progress}/>}
   </View>;
@@ -70,5 +75,6 @@ const styles=StyleSheet.create({
   overlay:{...StyleSheet.absoluteFillObject,zIndex:75,elevation:13,overflow:'hidden'},
   roomSafe:{top:'13%',bottom:'30%',zIndex:4,elevation:0},
   fullScreen:{...StyleSheet.absoluteFillObject,zIndex:120,elevation:24},
+  ambientSubject:{top:'12%',bottom:'20%',left:'2%',right:'2%'},
   fullScreenImage:{opacity:.82}
 });

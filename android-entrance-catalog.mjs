@@ -1,4 +1,5 @@
 export const recordedEntrances = Object.freeze({
+  'fire-phoenix': {slot:'entrance',label:'العنقاء الناري',ride:26,ms:13000,roomSafe:true,startupMs:6200,ambient:'/entrance-fx/android-v1/fire-phoenix-glow.webp'},
   'king-entrance': {slot:'entrance',label:'دخول الملك',ride:25,ms:8000,roomSafe:true},
   'red-flame-corvette': {slot:'entrance',label:'كورفيت حمراء مشتعلة',ride:24,ms:8000,roomSafe:true},
   'royal-throne': {slot:'entrance',label:'تاج كليبي الزمردي',ride:23,ms:6125,roomSafe:true},
