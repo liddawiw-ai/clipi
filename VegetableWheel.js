@@ -34,7 +34,9 @@ export default function VegetableWheel({size,angle,foods,stakes,enabled,onChoose
         </React.Fragment>;
       })}
     </Animated.View>
-    <Image accessible={false} pointerEvents="none" source={frame} resizeMode="stretch" style={styles.fill}/>
+    <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+      <Image accessible={false} source={frame} resizeMode="stretch" style={styles.fill}/>
+    </View>
   </View>;
 }
 
