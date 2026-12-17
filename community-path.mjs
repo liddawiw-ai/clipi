@@ -5,7 +5,7 @@ export function communityPath(path,body){
   if(path==='/account-number'&&body?.op==='ownerRemoveProfilePhoto')return '/mobile-community'+path;
   if(path==='/account-number'&&body?.op==='externalStoreAccount'&&body.store==='PLAY_STORE')return '/mobile-community'+path;
   if(path==='/account-number'&&['phoneWheelState','phoneWheelBet','phoneTrialGrant','phoneTrialGrantHistory'].includes(body?.op))return '/mobile-community'+path;
-  if(path==='/room-control'&&body?.op==='phoneTrialGift')return '/mobile-community'+path;
+  if(path==='/room-control'&&['phoneTrialGift','luckGiftTest'].includes(body?.op))return '/mobile-community'+path;
   if(path==='/account-number'&&account.has(body?.op)||path==='/room-control'&&room.has(body?.op)||path==='/token'&&Boolean(body?.session))return '/mobile-community'+path;
   return path;
 }

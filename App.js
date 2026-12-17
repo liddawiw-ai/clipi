@@ -36,7 +36,7 @@ import ProfileMoments from './ProfileMoments';
 import {ProfilePeople} from './ProfilePeople';
 import CopyableId from './CopyableId';
 import {RoomEntrance,useRoomEntrances} from './RoomEntrance';
-import {roomVideoGifts,roomVideoGiftByName} from './room-video-gifts.mjs';
+import {roomLuckGifts,roomVideoGifts,roomVideoGiftByName} from './room-video-gifts.mjs';
 import {ShortVideoHome,ShortUpload} from './ShortVideoHome';
 import ProfileShorts from './ProfileShorts';
 import GiftMark from './GiftMark';
@@ -112,6 +112,7 @@ const roomWheelTitle=(rtl,practice)=>PLAY_STORE_TEST
 // ضع Web OAuth Client ID من Firebase/Google Cloud بعد تفعيل Google.
 const GOOGLE_WEB_CLIENT_ID=Constants.expoConfig?.extra?.googleWebClientId||'';
 const FACEBOOK_CONFIGURED=Constants.expoConfig?.extra?.facebookConfigured===true;
+const roomGiftsWithLuckPreview=[...roomVideoGifts,...roomLuckGifts];
 const GIFTS=[["🌹","وردة حمراء",10,"rose","رومانسي"],["💙","وردة زرقاء",30,"rose","رومانسي"],["💖","قلب",50,"heart","رومانسي"],["🫶","قلب الأصابع",100,"heart","رومانسي"],["💋","قبلة",150,"kiss","رومانسي"],["💞","أحبك",200,"heart","رومانسي"],["💘","قفل الحب",80,"heart","رومانسي"],["👏","تصفيق",5,"clap","تفاعل"],["🍭","مصاص",100,"candy","تفاعل"],["🧊","برودة الصيف",105,"ice","تفاعل"],["🔥","نسر ناري",120,"phoenix","تفاعل"],["🎂","كيكة",100,"cake","تفاعل"],["🍰","كعكة ماكرون",150,"cake","تفاعل"],["🧸","دبدوب",300,"bear","تفاعل"],["🎁","صندوق الكنز",100,"treasure","تفاعل"],["💰","حقيبة ذهبية",500,"gold","تفاعل"],["🪄","صولجان",2000,"magic","فاخر"],["👑","تاج الجواهر",60,"crown","فاخر"],["👑","تاج ملكي",5000,"crown","فاخر"],["👑","التاج الأعلى",5000,"crown","فاخر"],["💍","خاتم",500,"ring","فاخر"],["🧚","مرافقة مدى الحياة",190000,"fairy","فاخر"],["🏰","قصر",10000,"castle","فاخر"],["🗼","صاروخ أعلى",10000,"rocket","فاخر"],["🛸","مركبة فضائية",3000,"spaceship","مركبات"],["🚁","مروحية الماس",9990,"helicopter","مركبات"],["✈️","الطائرات الماسية",19990,"plane","مركبات"],["🚀","هدية الصاروخ",100,"rocket","مركبات"],["🚀","صاروخ",2500,"rocket","مركبات"],["🏎️","سيارة سباق ذهبية",1000,"car","مركبات"],["🚙","سيارة لينكولن بيضاء",7000,"car","مركبات"],["🚘","رولز رويس الماسية",19990,"car","مركبات"],["🏎️","سيارة فاخرة",1000,"car","مركبات"],["🐉","تنين ذهبي",25000,"dragon","أسطوري"],["🦅","نسر",120,"phoenix","أسطوري"],["🤖","روبوت خارق",1000,"robot","أسطوري"],["🐈‍⬛","قطة تحت النجوم",500,"cat","أسطوري"],["🦆","بطة ساحرة",300,"duck","أسطوري"],["🐹","Capybara",1000,"animal","أسطوري"],["🎊","Happy",3000,"party","تفاعل"],["🎉","حفلة البخت",50000,"party","فاخر"],["🌸","أزهار الكرز",200,"flower","رومانسي"],["🌺","زهرة بيضاء",200,"flower","رومانسي"],["🍓","عصير فواكه",100,"fruit","تفاعل"],["🌵","نرقص سويا",300,"dance","تفاعل"],["🔫","مسدس الماء",1700,"water","تفاعل"],["💸","طابع الأموال",1350,"money","فاخر"],["🪙","نيزك",10,"meteor","تفاعل"],["🧑‍🚀","مسافر الفضاء",2000,"space","مركبات"],["🐑","غنم",2000,"animal","أسطوري"],["🏳️","علم",50,"flag","تفاعل"],["🍽️","طاولة الوجبات",50,"dinner","تفاعل"],["🎀","حزمة حمراء",100,"bundle","تفاعل"],["🧁","Pistachio",20,"candy","تفاعل"],["💐","باقة ورد",500,"flower","رومانسي"],["🧴","عطر",50,"perfume","رومانسي"],["🎸","سيجارة",50,"smoke","تفاعل"],["🪅","علم الوطن",50,"flag","تفاعل"],["🦋","فراشة لامعة",500,"butterfly","أسطوري"],["💎","نيرز",10,"gem","تفاعل"]];
 // Decorative luck previews only: no paid stakes, prizes, points, wallet changes or cash value.
 
@@ -1378,9 +1379,29 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     const timer=setTimeout(()=>setGiftNotice(''),6500);
     return ()=>clearTimeout(timer);
   },[giftNotice]);
+  const luckNonce=useRef(null);
   async function sendRoomGift(gift){
     if(giftSending.current)return;
     if(roomClosedRef.current){setGiftIssue("الغرفة مغلقة");return}
+    if(roomLuckGifts.includes(gift)){
+      if(!membership.state?.luckTest)return;
+      const key=JSON.stringify([room.id,'luck-test',gift[1]]);
+      if(luckNonce.current?.key!==key)luckNonce.current={key,nonce:Crypto.randomUUID()};
+      const nonce=luckNonce.current.nonce;
+      giftSending.current=true;
+      setGiftIssue('');
+      try{
+        const receipt=await membership.act('luckGiftTest',{nonce,gift:gift[1],cost:gift[2]});
+        if(receipt?.nonce!==nonce||receipt.gift!==gift[1]||receipt.cost!==gift[2])throw Error(appText('تعذّر تأكيد الهدية. أعد المحاولة.'));
+        luckNonce.current=null;
+        setGiftOpen(false);
+        setGiftNotice(appText('نتيجة تجريبية')+' ×'+receipt.multiplier+' · '+appText('المكافأة')+' '+fmt(receipt.award)+' 💎 · '+
+          appText('للمضيف')+' '+fmt(receipt.hostShare)+' · '+appText('للتطبيق')+' '+fmt(receipt.platformShare));
+        showGift('luck-test|'+userId+'|'+nonce,gift);
+      }catch(error){setGiftIssue(uiError(error));}
+      finally{giftSending.current=false;}
+      return;
+    }
     if(!recipientReady){
       setGiftIssue(appText(giftTarget?'المستلم غير متاح':'اختر مستلمًا للهدية'));
       return;
@@ -1853,7 +1874,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         setGiftSource(value);setGiftIssue('');setGiftTarget(null);
       }}:null} recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId} allowSelf={allowSelfGift}
         act={membership.act} onSelect={selectGiftRecipient}/>} visible={giftOpen&&!minimized} recipientReady={recipientReady}
-      gifts={roomVideoGifts} allLabel="الكل" translate={appText}
+      gifts={membership.state?.luckTest?roomGiftsWithLuckPreview:roomVideoGifts} luckTest={membership.state?.luckTest} allLabel="الكل" translate={appText}
       copy={{title:appText("صندوق الهدايا"),close:"إغلاق",balance:trialGift?'ألماس تجريبي':'ألماس حقيقي للدعم',insufficient:trialGift?'رصيد الألماس التجريبي غير كافٍ':null,wallet:"المحفظة",shop:"شراء الماس",send:"إرسال"}}
       recipient={recipientUid===userId?appText("نفسي"):selectedPerson?.name||appText("اختر مستلمًا للهدية")}
       feedback={giftIssue||(giftTarget&&!selectedPerson?appText("المستلم غير متاح"):'')}
