@@ -14,6 +14,7 @@ import {communityPath} from './community-path.mjs';
 import {createRoundClock} from './greedy-clock.mjs';
 import {roomWheelFoods, trainingWheelFoods, trainingWheelAmounts, trainingWheelStartingBalance, trainingWheelTiming, trainingWheelRoundAt, roomWheelPayout, roomWheelPrizeBudget, selectRoomWheelResult, wheelLandingAngle, wheelSectorAngle} from './greedy-room-rules.mjs';
 import VegetableWheel,{vegetableWheelSlots} from './VegetableWheel';
+import TrialDice,{trialDiceCover} from './TrialDice';
 import {uiError,setInterfaceLanguage} from './interface-language.mjs';
 import {ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
 import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,RoomBans,FriendPicker,InviteInbox,MicFreedom} from './BroadcastFriends';
@@ -1097,7 +1098,7 @@ const mediaStyles=StyleSheet.create({
 
 const RoomHeader=Platform.OS==='ios'?SafeAreaView:View;
 
-function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHostProfile,onVisitLive,userId,username,avatar,equipped,diamonds,onBet,onCredit,onExit,onMinimize,onWallet,onShop,minimized,visitingProfile}){
+function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHostProfile,onVisitLive,userId,username,avatar,equipped,diamonds,onBet,onCredit,onExit,onMinimize,onWallet,onShop,minimized,visitingProfile,allowTrialDice}){
   useEffect(()=>()=>room.startup?.close(),[room.startup]);
   const [gamePanel,setGamePanel]=useState(null);
   const [micBottom,setMicBottom]=useState(0);
@@ -1975,8 +1976,21 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           <Text style={S.gameCaption}>{locale==='ar'?'لعب فعلي':'Live Game'}</Text>
           <Text style={S.gameCaption}>{locale==='ar'?'عجلة الخضار · ألماس تجريبي':'Vegetable Wheel · trial diamonds'}</Text>
         </TouchableOpacity>
+        {allowTrialDice&&<TouchableOpacity accessibilityRole="button" style={S.gameChoice} onPress={()=>setGamePanel('trialDice')}>
+          <Image accessible={false} source={trialDiceCover} resizeMode="contain" style={S.gameCover}/>
+          <Text style={S.gameCaption}>{locale==='ar'?'النرد':'Dice'}</Text>
+          <Text style={S.gameCaption}>{locale==='ar'?'ألماس تجريبي':'Trial diamonds'}</Text>
+        </TouchableOpacity>}
       </View>
       {audio&&isHost&&!officialHelp&&<RoomOption title={appText('نوع الغرفة')} onPress={()=>{setGamePanel('closed');setRoomMenu('roomGames')}}/>}
+    </View>}
+    {allowTrialDice&&gamePanel==='trialDice'&&!minimized&&<View style={[S.gameSheet,S.roomWheelPanel,S.roomGameLayer,
+      {top:(audio?micBottom:Math.max(micBottom,Math.round(roomHeight*.42)))+8}]}>
+      <View style={S.gameBar}>
+        <WindowControl icon="×" label={appText('إغلاق اللعبة')} onPress={()=>setGamePanel('picker')}/>
+        <Text accessibilityRole="header" style={S.gameTitle}>{locale==='ar'?'النرد':'Dice'}</Text>
+      </View>
+      <TrialDice locale={locale} request={supportRequest}/>
     </View>}
     {gameVisible&&<GlobalGreedyPreview key={gamePanel} visible inRoom practice={trainingGame}
       topEdge={(audio?micBottom:Math.max(micBottom,Math.round(roomHeight*.42)))+8}
@@ -3506,6 +3520,7 @@ export default function App(){
       {renderPage()}
       <PolicyModal page={policy} endpoint={MEDIA_ENDPOINT} onClose={()=>setPolicy(null)}/>
       {activeRoom?.id&&user?.uid&&<View style={mini?{position:'absolute',width:1,height:1,overflow:'hidden',opacity:0,pointerEvents:'none'}:StyleSheet.absoluteFillObject}><RoomFailureBoundary key={activeRoom.id} label={appText("الغرفة")} onExit={()=>{setActiveRoom(null);setMini(false)}}><Room key={activeRoom.id} helpCoverImage={helpCoverImage} onHelpCoverChange={setHelpCover} inviteFriends={inviteRoomId===activeRoom.id} room={activeRoom} onHostProfile={openHostProfile} onVisitLive={visitLiveRoom} visitingProfile={mini&&!!roomProfileUid} locale={locale} userId={user.uid} username={name||'مستخدم'} avatar={avatar} equipped={equipped} diamonds={available} onShop={()=>{setMini(true);go('diamondShop')}} onWallet={()=>{setMini(true);go('wallet')}} onBet={spend}
+        allowTrialDice={Platform.OS==='android'&&ANDROID_TRIAL_DIAMONDS&&supervision?.manage===true}
         onCredit={prize=>{if(auth().currentUser?.uid===user.uid)setBalance({...walletRef.current,welcome:walletRef.current.welcome+prize});}} minimized={mini} onMinimize={()=>setMini(true)} onExit={()=>{setActiveRoom(null);setMini(false)}}/></RoomFailureBoundary></View>}
       {user?.uid&&<InviteInbox key={user.uid} roomId={activeRoom?.id} locale={locale} blocked={blockedUsers} request={mediaRequest} onJoin={async id=>{
         if(activeRoom?.ownerUid===user.uid)throw Error(locale==='ar'?appText('أنهِ بثك الحالي قبل الانضمام إلى غرفة أخرى.'):appText('End your current broadcast before joining another room.'));
