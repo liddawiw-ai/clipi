@@ -13,6 +13,7 @@ import {stopShortPlayback} from './short-playback.mjs';
 import {communityPath} from './community-path.mjs';
 import {createRoundClock} from './greedy-clock.mjs';
 import {roomWheelFoods, trainingWheelFoods, trainingWheelAmounts, trainingWheelStartingBalance, trainingWheelTiming, trainingWheelRoundAt, roomWheelPayout, roomWheelPrizeBudget, selectRoomWheelResult, wheelLandingAngle, wheelSectorAngle} from './greedy-room-rules.mjs';
+import VegetableWheel,{vegetableWheelSlots} from './VegetableWheel';
 import {uiError,setInterfaceLanguage} from './interface-language.mjs';
 import {ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
 import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,RoomBans,FriendPicker,InviteInbox,MicFreedom} from './BroadcastFriends';
@@ -329,6 +330,7 @@ function RoomWheelFood({index,size}){
 function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRestoreRoom,roomName,diamonds,onBet,onCredit,practice=false,walletWheel=false}){
   const training=inRoom&&practice;
   const roomWheel=inRoom&&(practice||walletWheel);
+  const vegetableWheel=roomWheel&&!training;
   const foods=training?trainingWheelFoods:roomWheel?roomWheelFoods:FOOD;
   const clock=useRef(null);
   const [trainingSeed]=useState(()=>training?Crypto.getRandomValues(new Uint32Array(1))[0]:0);
@@ -505,7 +507,8 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
     roundBets.current.stakes=updated;
     setSelection({round:current.round,stakes:updated});
   };
-  const landingAngle=wheelLandingAngle(winner,foods.length);
+  const landingSlot=vegetableWheel&&winner!==null?vegetableWheelSlots.indexOf(winner):winner;
+  const landingAngle=wheelLandingAngle(landingSlot,foods.length);
   useEffect(()=>{
     const current=roundAt(roundClock.now());
     if(!visible||state.phase!=='spinning'){
@@ -545,6 +548,9 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
           {!roomWheel&&onShop&&<Small title={appText("شراء الماس")} onPress={onShop}/>}<Text style={[S.gameBalance,roomWheel&&S.roomWheelLight]}>{walletWheel?'💎':'🎮'} {walletWheel?(walletRound?appText('ألماس تجريبي')+' · '+fmt(walletRound.diamonds):'—'):practice?(isRTL()?'ماس التدريب':'Practice diamonds')+' · '+fmt(practicePoints):fmt(diamonds)}</Text>
         </View>
         <ScrollView style={S.gameScroller} contentContainerStyle={S.gameWheelContent}>
+          {vegetableWheel?<VegetableWheel size={Math.min(width-12,330,Math.max(182,(sheetHeight-146)*.75))}
+            angle={angle} foods={foods} stakes={chosen} enabled={canBet&&canAfford}
+            onChoose={choose} label={appText} format={fmt}/>:<>
           <View style={[S.starWheel,{width:size,height:size,direction:'ltr'}]}>
             {!roomWheel&&<View style={[S.starWheelRing,{width:size*.75,height:size*.75,left:size*.125,top:size*.125,borderRadius:size*.375}]}/>}
             <Animated.View style={[StyleSheet.absoluteFillObject,roomWheel&&[S.roomWheelRim,{borderRadius:mid}],{transform:[{rotate:angle}]}]}>
@@ -560,7 +566,7 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
                 style={[S.starFood,{position:'relative',width:foodSize,height:foodSize,borderRadius:foodSize/2,
                   transform:[{translateX:Math.cos(position)*radius},{translateY:Math.sin(position)*radius}]},
                   roomWheel?S.roomWheelFood:(state.phase==='result'&&winner===i||Boolean(stake))&&S.starFoodLit]}>
-                {roomWheel&&!training?<RoomWheelFood index={i} size={foodSize*.52}/>:<Text style={S.gameFood}>{food[0]}</Text>}
+                <Text style={S.gameFood}>{food[0]}</Text>
                 <Text style={S.starFoodLabel}>{roomWheel?'×'+food[2]:stake?fmt(stake)+' 💎':'×'+food[2]}</Text>
                 {roomWheel&&stake>0&&<Text testID={'room-wheel-stake-'+i} adjustsFontSizeToFit numberOfLines={1} style={S.roomWheelStake}>{fmt(stake)}</Text>}
               </TouchableOpacity>
@@ -583,6 +589,7 @@ function GlobalGreedyPreview({visible,inRoom=false,topEdge=0,onClose,onShop,onRe
             </View>
             <View style={S.roomWheelBase}/>
           </View>:roundHistory.map(h=><Text key={h.round} style={S.gameHistory}>#{h.round} · {appText(foods[h.winner][1])}</Text>)}
+          </>}
         </ScrollView>
         <View style={S.gameFooter}>
           {!!wheelIssue&&<Text style={S.roomWheelLight} accessibilityRole="alert">{wheelIssue}</Text>}
