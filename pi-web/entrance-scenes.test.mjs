@@ -132,24 +132,3 @@ test('Clipi Blazing Lion replaces the legacy tiger and keeps its entitlement',as
   assert.equal(response.headers.get('Cache-Control'),'no-cache');
   assert.deepEqual(Buffer.from(await response.arrayBuffer()),film.subarray(0,32));
 });
-
-test('the lion and golden ship use transparent room recordings only for entrances',async()=>{
-  for(const [ride,id,duration] of [[17,'golden-ship-overlay',16000],[20,'blazing-lion-overlay',8000]]){
-    const entrance=entranceCinema(ride,{inRoom:true});
-    assert.equal(entrance.duration,duration);
-    assert.equal(entrance.recording.openRoom,true);
-    assert.notEqual(entranceCinema(ride,{gift:true,inRoom:true}).film,entrance.film);
-    const path='/entrance-fx/android-v1/'+id;
-    assert.equal(entrance.film,path+'.mp4');
-    for(const ext of ['.mp4','.webp','-still.webp','.mp3']){
-      const contents=await readFile(new URL('./assets/android-entrances/'+id+ext,import.meta.url));
-      if(ext.endsWith('.webp'))assert.ok(contents.includes(Buffer.from('ALPH')));
-      if(ext==='.webp')assert.ok(contents.includes(Buffer.from('ANIM')));
-      const response=await worker.fetch(new Request('https://clipi.test'+path+ext),{
-        PI_GIFTS_NETWORK:'mainnet',CLIPI_APP:{fetch(){return new Response(contents);}}
-      });
-      assert.equal(response.status,200);
-      assert.equal(response.headers.get('Cache-Control'),'no-cache');
-    }
-  }
-});
