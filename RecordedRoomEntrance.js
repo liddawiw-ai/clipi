@@ -57,7 +57,7 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
     animation.start(({finished})=>{if(finished)done.current(person);});
   },[ready,person,player,progress,recording.ms]);
 
-  return <View pointerEvents="none" style={[styles.overlay,inRoom&&recording.roomSafe&&styles.roomSafe,(ambient||inRoom&&(recording.fullScreenStill||recording.roomGift))&&styles.fullScreen]}
+  return <View pointerEvents="none" style={[styles.overlay,inRoom&&recording.roomSafe&&styles.roomSafe,(ambient||inRoom&&(recording.fullScreenStill||recording.fullScreenGift))&&styles.fullScreen]}
     onLayout={({nativeEvent:{layout:{width:w,height:h}}})=>{if(w>1&&h>1)setArea({w,h});}}>
     {!recording.roomSafe&&<EntranceBackdrop scene={cinema} progress={progress}/>}
     {ambient&&<Animated.Image accessible={false} source={{uri:origin+ambient}} resizeMode="stretch"
