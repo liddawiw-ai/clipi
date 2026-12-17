@@ -46,7 +46,7 @@ export function entranceCinema(ride,{gift=false,inRoom=false}={}){
  };
  const recorded=recordedEntranceByRide[ride];
  if(recorded?.roomSafe)return {
-  recording:entrance&&[24,25].includes(ride)?{...recorded,openRoom:true}:recorded,
+  recording:entrance&&ride===24?{...recorded,openRoom:true}:recorded,
   film:recordedEntranceMediaPath(recorded.id+'.mp4'),
   duration:recorded.ms,startupMs:recorded.startupMs
  };
