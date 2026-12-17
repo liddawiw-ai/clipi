@@ -1,5 +1,4 @@
 import {recordedEntranceByRide,recordedEntrancePath} from './android-entrance-catalog.mjs';
-import {roomEntranceOverlay} from './room-entrance-overlays.mjs';
 
 const scenes={
  1:['crimson-court','#e65663',true],
@@ -21,13 +20,9 @@ const scenes={
  21:['star-field','#efc47d'],
  22:['light-portal','#80d9ff'],
 };
-export function entranceCinema(ride,{gift=false,inRoom=false}={}){
- const entrance=inRoom&&!gift;
- const overlay=entrance&&roomEntranceOverlay(ride);
- if(overlay)return overlay;
- if(ride===25||ride===26||entrance&&ride===24){
-  const original=recordedEntranceByRide[ride];
-  const recording=entrance&&ride!==25?{...original,openRoom:true}:original;
+export function entranceCinema(ride,{gift=false}={}){
+ if(ride===25||ride===26){
+  const recording=recordedEntranceByRide[ride];
   const poster=recordedEntrancePath(recording.id+'-still.webp');
   return {recording,film:recordedEntrancePath(recording.id+'.mp4'),poster,duration:recording.ms,
    fallback:{...recording,image:poster,ambient:null}};
