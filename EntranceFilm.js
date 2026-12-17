@@ -4,7 +4,7 @@ import {VideoView,useVideoPlayer} from 'expo-video';
 import EntranceRibbon from './EntranceRibbon';
 
 const origin='https://clipi-mainnet.liddawiw.workers.dev';
-export default function EntranceFilm({scene,person,host,muted,onDone,onFailure}){
+export default function EntranceFilm({scene,person,host,gift,muted,onDone,onFailure}){
  const {width,height}=useWindowDimensions();
  const [usePortrait]=useState(()=>Boolean(scene.portraitFilm)&&width/height<=4/3);
  const source=origin+(usePortrait?scene.portraitFilm:scene.film);
@@ -70,7 +70,7 @@ export default function EntranceFilm({scene,person,host,muted,onDone,onFailure})
   <VideoView player={player} nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false}
    surfaceType="textureView" contentFit={scene.fullScreen&&!scene.fitAspect?"cover":"contain"}
    style={[styles.film,scene.fullScreen&&styles.fullScreenFilm,fitStyle,(!visible||(scene.fitAspect&&!area))&&styles.hidden]}/>
-  {visible&&area&&person.name&&<EntranceRibbon name={person.name} role={host?'صاحب الغرفة':null}
+  {visible&&area&&person.name&&<EntranceRibbon gift={gift} name={person.name} role={host?'صاحب الغرفة':null}
    area={area} timeline={progress} sku={person.ribbon} avatar={person.ribbonAvatar}/>}
  </View>;
 }

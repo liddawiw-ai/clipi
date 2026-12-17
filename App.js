@@ -1,3 +1,4 @@
+import {roomGiftLabel} from './room-gift-presentation.mjs';
 import LanguageDropdown from './LanguageDropdown';
 import {useSocialNotifications} from './SocialNotifications';
 import {useMicrophoneRecovery} from './room-microphone';
@@ -1159,19 +1160,19 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const [effects,setEffects]=useState([]);
   const eventCursor=useRef({});
   const played=useRef(new Set());
-  function showGift(eventKey,gift){
+  function showGift(eventKey,gift,event){
     if(!gift||played.current.has(eventKey))return;
     played.current.add(eventKey);
     if(played.current.size>256)played.current.delete(played.current.values().next().value);
-    if(!minimized)setEffects(queue=>[...queue,{key:eventKey,gift}]);
+    if(!minimized)setEffects(queue=>[...queue,{key:eventKey,gift,label:event?roomGiftLabel(event,gift,userId,appText):appText(gift[1])}]);
   }
   const handleGiftPacket=useRef(null);
   handleGiftPacket.current=({payload,from})=>{
     if(from||!payload||payload.length>2048)return;
     try{
       const event=JSON.parse(decodeURIComponent(Array.from(payload,byte=>'%'+byte.toString(16).padStart(2,'0')).join('')));
-      if(typeof event.sender!=='string'||typeof event.nonce!=='string'||(event.trial===true&&!ANDROID_TRIAL_DIAMONDS))return;
-      showGift(event.sender+'|'+event.nonce,roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift));
+      if(typeof event.sender!=='string'||typeof event.nonce!=='string'||typeof event.recipient!=='string'||blocked.includes(event.sender)||(event.trial===true&&!ANDROID_TRIAL_DIAMONDS))return;
+      showGift(event.sender+'|'+event.nonce,roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift),event);
     }catch{}
   };
   const onGiftPacket=useCallback(packet=>handleGiftPacket.current(packet),[]);
@@ -1198,8 +1199,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       if(!Array.isArray(events))continue;
       const previous=eventCursor.current[field];
       for(const event of events){
-        if(previous!=null&&event.id>previous){
-          showGift(event.sender+'|'+event.nonce,roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift));
+        if(previous!=null&&event.id>previous&&!blocked.includes(event.sender)){
+          showGift(event.sender+'|'+event.nonce,roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift),event);
         }
       }
       eventCursor.current[field]=Math.max(previous??0,...events.map(event=>event.id));
@@ -1380,7 +1381,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     return ()=>clearTimeout(timer);
   },[giftNotice]);
   const luckNonce=useRef(null);
-  async function sendRoomGift(gift){
+  async function sendRoomGift(gift,quantity=1){
     if(giftSending.current)return;
     if(roomClosedRef.current){setGiftIssue("الغرفة مغلقة");return}
     if(roomLuckGifts.includes(gift)){
@@ -1407,21 +1408,21 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       return;
     }
     setGiftIssue('');
-    const key=JSON.stringify([room.id,giftSource,recipientUid,gift[1],gift[2]]);
+    const cost=gift[2]*quantity;
+    const key=JSON.stringify([room.id,giftSource,recipientUid,gift[1],quantity]);
     giftSending.current=true;
     try{
       const nonce=giftNonces.current.get(key)??Crypto.randomUUID();
       giftNonces.current.set(key,nonce);
       const receipt=trialGift
-        ?await membership.act('phoneTrialGift',{recipient:recipientUid,nonce,gift:gift[1],cost:gift[2]})
-        :await membership.act('paidGift',{recipient:recipientUid,nonce,gift:gift[1],cost:gift[2]});
-      if(receipt?.nonce!==nonce||((receipt.trial===true)!==trialGift)||receipt.recipient!==recipientUid||receipt.diamonds!==gift[2]||receipt.gift!==gift[1]){
+        ?await membership.act('phoneTrialGift',{recipient:recipientUid,nonce,gift:gift[1],cost,quantity})
+        :await membership.act('paidGift',{recipient:recipientUid,nonce,gift:gift[1],cost,quantity});
+      if(receipt?.nonce!==nonce||((receipt.trial===true)!==trialGift)||receipt.recipient!==recipientUid||receipt.diamonds!==cost||receipt.gift!==gift[1]){
         throw Error(appText("تعذّر تأكيد الهدية. أعد المحاولة."));
       }
       giftNonces.current.delete(key);
       setGiftOpen(false);
-      setGiftNotice("أُضيفت الهدية إلى هدف"+' '+selectedPerson.name+' · '+fmt(receipt.diamonds)+' 💎');
-      showGift(userId+'|'+nonce,gift);
+      showGift(userId+'|'+nonce,gift,{senderName:username,recipient:recipientUid,recipientName:selectedPerson.name,quantity});
     }catch(error){
       setGiftIssue(uiError(error));
     }finally{giftSending.current=false}
@@ -1925,7 +1926,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         <RoomAction icon="🎁" label={appText("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
-    {videoGiftRide&&!minimized?<RoomEntrance inRoom gift key={'gift:'+fx.key} person={{ride:videoGiftRide,name:appText(fx.gift[1])}}
+    {videoGiftRide&&!minimized?<RoomEntrance inRoom gift key={'gift:'+fx.key} person={{ride:videoGiftRide,name:fx.label}}
       muted={speakerMuted} onDone={finishGift}/>:fx&&<GiftFX key={fx.key} gift={fx.gift} fullScreen muted={speakerMuted||minimized} onDone={finishGift}/>}
     {entrance.current&&!minimized&&!videoGiftRide&&<RoomEntrance inRoom key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
       person={entrance.current} host={entrance.current.uid===room.ownerUid} muted={speakerMuted}
@@ -2937,7 +2938,7 @@ export default function App(){
       {id:'home',icon:'⌂',label:appText('الرئيسية')},
       {id:'rooms',icon:'◫',label:appText('الغرف')},
       {id:'create',icon:'+',label:appText('رفع فيديو')},
-      {id:'inbox',icon:'✉',label:appText('الرسائل')},
+      {id:'myVideos',icon:'▤',label:appText('فيديوهاتي')},
       {id:'profile',icon:'◎',label:appText('حسابي')}
     ];
     const current=(page.startsWith('profile')||page.startsWith('hostReport:')||['accountSettings','accountLanguage','earningsWallet','myAgency','agencies','liveHostAgencies','rechargeAgentAccess','inventory','vipBenefits','store','hostCenter'].includes(page))?'profile':page==='conversation'?'inbox':page;
@@ -3097,7 +3098,7 @@ export default function App(){
   if(page==='watchHistory'||page==='adminDecisions'&&visibleNumber?.canManageAppAdmins)return <HubScreen title={appText(page==='watchHistory'?'سجل المشاهدة':'سجل قرارات الإدارة')}
     action={{label:menu.back,onPress:back}} dock={nav()}><ActivityList key={page} audit={page==='adminDecisions'} request={mediaRequest} openVideo={playFoundVideo}/></HubScreen>;
   if(page==='home'&&user?.uid&&!PLAY_STORE_TEST&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={()=>setWelcomeSeen(user.uid)}/>;
-  if(page==='home')return <RoomFailureBoundary key={user?.uid} label={appText('الفيديوهات')}><ShortVideoHome onSearch={()=>{searchMemory.current={};go('clipiSearch');}} roomLabels={menu} {...shortPlayerProps} canDeleteAsAppOwner={Platform.OS==='android'&&supervision?.manage===true} dock={nav()} initialId={initialShort} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
+  if(page==='home')return <RoomFailureBoundary key={user?.uid} label={appText('الفيديوهات')}><ShortVideoHome onOpenMessages={id=>{if(id)setInitialShort(id);go('inbox');}} onSearch={()=>{searchMemory.current={};go('clipiSearch');}} roomLabels={menu} {...shortPlayerProps} canDeleteAsAppOwner={Platform.OS==='android'&&supervision?.manage===true} dock={nav()} initialId={initialShort} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
     homePending={homePending} onHomeSettled={settleHome}
     onRooms={kind=>{setDiscoveryFilter(kind);setRoomSearch('');go('rooms');}}/></RoomFailureBoundary>;
   if(page==='reportShort')return <HelpCenter key={user.uid+'report'+initialShort} request={supportRequest} newId={Crypto.randomUUID} initialKind={reportComment?'comment':'video'} reportedComment={reportComment} initialSubject={reportComment?initialShort:MEDIA_ENDPOINT+'/#short='+initialShort} onBack={back}/>;
@@ -3262,10 +3263,14 @@ export default function App(){
         request={supportRequest} newId={Crypto.randomUUID}
         onPhotoRemoved={uid=>setShortAuthor(current=>current?.uid===uid?{...current,avatar:'👤'}:current)}/>
     </HubScreen>;
-  if(page==='shortAuthor' && shortAuthor)return <HubScreen scrollable={false} title={shortAuthor.name} action={{label:appText('رجوع'),onPress:backFromPerson}} dock={nav()}>
-    <ProfileShorts header={<><AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>
+  if(page==='shortAuthor' && shortAuthor)return <HubScreen title={shortAuthor.name} action={{label:appText('رجوع'),onPress:backFromPerson}} dock={nav()}>
+    <AccountHub socialProfile={socialProfile(shortAuthor.uid)} name={shortAuthor.name} avatar={shortAuthor.avatar} copy={menu} photoLabel={shortAuthor.name}/>
       {Platform.OS==='android'&&<ProfileCommunity key={shortAuthor.uid} page="profileShowcase" request={supportRequest} uid={user.uid} owner={shortAuthor.uid}/>}
-      {canModerateAccounts&&shortAuthor.uid!==user.uid&&<HubRows items={[{label:appText('إدارة الحساب'),onPress:()=>go('profileModeration')}]}/>}</>} playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid}/>
+      <HubRows items={[{label:appText('الفيديوهات'),onPress:()=>go('authorClips')},
+        ...(canModerateAccounts&&shortAuthor.uid!==user.uid?[{label:appText('إدارة الحساب'),onPress:()=>go('profileModeration')}]:[])]}/>
+  </HubScreen>;
+  if(page==='authorClips'&&shortAuthor)return <HubScreen scrollable={false} title={shortAuthor.name} action={{label:menu.back,onPress:back}} dock={nav()}>
+    <ProfileShorts playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid}/>
   </HubScreen>;
   if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:back}} dock={nav()}><ProfileGames key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
   if(page==='myAgency')return <HubScreen title={appText('وكالتي')} action={{label:menu.back,onPress:back}} dock={nav()}>
@@ -3309,7 +3314,7 @@ export default function App(){
     action={{label:menu.back,onPress:back}} dock={nav()}>
     <ProfileMoments key={user.uid+page} initialTab={page==='profileMoments'?'mine':'feed'} uid={user.uid} request={supportRequest} openClips={()=>go('profileClips')} openUpload={showProfileUpload}/>
   </HubScreen>;
-  if(page==='profileClips')return <HubScreen scrollable={false} title={appText('المقاطع المنشورة')}
+  if(page==='myVideos'||page==='profileClips')return <HubScreen scrollable={false} title={appText('فيديوهاتي')}
     action={{label:menu.back,onPress:back}} dock={nav()}>
     <ProfileShorts key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} playerProps={shortPlayerProps}/>
   </HubScreen>;

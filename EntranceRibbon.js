@@ -5,7 +5,7 @@ import {Animated, Image, StyleSheet, Text, View} from 'react-native';
 
 const ribbon = require('./assets/entrances/entry-ribbon.png');
 
-export default function EntranceRibbon({name,role,area,timeline,sku,avatar}) {
+export default function EntranceRibbon({name,role,area,timeline,sku,avatar,gift=false}) {
   const width = Math.min(area.w * .976, 760);
   const height = width * .128;
   const shimmer = timeline.interpolate({inputRange:[0,.14,.62,1],outputRange:[-width*.23,-width*.23,width*.83,width*.83]});
@@ -23,7 +23,7 @@ export default function EntranceRibbon({name,role,area,timeline,sku,avatar}) {
     </View>
     <View style={[styles.legend,{flex:1}]}>
       {avatar?.startsWith('data:image/')&&<Image source={{uri:avatar}} style={{width:23,height:23,borderRadius:12}}/>}
-      <Text style={[styles.name,{color:sku==='ribbon-silver'?'#153a37':'#fff'}]} numberOfLines={1}>{appText('دخل ')+name+' '+appText('الغرفة')}</Text>
+      <Text style={[styles.name,{color:sku==='ribbon-silver'?'#153a37':'#fff'}]} numberOfLines={1}>{gift?name:appText('دخل ')+name+' '+appText('الغرفة')}</Text>
     </View>
     <Image accessible={false} source={trim} resizeMode="stretch" style={{width:'23%',height:'100%',transform:[{scaleX:-1}]}}/>
   </Animated.View>;
@@ -34,8 +34,8 @@ export default function EntranceRibbon({name,role,area,timeline,sku,avatar}) {
         <View style={styles.fineLine}/>
       </Animated.View>
     </View>
-    <View style={styles.legend}>
-      <Text style={[styles.name,{fontSize:Math.min(23,width*.051)}]} numberOfLines={1} accessibilityLiveRegion="polite">{appText('دخل ')+name}</Text>
+    <View style={[styles.legend,gift&&styles.giftLegend]}>
+      <Text style={[styles.name,{fontSize:gift?Math.min(17,width*.044):Math.min(23,width*.051)}]} numberOfLines={gift?2:1} accessibilityLiveRegion="polite">{gift?name:appText('دخل ')+name}</Text>
       {role&&<><View style={styles.divider}/><Text numberOfLines={1} style={[styles.role,{fontSize:Math.min(17,width*.038)}]}>{appText(role)}</Text></>}
     </View>
   </Animated.View>;
@@ -48,6 +48,7 @@ const styles=StyleSheet.create({
   streak:{position:'absolute',left:0,top:-24,bottom:-24,width:36,backgroundColor:'rgba(255,226,250,0.15)',alignItems:'center'},
   fineLine:{width:2,height:'100%',backgroundColor:'rgba(255,239,217,.58)'},
   legend:{maxWidth:'68%',flexDirection:'row-reverse',alignItems:'center',justifyContent:'center',gap:8},
+  giftLegend:{maxWidth:'82%'},
   name:{flexShrink:1,fontWeight:'800',color:'#FFF6FB',textAlign:'right',textShadowColor:'#2D152A',textShadowRadius:3,textShadowOffset:{width:0,height:1}},
   divider:{width:4,height:4,transform:[{rotate:'45deg'}],backgroundColor:'#E7BD91'},
   role:{color:'#FFE0B6',fontWeight:'600'}

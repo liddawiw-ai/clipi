@@ -1,3 +1,4 @@
+import {giftQuantities} from './room-gift-presentation.mjs';
 import {luckGiftOdds} from './room-video-gifts.mjs';
 import DiamondFundingChoice from './DiamondFundingChoice';
 import {ui as appText} from './interface-language.mjs';
@@ -74,6 +75,7 @@ export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, transl
 function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, luckTest, children}) {
   const [category,setCategory]=useState(allLabel);
   const [selected,setSelected]=useState(null);
+  const [quantity,setQuantity]=useState(1);
   const [pending,setPending]=useState(false);
   const sending=useRef(false);
   const categories=[allLabel,...new Set(gifts.map(gift=>gift[4]))];
@@ -81,7 +83,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
   const luckReady=selected?.[4]==='هدايا الحظ'&&luckTest?.balance>=selected[2]&&luckTest?.fund>=selected[2]*10;
 
   useEffect(()=>{if(selected&&!gifts.includes(selected))setSelected(null);},[gifts,selected]);
-  const insufficient=!luckSelected&&selected&&Number.isSafeInteger(balance)&&balance<selected[2];
+  const insufficient=!luckSelected&&selected&&Number.isSafeInteger(balance)&&balance<selected[2]*quantity;
   const canSend=Boolean(selected && gifts.includes(selected) && !pending && (!luckSelected||luckReady));
   const status=pending?translate("جارٍ إرسال الهدية"):feedback||
     (!luckSelected&&!recipientReady?translate("اختر مستلمًا للهدية"):insufficient?translate(copy.insufficient||"رصيد الماس المشترى غير كافٍ"):'');
@@ -89,7 +91,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
     if(!canSend||sending.current)return;
     sending.current=true;
     setPending(true);
-    try{await onSend(selected)}finally{sending.current=false;setPending(false)}
+    try{await onSend(selected,quantity)}finally{sending.current=false;setPending(false)}
   }
   return <View style={s.sheet}>
     <View style={s.sheetHeading}>
@@ -116,7 +118,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
     <ScrollView style={s.catalog} contentContainerStyle={s.grid} keyboardShouldPersistTaps="handled">
       {gifts.filter(gift=>category===allLabel||category===gift[4]).map(gift=>
         <TouchableOpacity key={gift[1]} accessibilityRole="button" accessibilityState={{selected:selected===gift}}
-          disabled={pending} onPress={()=>setSelected(gift)} style={[s.gift,selected===gift&&s.selectedGift]}>
+          disabled={pending} onPress={()=>{setSelected(gift);setQuantity(1);}} style={[s.gift,selected===gift&&s.selectedGift]}>
           {selected===gift&&<Text accessible={false} style={s.check}>✓</Text>}
           <GiftMark gift={gift} size={25}/>
           <Text numberOfLines={2} style={s.giftName}>{translate(gift[1])}</Text>
@@ -124,6 +126,16 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
         </TouchableOpacity>
       )}
     </ScrollView>
+    {selected&&!luckSelected&&<View>
+      <Text style={s.sub}>{translate('الكمية')} · {translate('الإجمالي')} {(selected[2]*quantity).toLocaleString()} 💎</Text>
+      <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
+        {giftQuantities.map(count=><TouchableOpacity key={count} accessibilityRole="radio"
+          accessibilityState={{selected:quantity===count}} disabled={pending}
+          onPress={()=>setQuantity(count)} style={[s.tab,quantity===count&&s.active]}>
+          <Text style={[s.sub,quantity===count&&s.activeGlyph]}>{count.toLocaleString()}</Text>
+        </TouchableOpacity>)}
+      </ScrollView>
+    </View>}
     {luckSelected&&<Text style={s.sub}>
       {translate('اختبار المالك برصيد تجريبي')} · {translate('صندوق الجوائز')} {luckTest.fund.toLocaleString()} 💎
       {'\n'}{luckGiftOdds.map(({multiplier,chance})=>'×'+multiplier+' '+chance+'%').join(' · ')}
