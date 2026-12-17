@@ -177,18 +177,18 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
   }
   const showing=dialog==='comments';
   const authorName=stats?.authorName||appText('صاحب المقطع');
-  async function submit(kind,value,callback){
+  async function submit(kind,value,callback,quantity=1){
     if(lock.current)return;
     if(kind==='shortGift'&&!isCurrent){
       setMessage(appText('الفيديو غير متاح'));
       return;
     }
     lock.current=true;setMessage('');
-    if(pending.current?.kind!==kind||pending.current.value!==value||pending.current.clip!==item.id)
-      pending.current={kind,value,clip:item.id,nonce:nonce()};
+    if(pending.current?.kind!==kind||pending.current.value!==value||pending.current.quantity!==quantity||pending.current.clip!==item.id)
+      pending.current={kind,value,quantity,clip:item.id,nonce:nonce()};
     try{
       const key=pending.current.nonce;
-      const result=await api(kind,{nonce:key,...(kind==='shortGift'?{gift:value}:{body:value})});
+      const result=await api(kind,{nonce:key,...(kind==='shortGift'?{gift:value,quantity}:{body:value})});
       pending.current=null;
       if(alive.current)callback(result);
     }catch(e){if(alive.current)setMessage(uiError(e,'تعذّر الإرسال'));}
@@ -256,7 +256,7 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
     {dialog==='gift'&&<RoomGiftSheet visible recipientReady={isCurrent} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
       recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>setDialog('')}
-      onSend={gift=>submit('shortGift',gift[1],()=>{setDialog('');setMessage(appText('تم إرسال الهدية'));})}>
+      onSend={(gift,quantity)=>submit('shortGift',gift[1],()=>{setDialog('');setMessage(appText('تم إرسال الهدية'));},quantity)}>
       <Text style={s.paperLabel}>{message||appText('دعم للمقطع بالماس المشترى. الهدية ما إلها عائد نقدي لصاحب الفيديو.')}</Text>
     </RoomGiftSheet>}
   </View>;
@@ -320,7 +320,7 @@ function useAndroidVideoPaging({list,active,setActive,height,count,locked,onPull
   return {manual,handlers:manual?responder.panHandlers:{}};
 }
 
-export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],onVisitLive,onAuthor,onCommentAuthor=onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onRooms,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,profileFeed,canDeleteAsAppOwner=false,homePending=false,onHomeSettled}){
+export function ShortVideoHome({onOpenMessages,onSearch,onHiddenClip,roomLabels,liveRooms=[],onVisitLive,onAuthor,onCommentAuthor=onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onRooms,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,profileFeed,canDeleteAsAppOwner=false,homePending=false,onHomeSettled}){
   const goLiveLabel=['ar','en'].includes(interfaceLocale())?'Go Live':roomLabels?.startBroadcast||translate('ابدأ البث');
   const fromProfile=!!profileFeed;
   const [homeItems,setItems]=useState(null),[active,setActiveIndex]=useState(0),[height,setHeight]=useState(0),[error,setError]=useState('');
@@ -449,6 +449,10 @@ export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],on
     {fromProfile ? !viewMode && <Pressable accessibilityRole="button" accessibilityLabel={translate('رجوع')}
       onPress={profileFeed.onClose} style={s.back}><Text style={s.backIcon}>‹</Text></Pressable> : (
       <View pointerEvents="box-none" style={[s.header,viewMode&&{display:'none'}]}>
+      {onOpenMessages&&<Pressable accessibilityRole="button" accessibilityLabel={translate('الرسائل')}
+        onPress={()=>onOpenMessages(items[active]?.id)} style={s.goLive}>
+        <Text style={s.liveLabel}>{translate('الرسائل')}</Text>
+      </Pressable>}
       <Pressable accessibilityRole="link" accessibilityLabel={roomLabels.otherAccount}
         onPress={()=>openPiAccount(url=>Linking.openURL(url)).catch(e=>setNotice(uiError(e)))}
         style={({pressed})=>[s.goLive,s.accountPill,pressed&&s.pressed]}>

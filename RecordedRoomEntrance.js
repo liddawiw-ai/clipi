@@ -11,7 +11,7 @@ const lionImage=require('./assets/entrances/blazing-lion-motion.webp');
 const lionSound=require('./assets/entrances/blazing-lion-roar.mp3');
 const source=(id,ext,override)=>origin+(override??recordedEntrancePath(id+ext));
 
-export default function RecordedRoomEntrance({person,host,recording,muted,onDone,onUnavailable,cinema,inRoom}){
+export default function RecordedRoomEntrance({person,host,gift,recording,muted,onDone,onUnavailable,cinema,inRoom}){
   const image=useRef(null),done=useRef(onDone),unavailable=useRef(onUnavailable??onDone);
   const {width,height}=useWindowDimensions();
   const [usePortrait]=useState(()=>Boolean(recording.portraitImage)&&width/height<=4/3);
@@ -68,7 +68,7 @@ export default function RecordedRoomEntrance({person,host,recording,muted,onDone
       source={lion?lionImage:source(recording.id,'.webp',usePortrait?recording.portraitImage:recording.image)}
       style={[StyleSheet.absoluteFillObject,ambient&&styles.ambientSubject,inRoom&&recording.fullScreenStill&&styles.fullScreenImage]}
       onDisplay={()=>setImageReady(true)} onError={()=>unavailable.current(person)}/>
-    {ready&&<EntranceRibbon name={person.name} sku={person.ribbon} avatar={person.ribbonAvatar} role={host?'صاحب الغرفة':null} area={area} timeline={progress}/>}
+    {ready&&<EntranceRibbon gift={gift} name={person.name} sku={person.ribbon} avatar={person.ribbonAvatar} role={host?'صاحب الغرفة':null} area={area} timeline={progress}/>}
   </View>;
 }
 
