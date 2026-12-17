@@ -46,9 +46,11 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       const payment=mobile?'owner-recharge:luxury-phone':'luxury-pi';
       await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)',payment,sender,380000,'luxury-transaction-'+scope).run();
       if(!mobile)await q('INSERT INTO moral_support_activity(uid,nonce,delta) VALUES(?,?,?)',sender,'luxury-interactive',380000).run();
-      for(const [gift,cost] of [['قلب الأسد الذهبي',90000],['أسد كليبي الملتهب',70000],['كورفيت حمراء مشتعلة',60000],['العنقاء الناري',120000]]){
+      const phoenixCost=mobile?90000:120000;
+      for(const [gift,cost] of [['قلب الأسد الذهبي',90000],['أسد كليبي الملتهب',70000],['كورفيت حمراء مشتعلة',60000],['العنقاء الناري',phoenixCost]]){
         const input={gift,cost,recipient:host,nonce:crypto.randomUUID()};
         assert.equal((await act(sender,'paidGift',{...input,cost:cost-1})).status,400);
+        if(gift==='العنقاء الناري')assert.equal((await act(sender,'paidGift',{...input,cost:mobile?120000:90000})).status,400);
         if(mobile){
           assert.equal((await act(sender,'phoneTrialGift',input)).status,400);
           assert.equal((await act(sender,'moralGift',input)).status,403);
@@ -65,7 +67,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
         assert.equal(receipt.status,200);
         assert.deepEqual(await act(sender,'paidGift',input),receipt);
       }
-      assert.equal((await readWallet(q,sender,null,mobile)).diamonds,40000);
+      assert.equal((await readWallet(q,sender,null,mobile)).diamonds,mobile?70000:40000);
       assert.equal((await readWallet(q,sender,null,!mobile)).diamonds,0);
       if(!mobile)assert.equal(await interactiveBalance(q,sender),40000);
     }

@@ -1,4 +1,5 @@
 import {recordedEntranceByRide,recordedEntranceMediaPath} from '../worker/android-entrance-catalog.mjs';
+import {roomEntranceOverlay} from '../room-entrance-overlays.mjs';
 
 const scenes={
  1:['crimson-court','#e65663',true],
@@ -21,7 +22,10 @@ const scenes={
  22:['light-portal','#80d9ff'],
 };
 const carDurations={1:3500,2:4250,9:4000,10:3750,11:4250,12:3750,13:4250,14:4500,15:3250,16:4750};
-export function entranceCinema(ride,{gift=false}={}){
+export function entranceCinema(ride,{gift=false,inRoom=false}={}){
+ const entrance=inRoom&&!gift;
+ const overlay=entrance&&roomEntranceOverlay(ride);
+ if(overlay)return overlay;
  if(ride===17)return {
   film:gift?'/entrance-cinema/golden-ship-fast-wide.mp4':'/entrance-cinema/royal-ship.mp4?v=golden-lion-heart-1',
   portraitFilm:gift?'/entrance-cinema/golden-ship-fast-portrait.mp4':null,
@@ -41,7 +45,11 @@ export function entranceCinema(ride,{gift=false}={}){
   fullScreen:true
  };
  const recorded=recordedEntranceByRide[ride];
- if(recorded?.roomSafe)return {recording:recorded,film:recordedEntranceMediaPath(recorded.id+'.mp4'),duration:recorded.ms,startupMs:recorded.startupMs};
+ if(recorded?.roomSafe)return {
+  recording:entrance&&[24,25].includes(ride)?{...recorded,openRoom:true}:recorded,
+  film:recordedEntranceMediaPath(recorded.id+'.mp4'),
+  duration:recorded.ms,startupMs:recorded.startupMs
+ };
  const scene=scenes[ride];
  if(!scene)return null;
  const [background,accent,road,film,duration]=scene;
