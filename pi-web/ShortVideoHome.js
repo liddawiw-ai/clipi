@@ -174,13 +174,13 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   }
   const showing=dialog==='comments';
   const authorName=stats?.authorName||appText('صاحب المقطع');
-  async function submit(kind,value,callback){
+  async function submit(kind,value,callback,quantity=1){
     if(lock.current || (kind==='shortGift' && confirmedClip!==item.id))return;
     lock.current=true;setMessage('');
-    if(pending.current?.kind!==kind||pending.current.value!==value)pending.current={kind,value,nonce:nonce()};
+    if(pending.current?.kind!==kind||pending.current.value!==value||pending.current.quantity!==quantity)pending.current={kind,value,quantity,nonce:nonce()};
     try{
       const key=pending.current.nonce;
-      const result=await api(kind,{nonce:key,...(kind==='shortGift'?{gift:value}:{body:value})});
+      const result=await api(kind,{nonce:key,...(kind==='shortGift'?{gift:value,quantity}:{body:value})});
       pending.current=null;
       if(alive.current)callback(result);
     }catch(e){if(alive.current)setMessage(uiError(e,'تعذّر الإرسال'));}
@@ -262,13 +262,13 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
     {dialog==='gift'&&<RoomGiftSheet visible recipientReady={confirmedClip===item.id} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
       recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>{setConfirmedClip(null);setDialog('');setViewMode('');}}
-      onSend={gift=>submit('shortGift',gift[1],()=>{setDialog('');setViewMode('');setMessage(appText('تم إرسال الهدية'));})}>
+      onSend={(gift,_moral,quantity)=>submit('shortGift',gift[1],()=>{setDialog('');setViewMode('');setMessage(appText('تم إرسال الهدية'));},quantity)}>
       <Text style={s.label}>{message||appText('دعم للمقطع بالماس المشترى. الهدية ما إلها عائد نقدي لصاحب الفيديو.')}</Text>
     </RoomGiftSheet>}
   </View>;
 }
 
-export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onOpenLive,onOpenMarket,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,profileFeed}){
+export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onOpenLive,onOpenMarket,onOpenMessages,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,profileFeed}){
   const goLiveLabel=['ar','en'].includes(interfaceLocale())?'Go Live':roomLabels?.startBroadcast||translate('ابدأ البث');
   const fromProfile=!!profileFeed;
   const ahead=shortsLookahead();
@@ -377,6 +377,9 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     {fromProfile ? !viewMode && <Pressable accessibilityRole="button" accessibilityLabel={translate('رجوع')}
       onPress={profileFeed.onClose} style={s.back}><Text style={s.backIcon}>‹</Text></Pressable> : (
       <div className="clipi-feed-header" style={viewMode?{visibility:'hidden'}:undefined}>
+      {onOpenMessages&&<button type="button" onClick={()=>onOpenMessages(items[active]?.id)} className="clipi-feed-live">
+        <span aria-hidden="true">✉</span>{translate('الرسائل')}
+      </button>}
       {onOpenMarket&&<MarketShortcut overMedia onClick={()=>onOpenMarket(items[active]?.id)}/>}
       <button type="button" onClick={()=>onOpenLive(items[active]?.id)} className="clipi-feed-live">
         <FeedIcon name="live" size={21}/>{goLiveLabel}

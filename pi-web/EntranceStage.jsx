@@ -43,7 +43,7 @@ export default function EntranceStage(props){
  return <MotionStage {...props} cinema={cinema}/>;
 }
 
-function EntranceStill({scene,inRoom,muted,name,ribbon,avatar,host,onDone}){
+function EntranceStill({scene,inRoom,muted,name,ribbon,avatar,host,gift,onDone}){
   const [started,setStarted]=useState(0);
   const [portrait]=useState(()=>inRoom&&window.matchMedia('(max-aspect-ratio: 4/3)').matches);
   const done=useRef(onDone);
@@ -58,12 +58,12 @@ function EntranceStill({scene,inRoom,muted,name,ribbon,avatar,host,onDone}){
       style={scene.fitAspect?{'--entry-film-aspect':scene.fitAspect}:undefined} src={portrait&&scene.portraitImage?scene.portraitImage:scene.image}
       onLoad={()=>setStarted(performance.now())} onError={()=>done.current?.(false)}/>
     {started>0&&<EntranceSound source={scene.sound} startedAt={started} muted={muted}/>}
-    {started>0&&name&&<EntranceRibbon name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
+    {started>0&&name&&<EntranceRibbon gift={gift} name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
   </div>;
   return inRoom&&!roomSize?createPortal(still,document.body):still;
 }
 
-function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,onDone,inRoom=false}){
+function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,gift,onDone,inRoom=false}){
   const scene=(inRoom&&roomLightScenes[ride])||entranceScenes[ride]||recordedMotion[ride];
   const root=useRef(null),body=useRef(null),bitmap=useRef(null),surface=useRef(null),trail=useRef(null);
   const done=useRef(onDone),silent=useRef(muted);done.current=onDone;silent.current=muted;
@@ -187,7 +187,7 @@ function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,onDo
       <i className="clipi-entry-highlight"/>
     </div>}
     {scene&&started>0&&locked&&!muted&&<button className="clipi-entry-enable" type="button" onClick={unlockEffectsAudio}>{ui('تشغيل الصوت')}</button>}
-    {name&&<EntranceRibbon name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
+    {name&&<EntranceRibbon gift={gift} name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
     {scene&&started>0&&<EntranceSound source={asset(scene.sound)} startedAt={started} muted={muted}/>}
   </div>;
 }

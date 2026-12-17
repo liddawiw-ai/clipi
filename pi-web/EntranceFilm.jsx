@@ -5,7 +5,7 @@ import {boostEntranceVideo,unlockEffectsAudio} from './effect-audio.mjs';
 import {ui} from './interface-language.mjs';
 import {paintEntranceMatte} from './entrance-matte.mjs';
 
-export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,ribbon,avatar,host,onEnd,onFailure,previewPlayer,retry=false}){
+export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,ribbon,avatar,host,gift,onEnd,onFailure,previewPlayer,retry=false}){
  const video=useRef(null),canvas=useRef(null);
  const fullScreenFilm=scene.fullScreen||scene.recording?.fullScreen;
  const fullScreen=inRoom&&Boolean(fullScreenFilm);
@@ -87,7 +87,7 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
    playsInline preload="auto" disablePictureInPicture aria-hidden="true"
    onPlaying={()=>setPlaying(true)} onEnded={()=>finish(true)} onError={()=>finish(false)}/>
   {matte&&<canvas ref={canvas} className="clipi-entry-film clipi-entry-matte is-playing" aria-hidden="true"/>}
-  {name&&<EntranceRibbon name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
+  {name&&<EntranceRibbon gift={gift} name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
   {locked&&playing&&!muted&&<button className="clipi-entry-enable" type="button" onClick={enable}>{ui('تشغيل الصوت')}</button>}
  </div>;
  return fullScreen||ambient||roomMatte?createPortal(entrance,document.body):entrance;

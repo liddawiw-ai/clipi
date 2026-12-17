@@ -1,4 +1,5 @@
 import {luckMultiplier,sendLuckGiftTest,readLuckGiftTest} from './luck-gift-test.mjs';
+import {roomGiftLabel} from '../room-gift-presentation.mjs';
 import worker from './worker.mjs';
 import {invitationInbox} from './broadcast-access.mjs';
 import {reserveBroadcast} from './room-history.mjs';
@@ -67,6 +68,36 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.equal((await readWallet(q,'host')).diamonds,0);
     assert.equal((await readWallet(q,'host')).receivedDiamonds,0);
     assert.equal((await readPhoneGiftEarnings(q,'host',false)).hostUnits,0);
+  });
+  await t.test('a multi-gift sends one receipt with real room names to the recipient and audience',async t=>{
+    const q=await roomStore(db);
+    sql.exec('SAVEPOINT gift_quantity');
+    t.after(()=>sql.exec('ROLLBACK TO gift_quantity; RELEASE gift_quantity'));
+    for(const mobile of [false,true]){
+      const scope=mobile?'phone':'pi',room='batch-room-'+scope;
+      const sender='sender-'+scope,recipient='recipient-'+scope,audience='observer-'+scope;
+      const act=(uid,op,extra)=>call(uid,op,extra,'/room-control',room,recipient,'audio',{mobile,network:'mainnet'});
+      await act(recipient,'join',{name:'اهتمام'});
+      await act(sender,'join',{name:'بشير'});
+      await act(audience,'join',{name:'مشاهد'});
+      const purchase=mobile?'owner-recharge:batch-1':'batch-1';
+      await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)',purchase,sender,100,room).run();
+      const input={gift:'وردة الحب',cost:40,quantity:4,recipient,nonce:crypto.randomUUID()};
+      assert.equal((await act(sender,'paidGift',{...input,quantity:3})).status,400);
+      assert.equal((await act(sender,'paidGift',{...input,cost:10})).status,400);
+      const [a,b]=await Promise.all([act(sender,'paidGift',input),act(sender,'paidGift',input)]);
+      assert.deepEqual(a,b);
+      assert.equal(a.receipt.diamonds,40);
+      assert.equal(a.senderDiamonds,60);
+      assert.equal((await act(sender,'paidGift',{...input,quantity:2,cost:20})).status,409);
+      for(const uid of [recipient,audience]){
+        const [event]= (await act(uid,'poll')).giftEvents;
+        assert.ok(event);
+        assert.deepEqual([event.senderName,event.recipientName,event.quantity],['بشير','اهتمام',4]);
+        assert.equal(roomGiftLabel(event,['🌹',input.gift],uid,key=>key),uid===recipient
+          ?'بشير أهداك 4 × وردة الحب':'قام بشير بإهداء 4 × وردة الحب إلى اهتمام');
+      }
+    }
   });
   await t.test('luxury videos charge the selected paid or interactive wallet once',async t=>{
     const q=await roomStore(db);
@@ -566,7 +597,8 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     const giftTo=recipient=>({recipient,nonce:crypto.randomUUID(),gift:'أسد كليبي الملتهب',cost:70000});
     const early=giftTo(right);
     assert.equal((await act(viewer,'phoneTrialGift',early)).status,200);
-    assert.deepEqual(pushed.at(-1),{sender:viewer,nonce:early.nonce,gift:early.gift,trial:true});
+    assert.deepEqual(pushed.at(-1),{id:pushed.at(-1).id,sender:viewer,nonce:early.nonce,gift:early.gift,
+      recipient:right,senderName:viewer,recipientName:right,total:early.cost,quantity:1,trial:true});
     assert.equal((await act(right,'phoneTrialGift',giftTo(right))).status,409);
     const challenge=(await act(left,'pkInvite',{targetRoom:'trial-pk-right'})).challenge;
     assert.equal((await act(right,'pkAccept',{id:challenge.id})).status,200);

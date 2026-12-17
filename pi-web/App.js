@@ -1,3 +1,4 @@
+import {roomGiftLabel} from '../room-gift-presentation.mjs';
 import {prepareRoomCamera} from './room-camera-preview.mjs';
 import {useCaptureRecovery} from './room-microphone';
 import {keepScreenAwake} from './screen-wake-lock.mjs';
@@ -620,11 +621,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const [effects,setEffects]=useState([]);
   const eventCursor=useRef({});
   const played=useRef(new Set());
-  function showGift(eventKey,gift,moral=false){
+  function showGift(eventKey,gift,moral=false,event){
     if(!gift||played.current.has(eventKey))return;
     played.current.add(eventKey);
     if(played.current.size>256)played.current.delete(played.current.values().next().value);
-    if(!minimized)setEffects(queue=>[...queue,{key:eventKey,gift,moral}]);
+    if(!minimized)setEffects(queue=>[...queue,{key:eventKey,gift,moral,label:event?roomGiftLabel(event,gift,userId,ui):ui(gift[1])}]);
   }
   const fx=effects[0];
   const videoGiftRide=fx?.gift[5];
@@ -632,9 +633,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   giftPacketHandler.current=({from,payload})=>{
     if(from||!payload||payload.length>2048)return;
     try{
-      const {sender,nonce,gift,scope}=JSON.parse(new TextDecoder().decode(payload));
-      if(scope!=='pi'||typeof sender!=='string'||typeof nonce!=='string'||blocked.includes(sender))return;
-      showGift('giftEvents|'+sender+'|'+nonce,roomVideoGiftByName.get(gift)??GIFTS.find(item=>item[1]===gift),false);
+      const event=JSON.parse(new TextDecoder().decode(payload));
+      const {sender,nonce,gift,scope,recipient}=event;
+      if(scope!=='pi'||typeof sender!=='string'||typeof nonce!=='string'||typeof recipient!=='string'||blocked.includes(sender))return;
+      showGift('giftEvents|'+sender+'|'+nonce,roomVideoGiftByName.get(gift)??GIFTS.find(item=>item[1]===gift),false,event);
     }catch{/* Polling continues to deliver confirmed events. */}
   };
   const onGiftPacket=useCallback(packet=>giftPacketHandler.current(packet),[]);
@@ -656,8 +658,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       if(!Array.isArray(events))continue;
       const previous=eventCursor.current[kind];
       for(const event of events){
-        if(previous!==undefined&&event.id>previous)
-          showGift(kind+'|'+event.sender+'|'+event.nonce,roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift),moral);
+        if(previous!==undefined&&event.id>previous&&!blocked.includes(event.sender))
+          showGift(kind+'|'+event.sender+'|'+event.nonce,roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift),moral,event);
       }
       eventCursor.current[kind]=Math.max(previous??0,...events.map(event=>event.id));
     }
@@ -785,7 +787,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     return ()=>clearTimeout(timer);
   },[giftNotice]);
   const luckNonce=useRef(null);
-  async function sendRoomGift(gift,moral){
+  async function sendRoomGift(gift,moral,quantity=1){
     if(giftSending.current)return;
     if(roomClosedRef.current){setGiftIssue(ui("الغرفة مغلقة"));return}
     if(roomLuckGifts.includes(gift)){
@@ -812,19 +814,20 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       return;
     }
     setGiftIssue('');
-    const key=JSON.stringify([room.id,recipientUid,gift[1],moral]);
+    const cost=gift[2]*quantity;
+    const key=JSON.stringify([room.id,recipientUid,gift[1],moral,quantity]);
     if(paidNonce.current?.key!==key)paidNonce.current={key,nonce:crypto.randomUUID()};
     const nonce=paidNonce.current.nonce;
     giftSending.current=true;
     try{
-      const receipt=await membership.act(moral?'moralGift':'paidGift',{recipient:recipientUid,nonce,gift:gift[1],cost:gift[2]});
-      if(receipt?.nonce!==nonce||receipt.recipient!==recipientUid||receipt.diamonds!==gift[2]||receipt.gift!==gift[1]||(receipt.moral===true)!==moral){
+      const receipt=await membership.act(moral?'moralGift':'paidGift',{recipient:recipientUid,nonce,gift:gift[1],cost,quantity});
+      if(receipt?.nonce!==nonce||receipt.recipient!==recipientUid||receipt.diamonds!==cost||receipt.gift!==gift[1]||(receipt.moral===true)!==moral){
         throw Error(ui("تعذّر تأكيد الهدية. أعد المحاولة."));
       }
       paidNonce.current=null;
       setGiftOpen(false);
-      setGiftNotice(ui(moral?"أُرسلت هدية دعم معنوي إلى":"أُضيفت الهدية إلى هدف")+' '+selectedPerson.name+' · '+fmt(receipt.diamonds)+' 💎');
-      showGift((moral?'moralGiftEvents':'giftEvents')+'|'+userId+'|'+nonce,gift,moral);
+      showGift((moral?'moralGiftEvents':'giftEvents')+'|'+userId+'|'+nonce,gift,moral,
+        {senderName:username,recipient:recipientUid,recipientName:selectedPerson.name,quantity});
     }catch(error){
       setGiftIssue(error.message==='Purchased diamonds insufficient or host offline'
         ?ui("الرصيد غير كافٍ أو المستلم غادر الغرفة"):error.message);
@@ -1371,7 +1374,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
         <RoomAction icon="🎁" label={ui("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
-    {videoGiftRide&&!minimized?<RoomEntrance key={'gift:'+fx.key} gift person={{ride:videoGiftRide,name:ui(fx.gift[1])}}
+    {videoGiftRide&&!minimized?<RoomEntrance key={'gift:'+fx.key} gift person={{ride:videoGiftRide,name:fx.label}}
       muted={speakerMuted} onDone={finishGift}/>:fx&&<div className="room-gift-effect" aria-hidden="true">
         <GiftFX key={fx.key} gift={fx.gift} moral={fx.moral} muted={speakerMuted||minimized} onDone={finishGift}/>
       </div>}
@@ -2175,15 +2178,13 @@ export default function App(){
       {id:'home',icon:'⌂',label:ui('الرئيسية')},
       {id:'rooms',icon:'◫',label:ui('الغرف')},
       {id:'create',icon:'+',label:ui('رفع فيديو')},
-      {id:'messages',label:ui('الرسائل')},
+      {id:'myVideos',icon:'▤',label:ui('فيديوهاتي')},
       {id:'profile',icon:'◎',label:ui('حسابي')}
     ];
     const current=page.startsWith('profile')||['accountSettings','accountLanguage','earningsWallet'].includes(page)?'profile':page;
     return <ClipiDock items={items} page={page==='premiumServices'?premiumView.origin:current} onNavigate={destination=>{
       if(destination==='home'||destination==='rooms'){setDiscoveryFilter('all');setRoomSearch('')}
-      if(destination==='messages'){
-        if(pageRef.current!=='messages')openMessages();
-      }else if(destination==='rooms')openBroadcastPage('rooms');
+      if(destination==='rooms')openBroadcastPage('rooms');
       else go(destination==='create'?'uploadShort':destination);
     }}/>;
   }
@@ -2277,7 +2278,7 @@ export default function App(){
     {location.pathname!=='/delete-account'&&<PiAccountGuide locale={locale} inPiBrowser={inPiBrowser}/>}
   </>);
   if(page==='home'&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={finishWelcome}/>;
-  if(page==='home')return <><ShortVideoHome roomLabels={menu} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{
+  if(page==='home')return <><ShortVideoHome onOpenMessages={id=>{if(id)setInitialShort(id);openMessages();}} roomLabels={menu} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{
     setInitialShort(clip);
     if(own || uid===user.uid){go('profile');return;}
     setRoomProfileUid(null);setShortAuthor({uid,name:authorName,avatar:authorAvatar});go('shortAuthor');
@@ -2436,6 +2437,9 @@ export default function App(){
       ...((supervision?.manage||supervision?.supervise)&&shortAuthor.uid!=='clipi:official'?
         [{label:ui('إدارة الحساب'),onPress:()=>go('authorModeration')}]:[])]}/>
     <ProfileCommunity key={'showcase|'+shortAuthor.uid} page="profileShowcase" uid={user.uid} owner={shortAuthor.uid} request={mediaRequest}/>
+    <HubRows items={[{label:ui('الفيديوهات'),onPress:()=>showPage('authorClips')}]}/>
+  </HubScreen>;
+  if(page==='authorClips'&&shortAuthor)return <HubScreen title={shortAuthor.name} action={{label:menu.back,onPress:()=>showPage('shortAuthor')}} dock={nav()}>
     <ProfileShorts playerProps={shortPlayerProps} key={user.uid+'|'+shortAuthor.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} authorUid={shortAuthor.uid} translate={ui}/>
   </HubScreen>;
   if(page==='premiumGift'&&supervision?.manage)return <HubScreen title={ui('إهداء امتياز')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
@@ -2478,7 +2482,7 @@ export default function App(){
         request={mediaRequest} openClips={isOwn?()=>go('profileClips'):back} openUpload={()=>go('uploadShort')}/>
     </HubScreen>;
   }
-  if(page==='profileClips')return <HubScreen title={ui('المقاطع المنشورة')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
+  if(page==='myVideos'||page==='profileClips')return <HubScreen title={ui('فيديوهاتي')} action={{label:menu.back,onPress:()=>go(page==='myVideos'?'home':'profile')}} dock={nav()}>
     <ProfileShorts playerProps={shortPlayerProps} key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} translate={ui}/>
   </HubScreen>;
   if(page==='profilePrivacy'||page==='profileMessageSettings'||page==='accountLanguage'||page==='profileAbout')return <HubScreen

@@ -424,7 +424,8 @@ export async function checkNavigation(browser) {
     );
     await sheet.locator('header button').click();
     const inboxLabel=lang==='ar'?'الرسائل':'Messages';
-    const inbox=dock.getByRole('tab',{name:inboxLabel,exact:true});
+    const inbox=root.getByRole('button',{name:inboxLabel,exact:true});
+    const myVideos=dock.getByRole('tab',{name:lang==='ar'?'فيديوهاتي':'My videos',exact:true});
     const dockBox=await dock.boundingBox();
     assert.ok(dockBox.y+dockBox.height>=height-1);
     assert.equal(await dock.getByRole('tab').count(),5);
@@ -432,13 +433,15 @@ export async function checkNavigation(browser) {
     assert.ok(Math.abs(uploadBox.x+uploadBox.width/2-(dockBox.x+dockBox.width/2))<2);
     const shopLabel=lang==='ar'?'المتجر':'Shop';
     assert.equal(await dock.getByRole('tab',{name:/Shop|Store|المتجر/}).count(),0);
-    assert.equal(await root.getByRole('tab',{name:inboxLabel,exact:true}).count(),1);
-    assert.ok(await inbox.locator('svg path').getAttribute('d'));
+    assert.equal(await root.getByRole('tab',{name:inboxLabel,exact:true}).count(),0);
+    assert.ok(await myVideos.locator('svg path').getAttribute('d'));
+    await myVideos.click();
+    await pageFull('myVideos');
+    await dock.getByRole('tab').first().click();
+    await pageFull('home');
     await inbox.click();
     await pageFull('messages');
     await p.locator('.clipi-direct header').getByText(inboxLabel,{exact:true}).waitFor();
-    assert.equal(await inbox.getAttribute('aria-selected'),'true');
-    await inbox.click();
     await p.locator('.clipi-direct header button').click();
     await pageFull('home');
     for (const [i, name] of [

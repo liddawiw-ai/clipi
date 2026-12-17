@@ -77,6 +77,11 @@ test('video uploads, playback ranges, likes, comments and non-cash gifts',async(
   const owner=await readWallet(q,'owner');assert.equal(owner.earningsUnits,0);assert.equal(owner.collected,0);assert.equal(owner.rewardPi,0);
   assert.equal((await api('viewer','shortGift',{...gift,nonce:crypto.randomUUID(),gift:'كورفيت حمراء مشتعلة'})).status,409);
   assert.equal((await readWallet(q,'viewer')).diamonds,20000);
+  const batch={...clip,nonce:crypto.randomUUID(),gift:'وردة الحب',quantity:4};
+  assert.equal((await api('viewer','shortGift',{...batch,quantity:3})).status,400);
+  for(let n=0;n<2;n++)assert.equal((await api('viewer','shortGift',batch)).status,200);
+  assert.equal((await api('viewer','shortGift',{...batch,quantity:2})).status,409);
+  assert.equal((await readWallet(q,'viewer')).diamonds,19960);
   const remove=(uid,target,storage=bucket)=>deleteShort(q,uid,target,json,storage);
   assert.equal((await remove('viewer',id)).status,403);
   assert.equal((await remove('owner','palace')).status,403);
@@ -93,7 +98,7 @@ test('video uploads, playback ranges, likes, comments and non-cash gifts',async(
   for(const table of ['short_comment','short_comment_meta','short_comment_heart','short_like','short_overlay']){
     assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM '+table).get().n,0);
   }
-  assert.equal((await readWallet(q,'viewer')).diamonds,20000);
+  assert.equal((await readWallet(q,'viewer')).diamonds,19960);
 });
 
 test('three-minute fragmented MP4 may start after timestamp zero', async () => {
