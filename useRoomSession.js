@@ -23,7 +23,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     const user=auth().currentUser;
     const token=await user?.getIdToken();
     const gift=op==='paidGift'||op==='phoneTrialGift';
-    const controller=gift?new AbortController():null;
+    const controller=gift||op==='luckGiftTest'?new AbortController():null;
     const timer=controller&&setTimeout(()=>controller.abort(),15000);
     let response,data;
     try{
@@ -37,6 +37,13 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
         if(op==='poll'&&[403,404].includes(response.status)){current.current.onExit(appText(data.error));return}
       }
       throw Object.assign(Error(appText(data.error)||appText('تعذّر الاتصال بالغرفة')),{status:response.status});
+    }
+    if(op==='luckGiftTest'){
+      if(alive.current&&data.luckTest&&index>lastApplied.current){
+        lastApplied.current=index;
+        setState(previous=>previous&&{...previous,luckTest:data.luckTest});
+      }
+      return data.receipt;
     }
     const diamonds=trialGifts&&data.trialGifts!==true&&data.receipt?.trial!==true?null:data.senderDiamonds??data.supportBalance;
     if(alive.current&&index>lastBalanceResponse.current&&Number.isSafeInteger(diamonds)){
