@@ -138,7 +138,7 @@ function AnimatedRoomEntrance({person,host,muted,onDone,cinema,gift}){
             {translateY:interpolate(poses.map(p=>p[1]*height-anchorY))},
             {rotate:interpolate(poses.map(p=>(p[3]+tilt)+'deg'))},{scale:interpolate(poses.map(p=>p[2]))}]}]}/>
       </>}
-      <EntranceRibbon gift={gift} name={person.name} sku={person.ribbon} avatar={person.ribbonAvatar} role={host?'صاحب الغرفة':null} area={area} timeline={timeline}/>
+      {!gift&&<EntranceRibbon name={person.name} sku={person.ribbon} avatar={person.ribbonAvatar} role={host?'صاحب الغرفة':null} area={area} timeline={timeline}/>}
     </>}
   </View>;
 }

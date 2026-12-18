@@ -68,7 +68,7 @@ export default function RecordedRoomEntrance({person,host,gift,recording,muted,o
       source={lion?lionImage:source(recording.id,'.webp',usePortrait?recording.portraitImage:recording.image)}
       style={[StyleSheet.absoluteFillObject,ambient&&styles.ambientSubject,inRoom&&recording.fullScreenStill&&styles.fullScreenImage]}
       onDisplay={()=>setImageReady(true)} onError={()=>unavailable.current(person)}/>
-    {ready&&<EntranceRibbon gift={gift} name={person.name} sku={person.ribbon} avatar={person.ribbonAvatar} role={host?'صاحب الغرفة':null} area={area} timeline={progress}/>}
+    {ready&&!gift&&<EntranceRibbon name={person.name} sku={person.ribbon} avatar={person.ribbonAvatar} role={host?'صاحب الغرفة':null} area={area} timeline={progress}/>}
   </View>;
 }
 
