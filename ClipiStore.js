@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Image,Modal,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
-import {shopArtwork,shopBundle,shopItems,shopByCategory,shopOwns,shopTabs} from './shop-catalog.mjs';
+import {animatedShopFramePath,isAnimatedShopFrame,shopArtwork,shopBundle,shopItems,shopByCategory,shopFrameInventory,shopOwns,shopTabs} from './shop-catalog.mjs';
 import {premiumItems,limitedOffer} from './premium-catalog.mjs';
 import {recordedEntrances,recordedEntranceByRide,recordedEntrancePath} from './android-entrance-catalog.mjs';
 import {entranceScenes,entranceAsset} from './entrance-scenes.mjs';
@@ -24,7 +24,7 @@ function Button({label,onPress,selected,disabled,dark=false}){
   <Text style={[styles.label,dark&&styles.darkText]}>{label}</Text>
  </Pressable>;
 }
-export default function ClipiStore({request,other,avatar,name,onChange}) {
+export default function ClipiStore({request,other,avatar,name,onChange,ownedFramesOnly=false}) {
  const [tab,setTab]=useState('frames'),[state,setState]=useState(null),[selected,select]=useState(null);
  const [playing,play]=useState(false),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const lock=useRef(false);
@@ -45,7 +45,7 @@ export default function ClipiStore({request,other,avatar,name,onChange}) {
   finally{lock.current=false;setBusy(false);}
  }
  function itemArt(item){
-  const url=assetFor(item.sku,item.art);
+  const url=isAnimatedShopFrame(item.sku)?animatedShopFramePath(item.sku,true):assetFor(item.sku,item.art);
   return url?<Image accessible={false} source={{uri:origin+url}}
    style={styles.art} resizeMode={item.category==='entrances'&&item.art?'cover':'contain'}/>:
    <RoyalFrame id={item.sku} size={90} animate={false}/>;
@@ -61,24 +61,27 @@ export default function ClipiStore({request,other,avatar,name,onChange}) {
    </Pressable>
    {(tab!=='ribbons'||inBundle)&&<Text style={styles.label}>{ui(item.label)}</Text>}
    {!inBundle&&<Button dark label={shopOwns(state,item.sku,premiumItems,limitedOffer)
-    ?ui('مملوكة'):ui('شراء')+' · '+priceLabel(item.diamonds)}
+    ||ownedFramesOnly?ui('مملوكة'):ui('شراء')+' · '+priceLabel(item.diamonds)}
     onPress={()=>{setNotice('');select(item);play(false)}}/>}
   </View>;
  }
- const cards=shopByCategory(tab).sort((a,b)=>a.diamonds-b.diamonds);
+ const cards=ownedFramesOnly?shopFrameInventory(premiumItems)
+   .filter(item=>shopOwns({...state,ownerAccess:false},item.sku,premiumItems,limitedOffer)):
+   shopByCategory(tab).sort((a,b)=>a.diamonds-b.diamonds);
  const owned=selected&&shopOwns(state,selected.sku,premiumItems,limitedOffer);
  const equipped=selected&&Object.values(state?.appearance||{}).includes(selected.sku);
  const close=()=>{if(!busy){select(null);play(false);}};
  return <View style={styles.root}>
-  <View accessibilityLabel={ui('متجر كليبي')} style={styles.tabs}>
+  {!ownedFramesOnly&&<View accessibilityLabel={ui('متجر كليبي')} style={styles.tabs}>
    {shopTabs.map(([key,label])=><View key={key} style={styles.tab}>
     <Button label={ui(label)} selected={tab===key} onPress={()=>{setTab(key);setNotice('')}}/>
    </View>)}
-  </View>
+  </View>}
   <Text accessibilityRole="header" style={styles.heading}>{ui(shopTabs.find(([key])=>key===tab)[1])}</Text>
   {tab==='other'?other:<View style={styles.grid}>
    {tab==='bundle'?shopBundle.items.map(([sku,label,art])=>card({...shopItems[sku],label,art},true)):cards.map(item=>card(item))}
   </View>}
+  {ownedFramesOnly&&state&&!cards.length&&<Text style={styles.label}>{ui('ما عندك مقتنيات في هذا القسم بعد.')}</Text>}
   {!selected&&!!notice&&<Text accessibilityRole="alert" style={styles.label}>{notice}</Text>}
   <Modal transparent visible={Boolean(selected)} onRequestClose={close} animationType="fade">
    {selected&&<View style={styles.shade}><ScrollView style={styles.modal} contentContainerStyle={styles.content}>

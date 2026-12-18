@@ -3313,6 +3313,7 @@ export default function App(){
       {label:appText(page==='inventory'?'المتجر':'حقيبتي'),onPress:()=>go(page==='inventory'?'store':'inventory')},
       {label:appText('معاينة المقتنيات ومؤثرات الدخول'),onPress:()=>go('royalPreviews')},
     ]}/>
+    {page==='inventory'&&<ClipiStore key={user.uid+'|owned-frames'} ownedFramesOnly request={mediaRequest} avatar={avatar} name={name||user.displayName}/>}
     <ClipiCollection key={user.uid+'|'+page} initialTab={page==='premiumNumbers'?'numbers':undefined} inventoryOnly={page==='inventory'} copy={{store:"المتجر",frame:"إطارات",ride:"مؤثرات الدخول",numbers:"أرقام مميزة",owned:"مقتنياتي",buy:"شراء",equip:"تفعيل",remove:"إزالة",retry:"إعادة تحميل الأرقام",translate:appText}}
       goods={GOODS} identity={visibleNumber} inventory={inventory} equipped={equipped} error={numberError}
       onCustomNumber={Platform.OS==='android'?(op,number,days,cost)=>numbers(op,number,days,cost,user.uid):undefined}
