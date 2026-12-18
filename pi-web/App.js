@@ -2515,7 +2515,6 @@ export default function App(){
       }}/>}/>
     <ProfileCommunity key={'showcase|'+user.uid} page="profileShowcase" uid={user.uid} owner={user.uid} request={mediaRequest}/>
     <HubRows items={[
-      {label:ui('الرسائل'),onPress:()=>openMessages()},
       ...(user.uid.startsWith('pi:')?[{label:ui('بيع وشراء محلي ودولي'),onPress:()=>openMarket()}]:[]),
       {label:ui('مؤثرات الدخول'),onPress:()=>go('royalPreviews')},
       {label:ui('أرقام مميزة'),onPress:()=>go('premiumNumbers')},
@@ -2523,6 +2522,7 @@ export default function App(){
     ]}/>
     <ClipiProfileMenu key={user.uid} uid={user.uid} onNavigate={destination=>{
       if(destination==='profileFriends')setPeopleList('friends');
+      else if(destination==='messages')openMessages();
       else if(destination==='vipBenefits')openPremium('vip');
       else if(destination==='premium')openPremium();
       else if(destination==='profileFamily')go('family');
