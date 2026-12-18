@@ -88,7 +88,7 @@ export default function ClipiStore({uid,name,avatar,other,initialTab='frames',ow
  const cards=(ownedOnly&&tab==='frames'?shopFrameInventory(premiumItems):shopByCategory(tab))
   .filter(item=>!ownedOnly||owns(item.sku))
   .sort((a,b)=>priceFor(a)-priceFor(b));
- const tabs=ownedOnly?shopTabs.filter(([key])=>key!=='other'&&key!=='bundle'):shopTabs;
+ const tabs=ownedOnly?shopTabs.filter(([key])=>['frames','cars','entrances','ribbons'].includes(key)):shopTabs;
  const equipped=selected&&Object.values(state?.appearance||{}).includes(selected.sku);
  return <section className="clipi-shop" dir="rtl">
   <nav className="clipi-shop-tabs" aria-label={ui(ownedOnly?'الحقيبة':'متجر كليبي')}>
