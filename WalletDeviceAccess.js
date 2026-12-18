@@ -1,3 +1,4 @@
+import SecretInput from './SecretInput';
 import React,{useEffect,useRef,useState} from 'react';
 import {Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {requireOptionalNativeModule} from 'expo-modules-core';
@@ -157,8 +158,8 @@ export default function WalletDeviceAccess({uid,manage,grant,onUnlock,onBack}){
   {mode!=='recover'&&<>
    {status&&!status.bound&&<>
     <Text style={s.label}>{ui('اختر وسيلة فتح المحفظة على جهازك المعتمد.')}</Text>{kinds}
-    {status.pinConfigured&&<TextInput placeholderTextColor={theme.secondary} value={pin} onChangeText={text=>setPin(digitInput(text))} keyboardType="number-pad" maxLength={6}
-      secureTextEntry placeholder={ui('الرقم السري الحالي')} accessibilityLabel={ui('الرقم السري الحالي')} style={s.input}/>}
+    {status.pinConfigured&&<SecretInput placeholderTextColor={theme.secondary} value={pin} onChangeText={text=>setPin(digitInput(text))} keyboardType="number-pad" maxLength={6}
+      placeholder={ui('الرقم السري الحالي')} accessibilityLabel={ui('الرقم السري الحالي')} style={s.input}/>}
    </>}
    <Action label="فتح المحفظة" disabled={busy||!!(status&&!status.bound&&status.pinConfigured&&pin.length!==6)} onPress={unlock}/>
    <Action label="استرداد المحفظة" disabled={busy} onPress={openRecovery}/>

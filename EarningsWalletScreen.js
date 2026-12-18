@@ -1,3 +1,4 @@
+import SecretInput from './SecretInput';
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
 import React,{useCallback,useEffect,useState,useRef} from 'react';
@@ -340,9 +341,9 @@ export default function EarningsWalletScreen({request,playStore=false,onBack}){
   </View>
   {!android&&data&&<View style={S.panel}>
    <Text style={S.heading}>{appText("🔐 الرقم السري للمحفظة")}</Text>
-   {data?.pinConfigured&&<><Text style={S.label}>{appText("الرقم السري الحالي للمحفظة")}</Text><TextInput accessibilityLabel={appText("الرقم السري الحالي للمحفظة")} placeholderTextColor={theme.secondary} style={S.input} secureTextEntry keyboardType="number-pad" maxLength={6} value={oldPin} onChangeText={setOldPin} placeholder={appText("الرقم السري الحالي للمحفظة")}/></>}
+   {data?.pinConfigured&&<><Text style={S.label}>{appText("الرقم السري الحالي للمحفظة")}</Text><SecretInput accessibilityLabel={appText("الرقم السري الحالي للمحفظة")} placeholderTextColor={theme.secondary} style={S.input} keyboardType="number-pad" maxLength={6} value={oldPin} onChangeText={setOldPin} placeholder={appText("الرقم السري الحالي للمحفظة")}/></>}
    <Text style={S.label}>{appText("رقم سري جديد للمحفظة من 6 أرقام")}</Text>
-   <TextInput accessibilityLabel={appText("رقم سري جديد للمحفظة من 6 أرقام")} placeholderTextColor={theme.secondary} style={S.input} secureTextEntry keyboardType="number-pad" maxLength={6} value={pin} onChangeText={setPin} placeholder={appText("رقم سري جديد للمحفظة من 6 أرقام")}/>
+   <SecretInput accessibilityLabel={appText("رقم سري جديد للمحفظة من 6 أرقام")} placeholderTextColor={theme.secondary} style={S.input} keyboardType="number-pad" maxLength={6} value={pin} onChangeText={setPin} placeholder={appText("رقم سري جديد للمحفظة من 6 أرقام")}/>
    {btn(data?.pinConfigured?'تغيير الرقم السري':'إنشاء الرقم السري',savePin)}
    <Text style={S.label}>{appText("يستخدم السحب النقاط المتاحة في محفظة الأرباح.")}</Text>
   </View>}

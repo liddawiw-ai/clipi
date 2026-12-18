@@ -1,5 +1,6 @@
+import SecretInput from './SecretInput';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {AppState,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
+import {AppState,Pressable,StyleSheet,Text,View} from 'react-native';
 import {requireOptionalNativeModule} from 'expo-modules-core';
 import {ui} from './interface-language.mjs';
 import {createWalletKey,walletErrorMessage} from './WalletDeviceAccess';
@@ -18,8 +19,8 @@ function Action({label,onPress,disabled,selected}) {
 function PinField({label,value,onChange,busy}) {
  return <View style={s.field}>
   <Text style={s.text}>{ui(label)}</Text>
-  <TextInput accessibilityLabel={ui(label)} placeholder={ui(label)} placeholderTextColor={theme.secondary}
-   keyboardType="number-pad" secureTextEntry autoCorrect={false} editable={!busy} maxLength={6}
+  <SecretInput accessibilityLabel={ui(label)} placeholder={ui(label)} placeholderTextColor={theme.secondary}
+   keyboardType="number-pad" autoCorrect={false} editable={!busy} maxLength={6}
    value={value} onChangeText={x=>onChange(digits(x))} style={s.input}/>
  </View>;
 }
