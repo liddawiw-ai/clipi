@@ -5,9 +5,9 @@ import {premiumSchema,premiumAccount,premiumAppearance} from './premium.mjs';
 import {appOwnerSchema} from './app-owners.mjs';
 import {roomStore} from './room-controls.mjs';
 import {diamondBalance} from './diamond-wallet.mjs';
-import {shopBundle,shopBundleItems,shopItems} from '../pi-web/shop-catalog.mjs';
+import {shopBundle,shopBundleItems,shopItems,shopByCategory,formerShopBundleId} from '../pi-web/shop-catalog.mjs';
 import {piNumberSchema} from './pi-number-store.mjs';
-import {premiumItems,royalFrames,limitedOffer} from '../pi-web/premium-catalog.mjs';
+import {premiumItems,royalFrames,limitedOffer,formerLimitedOfferId} from '../pi-web/premium-catalog.mjs';
 
 for(const network of ['Pi Testnet','Pi Network']){
   test('Pi premium receipts, ownership, retries and expiry — '+network,async t=>{
@@ -64,20 +64,21 @@ for(const network of ['Pi Testnet','Pi Network']){
       assert.equal(premiumItems[sku].slot,'frame');
       assert.equal((await state()).data.prices[sku],price*1000000);
       assert.equal((await invoke('premiumEquip',{sku})).status,403);
-      assert.equal((await invoke('premiumQuote',{sku,price:1})).status,409);
+      assert.equal((await invoke('premiumQuote',{sku,price:1})).status,400);
     }
     assert.equal((await invoke('premiumQuote',{sku:'vip',price:100_000_000})).status,409);
     assert.equal((await invoke('premiumEquip',{sku:'jade'})).status,200);
     assert.equal((await premiumAppearance(q,'pi:customer')).frame,'jade');
     db.exec("UPDATE premium_order SET granted=unixepoch()-604801");
     assert.equal((await premiumAppearance(q,'pi:customer')).frame,'');
-    const cancelled=(await invoke('premiumQuote',{sku:'jade',price:250000})).data;
+    assert.equal((await invoke('premiumQuote',{sku:'jade',price:250000})).status,400);
+    const cancelled=(await invoke('premiumQuote',{sku:'clipi-frame-pink-diamond',price:20000000})).data;
     const unpaid=()=>({developer_approved:false,developer_completed:false,transaction_verified:false});
-    dto={...dto,identifier:'jadeReceipt',amount:.25,metadata:{kind:'premium_service',order:cancelled.id,sku:'jade'},status:unpaid(),transaction:null};
+    dto={...dto,identifier:'jadeReceipt',amount:20,metadata:{kind:'premium_service',order:cancelled.id,sku:'clipi-frame-pink-diamond'},status:unpaid(),transaction:null};
     const jade={paymentId:'jadeReceipt',accessToken:'test'};
     await invoke('premiumApprove',jade);dto.status.user_cancelled=true;
     assert.equal((await invoke('premiumRestore',jade)).data.cancelled,true);
-    const next=(await invoke('premiumQuote',{sku:'jade',price:250000})).data;
+    const next=(await invoke('premiumQuote',{sku:'clipi-frame-pink-diamond',price:20000000})).data;
     assert.notEqual(next.id,cancelled.id);assert.equal((await state()).data.owned.length,0);
 
     assert.equal((await invoke('premiumPrice',{sku:'red-flame-corvette',price:5000000},'pi:owner')).status,200);
@@ -107,7 +108,7 @@ for(const network of ['Pi Testnet','Pi Network']){
     assert.equal((await invoke('premiumRestore',nextCar)).data.completed,true);
     assert.equal((await state()).data.owned[0].sku,'red-flame-corvette');
 
-    const frameSku='golden-phoenix';
+    const frameSku='clipi-frame-golden-scroll';
     const frameOrder=(await invoke('premiumQuote',{sku:frameSku,price:20000000})).data;
     const frameRequest={paymentId:'phoenixReceipt',accessToken:'test'};
     txid='f'.repeat(64);
@@ -189,12 +190,12 @@ test('Limited charges the approved price, expires after seven days, and has owne
   assert.equal(db.prepare('SELECT count(*) AS count FROM premium_gift').get().count,1);
   assert.equal(db.prepare('SELECT expires-created AS duration FROM premium_gift').get().duration,604800);
   assert.deepEqual((await invoke(recipient,'premiumState')).data.owned,[]);
-  assert.equal((await invoke(recipient,'premiumEquip',{sku:'naval-crown'})).status,200);
+  assert.equal((await invoke(recipient,'premiumEquip',{sku:'clipi-frame-winged-lion'})).status,200);
   assert.equal((await invoke(recipient,'premiumEquip',{sku:'royal-ocean-liner'})).status,200);
-  assert.equal((await premiumAppearance(q,recipient)).frame,'naval-crown');
+  assert.equal((await premiumAppearance(q,recipient)).frame,'clipi-frame-winged-lion');
   db.exec('UPDATE premium_gift SET expires=unixepoch()');
   assert.deepEqual(await premiumAppearance(q,recipient),{vip:false,frame:'',entrance:''});
-  assert.equal((await invoke(recipient,'premiumEquip',{sku:'naval-crown'})).status,403);
+  assert.equal((await invoke(recipient,'premiumEquip',{sku:'clipi-frame-winged-lion'})).status,403);
 
   assert.equal((await invoke(recipient,'premiumQuote',{sku:'naval-crown',price:1})).status,400);
   assert.equal((await invoke(recipient,'premiumQuote',{sku,price:99000000})).status,409);
@@ -216,12 +217,16 @@ test('Limited charges the approved price, expires after seven days, and has owne
   assert.equal((await invoke(recipient,'premiumComplete',{paymentId,accessToken,txid})).data.completed,true);
   assert.equal((await invoke(recipient,'premiumComplete',{paymentId,accessToken,txid})).data.completed,true);
   assert.equal(db.prepare('SELECT e.expires-o.granted AS duration FROM premium_order_expiry e JOIN premium_order o ON o.id=e.order_id').get().duration,604800);
+  assert.equal((await premiumAppearance(q,recipient)).frame,'clipi-frame-winged-lion');
+  await q("INSERT INTO premium_gift VALUES(?, ?, ?, ?, unixepoch(), unixepoch()+86400)",'former-offer',owner,recipient,formerLimitedOfferId).run();
+  assert.equal((await invoke(recipient,'premiumEquip',{sku:'naval-crown'})).status,200);
   assert.equal((await premiumAppearance(q,recipient)).frame,'naval-crown');
+  await q("DELETE FROM premium_gift WHERE id='former-offer'").run();
   db.exec('UPDATE premium_order_expiry SET expires=unixepoch()');
   assert.deepEqual(await premiumAppearance(q,recipient),{vip:false,frame:'',entrance:''});
   assert.equal((await invoke(owner,'premiumEnableOwnerAccess')).status,200);
-  assert.equal((await invoke(owner,'premiumEquip',{sku:'naval-crown'})).status,200);
-  assert.equal((await premiumAppearance(q,owner,env.CLIPI_OWNER_UID)).frame,'naval-crown');
+  assert.equal((await invoke(owner,'premiumEquip',{sku:'clipi-frame-winged-lion'})).status,200);
+  assert.equal((await premiumAppearance(q,owner,env.CLIPI_OWNER_UID)).frame,'clipi-frame-winged-lion');
 });
 
 test('phone store purchase debits once and unlocks the selected ribbon',async t=>{
@@ -253,6 +258,9 @@ test('the 100 Pi bundle grants the current items and rejects retired car entranc
   assert.ok(Object.values(shopItems).every(item=>item.pi>=5_000_000&&item.pi<=30_000_000&&item.diamonds>=200&&item.diamonds<=5000));
   assert.equal(new Set(shopBundleItems).size,7);
   assert.ok(shopBundleItems.includes('red-flame-corvette'));
+  assert.equal(shopByCategory('frames').length,12);
+  assert.ok(shopByCategory('frames').every(({sku})=>sku.startsWith('clipi-frame-')));
+  assert.equal((await call('premiumQuote',{sku:formerShopBundleId,price:100_000_000})).status,400);
   assert.equal((await call('premiumQuote',{sku:'midnight-car',price:12_000_000})).status,400);
   const order=(await call('premiumQuote',{sku:shopBundle.id,price:100_000_000})).data;
   assert.ok(order.id);
@@ -266,4 +274,7 @@ test('the 100 Pi bundle grants the current items and rejects retired car entranc
   for(const sku of shopBundleItems)assert.equal((await call('premiumEquip',{sku})).status,200);
   assert.equal((await call('premiumEquip',{sku:'naval-crown'})).status,403);
   assert.equal((await call('premiumEquip',{sku:'midnight-car'})).status,403);
+  assert.equal((await call('premiumEquip',{sku:'golden-phoenix'})).status,403);
+  await q("INSERT INTO premium_gift VALUES(?, ?, ?, ?, unixepoch(), NULL)",'former-bundle','pi:owner',uid,formerShopBundleId).run();
+  assert.equal((await call('premiumEquip',{sku:'golden-phoenix'})).status,200);
 });

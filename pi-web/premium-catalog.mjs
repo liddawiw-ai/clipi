@@ -1,5 +1,5 @@
 import {isRetiredCarEntrance} from './entranceStyles.mjs';
-import {shopNewPremium,shopItems} from './shop-catalog.mjs';
+import {isAnimatedShopFrame,shopNewPremium,shopItems,isRetiredShopFrame} from './shop-catalog.mjs';
 // Proposed prices are integer millionths of Pi, never diamond balances.
 // The Worker quotes and verifies each available purchase.
 export const serviceCatalog=Object.freeze([
@@ -35,20 +35,21 @@ export const premiumItems = Object.freeze({
   'naval-crown': {slot:'frame',label:'إطار التاج البحري',limitedOnly:true}
 });
 
-export const royalFrames=Object.freeze(Object.keys(premiumItems).filter(id=>premiumItems[id].slot==='frame'&&!premiumItems[id].includedInVip));
+export const royalFrames=Object.freeze(Object.keys(premiumItems).filter(id=>premiumItems[id].slot==='frame'&&(!premiumItems[id].includedInVip||isAnimatedShopFrame(id))));
 export const hasRoyalFrame=id=>premiumItems[id]?.slot==='frame';
 
 export const limitedOffer=Object.freeze({
-  id:'royal-limited',label:'المجموعة الملكية المحدودة',price:100000000,days:7,
-  items:['naval-crown','royal-ocean-liner']
+  id:'royal-limited-v2',label:'المجموعة الملكية المحدودة',price:100000000,days:7,
+  items:['clipi-frame-winged-lion','royal-ocean-liner']
 });
-export const premiumItemDays=sku=>sku==='vip'||sku===limitedOffer.id||[
+export const formerLimitedOfferId='royal-limited';
+export const premiumItemDays=sku=>sku==='vip'||sku===limitedOffer.id||sku===formerLimitedOfferId||[
   'ember-dragon-frame','golden-phoenix','cherry-supercar','imperial-limousine','royal-ocean-liner','naval-crown'
 ].includes(sku)?7:null;
 export const vipTiers=Object.freeze([
-  {id:'vip1',label:'VIP 1',groups:[['emerald-crown','silver-sapphire','crown','jade'],['ember-dragon']]},
-  {id:'vip2',label:'VIP 2',groups:[['ember-dragon-frame','golden-phoenix'],['ember-dragon']]},
-  {id:'vip3',label:'VIP 3',groups:[['golden-phoenix','ember-dragon-frame'],['ember-dragon','royal-ocean-liner']]},
+  {id:'vip1',label:'VIP 1',groups:[['clipi-frame-ruby-crown','clipi-frame-silver-ring','clipi-frame-bronze-ring','clipi-frame-laurel'],['ember-dragon']]},
+  {id:'vip2',label:'VIP 2',groups:[['clipi-frame-emerald-dragon','clipi-frame-golden-scroll'],['ember-dragon']]},
+  {id:'vip3',label:'VIP 3',groups:[['clipi-frame-imperial','clipi-frame-winged-crown'],['ember-dragon','royal-ocean-liner']]},
   {id:'limited',label:'محدودة',groups:limitedOffer.items.map(sku=>[sku])}
 ]);
-export const giftablePremium=['vip',limitedOffer.id,...Object.keys(premiumItems).filter(sku=>!isRetiredCarEntrance(premiumItems[sku].ride))];
+export const giftablePremium=['vip',limitedOffer.id,...Object.keys(premiumItems).filter(sku=>!isRetiredShopFrame(sku)&&!isRetiredCarEntrance(premiumItems[sku].ride))];

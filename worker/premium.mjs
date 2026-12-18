@@ -1,8 +1,8 @@
 import {isRetiredCarEntrance} from '../pi-web/entranceStyles.mjs';
 import {diamondBalance,shopOrderSchema} from './diamond-wallet.mjs';
-import {shopItems,shopNewPremium,shopBundle,shopBundleItems} from '../pi-web/shop-catalog.mjs';
+import {formerShopBundleId,isRetiredShopFrame,shopItems,shopNewPremium,shopBundle,shopBundleIncludes,vipShopFrame} from '../pi-web/shop-catalog.mjs';
 import {recordedEntrances} from './android-entrance-catalog.mjs';
-import {serviceCatalog,premiumItems as sharedPremiumItems,premiumItemDays,limitedOffer} from '../pi-web/premium-catalog.mjs';
+import {serviceCatalog,premiumItems as sharedPremiumItems,premiumItemDays,limitedOffer,formerLimitedOfferId} from '../pi-web/premium-catalog.mjs';
 import {appOwnerSql,isAppOwner} from './app-owners.mjs';
 import {linkedPi,linkStore} from './pi-account-link.mjs';
 import {profileByPublicNumber} from './pi-number-store.mjs';
@@ -10,7 +10,7 @@ import {profileByPublicNumber} from './pi-number-store.mjs';
 const premiumItems={...sharedPremiumItems,...recordedEntrances,...shopNewPremium};
 const vip=serviceCatalog.find(p=>p.id==='vip');
 const week=vip.days*86400;
-const rentalSkus=[limitedOffer.id,...Object.keys(premiumItems)]
+const rentalSkus=[formerLimitedOfferId,...Object.keys(premiumItems)]
   .filter(sku=>premiumItemDays(sku)).map(sku=>"'"+sku+"'").join(',');
 const defaultPrices=Object.fromEntries(Object.entries(premiumItems)
   .filter(([,item])=>item.price!=null).map(([sku,item])=>[sku,item.price]));
@@ -30,6 +30,9 @@ export const premiumSchema=[
   `CREATE TRIGGER IF NOT EXISTS premium_set_expiry AFTER UPDATE OF granted ON premium_order
     WHEN OLD.granted IS NULL AND NEW.granted IS NOT NULL AND NEW.sku IN (${rentalSkus})
     BEGIN INSERT OR IGNORE INTO premium_order_expiry(order_id,expires) VALUES(NEW.id,NEW.granted+${week}); END`,
+  `CREATE TRIGGER IF NOT EXISTS premium_new_limited_expiry AFTER UPDATE OF granted ON premium_order
+    WHEN OLD.granted IS NULL AND NEW.granted IS NOT NULL AND NEW.sku='${limitedOffer.id}'
+    BEGIN INSERT OR IGNORE INTO premium_order_expiry(order_id,expires) VALUES(NEW.id,NEW.granted+${week}); END`,
   'CREATE TABLE IF NOT EXISTS premium_gift(id TEXT PRIMARY KEY, sender TEXT NOT NULL, recipient TEXT NOT NULL, sku TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER)',
   'CREATE INDEX IF NOT EXISTS premium_gift_recipient ON premium_gift(recipient)',
   'CREATE TABLE IF NOT EXISTS premium_owner_access(uid TEXT PRIMARY KEY NOT NULL)',
@@ -38,10 +41,13 @@ export const premiumSchema=[
 ];
 const activeSql=`granted IS NOT NULL AND (sku<>'vip' OR granted+${week}>unixepoch())
   AND NOT EXISTS(SELECT 1 FROM premium_order_expiry e WHERE e.order_id=premium_order.id AND e.expires<=unixepoch())`;
-function validSku(sku){return sku==='vip'||sku===limitedOffer.id||sku===shopBundle.id||Object.hasOwn(premiumItems,sku)}
+function validSku(sku){return sku==='vip'||sku===limitedOffer.id||sku===shopBundle.id||sku===formerShopBundleId||sku===formerLimitedOfferId||Object.hasOwn(premiumItems,sku)}
 function canUse(sku,access,ownerAccess){
   if(isRetiredCarEntrance(premiumItems[sku]?.ride))return false;
-  return ownerAccess||access.has(sku)||(access.has(shopBundle.id)&&shopBundleItems.includes(sku))||(access.has(limitedOffer.id)&&limitedOffer.items.includes(sku))||
+  return ownerAccess||access.has(sku)||shopBundleIncludes(shopBundle.id,sku)&&access.has(shopBundle.id)||
+    shopBundleIncludes(formerShopBundleId,sku)&&access.has(formerShopBundleId)||
+    (access.has(limitedOffer.id)&&limitedOffer.items.includes(sku))||
+    (access.has(formerLimitedOfferId)&&['naval-crown','royal-ocean-liner'].includes(sku))||
     (access.has('vip')&&premiumItems[sku]?.includedInVip);
 }
 async function activeBenefits(q,uid){
@@ -65,13 +71,13 @@ function hasNoTransaction(payment){
 }
 
 function appearanceFor(looks,access,ownerAccess){
-  const vip=ownerAccess||access.has('vip')||access.has(limitedOffer.id);
+  const vip=ownerAccess||access.has('vip')||access.has(limitedOffer.id)||access.has(formerLimitedOfferId);
   function selected(slot,fallback){
     const item=looks.find(look=>look.slot===slot)?.sku;
     return item===''?'':item&&canUse(item,access,ownerAccess)?item:vip?fallback:'';
   }
   const ribbon=selected('ribbon','');
-  return {vip,frame:selected('frame','crown'),entrance:selected('entrance','ember-dragon'),...(ribbon?{ribbon}:{})};
+  return {vip,frame:selected('frame',vipShopFrame),entrance:selected('entrance','ember-dragon'),...(ribbon?{ribbon}:{})};
 }
 export async function premiumAppearance(q,uid,configuredOwnerUid,piOwnerAccess=false){
   const [{access},looks,ownerAccess]=await Promise.all([
@@ -130,7 +136,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
   }
   if(op==='premiumPhoneBuy'){
     if(!mobile)return json({error:'غير مصرح'},403);
-    const item=Object.hasOwn(shopItems,sku)?shopItems[sku]:null;
+    const item=Object.hasOwn(shopItems,sku)&&!isRetiredShopFrame(sku)?shopItems[sku]:null;
     if(!item||input.price!==item.diamonds)return json({error:'تغيّر السعر. حدّث العرض.'},409);
     // The purchase records both the entitlement and its debit in one statement.
     await q(`INSERT INTO premium_phone_purchase(uid,sku,cost,purchased)
@@ -186,7 +192,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
   if(!env.PI_NETWORK_API_KEY)return json({error:'الدفع غير متاح حالياً.'},503);
   if(op==='premiumQuote'){
     if(mobile)return json({error:'غير مصرح'},403);
-    if(!validSku(sku)||isRetiredCarEntrance(premiumItems[sku]?.ride)||premiumItems[sku]?.limitedOnly)return json({error:'طلب غير صالح'},400);
+    if(!validSku(sku)||isRetiredShopFrame(sku)||sku===formerShopBundleId||sku===formerLimitedOfferId||isRetiredCarEntrance(premiumItems[sku]?.ride)||premiumItems[sku]?.limitedOnly)return json({error:'طلب غير صالح'},400);
     const price=await priceFor(sku);
     if(!price||price!==input.price)return json({error:'تغيّر السعر. حدّث العرض.'},409);
     const id=crypto.randomUUID();

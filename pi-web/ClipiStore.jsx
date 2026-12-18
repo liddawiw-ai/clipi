@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {flushSync} from 'react-dom';
-import {shopArtwork,shopBundle,shopItems,shopByCategory,shopOwns,shopTabs,shopNewPremium} from './shop-catalog.mjs';
+import {animatedShopFramePath,isAnimatedShopFrame,shopArtwork,shopBundle,shopItems,shopByCategory,shopFrameInventory,shopOwns,shopTabs,shopNewPremium} from './shop-catalog.mjs';
 import {limitedOffer,premiumItems} from './premium-catalog.mjs';
 import RoyalFrame from './RoyalFrame';
 import {recordedEntrances,recordedEntranceByRide,recordedEntranceMediaPath} from '../worker/android-entrance-catalog.mjs';
@@ -58,10 +58,11 @@ export default function ClipiStore({uid,name,avatar,other,initialTab='frames',ow
   previewPlayer.current?.();
  }
  function choose(sku,label,art,start=false){
-  const open=()=>{setNotice('');setDraft('');select({...shopItems[sku],label,art});play(start);};
+  const open=()=>{setNotice('');setDraft('');select({...shopItems[sku],category:premiumItems[sku]?.slot==='frame'?'frames':shopItems[sku]?.category,label,art});play(start);};
   if(start)startPreview(open);else open();
  }
  function visual(sku,art){
+  if(isAnimatedShopFrame(sku))return <img src={animatedShopFramePath(sku,true)} alt="" loading="lazy"/>;
   const url=artFor(sku,art);
   return url?<img src={url} alt="" loading="lazy"/>:<RoyalFrame id={sku} className="clipi-shop-frame">👤</RoyalFrame>;
  }
@@ -84,7 +85,7 @@ export default function ClipiStore({uid,name,avatar,other,initialTab='frames',ow
    </>}
   </article>;
  }
- const cards=shopByCategory(tab)
+ const cards=(ownedOnly&&tab==='frames'?shopFrameInventory(premiumItems):shopByCategory(tab))
   .filter(item=>!ownedOnly||owns(item.sku))
   .sort((a,b)=>priceFor(a)-priceFor(b));
  const tabs=ownedOnly?shopTabs.filter(([key])=>key!=='other'&&key!=='bundle'):shopTabs;
@@ -114,7 +115,7 @@ export default function ClipiStore({uid,name,avatar,other,initialTab='frames',ow
    <div className="clipi-shop-preview">
     {playing&&(rideFor(selected.sku)||selected.category==='ribbons')?<EntranceStage key={selected.sku} ride={rideFor(selected.sku)||0}
       previewPlayer={previewPlayer} name={selected.category==='ribbons'?name||ui('مستخدم كليبي'):undefined} ribbon={selected.category==='ribbons'?selected.sku:null} avatar={avatar}
-      onDone={()=>play(false)}/>:visual(selected.sku,selected.art)}
+      onDone={()=>play(false)}/>:selected.category==='frames'?<RoyalFrame id={selected.sku} className="royal-frame-preview">{avatar?.startsWith('data:image/')?<img src={avatar} alt=""/>:avatar||'👤'}</RoyalFrame>:visual(selected.sku,selected.art)}
    </div>
    {(rideFor(selected.sku)||selected.category==='ribbons')&&!playing&&<button onClick={()=>startPreview(()=>play(true))}>{ui('تشغيل المؤثر')}</button>}
    {!ownedOnly&&!owns(selected.sku)&&<button type="button" disabled={busy||!state?.enabled} onClick={()=>buy(selected.sku,selected.label,priceFor(selected))}>

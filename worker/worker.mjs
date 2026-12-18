@@ -6,6 +6,7 @@ import {serveEntranceFilm} from './entrance-film.mjs';
 import {shortStreamPlayback} from './short-stream.mjs';
 import {recordedEntrances,recordedEntrancePath} from './android-entrance-catalog.mjs';
 import {recordedRoomGiftIds} from '../room-video-gifts.mjs';
+import {animatedShopFrameAsset} from '../pi-web/shop-catalog.mjs';
 import {phoneProfileCommunity} from './phone-profile-community.mjs';
 import {boundedRequestText,RequestBodyTooLarge} from './http-safety.mjs';
 import {dailyLoginReward,interactiveBalance,moralSupportBalance} from './moral-support.mjs';
@@ -160,7 +161,8 @@ export default {
     }
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/store-art\/[a-z0-9-]+\.webp$/.test(path))
       return env.CLIPI_APP.fetch(request);
-    if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/royal-frames\/(emerald-crown|silver-sapphire|ember-dragon-frame|golden-phoenix|naval-crown)(-still)?\.webp$/.test(path))
+    if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&(animatedShopFrameAsset(path)||
+      /^\/royal-frames\/(emerald-crown|silver-sapphire|ember-dragon-frame|golden-phoenix|naval-crown)(-still)?\.webp$/.test(path)))
       return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&/^\/premium-art\/(ember-dragon|midnight-car)\.(mp4|jpg)$/.test(path))
       return env.CLIPI_APP.fetch(request);
