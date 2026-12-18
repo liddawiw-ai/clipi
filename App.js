@@ -3298,12 +3298,10 @@ export default function App(){
     <ClipiStore key={user.uid} request={mediaRequest} avatar={avatar} name={name||user.displayName} onChange={onFollowChange}
       other={<HubRows items={[{label:appText('حقيبتي'),onPress:()=>go('inventory')},{label:appText('خدمات كليبي'),onPress:()=>go('premiumBenefits')}]}/>}/>
   </HubScreen>;
-  if(['vipBenefits','premiumBenefits'].includes(page)){
-    const vip=page==='vipBenefits',catalogOnly=page==='royalPreviews';
-    const title=appText(catalogOnly?'معاينة المقتنيات ومؤثرات الدخول':vip?'العضوية الملكية':'خدمات كليبي');
-    return layout(title,<PremiumBenefits key={user.uid+'|'+page} request={mediaRequest} name={name||user.displayName}
-      avatar={avatar} locale={locale} vip={vip} catalogOnly={catalogOnly} onAppearanceChange={onFollowChange}/>,back);
-  }
+  if(page==='vipBenefits')return layout(appText('VIP'),null,back);
+  if(page==='premiumBenefits')return layout(appText('خدمات كليبي'),<PremiumBenefits key={user.uid+'|'+page}
+    request={mediaRequest} name={name||user.displayName} avatar={avatar} locale={locale}
+    onAppearanceChange={onFollowChange}/>,back);
   if(page==='store')return <HubScreen title={appText('متجر كليبي')} action={{label:appText('رجوع'),onPress:back}} dock={nav()}>
     <ClipiStore key={user.uid} request={mediaRequest} avatar={avatar} name={name||user.displayName} onChange={onFollowChange}
       other={<HubRows items={[{label:appText('حقيبتي'),onPress:()=>go('inventory')},{label:appText('أرقام مميزة'),onPress:()=>go('premiumNumbers')},{label:appText('خدمات كليبي'),onPress:()=>go('premiumBenefits')}]}/>}/>
