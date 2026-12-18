@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Modal,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {getDocumentAsync} from 'expo-document-picker';
 import * as FS from 'expo-file-system';
@@ -145,7 +145,8 @@ function Soundtrack({source,startedAt,volume,video}){
     hook.audioMixingMode='mixWithOthers';
     hook.loop=true;
   });
-  useEffect(()=>{
+  // Clear the native subscription before useVideoPlayer releases this soundtrack.
+  useLayoutEffect(()=>{
     function sync(){
       if(!player.duration)return;
       const elapsed=startedAt?Math.max(0,Date.now()/1000-startedAt):(video?.current?.currentTime||0);

@@ -269,7 +269,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
       </Pressable>}
       
       {!!message&&!dialog&&<Text accessibilityLiveRegion="polite" style={s.label}>{appText(message)}</Text>}</View>
-    {!isPhotoPost&&!playbackUnavailable&&<ShortSeekBar key={playbackSource+':'+playbackAttempt}
+    {!isPhotoPost&&isCurrent&&playable&&!playbackUnavailable&&<ShortSeekBar key={playbackSource+':'+playbackAttempt}
       playerRef={playerRef} label={translate('التنقل داخل الفيديو')}/>}
     {dialog==='more'&&<VideoSettings closeLabel={translate('إغلاق')} onClose={()=>setDialog('')} actions={[
       ...(canDelete?[{label:deleteLabel,onPress:openDelete,destructive:true}]:[]),

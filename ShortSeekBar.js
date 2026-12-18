@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useRef,useState} from 'react';
+import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {PanResponder,StyleSheet,Text,View} from 'react-native';
 
 function clock(seconds){
@@ -15,7 +15,8 @@ export default function ShortSeekBar({playerRef,label}){
   const latest=useRef(null);
   latest.current={duration,position};
 
-  useEffect(()=>{
+  // Detach the seek controls before expo-video releases the player in passive cleanup.
+  useLayoutEffect(()=>{
     const player=playerRef.current;
     if(!player)return;
     player.timeUpdateEventInterval=.2;
@@ -28,7 +29,12 @@ export default function ShortSeekBar({playerRef,label}){
     const status=player.addListener('statusChange',()=>sync());
     const loaded=player.addListener('sourceLoad',()=>sync());
     const tick=player.addListener('timeUpdate',({currentTime})=>sync(currentTime));
-    return ()=>{status.remove();loaded.remove();tick.remove();};
+    return ()=>{
+      status.remove();
+      loaded.remove();
+      tick.remove();
+      player.timeUpdateEventInterval=0;
+    };
   },[playerRef]);
 
   function seek(time){
