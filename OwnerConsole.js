@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useState} from 'react';
 import {Alert,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
+import OwnerLayoutEditor from './OwnerLayoutEditor';
 import {OwnerGiftForm} from './GiftCatalog';
 import {theme} from './ClipiTheme';
 
@@ -70,6 +71,7 @@ function ReleaseBuilds({request,t}){
 export default function OwnerConsole({request,translate:t,links}){
   const [target,setTarget]=useState('both');
   const [editing,setEditing]=useState(false);
+  const [layout,setLayout]=useState(null);
   const [data,setData]=useState(null);
   const [error,setError]=useState('');
   const [loading,setLoading]=useState(true);
@@ -114,10 +116,16 @@ export default function OwnerConsole({request,translate:t,links}){
     ]);
   }
 
+  if(layout)return <OwnerLayoutEditor kind={layout} request={request} translate={t} onClose={()=>setLayout(null)}/>;
   if(editing)return <OwnerGiftForm translate={t} onCancel={()=>setEditing(false)}
     onCreated={()=>{setEditing(false);void reload();}}/>;
 
   return <View style={styles.container}>
+    <Text accessibilityRole="header" style={styles.title}>{t('ترتيب الواجهة')}</Text>
+    <View style={styles.row}>
+      <Action label={t('ترتيب أزرار الملف الشخصي')} onPress={()=>setLayout('profile')}/>
+      <Action label={t('ترتيب الهدايا')} onPress={()=>setLayout('gifts')}/>
+    </View>
     <Text accessibilityRole="header" style={styles.title}>{t('إدارة الهدايا')}</Text>
     <Action label={t('إضافة هدية جديدة')} onPress={()=>setEditing(true)} disabled={busy||!data}/>
     <Text style={styles.text}>{t('اختر النسخة التي تريد إخفاء الهدية فيها أو إظهارها')}</Text>
