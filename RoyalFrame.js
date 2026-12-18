@@ -1,4 +1,4 @@
-import {shopFrameArtwork} from './shop-catalog.mjs';
+import {animatedShopFramePath,isAnimatedShopFrame,shopFrameArtwork,shopFramePortrait} from './shop-catalog.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {AccessibilityInfo,Animated,Easing,StyleSheet,View} from 'react-native';
 import {Image} from 'expo-image';
@@ -21,6 +21,7 @@ export default function RoyalFrame({id,size,children,animate=true}){
   useEffect(()=>{setFailed(false);setReady(false);},[id,animate,reduced]);
 
   const artwork=royalFrames.includes(id),shop=shopFrameArtwork(id);
+  const movingFrame=isAnimatedShopFrame(id);
   const orbit=useRef(new Animated.Value(0)).current;
   useEffect(()=>{
     if(!animate||reduced||!artwork||failed)return;
@@ -32,13 +33,13 @@ export default function RoyalFrame({id,size,children,animate=true}){
   const still=!animate||reduced||failed;
   const tone=id==='frame-silver'?'#D8F7FF':id==='royal-violet'?'#DEAEFF':green.has(id)?'#77F4BE':aqua.has(id)?'#AADFFF':id==='ember-dragon-frame'?'#FFA67D':'#FBD47B';
   return <View collapsable={false} testID={ready&&!failed?'royal-frame-ready-'+id:undefined} style={{width:size,height:size,position:'relative'}}>
-    <View style={[s.portrait,id==='frame-silver'&&s.silver,id==='royal-violet'&&s.violet,{borderColor:tone,borderWidth:artwork&&!failed?0:2}]}>
+    <View style={[s.portrait,id==='frame-silver'&&s.silver,id==='royal-violet'&&s.violet,shopFramePortrait(id),{borderColor:tone,borderWidth:artwork&&!failed?0:2}]}>
       {children}
     </View>
     {artwork&&<Image accessible={false} pointerEvents="none" style={StyleSheet.absoluteFillObject}
-      source={{uri:shop?'https://clipi-mainnet.liddawiw.workers.dev'+shop:origin+id+(still?'-still':'')+'.webp'}} contentFit="contain" autoplay={!still}
+      source={{uri:movingFrame?'https://clipi-mainnet.liddawiw.workers.dev'+animatedShopFramePath(id,still):shop?'https://clipi-mainnet.liddawiw.workers.dev'+shop:origin+id+(still?'-still':'')+'.webp'}} contentFit="contain" autoplay={!still}
       cachePolicy="disk" onLoad={()=>setReady(true)} onError={()=>setFailed(true)}/>}
-    {artwork&&ready&&!still&&<Animated.View pointerEvents="none" style={[s.orbit,{
+    {artwork&&ready&&!still&&!movingFrame&&<Animated.View pointerEvents="none" style={[s.orbit,{
       transform:[{rotate:orbit.interpolate({inputRange:[0,1],outputRange:['0deg','360deg']})}]
     }]}>
       <View style={[s.glint,{top:'11%',left:'82%',width:size*.075,height:size*.075,backgroundColor:tone}]}/>
