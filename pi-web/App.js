@@ -1,3 +1,4 @@
+import OwnerConsole from './OwnerConsole';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
 import {roomChatRows,roomGiftLabel} from '../room-gift-presentation.mjs';
@@ -2427,6 +2428,11 @@ export default function App(){
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
     </>}/>
   </HubScreen>;
+  if(page==='ownerConsole'&&supervision?.manage===true)return <HubScreen title={ui('لوحة تحكم المالك')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
+    <OwnerConsole key={user.uid} request={mediaRequest} translate={ui} links={[
+      ['إدارة الحسابات','accountModeration'],['الإشراف والبلاغات','supervisors'],['مؤثرات الدخول','royalPreviews'],['VIP','vipBenefits'],['الحقيبة','inventory'],['الغرف','rooms'],
+    ].map(([label,page])=>[label,()=>go(page)])}/>
+  </HubScreen>;
   if(page==='gifts')return layout(ui("الهدايا"),<><Text style={S.muted}>{ui("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><GiftCatalogPanel baseGifts={roomVideoGifts} translate={ui}>{gifts=><View style={S.giftGrid}>{gifts.map(g=><View key={g[3]} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{ui(g[1])}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View>}</GiftCatalogPanel><Btn title={ui("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
   if(page==='marketplace'&&user.uid.startsWith('pi:'))return <HubScreen title={ui('سوق كليبي')}
     action={{label:visitingRoomMarket?ui('العودة للغرفة'):menu.back,onPress:closeMarket}} dock={nav()}>
@@ -2541,6 +2547,7 @@ export default function App(){
       else if(destination==='rooms')openBroadcastPage('rooms');
       else go(destination);
     }} adminItems={[
+      ...(supervision?.manage===true?[{label:ui('لوحة تحكم المالك'),onPress:()=>go('ownerConsole')}]:[]),
       ...(supervision?.manage||supervision?.supervise?[{label:ui(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف')+(supervision.unread?' · '+supervision.unread:''),onPress:()=>go('supervisors')}]:[]),
       ...(supervision?.manage?[{label:ui('إهداء امتياز'),onPress:()=>go('premiumGift')}]:[]),
     ]}/>

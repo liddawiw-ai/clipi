@@ -1,0 +1,116 @@
+name: Clipi owner build
+run-name: Clipi ${{ inputs.target }} build ${{ inputs.request_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [pi, apk, play]
+        required: true
+      request_id:
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: clipi-owner-build-${{ inputs.target }}
+  cancel-in-progress: false
+jobs:
+  pi:
+    if: inputs.target == 'pi' && startsWith(github.ref, 'refs/heads/release/owner-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --prefix pi-web --no-audit --no-fund
+      - run: node --test worker/*.test.mjs
+      - run: node build.mjs
+        working-directory: pi-web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Clipi-Pi-${{ github.run_number }}
+          path: pi-web/dist/
+          if-no-files-found: error
+  android:
+    if: (inputs.target == 'apk' || inputs.target == 'play') && startsWith(github.ref, 'refs/heads/release/owner-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    environment: clipi-owner-${{ inputs.target }}
+    env:
+      CLIPI_DISTRIBUTION: ${{ inputs.target == 'play' && 'store' || 'internal' }}
+      EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN: ${{ secrets.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN || vars.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:ci
+      - run: node scripts/build-android-filters.mjs
+      - name: Assign the next version code
+        env:
+          VERSION_BASE: ${{ vars.CLIPI_ANDROID_VERSION_BASE }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION_BASE" =~ ^[1-9][0-9]{0,8}$ ]]
+          version_code=$((VERSION_BASE + GITHUB_RUN_NUMBER))
+          [[ "$version_code" -gt 73 && "$version_code" -lt 2100000000 ]]
+          echo "CLIPI_OWNER_BUILD_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+      - run: npx expo prebuild --platform android --no-install
+        env:
+          CI: '1'
+      - name: Build Android package
+        run: ./gradlew --no-daemon ${{ inputs.target == 'play' && ':app:bundleRelease' || ':app:assembleRelease' }}
+        working-directory: android
+      - name: Sign and verify the package
+        shell: bash
+        env:
+          TARGET: ${{ inputs.target }}
+          KEYSTORE_BASE64: ${{ secrets.CLIPI_ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.CLIPI_ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.CLIPI_ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ vars.CLIPI_ANDROID_KEY_ALIAS }}
+          CERT_SHA256: ${{ vars.CLIPI_ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?}" "${STORE_PASSWORD:?}" "${KEY_PASSWORD:?}" "${KEY_ALIAS:?}" "${CERT_SHA256:?}"
+          umask 077
+          keystore=$(mktemp)
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          expected=$(printf '%s' "$CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          actual=$(keytool -J-Duser.language=en -list -v -keystore "$keystore" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" | awk -F'SHA256: ' '/SHA256: /{print $2; exit}' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          test "$actual" = "$expected"
+          mkdir release
+          if [[ "$TARGET" == play ]]; then
+            out="release/Clipi-Play-$CLIPI_OWNER_BUILD_VERSION_CODE.aab"
+            cp android/app/build/outputs/bundle/release/app-release.aab "$out"
+            zip -q -d "$out" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' || [[ $? == 12 ]]
+            jarsigner -keystore "$keystore" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD "$out" "$KEY_ALIAS"
+            jarsigner -verify "$out"
+          else
+            out="release/Clipi-Android-$CLIPI_OWNER_BUILD_VERSION_CODE.apk"
+            apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+            "$apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$out" android/app/build/outputs/apk/release/app-release.apk
+            "$apksigner" verify --print-certs "$out" | grep -Fi "certificate SHA-256 digest: $expected"
+          fi
+          sha256sum "$out" > "$out.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Clipi-${{ inputs.target }}-${{ github.run_number }}
+          path: release/
+          if-no-files-found: error
+

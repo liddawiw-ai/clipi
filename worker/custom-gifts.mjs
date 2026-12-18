@@ -20,6 +20,48 @@ builtInNames.add(nameKey(dreamShipGift.name));
 const priceColumn=mobile=>mobile?'phone_price':'pi_price';
 const dreamShipPrice=mobile=>mobile?dreamShipGift.phonePrice:dreamShipGift.piPrice;
 
+export const customGiftVisibilitySchema=[
+  `CREATE TABLE IF NOT EXISTS custom_gift_visibility(
+    revision INTEGER PRIMARY KEY, gift_id TEXT NOT NULL,
+    target TEXT NOT NULL CHECK(target IN ('pi','phone','both')),
+    hidden INTEGER NOT NULL CHECK(hidden IN (0,1)), owner TEXT NOT NULL, changed_at INTEGER NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS custom_gift_visibility_current ON custom_gift_visibility(gift_id,revision DESC)'
+];
+
+const giftHiddenSql=(id,mobile)=>`COALESCE((SELECT hidden FROM custom_gift_visibility
+  WHERE gift_id=${id} AND target IN ('both','${mobile?'phone':'pi'}') ORDER BY revision DESC LIMIT 1),0)`;
+
+async function ownerGiftCatalog(q){
+  const {results:gifts}=await q(`WITH catalog(id,name,category,piPrice,phonePrice) AS (
+    SELECT id,name,category,pi_price,phone_price FROM custom_gift
+    UNION ALL SELECT ?,?,?,?,?
+  ) SELECT c.*, ${giftHiddenSql('c.id',false)} AS piHidden, ${giftHiddenSql('c.id',true)} AS phoneHidden
+    FROM catalog c ORDER BY c.category,c.name`,
+    dreamShipGift.id,dreamShipGift.name,dreamShipGift.category,dreamShipGift.piPrice,dreamShipGift.phonePrice).all();
+  const {results:history}=await q(`SELECT v.revision,COALESCE(g.name,?) AS name,v.target,
+    v.hidden,v.changed_at AS changedAt FROM custom_gift_visibility v
+    LEFT JOIN custom_gift g ON g.id=v.gift_id ORDER BY v.revision DESC LIMIT 20`,dreamShipGift.name).all();
+  return {gifts,history};
+}
+
+export async function manageCustomGift(q,uid,owner,input,json){
+  if(!await isAppOwner(q,uid,owner))return json({error:'هذا الإجراء متاح لمالك التطبيق فقط'},403);
+  if(input.op==='ownerGiftCatalog')return json(await ownerGiftCatalog(q));
+  const {id,target,hidden}=input;
+  if(typeof id!=='string'||id.length>36||!['pi','phone','both'].includes(target)||typeof hidden!=='boolean')
+    return json({error:'اختيار الهدية أو النسخة غير صالح'},400);
+  const gift=id===dreamShipGift.id?dreamShipGift:
+    await q('SELECT pi_price AS piPrice,phone_price AS phonePrice FROM custom_gift WHERE id=?',id).first();
+  if(!gift||(target==='pi'&&gift.piPrice==null)||(target==='phone'&&gift.phonePrice==null))
+    return json({error:'الهدية غير متاحة في النسخة المختارة'},404);
+  const result=await q(`INSERT INTO custom_gift_visibility(gift_id,target,hidden,owner,changed_at)
+    SELECT ?,?,?,?,? WHERE ${appOwnerSql('?')}`,id,target,Number(hidden),uid,Date.now(),uid,owner??null,uid).run();
+  if(result.meta.changes!==1)return json({error:'هذا الإجراء متاح لمالك التطبيق فقط'},403);
+  return json(await ownerGiftCatalog(q));
+}
+
+
 export function customGiftTile({id,name,category,price,mime,path='/custom-gift-media/'+id}){
   return [id===dreamShipGift.id?'🚢':'🎁',name,price,id,category,null,mime.startsWith('image/')?path:null,{path,mime}];
 }
@@ -27,15 +69,21 @@ export function customGiftTile({id,name,category,price,mime,path='/custom-gift-m
 export async function customGiftCatalog(q,mobile){
   const price=priceColumn(mobile);
   const {results}=await q(`SELECT id,name,category,${price} AS price,mime
-    FROM custom_gift WHERE ${price} IS NOT NULL ORDER BY rowid DESC LIMIT ?`,maxGifts).all();
-  return [...results.map(customGiftTile),customGiftTile({...dreamShipGift,price:dreamShipPrice(mobile)})];
+    FROM custom_gift WHERE ${price} IS NOT NULL AND NOT ${giftHiddenSql('custom_gift.id',mobile)} ORDER BY rowid DESC LIMIT ?`,maxGifts).all();
+  const catalog=results.map(customGiftTile);
+  const dreamShip=await q(`SELECT ${giftHiddenSql('?',mobile)} AS hidden`,dreamShipGift.id).first();
+  if(!dreamShip?.hidden)catalog.push(customGiftTile({...dreamShipGift,price:dreamShipPrice(mobile)}));
+  return catalog;
 }
 
 export async function giftUnitCost(q,name,mobile){
-  if(name===dreamShipGift.name)return dreamShipPrice(mobile);
+  if(name===dreamShipGift.name){
+    const state=await q(`SELECT ${giftHiddenSql('?',mobile)} AS hidden`,dreamShipGift.id).first();
+    return state?.hidden?undefined:dreamShipPrice(mobile);
+  }
   const builtIn=roomVideoGiftCost(name,mobile);
   if(builtIn!==undefined||typeof name!=='string'||name.length>50)return builtIn;
-  return (await q(`SELECT ${priceColumn(mobile)} AS price FROM custom_gift WHERE name=?`,name).first())?.price??undefined;
+  return (await q(`SELECT ${priceColumn(mobile)} AS price FROM custom_gift WHERE name=? AND NOT ${giftHiddenSql('custom_gift.id',mobile)}`,name).first())?.price??undefined;
 }
 
 export function customGiftEventSql(gift,mobile){
@@ -103,3 +151,4 @@ export async function serveCustomGift(q,media,request,id,json){
   if(!media||!await q('SELECT 1 FROM custom_gift WHERE id=?',id).first())return json({error:'الهدية غير متاحة'},404);
   return mediaStub(media,id).fetch(internal,{method:request.method,headers:request.headers});
 }
+

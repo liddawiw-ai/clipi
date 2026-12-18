@@ -31,8 +31,9 @@ import {rechargeAgentDetailsSchema,rechargeAgentSchema} from './recharge-agents.
 import {shortSchema} from './short-videos.mjs';
 import {walletSchema,diamondBalance,walletScope,giftWalletScope,diamondSpendScopeMigrations} from './diamond-wallet.mjs';
 import {roomVideoGiftCost} from '../room-video-gifts.mjs';
-import {customGiftEventSql,customGiftSchema,customGiftTile,giftUnitCost} from './custom-gifts.mjs';
+import {customGiftEventSql,customGiftSchema,customGiftVisibilitySchema,customGiftTile,giftUnitCost} from './custom-gifts.mjs';
 import {giftQuantities} from '../room-gift-presentation.mjs';
+import {ownerReleaseSchema} from './owner-releases.mjs';
 import {luckGiftTestSchema,readLuckGiftTest,sendLuckGiftTest} from './luck-gift-test.mjs';
 import {phoneGiftEarningsSchema,phoneGiftEarning} from './phone-gift-earnings.mjs';
 import {phoneTrialBalance,phoneTrialGift,phoneTrialSchema} from './phone-trial-wallet.mjs';
@@ -62,6 +63,8 @@ const audioOps=['audioMode','audioJoin','audioLeave','audioStart','audioMove','a
 const publicNumbersSchema='CREATE TABLE IF NOT EXISTS public_numbers(number TEXT PRIMARY KEY,uid TEXT NOT NULL,cost INTEGER NOT NULL)';
 const tables = [
   customGiftSchema,
+  ...customGiftVisibilitySchema,
+  ...ownerReleaseSchema,
   luckGiftTestSchema,
   ...directMessageSchema,
   ...premiumSchema,
@@ -764,3 +767,4 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const music=mobile&&['audio','video'].includes(type)?await q('SELECT id,started FROM room_music WHERE room=?',room).first():null;
   return json({...(appOwnerAccess&&!official?{luckTest:await readLuckGiftTest(q,user,walletScope(mobile))}:{}),music:music??null,platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,...(trialGifts?{trialGifts:true}:{}),...(paidWallet?{paidSupportBalance:paidWallet.diamonds,paidGiftEvents:paidEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),...(moralBalance===null?{}:{moralBalance}),...(moralEvents?{moralGiftEvents:moralEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse().map(event=>giftEventWithQuantity(event,mobile)),chat:history.results.reverse()});
 }
+
