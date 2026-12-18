@@ -61,7 +61,7 @@ import {normalizeRoomNumber,AccountPhoto, AccountHub, ClipiDock, HubRows, HubScr
 import {ui, setInterfaceLanguage} from './interface-language.mjs';
 import {LanguageDropdown} from './LanguagePicker';
 import {languages, readLocale, saveLocale} from './languages.mjs';
-import {choosePhoto,shortProfile} from './photo';
+import {choosePhoto} from './photo';
 import {Image} from 'react-native';
 import {useRoomSession} from './useRoomSession';
 import {copyRoomInvitation,roomInvitationId,roomInvitationUrl,shareRoomInvitation} from './room-invitations.mjs';
@@ -1563,9 +1563,8 @@ export default function App(){
   const pickingPhoto=useRef(false);
   const [emojiDraft,setEmojiDraft]=useState(null);
   const photoRevision=useRef(0);
-  async function saveAccountPhoto(account,photo,label){
+  async function saveAccountPhoto(account,photo,label,thumbnail=photo){
     const displayName=(label||account.displayName||ui("مستخدم")).trim()||ui("مستخدم");
-    const {avatar:thumbnail}=await shortProfile({name:displayName,avatar:photo});
     if(auth().currentUser?.uid!==account.uid)return;
     const result=await mediaRequest('/account-number',{op:'profilePhotoSave',name:displayName,avatar:photo,thumbnail});
     if(!result.saved)throw Error(ui('تعذّر حفظ صورة الحساب'));
@@ -1581,8 +1580,8 @@ export default function App(){
     if(!account||pickingPhoto.current)return;
     pickingPhoto.current=true;
     try{
-      const photo=await choosePhoto(420);
-      if(photo)await saveAccountPhoto(account,photo,name);
+      const image=await choosePhoto(420,{withThumbnail:true});
+      if(image)await saveAccountPhoto(account,image.avatar,name,image.thumbnail);
     }catch(error){
       if(auth().currentUser?.uid===account.uid)Alert.alert(ui("الصورة"),uiError(error));
     }finally{pickingPhoto.current=false}

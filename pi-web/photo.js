@@ -1,6 +1,6 @@
 import {ui} from './interface-language.mjs';
 
-export async function choosePhoto(max){
+export async function choosePhoto(max,{withThumbnail=false}={}){
   const picker=document.createElement('input');
   picker.type='file';
   picker.accept='image/*';
@@ -46,7 +46,18 @@ export async function choosePhoto(max){
     ctx.drawImage(img,0,0,canvas.width,canvas.height);
     const data=canvas.toDataURL('image/jpeg',0.68);
     if(!data.startsWith('data:image/jpeg;base64,')||data.length>620000)throw Error(ui("اختر صورة أصغر"));
-    return data;
+    if(!withThumbnail)return data;
+    if(data.length<=36000)return {avatar:data,thumbnail:data};
+
+    const preview=document.createElement('canvas');
+    const ratio=72/Math.max(canvas.width,canvas.height);
+    preview.width=Math.max(1,Math.round(canvas.width*ratio));
+    preview.height=Math.max(1,Math.round(canvas.height*ratio));
+    preview.getContext('2d').drawImage(canvas,0,0,preview.width,preview.height);
+    const thumbnail=preview.toDataURL('image/jpeg',0.65);
+    if(!thumbnail.startsWith('data:image/jpeg;base64,')||thumbnail.length>36000)
+      throw Error(ui("تعذّر حفظ صورة الحساب"));
+    return {avatar:data,thumbnail};
   }finally{URL.revokeObjectURL(url)}
 }
 
