@@ -68,9 +68,15 @@ assert(backend.includes("secrets:['TREMENDOUS_API_KEY',WALLET_DEVICE_KEY]") && b
 assert(!source.includes("'الطاووس الملكي',30000,'peacock'"),'Unrequested peacock gift must be removed');
 const tray=fs.readFileSync('RoomControls.js','utf8');
 assert(tray.includes('gifts.filter(')&&tray.includes('setCategory(item)'),'Gift categories missing');
-assert(source.includes('const GIFTS='),'Gift catalog missing');
-assert(source.includes('مركبة فضائية')&&source.includes('رولز رويس الماسية')&&source.includes('وردة حمراء'),'Reference-inspired gift groups missing');
-assert(tray.includes('Boolean(selected && !pending)'), 'Gift selection must enable the send action');
+const currentGifts=fs.readFileSync('room-video-gifts.mjs','utf8');
+assert(!source.includes('const GIFTS=')&&!source.includes('GIFTS.find('),'Retired gift list must not load in the app');
+assert(currentGifts.includes("'هدايا صغيرة'")&&currentGifts.includes("'فاخر'")&&
+  currentGifts.includes("'هدايا الحظ'")&&source.includes('roomVideoGiftByName.get(event.gift)'),
+  'Current gift groups and playback catalog must remain available');
+assert(source.includes('membership.state?.luckTest?roomGiftsWithLuckPreview:roomVideoGifts'),
+  'Luck gifts must remain available through the owner preview');
+assert(tray.includes('Boolean(selected && gifts.includes(selected) && !pending')&&tray.includes('disabled={!canSend}'),
+  'Only a gift still in the catalog can enable the send action');
 assert(source.includes('if(!recipientReady)')&&source.includes("membership.act('paidGift'"), 'Room sends still need an eligible recipient');
 assert(source.includes('ANDROID_TRIAL_DIAMONDS=DIRECT_ANDROID||PLAY_STORE_TEST')&&
   source.includes('walletWheel={!trainingGame&&ANDROID_TRIAL_DIAMONDS}')&&source.includes('onBet={ANDROID_TRIAL_DIAMONDS?undefined:onBet}')&&
@@ -79,9 +85,6 @@ assert(source.includes('ANDROID_TRIAL_DIAMONDS=DIRECT_ANDROID||PLAY_STORE_TEST')
 assert(source.includes('practice={trainingGame}')&&source.includes('if(!visible||walletWheel||training)return')&&
   source.includes('creditRef.current=practice?changePracticeBalance:onCredit'),
   'Training must use local points and skip the room server clock');
-const score=fs.readFileSync('giftScores.js','utf8');
-const catalog=JSON.parse(source.match(/const GIFTS=(.*?);\n/)[1]);
-for(const [,name] of catalog)assert(score.includes("'"+name+"':"),'Missing gift score: '+name);
 assert(!source.includes("setFx(['🏎️'")&&!fs.readFileSync('GiftMotion.js','utf8').includes('const beams='),'Opening a room must not launch a gift or light beams');
 assert(source.includes('setMini(true)')&&source.includes('setMini(false)'),'Room minimize/restore controls missing');
 assert(!legacyStore.includes('setDiamonds('),'Legacy store must not mint diamonds from the client');
