@@ -1,6 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ScrollView,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
-import {theme} from './ClipiTheme';
 import {ui as appText} from './interface-language.mjs';
 import {roomChatLayout} from './room-chat-layout.mjs';
 
@@ -23,10 +22,12 @@ export default function RoomLiveChat({messages,roomHeight,bottom,visible,obscure
         contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
         onContentSizeChange={(_,height)=>setContentHeight(height)}>
         <Text style={styles.hint}>{appText('اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.')}</Text>
-        {messages.map(({key,message})=><View key={key} style={styles.row}>
+        {messages.map(({key,message,text})=><View key={key} style={styles.row}>
+          {message?
           <TouchableOpacity onLongPress={()=>onModerate(message)} style={styles.bubble}>
             <Text style={styles.message}><Text style={styles.author}>{message.userName||appText('مستخدم')}: </Text>{message.text}</Text>
-          </TouchableOpacity>
+          </TouchableOpacity>:
+          <Text accessibilityLiveRegion="polite" style={[styles.message,styles.gift]}>🎁 {text}</Text>}
         </View>)}
       </ScrollView>
     </View>}
@@ -36,7 +37,8 @@ export default function RoomLiveChat({messages,roomHeight,bottom,visible,obscure
 const styles=StyleSheet.create({
   viewport:{position:'absolute',start:9,end:9,overflow:'hidden',justifyContent:'flex-end',zIndex:4},
   narrow:{end:'33%'},content:{padding:7},row:{paddingTop:4},
-  bubble:{backgroundColor:theme.glass,borderRadius:10,padding:8,alignSelf:'flex-start'},
-  message:{color:theme.ink,fontWeight:'700'},author:{color:theme.gold},
-  hint:{color:theme.secondary,fontSize:10,textAlign:'center',fontWeight:'600'},
+  bubble:{alignSelf:'flex-start'},
+  message:{color:'#fff',fontSize:15,lineHeight:22,fontWeight:'700',textShadowColor:'#071713',textShadowOffset:{width:0,height:1},textShadowRadius:4},
+  author:{color:'#c3ffe4',fontWeight:'800'},gift:{color:'#ffe27d',fontWeight:'900'},
+  hint:{color:'#fff',fontSize:11,textAlign:'center',fontWeight:'600',textShadowColor:'#071713',textShadowOffset:{width:0,height:1},textShadowRadius:4},
 });
