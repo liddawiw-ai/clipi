@@ -2677,7 +2677,7 @@ export default function App(){
     Keyboard.dismiss();
     setBusy(true);
     setAuthError('');
-    profileSetupRef.current=creating;
+    profileSetupRef.current=!resetting;
     try{
       if(resetting){
         await auth().sendPasswordResetEmail(address).catch(error=>{
@@ -2688,7 +2688,18 @@ export default function App(){
         return;
       }
       if(!creating){
-        await auth().signInWithEmailAndPassword(address,password);
+        const {user:account}=await auth().signInWithEmailAndPassword(address,password);
+        try{
+          if(!await admitWithAgePrompt(account))return;
+        }catch(error){
+          const message=uiError(error,'تعذّر التحقق من جلسة الدخول. حاول مجددًا.');
+          setAuthError(message);
+          Alert.alert(appText('الدخول بالبريد'),message);
+          return;
+        }
+        setUser(account);
+        go(returnToWallet.current?'wallet':(pageRef.current==='profile'?'profile':accountLanding()));
+        returnToWallet.current=false;
         return;
       }
       const birthDate=await registrationAge.ask();
