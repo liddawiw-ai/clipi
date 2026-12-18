@@ -1,4 +1,8 @@
 const buildProfile = process.env.EAS_BUILD_PROFILE;
+const ownerBuildVersion = process.env.CLIPI_OWNER_BUILD_VERSION_CODE;
+if (ownerBuildVersion !== undefined && (!/^\d{2,10}$/.test(ownerBuildVersion) || +ownerBuildVersion <= 73 || +ownerBuildVersion >= 2100000000)) {
+  throw new Error('Invalid owner build version code');
+}
 const androidRelease = process.env.EAS_BUILD_PLATFORM !== 'ios' &&
   (buildProfile === 'production' || process.env.CLIPI_DISTRIBUTION === 'store' ||
     /^(walletDirect|facebookDirect)/.test(buildProfile ?? ''));
@@ -86,7 +90,7 @@ module.exports = {
     },
     android: {
       package: androidPackage,
-      versionCode: playStore ? 73 : directFacebook63 ? 63 : directWallet62 ? 62 : directWallet61 ? 61 : directWallet60 ? 60 : apk57Ota ? 57 : 59,
+      versionCode: ownerBuildVersion ? Number(ownerBuildVersion) : (playStore ? 73 : directFacebook63 ? 63 : directWallet62 ? 62 : directWallet61 ? 61 : directWallet60 ? 60 : apk57Ota ? 57 : 59),
       runtimeVersion: {policy: 'nativeVersion'},
       googleServicesFile: './google-services.json',
       permissions: ['CAMERA', 'RECORD_AUDIO'],
@@ -114,3 +118,4 @@ module.exports = {
     plugins
   }
 };
+

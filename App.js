@@ -1,3 +1,4 @@
+import OwnerConsole from './OwnerConsole';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
 import {roomChatRows,roomGiftLabel} from './room-gift-presentation.mjs';
@@ -3319,6 +3320,11 @@ export default function App(){
       onCustomNumber={Platform.OS==='android'?(op,number,days,cost)=>numbers(op,number,days,cost,user.uid):undefined}
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
   </HubScreen>;
+  if(page==='ownerConsole'&&supervision?.manage===true)return <HubScreen title={appText('لوحة تحكم المالك')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
+    <OwnerConsole key={user.uid} request={mediaRequest} translate={appText} links={[
+      ['إدارة الحسابات','accountModeration'],['الإشراف والبلاغات','supervisors'],['شحن الألماس','ownerDiamondRecharge'],['مؤثرات الدخول','royalPreviews'],['المتجر','store'],['VIP','vipBenefits'],['الحقيبة','inventory'],['الغرف','rooms'],
+    ].map(([label,page])=>[label,()=>go(page)])}/>
+  </HubScreen>;
   if(page==='gifts')return layout(appText('الهدايا'),<><Text style={S.muted}>{appText("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><GiftCatalogPanel baseGifts={roomVideoGifts} translate={appText}>{gifts=><View style={S.giftGrid}>{gifts.map(g=><View key={g[3]} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{g[1]}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View>}</GiftCatalogPanel><Btn title={appText("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
   const canModerateAccounts=Platform.OS==='android'&&!!(supervision?.manage||supervision?.supervise);
   if(canModerateAccounts&&(page==='accountModeration'||(page==='profileModeration'&&shortAuthor)))
@@ -3428,6 +3434,7 @@ export default function App(){
       {label:appText('تفاصيل الملف الشخصي'),onPress:()=>go('profileDetails')},
     ]}/>
     <ClipiProfileMenu balance={funded?.diamonds} onNavigate={profileNavigate} adminItems={[
+      ...(supervision?.manage===true?[{label:appText('لوحة تحكم المالك'),onPress:()=>go('ownerConsole')}]:[]),
       ...(supervision?.manage||supervision?.supervise?[{label:appText(supervision.manage?'تعيين مشرفين':'بلاغات الإشراف'),onPress:()=>go('supervisors')}]:[]),
       ...(supervision?.manage?[{label:appText('شحن الألماس'),onPress:()=>go('ownerDiamondRecharge')}]:[]),
       ...(DIRECT_ANDROID&&supervision?.rechargeAgent?[{label:appText('شحن الألماس للزبائن'),onPress:()=>go('rechargeAgentTransfer')}]:[]),
