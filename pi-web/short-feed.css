@@ -79,6 +79,7 @@ dialog.clipi-video-delete-dialog::backdrop{background:rgba(12,22,20,.48)}
 .clipi-profile-gallery p{margin:10px 0;color:#53625b}
 .clipi-profile-gallery>button{min-height:44px;font:inherit}
 .clipi-profile-grid{display:grid;grid-template-columns:repeat(auto-fill,min(100%,2cm));gap:6px}
+.clipi-profile-grid-own{grid-template-columns:repeat(3,minmax(0,1fr))}
 button.clipi-profile-tile{position:relative;display:block;aspect-ratio:2 / 3;width:100%;min-width:0;overflow:hidden;border:0;border-radius:6px;background:#263334;padding:0;cursor:pointer}
 .clipi-profile-tile img,.clipi-profile-tile video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;pointer-events:none}
 

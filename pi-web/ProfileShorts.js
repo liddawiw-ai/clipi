@@ -61,7 +61,7 @@ function ClipTile({source, label, onOpen, previews, suspended, warm}) {
 
   return <button ref={tile} type="button" className="clipi-profile-tile" aria-label={label} onClick={()=>onOpen(image)}>
     <span ref={host} aria-hidden="true" style={image?{display:'none'}:undefined}/>
-    {image && <img alt="" src={image}/>}
+    {image && <img alt="" src={image} decoding="async"/>}
   </button>;
 }
 
@@ -96,10 +96,11 @@ export default function ProfileShorts({playerProps,request, endpoint, authorUid,
   },[load]);
   useEffect(() => {
     if (!more.current || !window.IntersectionObserver || loading || error || cursor == null) return;
-    const observer = new IntersectionObserver(([entry])=>{if(entry.isIntersecting) load(cursor);},{rootMargin:'140px'});
+    const observer = new IntersectionObserver(([entry])=>{if(entry.isIntersecting) load(cursor);},
+      {rootMargin:authorUid?'140px':'0px 0px 600px 0px'});
     observer.observe(more.current);
     return () => observer.disconnect();
-  },[load,cursor,loading,error]);
+  },[authorUid,load,cursor,loading,error]);
 
   useEffect(() => () => {
     for (const video of selected?.videos.values() || []) {
@@ -128,7 +129,7 @@ export default function ProfileShorts({playerProps,request, endpoint, authorUid,
   }
   return <section className="clipi-profile-gallery">
     <h2>{translate(authorUid?'الفيديوهات':'فيديوهاتي')}</h2>
-    <div className="clipi-profile-grid">{clips.map((clip,index)=><ClipTile key={clip.id}
+    <div className={'clipi-profile-grid'+(!authorUid?' clipi-profile-grid-own':'')}>{clips.map((clip,index)=><ClipTile key={clip.id}
       previews={previews} warm={index < (ahead===2 ? 3 : 1)} suspended={!!selected} source={source(clip)} label={translate('تشغيل الفيديو')+' '+(clip.title||index+1)} onOpen={poster=>open(index,poster)}/>)}</div>
     {loading && <p role="status">{translate('جارٍ تحميل الفيديوهات…')}</p>}
     {!loading && !!error && <><p role="alert">{appText(error)}</p><button type="button" onClick={()=>load(cursor)}>{translate('إعادة المحاولة')}</button></>}
