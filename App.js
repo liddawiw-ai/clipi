@@ -1,3 +1,5 @@
+import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
+import CustomGiftEffect from './CustomGiftEffect';
 import {roomGiftLabel} from './room-gift-presentation.mjs';
 import LanguageDropdown from './LanguageDropdown';
 import {useSocialNotifications} from './SocialNotifications';
@@ -1180,7 +1182,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     try{
       const event=JSON.parse(decodeURIComponent(Array.from(payload,byte=>'%'+byte.toString(16).padStart(2,'0')).join('')));
       if(typeof event.sender!=='string'||typeof event.nonce!=='string'||typeof event.recipient!=='string'||blocked.includes(event.sender)||(event.trial===true&&!ANDROID_TRIAL_DIAMONDS))return;
-      showGift(event.sender+'|'+event.nonce,roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift),event);
+      showGift(event.sender+'|'+event.nonce,event.customGift??roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift),event);
     }catch{}
   };
   const onGiftPacket=useCallback(packet=>handleGiftPacket.current(packet),[]);
@@ -1208,7 +1210,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       const previous=eventCursor.current[field];
       for(const event of events){
         if(previous!=null&&event.id>previous&&!blocked.includes(event.sender)){
-          showGift(event.sender+'|'+event.nonce,roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift),event);
+          showGift(event.sender+'|'+event.nonce,event.customGift??roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift),event);
         }
       }
       eventCursor.current[field]=Math.max(previous??0,...events.map(event=>event.id));
@@ -1934,9 +1936,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         <RoomAction icon="🎁" label={appText("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
-    {videoGiftRide&&!minimized?<RoomEntrance inRoom gift key={'gift:'+fx.key} person={{ride:videoGiftRide,name:fx.label}}
+    {fx?.gift[7]&&!minimized?<CustomGiftEffect key={fx.key} gift={fx.gift} label={fx.label}
+      endpoint={MEDIA_ENDPOINT} muted={speakerMuted} onDone={finishGift}/>:videoGiftRide&&!minimized?<RoomEntrance inRoom gift key={'gift:'+fx.key} person={{ride:videoGiftRide,name:fx.label}}
       muted={speakerMuted} onDone={finishGift}/>:fx&&<GiftFX key={fx.key} gift={fx.gift} fullScreen muted={speakerMuted||minimized} onDone={finishGift}/>}
-    {entrance.current&&!minimized&&!videoGiftRide&&<RoomEntrance inRoom key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
+    {entrance.current&&!minimized&&!videoGiftRide&&!fx?.gift[7]&&<RoomEntrance inRoom key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
       person={entrance.current} host={entrance.current.uid===room.ownerUid} muted={speakerMuted}
       onDone={entrance.finish}/>}
     <View ref={roomSurface} collapsable={false} pointerEvents={seatMenu||pkOpen?'auto':'none'}
@@ -3276,7 +3279,7 @@ export default function App(){
       onCustomNumber={Platform.OS==='android'?(op,number,days,cost)=>numbers(op,number,days,cost,user.uid):undefined}
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
   </HubScreen>;
-  if(page==='gifts')return layout(appText('الهدايا'),<><Text style={S.muted}>{appText("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><View style={S.giftGrid}>{roomVideoGifts.map((g,i)=><View key={i} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{g[1]}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View><Btn title={appText("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
+  if(page==='gifts')return layout(appText('الهدايا'),<><Text style={S.muted}>{appText("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><GiftCatalogPanel baseGifts={roomVideoGifts} translate={appText}>{gifts=><View style={S.giftGrid}>{gifts.map(g=><View key={g[3]} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{g[1]}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View>}</GiftCatalogPanel><Btn title={appText("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
   const canModerateAccounts=Platform.OS==='android'&&!!(supervision?.manage||supervision?.supervise);
   if(canModerateAccounts&&(page==='accountModeration'||(page==='profileModeration'&&shortAuthor)))
     return <HubScreen title={appText('إدارة حسابات كليبي')} action={{label:menu.back,onPress:back}} dock={nav()}>
@@ -3514,7 +3517,8 @@ export default function App(){
   return <View style={S.page}><Btn title={appText("الرئيسية")} onPress={()=>go('home')}/></View>;
   }
   const captureVisible=uploadOpen&&!!user?.uid;
-  const content=<View style={{flex:1}}><StatusBar barStyle={captureVisible?'light-content':'dark-content'} backgroundColor={captureVisible?'#101415':theme.canvas}/>
+  const content=<GiftCatalogProvider auth={auth} endpoint={MEDIA_ENDPOINT} request={mediaRequest} userId={user?.uid} owner={supervision?.manage===true}>
+  <View style={{flex:1}}><StatusBar barStyle={captureVisible?'light-content':'dark-content'} backgroundColor={captureVisible?'#101415':theme.canvas}/>
     <View style={[{flex:1},captureVisible&&{opacity:0}]} pointerEvents={captureVisible?'none':'auto'}
       importantForAccessibility={captureVisible?'no-hide-descendants':'auto'} accessibilityElementsHidden={captureVisible}>
       {renderPage()}
@@ -3537,7 +3541,8 @@ export default function App(){
         request={mediaRequest} getToken={()=>auth().currentUser.getIdToken()}
         onClose={closeUpload} onDone={id=>{closeUpload();setInitialShort(id);go('home')}}/>
     </View>}
-  </View>;
+  </View>
+  </GiftCatalogProvider>;
   if(!PLAY_STORE_TEST)return content;
   return <SafeAreaProvider><InsetsView style={{flex:1,backgroundColor:captureVisible?'#101415':theme.canvas}}>
     {content}
