@@ -62,7 +62,8 @@ test('custom gift publication is owner-only and gift sends use the price for the
   assert.equal((await add(owner,fields)).status,409);
   assert.equal((await add(piOwner,form('نسخة باي',20,''))).status,201);
   assert.equal((await list(payer))[0][2],40);
-  assert.deepEqual((await list(piOwner)).map(gift=>[gift[1],gift[2]]),[['نسخة باي',20],['هدية اختبار',60]]);
+  assert.deepEqual((await list(piOwner)).map(gift=>[gift[1],gift[2]]),[['نسخة باي',20],['هدية اختبار',60],['سفينة الأحلام',1000000]]);
+  assert.deepEqual((await list(payer)).find(gift=>gift[1]==='سفينة الأحلام').slice(2,5),[200000,'dream-ship-gift','فاخر']);
   const display=(await list(payer))[0];
   assert.equal(display[3],id);
   const art=await send(null,display[7].path,'GET');

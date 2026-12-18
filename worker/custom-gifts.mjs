@@ -28,7 +28,7 @@ export async function customGiftCatalog(q,mobile){
   const price=priceColumn(mobile);
   const {results}=await q(`SELECT id,name,category,${price} AS price,mime
     FROM custom_gift WHERE ${price} IS NOT NULL ORDER BY rowid DESC LIMIT ?`,maxGifts).all();
-  return [customGiftTile({...dreamShipGift,price:dreamShipPrice(mobile)}),...results.map(customGiftTile)];
+  return [...results.map(customGiftTile),customGiftTile({...dreamShipGift,price:dreamShipPrice(mobile)})];
 }
 
 export async function giftUnitCost(q,name,mobile){
