@@ -661,9 +661,12 @@ class RoomFailureBoundary extends React.Component {
   static getDerivedStateFromError(){return {failed:true}}
   componentDidCatch(error){console.warn('Clipi screen rendering failed',error?.message)}
   render(){
-    if(this.state.failed)return <View style={S.panel}><Text style={S.white}>{appText("تعذّر تشغيل ")}{this.props.label}</Text>
-      <Small title={appText("إعادة المحاولة")} onPress={()=>this.setState(({attempt})=>({attempt:attempt+1,failed:false}))}/>
-      {this.props.onExit&&<Small title={appText("رجوع")} onPress={this.props.onExit}/>}</View>;
+    if(this.state.failed){
+      const panel=<View style={[S.panel,this.props.dock&&{flex:1}]}><Text style={S.white}>{appText("تعذّر تشغيل ")}{this.props.label}</Text>
+        <Small title={appText("إعادة المحاولة")} onPress={()=>this.setState(({attempt})=>({attempt:attempt+1,failed:false}))}/>
+        {this.props.onExit&&<Small title={appText("رجوع")} onPress={this.props.onExit}/>}</View>;
+      return this.props.dock?<View style={{flex:1}}>{panel}{this.props.dock}</View>:panel;
+    }
     return <React.Fragment key={this.state.attempt}>{this.props.children}</React.Fragment>;
   }
 }
@@ -3122,9 +3125,16 @@ export default function App(){
   if(page==='watchHistory'||page==='adminDecisions'&&visibleNumber?.canManageAppAdmins)return <HubScreen title={appText(page==='watchHistory'?'سجل المشاهدة':'سجل قرارات الإدارة')}
     action={{label:menu.back,onPress:back}} dock={nav()}><ActivityList key={page} audit={page==='adminDecisions'} request={mediaRequest} openVideo={playFoundVideo}/></HubScreen>;
   if(page==='home'&&user?.uid&&!PLAY_STORE_TEST&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={()=>setWelcomeSeen(user.uid)}/>;
-  if(page==='home')return <RoomFailureBoundary key={user?.uid} label={appText('الفيديوهات')}><ShortVideoHome onOpenMessages={id=>{if(id)setInitialShort(id);go('inbox');}} onSearch={()=>{searchMemory.current={};go('clipiSearch');}} roomLabels={menu} {...shortPlayerProps} canDeleteAsAppOwner={Platform.OS==='android'&&supervision?.manage===true} dock={nav()} initialId={initialShort} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
-    homePending={homePending} onHomeSettled={settleHome}
-    onRooms={kind=>{setDiscoveryFilter(kind);setRoomSearch('');go('rooms');}}/></RoomFailureBoundary>;
+  if(page==='home'){
+    const dock=nav();
+    return <RoomFailureBoundary key={user?.uid} label={appText('الفيديوهات')} dock={dock}>
+      <ShortVideoHome onOpenMessages={id=>{if(id)setInitialShort(id);go('inbox');}}
+        onSearch={()=>{searchMemory.current={};go('clipiSearch');}} roomLabels={menu} {...shortPlayerProps}
+        canDeleteAsAppOwner={Platform.OS==='android'&&supervision?.manage===true} dock={dock} initialId={initialShort}
+        request={mediaRequest} endpoint={MEDIA_ENDPOINT} homePending={homePending} onHomeSettled={settleHome}
+        onRooms={kind=>{setDiscoveryFilter(kind);setRoomSearch('');go('rooms');}}/>
+    </RoomFailureBoundary>;
+  }
   if(page==='reportShort')return <HelpCenter key={user.uid+'report'+initialShort} request={supportRequest} newId={Crypto.randomUUID} initialKind={reportComment?'comment':'video'} reportedComment={reportComment} initialSubject={reportComment?initialShort:MEDIA_ENDPOINT+'/#short='+initialShort} onBack={back}/>;
   const hostField=<View>
     {(page==='create'?roomType:discoveryFilter)==='video'&&page!=='previousRooms'&&
