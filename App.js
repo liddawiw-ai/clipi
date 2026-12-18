@@ -2,6 +2,7 @@ import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
 import {roomGiftLabel} from './room-gift-presentation.mjs';
 import LanguageDropdown from './LanguageDropdown';
+import SecretInput from './SecretInput';
 import {useSocialNotifications} from './SocialNotifications';
 import {useMicrophoneRecovery} from './room-microphone';
 import {enforceAccountSuspension} from './account-suspension';
@@ -190,10 +191,11 @@ async function facebookCredential(){
   }
 }
 
-function AuthField({label,placeholder=label,...input}){
+function AuthField({label,placeholder=label,secureTextEntry,...input}){
+  const Field=secureTextEntry?SecretInput:TextInput;
   return <View style={{marginBottom:6}}>
     <Text style={[S.label,{color:theme.ink,textAlign:isRTL()?'right':'left'}]}>{label}</Text>
-    <TextInput {...input} accessibilityLabel={label} placeholder={placeholder}
+    <Field {...input} accessibilityLabel={label} placeholder={placeholder}
       placeholderTextColor={theme.secondary} style={[S.input,{backgroundColor:theme.canvas}]}/>
   </View>;
 }
@@ -1743,7 +1745,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
                 disabled={roomActionPending} onPress={()=>{const times=[0,5,15,30];const i=times.indexOf(membership.state?.slow||0);void updateRoomSettings({slow:times[(i+1)%times.length]})}}/>
               {!officialHelp&&<RoomOption title={appText("ثيمات الغرفة")} onPress={()=>{Keyboard.dismiss();setPin('');setRoomMenu('themes')}}/>}
               <RoomOption title={membership.state?.locked?appText('🔓 فتح المايكات'):appText('🔒 قفل المايكات')} disabled={roomActionPending} onPress={()=>updateRoomSettings({locked:!membership.state.locked})}/>
-              {!officialHelp&&<><TextInput accessibilityLabel={appText("رقم سري من أربع خانات")} placeholderTextColor={theme.secondary} style={[S.input,{width:'100%'}]} value={pin} secureTextEntry keyboardType="number-pad" maxLength={4} placeholder={appText("رقم سري من أربع خانات")} onChangeText={value=>setPin(normalizeRoomPin(value))}/>
+              {!officialHelp&&<><SecretInput accessibilityLabel={appText("رقم سري من أربع خانات")} placeholderTextColor={theme.secondary} style={S.input} value={pin} keyboardType="number-pad" maxLength={4} placeholder={appText("رقم سري من أربع خانات")} onChangeText={value=>setPin(normalizeRoomPin(value))}/>
               <RoomOption title={appText("حفظ رمز الغرفة")} disabled={roomActionPending} onPress={()=>{
                 if(!/^[0-9]{4}$/.test(pin))return Alert.alert(appText('أدخل أربعة أرقام'));
                 void updateRoomSettings({pin},true)
@@ -1778,8 +1780,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       <Text style={S.title}>{room.name}</Text>
       {membership.pinRequired&&<>
         <Text style={S.gold}>🔒 {appText("أدخل رمز الغرفة")}</Text>
-        <TextInput placeholderTextColor={theme.secondary} autoFocus accessibilityLabel={appText("رمز الغرفة")} style={S.input} value={pin} maxLength={4}
-          keyboardType="number-pad" secureTextEntry onChangeText={value=>setPin(normalizeRoomPin(value))}
+        <SecretInput placeholderTextColor={theme.secondary} autoFocus accessibilityLabel={appText("رمز الغرفة")} style={S.input} value={pin} maxLength={4}
+          keyboardType="number-pad" onChangeText={value=>setPin(normalizeRoomPin(value))}
           onSubmitEditing={submitPin} placeholder={appText("رمز الغرفة")}/>
       </>}
       <Text accessibilityLiveRegion="polite" style={S.white}>{membership.error}</Text>
@@ -2245,6 +2247,7 @@ export default function App(){
   const [emailMode,setEmailMode]=useState('login');
   const [email,setEmail]=useState(''),[password,setPassword]=useState('');
   const [confirmation,setConfirmation]=useState(null),[smsCode,setSmsCode]=useState(''),[busy,setBusy]=useState(false),[authError,setAuthError]=useState('');
+  const [restoreError,setRestoreError]=useState(''),[restoreAttempt,setRestoreAttempt]=useState(0);
   const [avatar,setAvatar]=useState('👤');
   const [policy,setPolicy]=useState(null);
   const pickingPhoto=useRef(false);
@@ -2290,14 +2293,20 @@ export default function App(){
   const socialLoginPending=useRef(false);
   const currentSessionUidRef=useRef(undefined);
   const smsBirthDate=useRef(null);
-  async function admitMobile(account,birthDate){
-    const token=await account.getIdToken();
-    const result=await fetch(MEDIA_ENDPOINT+'/registration/admit',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(birthDate?{birthDate}:{})});
-    const data=await result.json();
-    if(!result.ok||data.eligible!==true)throw Object.assign(Error(data.error||'تعذّر التحقق من العمر. حاول مجددًا.'),{code:data.code});
+  async function admitMobile(account,birthDate,refresh=false){
+    const token=await account.getIdToken(refresh);
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),12000);
+    let result,data;
+    try{
+      result=await fetch(MEDIA_ENDPOINT+'/registration/admit',{method:'POST',signal:controller.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(birthDate?{birthDate}:{})});
+      data=await result.json().catch(()=>null);
+    }finally{clearTimeout(timeout);}
     if(auth().currentUser?.uid!==account.uid)throw Error('انتهت جلسة الدخول');
+    if(result.status===401&&!refresh)return admitMobile(account,birthDate,true);
+    if(!result.ok||data?.eligible!==true)throw Object.assign(Error(data?.error||'تعذّر التحقق من جلسة الدخول. حاول مجددًا.'),{code:data?.code,status:result.status});
   }
-  async function admitWithAgePrompt(account,isActive=()=>true){
+  async function admitWithAgePrompt(account,isActive=()=>true,restoring=false){
     const isCurrent=()=>isActive()&&auth().currentUser?.uid===account.uid;
     try{
       try{await admitMobile(account)}
@@ -2310,7 +2319,8 @@ export default function App(){
       }
       return isCurrent();
     }catch(error){
-      if(isCurrent())await auth().signOut().catch(()=>{});
+      const denied=error.status===401||error.status===403||['auth/user-disabled','auth/user-not-found','auth/user-token-expired','auth/invalid-user-token'].includes(error.code);
+      if(isCurrent()&&(!restoring||denied))await auth().signOut().catch(()=>{});
       throw error;
     }
   }
@@ -2543,13 +2553,19 @@ export default function App(){
       }
       if(u){
         if(profileSetupRef.current)return;
-        try{if(!await admitWithAgePrompt(u,()=>active))return;}
+        const restoring=pageRef.current==='loading';
+        try{if(!await admitWithAgePrompt(u,()=>active,restoring))return;}
         catch(error){
-          if(active)setAuthError(uiError(error,'تعذّر التحقق من العمر. حاول مجددًا.'));
+          if(active){
+            const message=uiError(error,'تعذّر التحقق من جلسة الدخول. حاول مجددًا.');
+            if(restoring&&auth().currentUser?.uid===u.uid)setRestoreError(message);
+            else setAuthError(message);
+          }
           return;
         }
         if(!active||auth().currentUser?.uid!==u.uid)return;
       }
+      setRestoreError('');
       setUser(u);
       setDraftCover(null);setRooms([]);setActiveRoom(null);setBroadcastName('');setInviteAll(false);setInviteRoomId(null);setRoomProfileUid(null);
       if(u){
@@ -2569,7 +2585,7 @@ export default function App(){
       go('login');
     }
     return ()=>{active=false;unsub?.()};
-  },[]);
+  },[restoreAttempt]);
   const loadedProfile=useRef(null);
   useEffect(()=>{
     if(!user?.uid){loadedProfile.current=null;return;}
@@ -3055,6 +3071,11 @@ export default function App(){
   function renderPage(){
     if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error}/>;
   if(registrationAge.form)return registrationAge.form;
+  if(restoreError)return <View style={[S.page,{justifyContent:'center',padding:24}]}>
+    <Text accessibilityRole="alert" style={S.title}>{restoreError}</Text>
+    <Btn title={appText('إعادة المحاولة')} onPress={()=>{setRestoreError('');setRestoreAttempt(value=>value+1);}}/>
+    <Small title={appText('تسجيل الخروج')} onPress={()=>void logout()}/>
+  </View>;
   if(page==='loading'||(!user&&!['login','verify'].includes(page)))return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>{appText("Clipi · تحميل الحساب...")}</Text></View>;
   if(page==='rechargeDirectory'&&DIRECT_ANDROID)
     return layout(appText('وكالات الشحن'),<RechargeAgents key={user.uid} request={mediaRequest}/>,back);
