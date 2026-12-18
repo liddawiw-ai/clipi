@@ -59,12 +59,36 @@ function Panel({onClose,children,closeLabel='إغلاق',busy=false}){
     </View>
   </Modal>;
 }
-function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}){
+class ShortClipBoundary extends React.Component {
+  state={failed:false,original:false,attempt:0};
+
+  static getDerivedStateFromError(){return {failed:true};}
+
+  componentDidCatch(error){
+    console.warn('Clipi clip rendering failed',error?.message);
+    if(!this.state.original&&Platform.OS==='android'&&this.props.clip.streamReady&&!this.props.clip.photoCount){
+      this.setState({failed:false,original:true});
+    }
+  }
+
+  render(){
+    const {failed,original,attempt}=this.state;
+    const {children,translate}=this.props;
+    if(!failed)return children(original,attempt);
+    return <View style={[s.fill,s.clipFallback]}>
+      <Text style={s.label}>{translate('تعذّر تشغيل الفيديو')}</Text>
+      <Button label={translate('إعادة المحاولة')} onPress={()=>this.setState(state=>({failed:false,attempt:state.attempt+1}))}/>
+    </View>;
+  }
+}
+
+function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}){
   const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState('');
   const playerRef=useRef(null);
   const [paused,setPaused]=useState(false);
   const [playing,setPlaying]=useState(false);
   const [playbackUnavailable,setPlaybackUnavailable]=useState(false);
+  const [playbackAttempt,setPlaybackAttempt]=useState(0);
 
   useEffect(()=>{
     if(!isCurrent||!playable||(!item.photoCount&&!playing))return;
@@ -118,9 +142,9 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
   }
   const source=shortVideoUrl(endpoint,item.id);
   const [streamFailed,setStreamFailed]=useState(false);
-  const useStream=Platform.OS==='android'&&!!item.streamReady&&!streamFailed;
+  const useStream=Platform.OS==='android'&&!!item.streamReady&&!streamFailed&&!preferOriginal;
   const playbackSource=useStream?shortStreamUrl(endpoint,item.id):source;
-  const shouldPlay=isCurrent&&playable&&!paused&&dialog!=='insights';
+  const shouldPlay=isCurrent&&playable&&!paused&&!playbackUnavailable&&dialog!=='insights';
   function onPlaybackError(){
     setPlaying(false);
     if(useStream)setStreamFailed(true);
@@ -129,6 +153,10 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
   function onPlayingChange(value){
     setPlaying(value);
     if(value)setPlaybackUnavailable(false);
+  }
+  function retryPlayback(){
+    setPlaybackUnavailable(false);
+    setPlaybackAttempt(value=>value+1);
   }
 
   const [slide,setSlide]=useState(0);
@@ -208,7 +236,7 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
     return ()=>{current=false;};
   },[dialog,item.id]);
   return <View style={s.fill}>
-    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<><Player playback={playback} clipId={item.id} source={playbackSource} onPlaybackError={onPlaybackError} onPlayingChange={onPlayingChange} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/><Overlay text={stats?.overlay}/></>}</View>
+    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<><Player key={playbackAttempt} playback={playback} clipId={item.id} source={playbackSource} onPlaybackError={onPlaybackError} onPlayingChange={onPlayingChange} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/><Overlay text={stats?.overlay}/></>}</View>
     {isCurrent&&!showing&&dialog!=='delete'&&<>
     <MusicPlayback source={musicSource(endpoint,stats?.music)} video={item.photoCount?null:playerRef}
       active={isCurrent&&playable&&!paused&&!muted&&dialog!=='insights'&&(!!item.photoCount||playing)}/>
@@ -216,6 +244,9 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
       loadingLabel={translate('جارٍ تحميل الفيديو…')} paused={paused} playing={playing} onPlaybackPress={()=>setPaused(previous=>!previous)}
       playbackLabel={translate(paused?'استئناف الفيديو':'إيقاف الفيديو مؤقتًا')}
       onDoubleTap={confirm=>like(true,confirm)}/>}
+    {!isPhotoPost&&playbackUnavailable&&<View pointerEvents="box-none" style={s.playbackFallback}>
+      <Button label={translate('إعادة المحاولة')} onPress={retryPlayback}/>
+    </View>}
     {(!item.photoCount||stats?.music)&&<SoundControl belowHeader {...{playerRef,muted,setMuted}}/>}
     <View style={s.rail}>
       <View style={s.authorBadge}><Pressable accessibilityRole="button" accessibilityLabel={translate('عرض الملف الشخصي')+' · '+authorName}
@@ -238,7 +269,8 @@ function Clip({item,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,pla
       </Pressable>}
       
       {!!message&&!dialog&&<Text accessibilityLiveRegion="polite" style={s.label}>{appText(message)}</Text>}</View>
-    {!isPhotoPost&&<ShortSeekBar key={playbackSource} playerRef={playerRef} label={translate('التنقل داخل الفيديو')}/>}
+    {!isPhotoPost&&!playbackUnavailable&&<ShortSeekBar key={playbackSource+':'+playbackAttempt}
+      playerRef={playerRef} label={translate('التنقل داخل الفيديو')}/>}
     {dialog==='more'&&<VideoSettings closeLabel={translate('إغلاق')} onClose={()=>setDialog('')} actions={[
       ...(canDelete?[{label:deleteLabel,onPress:openDelete,destructive:true}]:[]),
       {label:translate(isPhotoPost?'نسخ رابط الصور':'نسخ رابط الفيديو'),onPress:copyLink},
@@ -440,7 +472,17 @@ export function ShortVideoHome({onOpenMessages,onSearch,onHiddenClip,roomLabels,
       refreshing={refreshing} onRefresh={!paging.manual&&canRefresh?refresh:undefined}
       onScroll={e=>{if(!locked.current&&Platform.OS==='web')setActive(Math.max(0,Math.min(items.length-1,Math.round(e.nativeEvent.contentOffset.y/height))));}}
       scrollEventThrottle={32} onEndReached={more} onEndReachedThreshold={0.5}
-      renderItem={({item,index})=><View style={[{height},Platform.OS==='web'&&{scrollSnapAlign:'start'}]}>{(index===active||(preloadNext&&index===active+1))&&<Clip key={item.id} showDeleteButton={!fromProfile} canDeleteAsAppOwner={canDeleteAsAppOwner} onSettled={setSettledClip} onHide={hideFromFeed} isCurrent={index===active} playback={playback} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}}/>}</View>}/>}
+      renderItem={({item,index})=><View style={[{height},Platform.OS==='web'&&{scrollSnapAlign:'start'}]}>
+        {(index===active||(preloadNext&&index===active+1))&&
+          <ShortClipBoundary key={item.id} clip={item} translate={translate}>
+            {(preferOriginal,attempt)=><Clip key={attempt} preferOriginal={preferOriginal}
+              showDeleteButton={!fromProfile} canDeleteAsAppOwner={canDeleteAsAppOwner} onSettled={setSettledClip}
+              onHide={hideFromFeed} isCurrent={index===active} playback={playback}
+              {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,onCommentAuthor,
+                followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,
+                setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}}/>}
+          </ShortClipBoundary>}
+      </View>}/>}
     {!fromProfile&&!viewMode&&!homePending&&viewer?.uid&&<OfficialFollow key={viewer.uid} {...{viewer,request,translate,onFollowChange}} onOpenProfile={()=>onAuthor(viewer.uid,viewer.name,items[active]?.id,true,viewer.avatar)} onError={setNotice}/>}
     {refreshing&&!viewMode&&<View pointerEvents="none" style={s.refreshStatus} accessibilityLiveRegion="polite">
       <ActivityIndicator color="#fff" size="small"/><Text style={{color:'#fff'}}>{translate('جارٍ تحميل الفيديوهات…')}</Text>
@@ -477,6 +519,8 @@ export function ShortVideoHome({onOpenMessages,onSearch,onHiddenClip,roomLabels,
 export {default as ShortUpload} from './PostComposer';
 
 const s=StyleSheet.create({
+  clipFallback:{justifyContent:'center',alignItems:'center',gap:12},
+  playbackFallback:{...StyleSheet.absoluteFillObject,justifyContent:'center',alignItems:'center'},
   photoBadge:{alignSelf:"flex-start",backgroundColor:"rgba(0,0,0,.72)",color:"#fff",paddingHorizontal:8,paddingVertical:4,borderRadius:5,fontWeight:"700"},
   refreshStatus:{position:'absolute',top:74,alignSelf:'center',flexDirection:'row',alignItems:'center',gap:8,paddingVertical:7,paddingHorizontal:14,borderRadius:16,backgroundColor:'#172023',zIndex:4},
   back:{position:'absolute',top:12,left:8,width:48,height:48,alignItems:'center',justifyContent:'center'},
