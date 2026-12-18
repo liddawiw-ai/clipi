@@ -1,3 +1,4 @@
+import {GiftCreateButton,OwnerGiftForm,useGiftCatalog} from './GiftCatalog';
 import {giftQuantities} from './room-gift-presentation.mjs';
 import {luckGiftOdds} from './room-video-gifts.mjs';
 import DiamondFundingChoice from './DiamondFundingChoice';
@@ -72,7 +73,9 @@ export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, transl
   </Modal>;
 }
 
-function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, luckTest, children}) {
+function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, luckTest, children}) {
+  const {gifts,owner,refresh}=useGiftCatalog(baseGifts);
+  const [editing,setEditing]=useState(false);
   const [category,setCategory]=useState(allLabel);
   const [selected,setSelected]=useState(null);
   const [quantity,setQuantity]=useState(1);
@@ -93,6 +96,10 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
     setPending(true);
     try{await onSend(selected,quantity)}finally{sending.current=false;setPending(false)}
   }
+  if(editing&&owner)return <View style={s.sheet}>
+    <OwnerGiftForm translate={translate} onCancel={()=>setEditing(false)}
+      onCreated={()=>{refresh();setEditing(false);setCategory(allLabel);}}/>
+  </View>;
   return <View style={s.sheet}>
     <View style={s.sheetHeading}>
       {!recipientPicker&&(recipientAvatar?.startsWith('data:image/jpeg;base64,')
@@ -105,6 +112,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
       <RoomAction icon="×" label={appText(copy.close)} onPress={onClose}/>
     </View>
     {funding&&!luckSelected&&<DiamondFundingChoice {...funding} disabled={pending}/>}
+    {owner&&<GiftCreateButton translate={translate} disabled={pending} onPress={()=>setEditing(true)}/>}
     {recipientPicker}
     <ScrollView horizontal style={s.tabs} showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabContent}>
       {categories.map(item=><TouchableOpacity key={item} accessibilityRole="tab"
