@@ -1,22 +1,12 @@
 import React from 'react';
 import {Pressable,StyleSheet,Text,View} from 'react-native';
+import {arrange,profileGroups} from './owner-layout.mjs';
+import {useProfileLayout} from './GiftCatalog';
 import {HubRows} from './ClipiHub';
 import {theme} from './ClipiTheme';
 import {interfaceLocale,isRTL,ui as t} from './interface-language.mjs';
 
-const shortcuts=[
-  ['store','المتجر','▦'],['inventory','الحقيبة','▣'],['vipBenefits','VIP','♛'],['profileBadges','شاراتي','✦'],
-  ['profileFamily','العائلة','⌂'],['myAgency','وكالتي','◇'],['agencies','الوكالات','♧'],['profileMoments','لحظاتي','▸'],
-];
-const activities=[
-  ['inbox','الرسائل'],
-  ['profileGames','الألعاب'],['profileFriends','الأصدقاء'],['profileDaily','المكافأة اليومية'],['profileGifts','جدار الهدايا'],
-  ['royalPreviews','تخصيص المظهر'],['hostCenter','مركز المضيف'],
-];
-const settings=[
-  ['accountSettings','الإعدادات العامة'],['profileMessageSettings','إعدادات الرسائل'],['profileEdit','إعدادات الحساب'],
-  ['profilePrivacy','إعدادات الخصوصية'],['help','خدمة العملاء'],['accountLanguage','اللغة'],['profileAbout','عن كليبي'],['profileCache','مسح ذاكرة التخزين المؤقت'],
-];
+const groups=profileGroups('phone');
 
 export function ProfileTabs({tabs,value,onChange}){
   return <View style={[s.tabs,isRTL()&&s.rtl]}>
@@ -29,6 +19,10 @@ export function ProfileTabs({tabs,value,onChange}){
 
 export default function ClipiProfileMenu({balance,onNavigate,adminItems=[]}){
   const rtl=isRTL();
+  const layouts=useProfileLayout();
+  const shortcuts=arrange(groups.shortcuts,layouts.shortcuts);
+  const activities=arrange(groups.activities,layouts.activities);
+  const settings=arrange(groups.settings,layouts.settings);
   const rows=items=>items.map(([id,label])=>({label:t(label),onPress:()=>onNavigate(id)}));
   return <View style={s.menu}>
     <View style={[s.balance,rtl&&s.rtl]}>
@@ -41,7 +35,7 @@ export default function ClipiProfileMenu({balance,onNavigate,adminItems=[]}){
       </Pressable>
     </View>
     <View style={s.tiles}>
-      {[shortcuts.slice(0,4),shortcuts.slice(4)].map((row,index)=><View key={index} style={[s.tileRow,rtl&&s.rtl]}>
+      {[shortcuts.slice(0,4),shortcuts.slice(4)].filter(row=>row.length).map((row,index)=><View key={index} style={[s.tileRow,rtl&&s.rtl]}>
         {row.map(([id,label,icon])=><Pressable key={id} accessibilityRole="button" onPress={()=>onNavigate(id)} style={s.tile}>
           <Text accessible={false} style={[s.icon,{backgroundColor:index?theme.sand:theme.mint}]}>{icon}</Text>
           <Text style={s.label}>{t(label)}</Text>

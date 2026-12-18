@@ -1,5 +1,6 @@
 import React,{createContext,useCallback,useContext,useEffect,useMemo,useRef,useState} from 'react';
 import {ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {arrangeGifts} from './owner-layout.mjs';
 import {theme} from './ClipiTheme';
 import {pickGiftFile,uploadGiftFile} from './gift-file';
 
@@ -14,19 +15,33 @@ export function GiftCatalogProvider({auth,endpoint,request,userId,owner,children
 
 export function useGiftCatalog(baseGifts=emptyGifts){
   const {request,userId,owner}=useContext(Catalog)??{};
-  const [custom,setCustom]=useState(emptyGifts);
+  const [catalog,setCatalog]=useState(null);
   const [revision,setRevision]=useState(0);
   const refresh=useCallback(()=>setRevision(value=>value+1),[]);
   useEffect(()=>{
-    if(!userId||!request){setCustom(emptyGifts);return;}
+    if(!userId||!request){setCatalog(null);return;}
     const controller=new AbortController();
     request('/account-number',{op:'customGiftList'},controller.signal).then(data=>{
-      if(!controller.signal.aborted&&Array.isArray(data?.gifts))setCustom(data.gifts);
+      if(!controller.signal.aborted&&Array.isArray(data?.gifts))setCatalog(data);
     }).catch(()=>{});
     return ()=>controller.abort();
   },[request,userId,revision]);
-  const gifts=useMemo(()=>custom.length?[...custom,...baseGifts]:baseGifts,[custom,baseGifts]);
+  const gifts=useMemo(()=>arrangeGifts(catalog?.gifts.length?[...catalog.gifts,...baseGifts]:baseGifts,catalog?.layouts),[catalog,baseGifts]);
   return {gifts,owner,refresh};
+}
+
+export function useProfileLayout(){
+  const {request,userId}=useContext(Catalog)??{};
+  const [layouts,setLayouts]=useState({});
+  useEffect(()=>{
+    if(!request||!userId)return;
+    const controller=new AbortController();
+    request('/account-number',{op:'profileLayout'},controller.signal).then(result=>{
+      if(!controller.signal.aborted)setLayouts(result.layouts??{});
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  },[request,userId]);
+  return layouts;
 }
 
 export function GiftCatalogPanel({baseGifts,translate,children}){
