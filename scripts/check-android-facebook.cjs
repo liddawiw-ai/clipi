@@ -40,6 +40,13 @@ function checkArchive(file) {
     assert(manifest.includes(Buffer.from(name)) || manifest.includes(Buffer.from(name, 'utf16le')),
       'Packaged Android manifest is missing ' + name);
   }
+  if (config.extra.playStore) {
+    const blocked = require('../app.config.js').expo.android.blockedPermissions;
+    for (const permission of blocked) {
+      assert(!manifest.includes(Buffer.from(permission)) && !manifest.includes(Buffer.from(permission, 'utf16le')),
+        'Packaged Play Store manifest contains blocked permission ' + permission);
+    }
+  }
   console.log('Verified Facebook login in ' + file);
 }
 

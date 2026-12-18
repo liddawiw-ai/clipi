@@ -86,7 +86,7 @@ module.exports = {
     },
     android: {
       package: androidPackage,
-      versionCode: playStore ? 72 : directFacebook63 ? 63 : directWallet62 ? 62 : directWallet61 ? 61 : directWallet60 ? 60 : apk57Ota ? 57 : 59,
+      versionCode: playStore ? 73 : directFacebook63 ? 63 : directWallet62 ? 62 : directWallet61 ? 61 : directWallet60 ? 60 : apk57Ota ? 57 : 59,
       runtimeVersion: {policy: 'nativeVersion'},
       googleServicesFile: './google-services.json',
       permissions: ['CAMERA', 'RECORD_AUDIO'],
@@ -94,6 +94,11 @@ module.exports = {
         'android.permission.SYSTEM_ALERT_WINDOW',
         'android.permission.READ_EXTERNAL_STORAGE',
         'android.permission.WRITE_EXTERNAL_STORAGE',
+        'android.permission.READ_MEDIA_IMAGES',
+        'android.permission.READ_MEDIA_VIDEO',
+        // Expo Video adds this permission even when background media playback is off.
+        'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+        'android.permission.ACCESS_ADSERVICES_AD_ID',
         'com.google.android.gms.permission.AD_ID'
       ]} : {})
     },

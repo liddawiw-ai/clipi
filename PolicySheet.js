@@ -1,7 +1,7 @@
 import {ui as appText} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
 import React,{useState} from 'react';
-import {Clipboard,Modal,Platform,ScrollView,Share,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
+import {Clipboard,Linking,Modal,Platform,ScrollView,Share,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
 import pages from './policy-content.json';
 
 const languages=[['en','English'],['ar','العربية']];
@@ -46,6 +46,10 @@ export function PolicySheet({page,endpoint,onClose}){
       <ScrollView key={page+'/'+language} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         <View style={s.section}>{lines.map((line,index)=><Text key={line} selectable accessibilityRole={index===0?'header':undefined}
           accessibilityLanguage={language} style={[index===0?s.title:s.text,{textAlign:rtl?'right':'left',writingDirection:rtl?'rtl':'ltr'}]}>{line}</Text>)}</View>
+        {page==='privacy'&&Platform.OS==='android'&&<TouchableOpacity accessibilityRole="link"
+          onPress={()=>Linking.openURL(endpoint+'/android-delete-account').catch(()=>setStatus(endpoint+'/android-delete-account'))}>
+          <Text style={[s.actionText,{textAlign:rtl?'right':'left'}]}>{rtl?'طلب حذف حساب كليبي من الموقع':'Request Clipi account deletion on the website'}</Text>
+        </TouchableOpacity>}
       </ScrollView>
       <View style={s.actions}>{[['مشاركة',share],['نسخ الرابط',copy]].map(([label,press])=>
         <TouchableOpacity key={label} accessibilityRole="button" onPress={press} style={s.action}><Text style={s.actionText}>{appText(label)}</Text></TouchableOpacity>)}</View>
