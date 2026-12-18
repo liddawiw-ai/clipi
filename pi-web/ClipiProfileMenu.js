@@ -1,24 +1,13 @@
 import React,{useEffect,useState} from 'react';
 import {walletRead} from './DiamondWallet';
 import {Pressable,StyleSheet,Text,View} from 'react-native';
+import {arrange,profileGroups} from '../owner-layout.mjs';
+import {useProfileLayout} from './GiftCatalog';
 import {HubRows} from './ClipiHub';
 import {theme} from './ClipiTheme';
 import {interfaceLocale,ui as t} from './interface-language.mjs';
 
-const shortcuts=[
-  ['store','المتجر','▦'],['inventory','الحقيبة','▣'],['vipBenefits','VIP','♛'],['profileBadges','شاراتي','✦'],
-  ['profileFamily','العائلة','⌂'],['myAgency','وكالتي','◇'],['agencies','الوكالات','♧'],['profileMoments','لحظاتي','▸'],
-];
-const activities=[
-  ['messages','الرسائل'],
-  ['profileGames','الألعاب'],['profileFriends','الأصدقاء'],['profileDaily','المكافأة اليومية'],['profileGifts','جدار الهدايا'],
-  ['royalPreviews','تخصيص المظهر'],['hostCenter','مركز المضيف'],
-  ['profileClips','المقاطع المنشورة'],['rooms','الغرف'],['premium','خدمات كليبي'],
-];
-const settings=[
-  ['accountSettings','الإعدادات العامة'],['profileMessageSettings','إعدادات الرسائل'],['profileEdit','إعدادات الحساب'],
-  ['profilePrivacy','إعدادات الخصوصية'],['help','خدمة العملاء'],['accountLanguage','اللغة'],['profileAbout','عن كليبي'],
-];
+const groups=profileGroups('pi');
 
 export default function ClipiProfileMenu({uid,onNavigate,adminItems=[]}){
   const [balance,setBalance]=useState(null);
@@ -27,6 +16,10 @@ export default function ClipiProfileMenu({uid,onNavigate,adminItems=[]}){
     walletRead().then(data=>{if(current)setBalance(data.diamonds);}).catch(()=>{});
     return ()=>{current=false;};
   },[uid]);
+  const layouts=useProfileLayout();
+  const shortcuts=arrange(groups.shortcuts,layouts.shortcuts);
+  const activities=arrange(groups.activities,layouts.activities);
+  const settings=arrange(groups.settings,layouts.settings);
   const rows=items=>items.map(([id,label])=>({label:t(label),onPress:()=>onNavigate(id)}));
   return <View style={s.menu} testID="clipi-profile-menu">
     <View style={s.balance}>
@@ -39,7 +32,7 @@ export default function ClipiProfileMenu({uid,onNavigate,adminItems=[]}){
       </Pressable>
     </View>
     <View style={s.tiles}>
-      {[shortcuts.slice(0,4),shortcuts.slice(4)].map((row,index)=><View key={index} style={s.tileRow}>
+      {[shortcuts.slice(0,4),shortcuts.slice(4)].filter(row=>row.length).map((row,index)=><View key={index} style={s.tileRow}>
         {row.map(([id,label,icon])=><Pressable key={id} accessibilityRole="button" onPress={()=>onNavigate(id)} style={s.tile} testID={'profile-tile-'+id}>
           <Text accessible={false} style={[s.icon,{backgroundColor:index?theme.sand:theme.mint}]}>{icon}</Text>
           <Text style={s.label}>{t(label)}</Text>

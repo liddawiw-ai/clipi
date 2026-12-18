@@ -33,6 +33,7 @@ import {walletSchema,diamondBalance,walletScope,giftWalletScope,diamondSpendScop
 import {roomVideoGiftCost} from '../room-video-gifts.mjs';
 import {customGiftEventSql,customGiftSchema,customGiftVisibilitySchema,customGiftTile,giftUnitCost} from './custom-gifts.mjs';
 import {giftQuantities} from '../room-gift-presentation.mjs';
+import {ownerLayoutSchema} from './owner-layout.mjs';
 import {ownerReleaseSchema} from './owner-releases.mjs';
 import {luckGiftTestSchema,readLuckGiftTest,sendLuckGiftTest} from './luck-gift-test.mjs';
 import {phoneGiftEarningsSchema,phoneGiftEarning} from './phone-gift-earnings.mjs';
@@ -65,6 +66,7 @@ const tables = [
   customGiftSchema,
   ...customGiftVisibilitySchema,
   ...ownerReleaseSchema,
+  ...ownerLayoutSchema,
   luckGiftTestSchema,
   ...directMessageSchema,
   ...premiumSchema,

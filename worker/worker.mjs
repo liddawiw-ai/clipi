@@ -18,6 +18,7 @@ import {admitted,admitBirthDate,ageError,readRegistrationInput} from './registra
 import {checkBirthDate} from '../pi-web/registration-age.mjs';
 import {communityPath} from './community-path.mjs';
 import {piOwnerAction} from './pi-owner-actions.mjs';
+import {editLayout,readLayout} from './owner-layout.mjs';
 import {ownerRelease} from './owner-releases.mjs';
 import {ownerDiamondRecharge} from './owner-diamond-recharge.mjs';
 import {phoneWheelAccount,phoneWheelOperations} from './phone-wheel.mjs';
@@ -373,7 +374,15 @@ export default {
         if(env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);
         return ownerRelease(qAccount,uid,env.CLIPI_OWNER_UID,input,env,json);
       }
-      if(input?.op==='customGiftList')return json({gifts:await customGiftCatalog(qAccount,mobile)});
+      if(input?.op==='ownerLayoutEditor'||input?.op==='ownerLayoutSave'){
+        if(env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);
+        return editLayout(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
+      }
+      const layoutPlatform=mobile?'phone':'pi';
+      if(input?.op==='profileLayout')return json({layouts:await readLayout(qAccount,layoutPlatform,'profile')});
+      if(input?.op==='customGiftList')return json({
+        gifts:await customGiftCatalog(qAccount,mobile),layouts:await readLayout(qAccount,layoutPlatform,'gifts'),
+      });
       if(androidMusic){
         if(!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))return json({error:'غير مصرح'},403);
         return putAndroidMusic(request,qAccount,uid,env,androidMusic[1],json);
