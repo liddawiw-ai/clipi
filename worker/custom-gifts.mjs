@@ -12,22 +12,27 @@ const categories=['هدايا صغيرة','فاخر'];
 const maxGifts=200;
 const sizeLimit=12*1024*1024;
 const nameKey=name=>name.normalize('NFKC').toLowerCase();
+export const dreamShipGiftPath='/entrance-cinema/dream-ship-gift.mp4';
+const dreamShipGift={id:'dream-ship-gift',name:'سفينة الأحلام',category:'فاخر',mime:'video/mp4',
+  piPrice:1000000,phonePrice:200000,path:dreamShipGiftPath};
 const builtInNames=new Set([...roomLuckGifts,...roomVideoGifts].map(gift=>nameKey(gift[1])));
+builtInNames.add(nameKey(dreamShipGift.name));
 const priceColumn=mobile=>mobile?'phone_price':'pi_price';
+const dreamShipPrice=mobile=>mobile?dreamShipGift.phonePrice:dreamShipGift.piPrice;
 
-export function customGiftTile({id,name,category,price,mime}){
-  const path='/custom-gift-media/'+id;
-  return ['🎁',name,price,id,category,null,mime.startsWith('image/')?path:null,{path,mime}];
+export function customGiftTile({id,name,category,price,mime,path='/custom-gift-media/'+id}){
+  return [id===dreamShipGift.id?'🚢':'🎁',name,price,id,category,null,mime.startsWith('image/')?path:null,{path,mime}];
 }
 
 export async function customGiftCatalog(q,mobile){
   const price=priceColumn(mobile);
   const {results}=await q(`SELECT id,name,category,${price} AS price,mime
     FROM custom_gift WHERE ${price} IS NOT NULL ORDER BY rowid DESC LIMIT ?`,maxGifts).all();
-  return results.map(customGiftTile);
+  return [customGiftTile({...dreamShipGift,price:dreamShipPrice(mobile)}),...results.map(customGiftTile)];
 }
 
 export async function giftUnitCost(q,name,mobile){
+  if(name===dreamShipGift.name)return dreamShipPrice(mobile);
   const builtIn=roomVideoGiftCost(name,mobile);
   if(builtIn!==undefined||typeof name!=='string'||name.length>50)return builtIn;
   return (await q(`SELECT ${priceColumn(mobile)} AS price FROM custom_gift WHERE name=?`,name).first())?.price??undefined;
@@ -35,8 +40,10 @@ export async function giftUnitCost(q,name,mobile){
 
 export function customGiftEventSql(gift,mobile){
   const price=priceColumn(mobile);
-  return `(SELECT json_object('id',id,'name',name,'category',category,'price',${price},'mime',mime)
-    FROM custom_gift WHERE name=${gift} AND ${price} IS NOT NULL) AS customGift`;
+  const dreamShip=JSON.stringify({...dreamShipGift,price:dreamShipPrice(mobile)});
+  return `CASE WHEN ${gift}='${dreamShipGift.name}' THEN '${dreamShip}' ELSE
+    (SELECT json_object('id',id,'name',name,'category',category,'price',${price},'mime',mime)
+    FROM custom_gift WHERE name=${gift} AND ${price} IS NOT NULL) END AS customGift`;
 }
 
 function mimeOf(bytes){
