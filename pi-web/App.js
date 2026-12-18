@@ -85,7 +85,6 @@ const SHOW_UNRELEASED_DEMOS=__DEV__;
 // Initialize Firestore only when an authenticated feature needs it.
 // ضع Web OAuth Client ID من Firebase/Google Cloud بعد تفعيل Google.
 const roomGiftsWithLuckPreview=[...roomVideoGifts,...roomLuckGifts];
-const GIFTS=[["🌹","وردة حمراء",10,"rose","رومانسي"],["💙","وردة زرقاء",30,"rose","رومانسي"],["💖","قلب",50,"heart","رومانسي"],["🫶","قلب الأصابع",100,"heart","رومانسي"],["💋","قبلة",150,"kiss","رومانسي"],["💞","أحبك",200,"heart","رومانسي"],["💘","قفل الحب",80,"heart","رومانسي"],["👏","تصفيق",5,"clap","تفاعل"],["🍭","مصاص",100,"candy","تفاعل"],["🧊","برودة الصيف",105,"ice","تفاعل"],["🔥","نسر ناري",120,"phoenix","تفاعل"],["🎂","كيكة",100,"cake","تفاعل"],["🍰","كعكة ماكرون",150,"cake","تفاعل"],["🧸","دبدوب",300,"bear","تفاعل"],["🎁","صندوق الكنز",100,"treasure","تفاعل"],["💰","حقيبة ذهبية",500,"gold","تفاعل"],["🪄","صولجان",2000,"magic","فاخر"],["👑","تاج الجواهر",60,"crown","فاخر"],["👑","تاج ملكي",5000,"crown","فاخر"],["👑","التاج الأعلى",5000,"crown","فاخر"],["💍","خاتم",500,"ring","فاخر"],["💒","مرافقة مدى الحياة",190000,"fairy","فاخر"],["🏰","قصر",10000,"castle","فاخر"],["🗼","صاروخ أعلى",10000,"rocket","فاخر"],["🛸","مركبة فضائية",3000,"spaceship","مركبات"],["🚁","مروحية الماس",9990,"helicopter","مركبات"],["✈️","الطائرات الماسية",19990,"plane","مركبات"],["🚀","هدية الصاروخ",100,"rocket","مركبات"],["🚀","صاروخ",2500,"rocket","مركبات"],["🏎️","سيارة سباق ذهبية",1000,"car","مركبات"],["🚙","سيارة لينكولن بيضاء",7000,"car","مركبات"],["🚘","رولز رويس الماسية",19990,"car","مركبات"],["🏎️","سيارة فاخرة",1000,"car","مركبات"],["🐉","تنين ذهبي",25000,"dragon","أسطوري"],["🦅","نسر",120,"phoenix","أسطوري"],["🤖","روبوت خارق",1000,"robot","أسطوري"],["🐈‍⬛","قطة تحت النجوم",500,"cat","أسطوري"],["🦆","بطة ساحرة",300,"duck","أسطوري"],["🐹","Capybara",1000,"animal","أسطوري"],["🎊","Happy",3000,"party","تفاعل"],["🎉","حفلة البخت",50000,"party","فاخر"],["🌸","أزهار الكرز",200,"flower","رومانسي"],["🌺","زهرة بيضاء",200,"flower","رومانسي"],["🍓","عصير فواكه",100,"fruit","تفاعل"],["🌵","نرقص سويا",300,"dance","تفاعل"],["🔫","مسدس الماء",1700,"water","تفاعل"],["💸","طابع الأموال",1350,"money","فاخر"],["🪙","نيزك",10,"meteor","تفاعل"],["🧑‍🚀","مسافر الفضاء",2000,"space","مركبات"],["🐑","غنم",2000,"animal","أسطوري"],["🏳️","علم",50,"flag","تفاعل"],["🍽️","طاولة الوجبات",50,"dinner","تفاعل"],["🎀","حزمة حمراء",100,"bundle","تفاعل"],["🧁","Pistachio",20,"candy","تفاعل"],["💐","باقة ورد",500,"flower","رومانسي"],["🧴","عطر",50,"perfume","رومانسي"],["🎸","سيجارة",50,"smoke","تفاعل"],["🪅","علم الوطن",50,"flag","تفاعل"],["🦋","فراشة لامعة",500,"butterfly","أسطوري"],["💎","نيرز",10,"gem","تفاعل"]];
 // Decorative luck previews only: no paid stakes, prizes, points, wallet changes or cash value.
 
 const GOODS=[['👑','👑 إطار فاخر',0,'frame'],['✈️','دخول بطائرة',0,'ride'],['🖼️','إطار فضي',250,'frame'],['💜','إطار بنفسجي',1200,'frame'],['👑','إطار أسطوري',5000,'frame'],['🚀','دخول بصاروخ',9000,'ride']];
@@ -638,7 +637,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       const event=JSON.parse(new TextDecoder().decode(payload));
       const {sender,nonce,gift,scope,recipient}=event;
       if(scope!=='pi'||typeof sender!=='string'||typeof nonce!=='string'||typeof recipient!=='string'||blocked.includes(sender))return;
-      showGift('giftEvents|'+sender+'|'+nonce,event.customGift??roomVideoGiftByName.get(gift)??GIFTS.find(item=>item[1]===gift),false,event);
+      showGift('giftEvents|'+sender+'|'+nonce,event.customGift??roomVideoGiftByName.get(gift),false,event);
     }catch{/* Polling continues to deliver confirmed events. */}
   };
   const onGiftPacket=useCallback(packet=>giftPacketHandler.current(packet),[]);
@@ -661,7 +660,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       const previous=eventCursor.current[kind];
       for(const event of events){
         if(previous!==undefined&&event.id>previous&&!blocked.includes(event.sender))
-          showGift(kind+'|'+event.sender+'|'+event.nonce,event.customGift??roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift),moral,event);
+          showGift(kind+'|'+event.sender+'|'+event.nonce,event.customGift??roomVideoGiftByName.get(event.gift),moral,event);
       }
       eventCursor.current[kind]=Math.max(previous??0,...events.map(event=>event.id));
     }
