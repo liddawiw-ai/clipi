@@ -2457,6 +2457,7 @@ export default function App(){
   if(page==='premiumGift'&&supervision?.manage)return <HubScreen title={ui('إهداء امتياز')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
     <PremiumGift key={user.uid} uid={user.uid}/>
   </HubScreen>;
+  if(page==='vipBenefits')return <HubScreen title={ui('VIP')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}/>;
   if(page==='premiumServices'&&premiumView.service==='collection')return <HubScreen title={ui('متجر كليبي')} action={{label:menu.back,onPress:backFromPremium}} dock={nav()}>
     <ClipiStore key={user.uid} uid={user.uid} name={name} avatar={avatar} other={<PremiumServices service="" onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}/>}/>
   </HubScreen>;
@@ -2533,7 +2534,6 @@ export default function App(){
     <ClipiProfileMenu key={user.uid} uid={user.uid} onNavigate={destination=>{
       if(destination==='profileFriends')setPeopleList('friends');
       else if(destination==='messages')openMessages();
-      else if(destination==='vipBenefits')openPremium('vip');
       else if(destination==='premium')openPremium();
       else if(destination==='profileFamily')go('family');
       else if(destination==='rooms')openBroadcastPage('rooms');
