@@ -3138,8 +3138,7 @@ export default function App(){
   if(page==='home'){
     const dock=nav();
     return <RoomFailureBoundary key={user?.uid} label={appText('الفيديوهات')} dock={dock}>
-      <ShortVideoHome onOpenMessages={id=>{if(id)setInitialShort(id);go('inbox');}}
-        onSearch={()=>{searchMemory.current={};go('clipiSearch');}} roomLabels={menu} {...shortPlayerProps}
+      <ShortVideoHome onSearch={()=>{searchMemory.current={};go('clipiSearch');}} roomLabels={menu} {...shortPlayerProps}
         canDeleteAsAppOwner={Platform.OS==='android'&&supervision?.manage===true} dock={dock} initialId={initialShort}
         request={mediaRequest} endpoint={MEDIA_ENDPOINT} homePending={homePending} onHomeSettled={settleHome}
         onRooms={kind=>{setDiscoveryFilter(kind);setRoomSearch('');go('rooms');}}/>
@@ -3430,6 +3429,7 @@ export default function App(){
         {icon:'#',label:menu.shop,onPress:()=>go('store')},
         {icon:'♫',label:menu.rooms,onPress:()=>go('rooms')},
         {icon:'✦',label:menu.host,onPress:()=>go('hostCenter')},
+        {icon:'✉',label:appText('الرسائل'),onPress:()=>go('inbox')},
         {icon:'🎮',label:menu.games,onPress:()=>go('profileGames')},
       ]}/>} />
   </HubScreen>;
