@@ -1,3 +1,4 @@
+import {customGiftCatalog,customGiftPath,publishCustomGift,serveCustomGift} from './custom-gifts.mjs';
 import {enqueueLivePush,registerSocialPush} from './social-push.mjs';
 import {marketplace} from './marketplace.mjs';
 import {marketFilePath,marketFileRequest} from './market-files.mjs';
@@ -101,6 +102,8 @@ export default {
     const requestedPath=new URL(request.url).pathname;
     const mobileMusicUpload=request.method==='PUT'&&requestedPath.startsWith('/mobile-community/')&&
       musicId.test(requestedPath.slice('/mobile-community'.length));
+    const giftUpload=request.method==='PUT'&&['/custom-gifts','/mobile-community/custom-gifts'].includes(requestedPath);
+    const mobileGiftUpload=giftUpload&&requestedPath.startsWith('/mobile-community/');
     const mobile=request.method==='POST'&&['/mobile-community/account-number','/mobile-community/token','/mobile-community/room-control'].includes(requestedPath);
     const path=mobile||mobileMusicUpload?requestedPath.slice('/mobile-community'.length):requestedPath;
     if((mobile||mobileMusicUpload)&&env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);
@@ -230,15 +233,18 @@ export default {
       const code=checkBirthDate(birthDate);
       return code?ageError(code,json):json({eligible:true});
     }
+    const giftMedia=['GET','HEAD'].includes(request.method)?customGiftPath.exec(path):null;
+    if(giftMedia&&env.PI_GIFTS_NETWORK==='mainnet')
+      return serveCustomGift(await roomStore(env.PI_GIFTS_DB),env.CLIP_MEDIA,request,giftMedia[1],json);
     const marketUpload=path==='/market-files'&&request.method==='POST';
     const marketDownload=request.method==='GET'?marketFilePath.exec(path):null;
     const marketMedia=marketUpload||marketDownload;
     const registration=path==='/registration/admit'&&request.method==='POST';
-    if(marketMedia||registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music||androidMusic)&&request.method==='PUT')){
+    if(giftUpload||marketMedia||registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music||androidMusic)&&request.method==='PUT')){
       const token=(request.headers.get('Authorization')||'').match(/^Bearer ([^ ]{1,8192})$/)?.[1];
       if(!token)return json({error:'سجل الدخول'},401);
       let input=null;
-      if(!marketMedia&&!registration&&!(shortFile||music||androidMusic)){
+      if(!giftUpload&&!marketMedia&&!registration&&!(shortFile||music||androidMusic)){
         try{
           input=JSON.parse(await boundedRequestText(request,1_048_576));
           if(!input||typeof input!=='object'||Array.isArray(input))return json({error:'طلب غير صالح'},400);
@@ -260,7 +266,7 @@ export default {
       // Android 48 sends these video and social operations to the original account endpoint.
       // Preserve Firebase verification, age admission and suspension checks; never extend payment access.
       const legacyMobileCommunity=requestedPath==='/account-number'&&['shortList','shortRandom','shortLookup','shortState','shortProfileList','shortProfileSocial','shortProfilePeople','shortProfileFollow','shortFriend','roomTag'].includes(input?.op);
-      if(mobileMusicUpload&&!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))
+      if((mobileMusicUpload||mobileGiftUpload)&&!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))
         return json({error:'غير مصرح'},403);
       // Installed Android clients send owner agency actions to the original account endpoint.
       const nativeOwnerAgency=env.PI_GIFTS_NETWORK==='mainnet'&&requestedPath==='/account-number'&&
@@ -269,7 +275,7 @@ export default {
       const androidNumberStore=env.PI_GIFTS_NETWORK==='mainnet'&&requestedPath==='/account-number'&&
         ['read','buy','equip','customNumberQuote','ownerChangePublicNumber'].includes(input?.op)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID);
       if(input?.op==='ownerChangePublicNumber'&&!androidNumberStore)return json({error:'غير مصرح'},403);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!nativeOwnerAgency&&!androidNumberStore&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!piNumbers)
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!mobileGiftUpload&&!nativeOwnerAgency&&!androidNumberStore&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!piNumbers)
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await roomStore(env.PI_GIFTS_DB);
       if(nativeOwnerAgency&&!await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID))
@@ -352,6 +358,11 @@ export default {
       if(typeof input?.op==='string'&&input.op.startsWith('supervisor'))return supervisorAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json,piNumbers);
       if(input?.op==='shortComment'&&await hasLimit(qAccount,uid,'limitComment',env.CLIPI_OWNER_UID))return json({error:limitedComment},403);
       if(input?.op==='moderationStatus')return json({ok:true});
+      if(giftUpload){
+        if(env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير مصرح'},403);
+        return publishCustomGift(qAccount,env.CLIP_MEDIA,request,uid,env.CLIPI_OWNER_UID,json);
+      }
+      if(input?.op==='customGiftList')return json({gifts:await customGiftCatalog(qAccount,mobile)});
       if(androidMusic){
         if(!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))return json({error:'غير مصرح'},403);
         return putAndroidMusic(request,qAccount,uid,env,androidMusic[1],json);

@@ -1,3 +1,4 @@
+import {GiftCreateButton,OwnerGiftForm,useGiftCatalog} from './GiftCatalog';
 import {giftQuantities} from '../room-gift-presentation.mjs';
 import {luckGiftOdds} from '../room-video-gifts.mjs';
 import {ui as appText} from './interface-language.mjs';
@@ -82,7 +83,9 @@ export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, transl
   </Modal>;
 }
 
-function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, luckTest, children}) {
+function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, luckTest, children}) {
+  const {gifts,owner,refresh}=useGiftCatalog(baseGifts);
+  const [editing,setEditing]=useState(false);
   const [category,setCategory]=useState(allLabel);
   const [selected,setSelected]=useState(null);
   const [quantity,setQuantity]=useState(1);
@@ -102,6 +105,10 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
     setPending(true);
     try{await onSend(selected,moral,quantity)}finally{sending.current=false;setPending(false)}
   }
+  if(editing&&owner)return <View style={s.sheet}>
+    <OwnerGiftForm translate={translate} onCancel={()=>setEditing(false)}
+      onCreated={()=>{refresh();setEditing(false);setCategory(allLabel);}}/>
+  </View>;
   return <View style={s.sheet}>
     <View style={s.sheetHeading}>
       {!recipientPicker&&(recipientAvatar?.startsWith('data:image/jpeg;base64,')
@@ -113,6 +120,7 @@ function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient
       </View>
       <RoomAction icon="×" label={appText(copy.close)} onPress={onClose}/>
     </View>
+    {owner&&<GiftCreateButton translate={translate} disabled={pending} onPress={()=>setEditing(true)}/>}
     {recipientPicker}
     {!luckSelected&&Number.isSafeInteger(moralBalance)&&<TouchableOpacity accessibilityRole="button"
       accessibilityState={{selected:moral,disabled:pending}} disabled={pending}

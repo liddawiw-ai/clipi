@@ -31,6 +31,7 @@ import {rechargeAgentDetailsSchema,rechargeAgentSchema} from './recharge-agents.
 import {shortSchema} from './short-videos.mjs';
 import {walletSchema,diamondBalance,walletScope,giftWalletScope,diamondSpendScopeMigrations} from './diamond-wallet.mjs';
 import {roomVideoGiftCost} from '../room-video-gifts.mjs';
+import {customGiftEventSql,customGiftSchema,customGiftTile,giftUnitCost} from './custom-gifts.mjs';
 import {giftQuantities} from '../room-gift-presentation.mjs';
 import {luckGiftTestSchema,readLuckGiftTest,sendLuckGiftTest} from './luck-gift-test.mjs';
 import {phoneGiftEarningsSchema,phoneGiftEarning} from './phone-gift-earnings.mjs';
@@ -43,20 +44,24 @@ const giftParticipantName=uid=>`COALESCE(
   NULLIF((SELECT name FROM room_member WHERE room=g.room AND uid=${uid}), ''),
   NULLIF((SELECT name FROM short_profile WHERE uid=${uid}), '')
 )`;
-const giftEventColumns=(sender,recipient,total)=>`g.rowid AS id,${sender} AS sender,g.nonce,g.gift,
+const giftEventColumns=(sender,recipient,total,mobile)=>`g.rowid AS id,${sender} AS sender,g.nonce,g.gift,
   ${recipient} AS recipient,${total} AS total,
-  ${giftParticipantName(sender)} AS senderName,${giftParticipantName(recipient)} AS recipientName`;
-const paidGiftEvent=giftEventColumns('g.sender','g.host','g.cost');
-const trialGiftEvent=giftEventColumns('g.sender','g.recipient','g.cost');
+  ${giftParticipantName(sender)} AS senderName,${giftParticipantName(recipient)} AS recipientName,
+  ${customGiftEventSql('g.gift',mobile)}`;
+const paidGiftEvent=mobile=>giftEventColumns('g.sender','g.host','g.cost',mobile);
+const trialGiftEvent=giftEventColumns('g.sender','g.recipient','g.cost',true);
 const moralGiftEvent=giftEventColumns('g.uid','g.recipient','-g.delta');
 function giftEventWithQuantity(event,mobile){
-  const quantity=event.total/roomVideoGiftCost(event.gift,mobile);
-  return {...event,quantity:giftQuantities.includes(quantity)?quantity:1};
+  const {customGift,...fields}=event;
+  const tile=customGift?customGiftTile(JSON.parse(customGift)):null;
+  const quantity=event.total/(tile?.[2]??roomVideoGiftCost(event.gift,mobile));
+  return {...fields,quantity:giftQuantities.includes(quantity)?quantity:1,...(tile?{customGift:tile}:{})};
 }
 
 const audioOps=['audioMode','audioJoin','audioLeave','audioStart','audioMove','audioPerk','audioClassic'];
 const publicNumbersSchema='CREATE TABLE IF NOT EXISTS public_numbers(number TEXT PRIMARY KEY,uid TEXT NOT NULL,cost INTEGER NOT NULL)';
 const tables = [
+  customGiftSchema,
   luckGiftTestSchema,
   ...directMessageSchema,
   ...premiumSchema,
@@ -625,7 +630,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const readInteractiveBalance=()=>appStaff?moralSupportBalance(q,user,env.CLIPI_OWNER_UID):interactiveBalance(q,user);
   if(op==='paidGift'||op==='moralGift'||op==='phoneTrialGift'){
     const {gift,cost,nonce,quantity=1}=input;
-    const giftCost=roomVideoGiftCost(gift,mobile);
+    const giftCost=await giftUnitCost(q,gift,mobile);
     const recipient=input.recipient??ownerUid;
     if(giftCost===undefined)return json({error:'هذه الهدية لم تعد متاحة للإرسال'},400);
     if(typeof recipient!=='string'||!recipient||(recipient===user&&!host)||!giftQuantities.includes(quantity)||giftCost*quantity!==cost||!Number.isSafeInteger(cost)||typeof nonce!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(nonce))return json({error:'Invalid support gift'},400);
@@ -664,7 +669,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     const sent=await q(`SELECT room,host,gift,cost,nonce,${balanceSql} AS senderDiamonds FROM paid_room_gift g WHERE sender=? AND nonce=? AND (${giftWalletScope})=?`,user,user,user,nonce,walletScope(mobile)).first();
     if(sent?.gift!==gift||sent.cost!==cost||sent.room!==room||sent.host!==recipient)return json({error:'Purchased diamonds insufficient or host offline'},409);
     if(notifyGift&&waitUntil)waitUntil((async()=>{
-      const event=await q(`SELECT ${paidGiftEvent} FROM paid_room_gift g WHERE g.sender=? AND g.nonce=?`,user,nonce).first();
+      const event=await q(`SELECT ${paidGiftEvent(mobile)} FROM paid_room_gift g WHERE g.sender=? AND g.nonce=?`,user,nonce).first();
       if(event)await notifyGift({...giftEventWithQuantity(event,mobile),scope:walletScope(mobile)});
     })().catch(()=>{}));
     return json({senderDiamonds:sent.senderDiamonds,receipt:{nonce:sent.nonce,recipient:sent.host,gift:sent.gift,diamonds:sent.cost}});
@@ -727,7 +732,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     q('SELECT id,uid AS userUid,name AS userName,text FROM room_chat WHERE room=? ORDER BY id DESC LIMIT 100',room).all(),
     q('SELECT m.id,m.uid AS userUid,m.name AS userName,m.text FROM room_chat_config c JOIN room_chat m ON m.id=c.pin AND m.room=c.room WHERE c.room=?',room).first(),
     trialGifts?q(`SELECT ${trialGiftEvent} FROM phone_trial_gift g WHERE g.room=? ORDER BY g.rowid DESC LIMIT 80`,room).all()
-      :q(`SELECT ${paidGiftEvent} FROM paid_room_gift g WHERE g.room=? AND (${giftWalletScope})=? ORDER BY g.rowid DESC LIMIT 80`,room,walletScope(mobile)).all(),
+      :q(`SELECT ${paidGiftEvent(mobile)} FROM paid_room_gift g WHERE g.room=? AND (${giftWalletScope})=? ORDER BY g.rowid DESC LIMIT 80`,room,walletScope(mobile)).all(),
     trialGifts?q('SELECT '+phoneTrialBalance+' AS diamonds',user,user,user).first():q('SELECT '+balanceSql+' AS diamonds',user,user).first(),
     q('SELECT theme FROM room_theme WHERE room=?',room).first(),
     q('SELECT slot FROM room_lock WHERE room=?',room).all(),
@@ -736,7 +741,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     moralEnabled?readInteractiveBalance():null,
     moralEnabled?q(`SELECT ${moralGiftEvent} FROM moral_support_activity g WHERE g.room=? ORDER BY g.rowid DESC LIMIT 80`,room).all():null,
     dualGifts?q('SELECT '+balanceSql+' AS diamonds',user,user).first():null,
-    dualGifts?q(`SELECT ${paidGiftEvent} FROM paid_room_gift g WHERE g.room=? AND (${giftWalletScope})=? ORDER BY rowid DESC LIMIT 80`,room,walletScope(mobile)).all():null
+    dualGifts?q(`SELECT ${paidGiftEvent(mobile)} FROM paid_room_gift g WHERE g.room=? AND (${giftWalletScope})=? ORDER BY rowid DESC LIMIT 80`,room,walletScope(mobile)).all():null
   ]);
   if(type==='video'){
     for(const person of people.results){

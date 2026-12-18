@@ -4,7 +4,7 @@ import {bucketPlayback} from './bucket-playback.mjs';
 import {getVideo,putVideo,removeVideo,readMp4,playback} from './video-storage.mjs';
 import {authorState,profilePeople,profileSocial,saveShortProfile,socialComments,socialSchema} from './short-social.mjs';
 import {diamondBalance,walletScope,giftWalletScope} from './diamond-wallet.mjs';
-import {roomVideoGiftCost} from '../room-video-gifts.mjs';
+import {giftUnitCost} from './custom-gifts.mjs';
 import {giftQuantities} from '../room-gift-presentation.mjs';
 
 import {validMusic} from './music-library.mjs';
@@ -209,7 +209,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
   }
   if (['shortComment','shortComments','shortCommentLike','shortFollow'].includes(op))return socialComments(q,uid,input,json,owner);
   if (op === 'shortGift') {
-    const unitCost=roomVideoGiftCost(input.gift,mobile),{quantity=1}=input;
+    const unitCost=await giftUnitCost(q,input.gift,mobile),{quantity=1}=input;
     if (unitCost===undefined || !giftQuantities.includes(quantity) || !publishedId.test(input.nonce)) return json({error:'هدية غير صالحة'},400);
     // Video support uses the sender's platform wallet and does not earn host points.
     const room='short/'+clip,cost=unitCost*quantity;

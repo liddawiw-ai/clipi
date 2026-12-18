@@ -181,7 +181,39 @@ export class ClipiVideo {
     return new Response(withKnownLength(body,size),{headers:{'Content-Length':String(size),'Cache-Control':'no-store'}});
   }
 
+  async giftMedia(request){
+    this.sql.exec('CREATE TABLE IF NOT EXISTS gift_media_type (type TEXT NOT NULL)');
+    const mime=()=>this.sql.exec('SELECT type FROM gift_media_type LIMIT 1').toArray()[0]?.type;
+    if(request.method==='PUT'){
+      const bytes=await readBoundedBytes(request,12*1024*1024);
+      this.storage.transactionSync(()=>{
+        if(mime())return;
+        for(let offset=0;offset<bytes.length;offset+=chunkBytes)
+          this.sql.exec('INSERT INTO parts(part,bytes) VALUES(?,?)',offset/chunkBytes,bytes.slice(offset,offset+chunkBytes).buffer);
+        this.sql.exec('INSERT INTO gift_media_type VALUES(?)',request.headers.get('Content-Type'));
+      });
+      return new Response(null,{status:204});
+    }
+    if(request.method==='DELETE'){
+      this.storage.transactionSync(()=>{
+        this.sql.exec('DELETE FROM parts');
+        this.sql.exec('DELETE FROM gift_media_type');
+      });
+      return new Response(null,{status:204});
+    }
+    if(!['HEAD','GET'].includes(request.method))return failure('Method not allowed',405);
+    const type=mime(),size=this.size();
+    if(!type||!size)return failure('Not found',404);
+    const spec=playback(request,size);
+    if(spec instanceof Response)return spec;
+    const {headers,status,offset,length}=spec;
+    headers.set('Content-Type',type);
+    headers.set('X-Content-Type-Options','nosniff');
+    return new Response(request.method==='HEAD'?null:this.readBytes(offset,length),{headers,status});
+  }
+
   async fetch(request) {
+    if(new URL(request.url).pathname==='/custom-gift')return this.giftMedia(request);
     if(new URL(request.url).pathname==='/market-file')return this.marketFile(request);
     if(new URL(request.url).pathname==='/photo')return this.photo(request);
     if(new URL(request.url).pathname==='/music')return this.music(request);

@@ -1,3 +1,5 @@
+import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
+import CustomGiftEffect from './CustomGiftEffect';
 import {roomGiftLabel} from '../room-gift-presentation.mjs';
 import {prepareRoomCamera} from './room-camera-preview.mjs';
 import {useCaptureRecovery} from './room-microphone';
@@ -636,7 +638,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       const event=JSON.parse(new TextDecoder().decode(payload));
       const {sender,nonce,gift,scope,recipient}=event;
       if(scope!=='pi'||typeof sender!=='string'||typeof nonce!=='string'||typeof recipient!=='string'||blocked.includes(sender))return;
-      showGift('giftEvents|'+sender+'|'+nonce,roomVideoGiftByName.get(gift)??GIFTS.find(item=>item[1]===gift),false,event);
+      showGift('giftEvents|'+sender+'|'+nonce,event.customGift??roomVideoGiftByName.get(gift)??GIFTS.find(item=>item[1]===gift),false,event);
     }catch{/* Polling continues to deliver confirmed events. */}
   };
   const onGiftPacket=useCallback(packet=>giftPacketHandler.current(packet),[]);
@@ -659,7 +661,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       const previous=eventCursor.current[kind];
       for(const event of events){
         if(previous!==undefined&&event.id>previous&&!blocked.includes(event.sender))
-          showGift(kind+'|'+event.sender+'|'+event.nonce,roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift),moral,event);
+          showGift(kind+'|'+event.sender+'|'+event.nonce,event.customGift??roomVideoGiftByName.get(event.gift)??GIFTS.find(gift=>gift[1]===event.gift),moral,event);
       }
       eventCursor.current[kind]=Math.max(previous??0,...events.map(event=>event.id));
     }
@@ -1257,7 +1259,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     {roomSettings}
     {!!room.entryNotice&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{room.entryNotice}</Text>}
     {shareSheet}
-    {entrance.current&&!minimized&&!videoGiftRide&&<RoomEntrance key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
+    {entrance.current&&!minimized&&!videoGiftRide&&!fx?.gift[7]&&<RoomEntrance key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
       person={entrance.current} host={entrance.current.uid===room.ownerUid} muted={speakerMuted}
       onDone={entrance.finish}/>}
     <div className={roomGameStage?'clipi-audio-game-flow':undefined} style={roomGameStage?undefined:{display:'contents'}}>
@@ -1374,7 +1376,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
         <RoomAction icon="🎁" label={ui("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
-    {videoGiftRide&&!minimized?<RoomEntrance key={'gift:'+fx.key} gift person={{ride:videoGiftRide,name:fx.label}}
+    {fx?.gift[7]&&!minimized?<CustomGiftEffect key={fx.key} gift={fx.gift} label={fx.label}
+      endpoint={MEDIA_ENDPOINT} muted={speakerMuted} onDone={finishGift}/>:videoGiftRide&&!minimized?<RoomEntrance key={'gift:'+fx.key} gift person={{ride:videoGiftRide,name:fx.label}}
       muted={speakerMuted} onDone={finishGift}/>:fx&&<div className="room-gift-effect" aria-hidden="true">
         <GiftFX key={fx.key} gift={fx.gift} moral={fx.moral} muted={speakerMuted||minimized} onDone={finishGift}/>
       </div>}
@@ -2413,7 +2416,7 @@ export default function App(){
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
     </>}/>
   </HubScreen>;
-  if(page==='gifts')return layout(ui("الهدايا"),<><Text style={S.muted}>{ui("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><View style={S.giftGrid}>{roomVideoGifts.map((g,i)=><View key={i} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{ui(g[1])}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View><Btn title={ui("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
+  if(page==='gifts')return layout(ui("الهدايا"),<><Text style={S.muted}>{ui("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><GiftCatalogPanel baseGifts={roomVideoGifts} translate={ui}>{gifts=><View style={S.giftGrid}>{gifts.map(g=><View key={g[3]} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{ui(g[1])}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View>}</GiftCatalogPanel><Btn title={ui("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
   if(page==='marketplace'&&user.uid.startsWith('pi:'))return <HubScreen title={ui('سوق كليبي')}
     action={{label:visitingRoomMarket?ui('العودة للغرفة'):menu.back,onPress:closeMarket}} dock={nav()}>
     <Marketplace uid={user.uid} seller={marketView?.seller} productId={marketView?.productId} request={mediaRequest}
@@ -2589,7 +2592,8 @@ export default function App(){
     <Btn title={ui('تحديث')} onPress={()=>numbers().catch(e=>Alert.alert(ui('الحساب'),uiError(e)))}/>
     <Btn title={ui('تسجيل الخروج')} onPress={logout}/>
   </View>;
-  return <View style={{flex:1}}>
+  return <GiftCatalogProvider auth={auth} endpoint={MEDIA_ENDPOINT} request={mediaRequest} userId={user?.uid} owner={supervision?.manage===true}>
+    <View style={{flex:1}}>
     <div key={page} data-clipi-page={page} inert={Boolean(activeRoom&&!mini)} aria-hidden={Boolean(activeRoom&&!mini)} style={{position:'absolute',inset:0,display:'flex',flexDirection:'column',overflow:'hidden',isolation:'isolate',zIndex:0,visibility:activeRoom&&!mini?'hidden':'visible',pointerEvents:activeRoom&&!mini?'none':'auto',backgroundColor:theme.canvas}}>
       {(!activeRoom||mini)&&renderPage()}
     </div>
@@ -2604,7 +2608,8 @@ export default function App(){
       enterRoom({...doc.data(),id});
     }}/>}
     {mini&&activeRoom&&<WindowControl label={ui("تكبير الغرفة")} icon="⤢" style={{position:"absolute",right:12,bottom:72}} onPress={returnToRoom}/>}
-  </View>;
+    </View>
+  </GiftCatalogProvider>;
 }
 
 const S=StyleSheet.create({
