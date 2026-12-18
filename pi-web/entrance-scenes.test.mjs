@@ -163,6 +163,9 @@ test('Clipi Blazing Lion replaces the legacy tiger and keeps its entitlement',as
   assert.equal(lion.recording.fullScreen,true);
   assert.equal(lion.duration,8000);
   assert.match(lion.film,/^\/entrance-fx\/android-v1\/royal-fire-tiger\.mp4\?v=clipi-lion-4$/);
+  assert.equal(lion.startupMs,12000);
+  assert.equal(lion.backupVideo.film,lion.film);
+  assert.match(lion.fallback.image,/^\/entrance-fx\/android-v1\/royal-fire-tiger-still\.webp\?v=clipi-lion-4$/);
   const legacy='/entrance-cinema/royal-fire-tiger.mp4';
   const film=await readFile(new URL('./assets'+legacy,import.meta.url));
   const response=await worker.fetch(new Request('https://clipi.test'+legacy,{headers:{Range:'bytes=0-31'}}),{

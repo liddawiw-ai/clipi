@@ -44,6 +44,11 @@ export function entranceCinema(ride,{gift=false}={}){
   fullScreen:true
  };
  const recorded=recordedEntranceByRide[ride];
+ if(ride===20){
+  const film=recordedEntranceMediaPath(recorded.id+'.mp4');
+  return {recording:recorded,film,duration:recorded.ms,startupMs:12000,showRibbonOnPlayback:true,
+   backupVideo:{film},fallback:{image:recordedEntranceMediaPath(recorded.id+'-still.webp'),ms:2500}};
+ }
  if(recorded?.roomSafe)return {recording:recorded,film:recordedEntranceMediaPath(recorded.id+'.mp4'),duration:recorded.ms,startupMs:recorded.startupMs};
  const scene=scenes[ride];
  if(!scene)return null;

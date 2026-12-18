@@ -2280,7 +2280,7 @@ export default function App(){
     {location.pathname!=='/delete-account'&&<PiAccountGuide locale={locale} inPiBrowser={inPiBrowser}/>}
   </>);
   if(page==='home'&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={finishWelcome}/>;
-  if(page==='home')return <><ShortVideoHome onOpenMessages={id=>{if(id)setInitialShort(id);openMessages();}} roomLabels={menu} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{
+  if(page==='home')return <><ShortVideoHome roomLabels={menu} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{
     setInitialShort(clip);
     if(own || uid===user.uid){go('profile');return;}
     setRoomProfileUid(null);setShortAuthor({uid,name:authorName,avatar:authorAvatar});go('shortAuthor');
@@ -2515,6 +2515,7 @@ export default function App(){
       }}/>}/>
     <ProfileCommunity key={'showcase|'+user.uid} page="profileShowcase" uid={user.uid} owner={user.uid} request={mediaRequest}/>
     <HubRows items={[
+      {label:ui('الرسائل'),onPress:()=>openMessages()},
       ...(user.uid.startsWith('pi:')?[{label:ui('بيع وشراء محلي ودولي'),onPress:()=>openMarket()}]:[]),
       {label:ui('مؤثرات الدخول'),onPress:()=>go('royalPreviews')},
       {label:ui('أرقام مميزة'),onPress:()=>go('premiumNumbers')},

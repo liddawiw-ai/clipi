@@ -57,7 +57,7 @@ function EntranceStill({scene,inRoom,muted,name,ribbon,avatar,host,gift,onDone})
     <img className={'clipi-entry-film'+(scene.fitAspect?' clipi-entry-film-fit':'')+(started?' is-playing':'')} alt=""
       style={scene.fitAspect?{'--entry-film-aspect':scene.fitAspect}:undefined} src={portrait&&scene.portraitImage?scene.portraitImage:scene.image}
       onLoad={()=>setStarted(performance.now())} onError={()=>done.current?.(false)}/>
-    {started>0&&<EntranceSound source={scene.sound} startedAt={started} muted={muted}/>}
+    {started>0&&scene.sound&&<EntranceSound source={scene.sound} startedAt={started} muted={muted}/>}
     {started>0&&name&&<EntranceRibbon gift={gift} name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
   </div>;
   return inRoom&&!roomSize?createPortal(still,document.body):still;
