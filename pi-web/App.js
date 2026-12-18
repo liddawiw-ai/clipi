@@ -774,7 +774,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     finally{roomActionLock.current=false;setRoomActionPending(false)}
   }
   function openGifts(uid){
-    if(giftSending.current)return;
+    // Opening the gift box must not be blocked by a pending gift request.
+    // The send handler already prevents duplicate submissions independently.
     Keyboard.dismiss();
     setGiftIssue('');
     setGiftNotice('');
