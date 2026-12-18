@@ -3306,13 +3306,15 @@ export default function App(){
     <ClipiStore key={user.uid} request={mediaRequest} avatar={avatar} name={name||user.displayName} onChange={onFollowChange}
       other={<HubRows items={[{label:appText('حقيبتي'),onPress:()=>go('inventory')},{label:appText('أرقام مميزة'),onPress:()=>go('premiumNumbers')},{label:appText('خدمات كليبي'),onPress:()=>go('premiumBenefits')}]}/>}/>
   </HubScreen>;
-  if(['inventory','premiumNumbers'].includes(page))return <HubScreen title={appText(page==='premiumNumbers'?'أرقام مميزة':page==='inventory'?'حقيبتي':'المتجر')} action={{label:appText("رجوع"),onPress:back}} dock={nav()}>
+  if(page==='inventory')return <HubScreen title={appText('حقيبتي')} action={{label:appText("رجوع"),onPress:back}} dock={nav()}>
+    <ClipiStore key={user.uid+'|inventory'} ownedOnly request={mediaRequest} avatar={avatar} name={name||user.displayName} onChange={onFollowChange}/>
+  </HubScreen>;
+  if(page==='premiumNumbers')return <HubScreen title={appText('أرقام مميزة')} action={{label:appText("رجوع"),onPress:back}} dock={nav()}>
     <HubRows items={[
-      {label:appText(page==='inventory'?'المتجر':'حقيبتي'),onPress:()=>go(page==='inventory'?'store':'inventory')},
+      {label:appText('حقيبتي'),onPress:()=>go('inventory')},
       {label:appText('معاينة المقتنيات ومؤثرات الدخول'),onPress:()=>go('royalPreviews')},
     ]}/>
-    {page==='inventory'&&<ClipiStore key={user.uid+'|owned-frames'} ownedFramesOnly request={mediaRequest} avatar={avatar} name={name||user.displayName}/>}
-    <ClipiCollection key={user.uid+'|'+page} initialTab={page==='premiumNumbers'?'numbers':undefined} inventoryOnly={page==='inventory'} copy={{store:"المتجر",frame:"إطارات",ride:"مؤثرات الدخول",numbers:"أرقام مميزة",owned:"مقتنياتي",buy:"شراء",equip:"تفعيل",remove:"إزالة",retry:"إعادة تحميل الأرقام",translate:appText}}
+    <ClipiCollection key={user.uid+'|'+page} initialTab="numbers" copy={{store:"المتجر",frame:"إطارات",ride:"مؤثرات الدخول",numbers:"أرقام مميزة",owned:"مقتنياتي",buy:"شراء",equip:"تفعيل",remove:"إزالة",retry:"إعادة تحميل الأرقام",translate:appText}}
       goods={GOODS} identity={visibleNumber} inventory={inventory} equipped={equipped} error={numberError}
       onCustomNumber={Platform.OS==='android'?(op,number,days,cost)=>numbers(op,number,days,cost,user.uid):undefined}
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>

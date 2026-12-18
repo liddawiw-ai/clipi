@@ -24,7 +24,7 @@ function Button({label,onPress,selected,disabled,dark=false}){
   <Text style={[styles.label,dark&&styles.darkText]}>{label}</Text>
  </Pressable>;
 }
-export default function ClipiStore({request,other,avatar,name,onChange,ownedFramesOnly=false}) {
+export default function ClipiStore({request,other,avatar,name,onChange,ownedOnly=false}) {
  const [tab,setTab]=useState('frames'),[state,setState]=useState(null),[selected,select]=useState(null);
  const [playing,play]=useState(false),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const lock=useRef(false);
@@ -61,27 +61,28 @@ export default function ClipiStore({request,other,avatar,name,onChange,ownedFram
    </Pressable>
    {(tab!=='ribbons'||inBundle)&&<Text style={styles.label}>{ui(item.label)}</Text>}
    {!inBundle&&<Button dark label={shopOwns(state,item.sku,premiumItems,limitedOffer)
-    ||ownedFramesOnly?ui('مملوكة'):ui('شراء')+' · '+priceLabel(item.diamonds)}
+    ||ownedOnly?ui('مملوكة'):ui('شراء')+' · '+priceLabel(item.diamonds)}
     onPress={()=>{setNotice('');select(item);play(false)}}/>}
   </View>;
  }
- const cards=ownedFramesOnly?shopFrameInventory(premiumItems)
-   .filter(item=>shopOwns({...state,ownerAccess:false},item.sku,premiumItems,limitedOffer)):
-   shopByCategory(tab).sort((a,b)=>a.diamonds-b.diamonds);
+ const tabs=ownedOnly?shopTabs.filter(([key])=>['frames','cars','entrances','ribbons'].includes(key)):shopTabs;
+ const cards=(ownedOnly&&tab==='frames'?shopFrameInventory(premiumItems):shopByCategory(tab))
+   .filter(item=>!ownedOnly||shopOwns({...state,ownerAccess:false},item.sku,premiumItems,limitedOffer))
+   .sort((a,b)=>a.diamonds-b.diamonds);
  const owned=selected&&shopOwns(state,selected.sku,premiumItems,limitedOffer);
  const equipped=selected&&Object.values(state?.appearance||{}).includes(selected.sku);
  const close=()=>{if(!busy){select(null);play(false);}};
  return <View style={styles.root}>
-  {!ownedFramesOnly&&<View accessibilityLabel={ui('متجر كليبي')} style={styles.tabs}>
-   {shopTabs.map(([key,label])=><View key={key} style={styles.tab}>
+  <View accessibilityLabel={ui(ownedOnly?'الحقيبة':'متجر كليبي')} style={styles.tabs}>
+   {tabs.map(([key,label])=><View key={key} style={[styles.tab,ownedOnly&&styles.inventoryTab]}>
     <Button label={ui(label)} selected={tab===key} onPress={()=>{setTab(key);setNotice('')}}/>
    </View>)}
-  </View>}
+  </View>
   <Text accessibilityRole="header" style={styles.heading}>{ui(shopTabs.find(([key])=>key===tab)[1])}</Text>
   {tab==='other'?other:<View style={styles.grid}>
    {tab==='bundle'?shopBundle.items.map(([sku,label,art])=>card({...shopItems[sku],label,art},true)):cards.map(item=>card(item))}
   </View>}
-  {ownedFramesOnly&&state&&!cards.length&&<Text style={styles.label}>{ui('ما عندك مقتنيات في هذا القسم بعد.')}</Text>}
+  {ownedOnly&&state&&!cards.length&&<Text style={styles.label}>{ui('ما عندك مقتنيات في هذا القسم بعد.')}</Text>}
   {!selected&&!!notice&&<Text accessibilityRole="alert" style={styles.label}>{notice}</Text>}
   <Modal transparent visible={Boolean(selected)} onRequestClose={close} animationType="fade">
    {selected&&<View style={styles.shade}><ScrollView style={styles.modal} contentContainerStyle={styles.content}>
@@ -95,7 +96,7 @@ export default function ClipiStore({request,other,avatar,name,onChange,ownedFram
     {(rideFor(selected.sku)||selected.category==='ribbons')&&!playing&&<Button label={ui('تشغيل المؤثر')} onPress={()=>play(true)}/>}
     {owned?<Button disabled={busy} label={ui(equipped?'إزالة من مظهري':'استخدم في حسابي')}
      onPress={()=>run({op:'premiumEquip',sku:selected.sku,remove:equipped})}/>:
-     <Button dark disabled={busy||!state} label={ui('شراء')+' · '+priceLabel(selected.diamonds)}
+     !ownedOnly&&<Button dark disabled={busy||!state} label={ui('شراء')+' · '+priceLabel(selected.diamonds)}
       onPress={()=>run({op:'premiumPhoneBuy',sku:selected.sku,price:selected.diamonds})}/>}
     {!!notice&&<Text accessibilityRole="alert" style={styles.label}>{notice}</Text>}
     <Button label={ui('إغلاق')} disabled={busy} onPress={close}/>
@@ -106,7 +107,7 @@ export default function ClipiStore({request,other,avatar,name,onChange,ownedFram
 const styles=StyleSheet.create({
  root:{backgroundColor:'#fff8ec',padding:8,borderRadius:16,gap:8},
  tabs:{flexDirection:'row',direction:'rtl',flexWrap:'wrap',justifyContent:'space-between',rowGap:6},
- tab:{width:'32%'},
+ tab:{width:'32%'},inventoryTab:{width:'49%'},
  button:{minHeight:40,justifyContent:'center',alignItems:'center',borderRadius:9,borderWidth:1,borderColor:'#c4a35e',backgroundColor:'#fffaf0',padding:4},
  selected:{backgroundColor:'#a8edbb',borderColor:'#69be89'},
  dark:{backgroundColor:'#053e36',borderColor:'#053e36',paddingHorizontal:11,minHeight:30},
