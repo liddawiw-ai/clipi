@@ -9,6 +9,7 @@ const shortcuts=[
   ['profileFamily','العائلة','⌂'],['myAgency','وكالتي','◇'],['agencies','الوكالات','♧'],['profileMoments','لحظاتي','▸'],
 ];
 const activities=[
+  ['inbox','الرسائل'],
   ['profileGames','الألعاب'],['profileFriends','الأصدقاء'],['profileDaily','المكافأة اليومية'],['profileGifts','جدار الهدايا'],
   ['royalPreviews','تخصيص المظهر'],['hostCenter','مركز المضيف'],
 ];

@@ -352,7 +352,7 @@ function useAndroidVideoPaging({list,active,setActive,height,count,locked,onPull
   return {manual,handlers:manual?responder.panHandlers:{}};
 }
 
-export function ShortVideoHome({onOpenMessages,onSearch,onHiddenClip,roomLabels,liveRooms=[],onVisitLive,onAuthor,onCommentAuthor=onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onRooms,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,profileFeed,canDeleteAsAppOwner=false,homePending=false,onHomeSettled}){
+export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],onVisitLive,onAuthor,onCommentAuthor=onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onRooms,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,profileFeed,canDeleteAsAppOwner=false,homePending=false,onHomeSettled}){
   const goLiveLabel=['ar','en'].includes(interfaceLocale())?'Go Live':roomLabels?.startBroadcast||translate('ابدأ البث');
   const fromProfile=!!profileFeed;
   const [homeItems,setItems]=useState(null),[active,setActiveIndex]=useState(0),[height,setHeight]=useState(0),[error,setError]=useState('');
@@ -491,10 +491,6 @@ export function ShortVideoHome({onOpenMessages,onSearch,onHiddenClip,roomLabels,
     {fromProfile ? !viewMode && <Pressable accessibilityRole="button" accessibilityLabel={translate('رجوع')}
       onPress={profileFeed.onClose} style={s.back}><Text style={s.backIcon}>‹</Text></Pressable> : (
       <View pointerEvents="box-none" style={[s.header,viewMode&&{display:'none'}]}>
-      {onOpenMessages&&<Pressable accessibilityRole="button" accessibilityLabel={translate('الرسائل')}
-        onPress={()=>onOpenMessages(items[active]?.id)} style={s.goLive}>
-        <Text style={s.liveLabel}>{translate('الرسائل')}</Text>
-      </Pressable>}
       <Pressable accessibilityRole="link" accessibilityLabel={roomLabels.otherAccount}
         onPress={()=>openPiAccount(url=>Linking.openURL(url)).catch(e=>setNotice(uiError(e)))}
         style={({pressed})=>[s.goLive,s.accountPill,pressed&&s.pressed]}>
