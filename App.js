@@ -67,7 +67,7 @@ import {PolicySheet,PolicyModal} from './PolicySheet';
 import RoomLiveChat from './RoomLiveChat';
 import {liveCameraRule} from './RoomTermsNotice';
 import {normalizeRoomNumber,AccountPhoto, AccountHub, ClipiDock, HubRows, HubScreen, RoomDiscovery} from './ClipiHub';
-import {choosePhoto,shortProfile as makeShortProfile} from './photo';
+import {choosePhoto} from './photo';
 import {Image} from 'react-native';
 import {useRoomSession} from './useRoomSession';
 import React,{useEffect,useRef,useState,useSyncExternalStore,useCallback} from 'react';
@@ -2259,8 +2259,7 @@ export default function App(){
         setAvatar(snapshot.data()?.avatar||'👤');
     },()=>{});
   },[user?.uid]);
-  async function publishAccountAvatar(uid,displayName,nextAvatar){
-    const {avatar:thumbnail}=await makeShortProfile({name:displayName,avatar:nextAvatar});
+  async function publishAccountAvatar(uid,displayName,nextAvatar,thumbnail=nextAvatar){
     if(auth().currentUser?.uid!==uid)return;
     await mediaRequest('/account-number',{op:'phoneProfilePhotoSave',name:displayName,avatar:nextAvatar,thumbnail});
     if(auth().currentUser?.uid===uid)setFollowRevision(revision=>revision+1);
@@ -2270,8 +2269,9 @@ export default function App(){
     if(!account||pickingPhoto.current)return;
     pickingPhoto.current=true;
     try{
-      const photo=await choosePhoto(420);
-      if(!photo||auth().currentUser?.uid!==account.uid)return;
+      const image=await choosePhoto(420,{withThumbnail:true});
+      if(!image||auth().currentUser?.uid!==account.uid)return;
+      const {avatar:photo,thumbnail}=image;
       const db=firestore();
       const profile=db.collection('users').doc(account.uid);
       await db.runTransaction(async transaction=>{
@@ -2282,7 +2282,7 @@ export default function App(){
       });
       if(auth().currentUser?.uid===account.uid){
         selectedEmoji.current=null;setAvatar(photo);
-        await publishAccountAvatar(account.uid,(name||account.displayName||'مستخدم').trim()||'مستخدم',photo);
+        await publishAccountAvatar(account.uid,(name||account.displayName||'مستخدم').trim()||'مستخدم',photo,thumbnail);
       }
     }catch(error){
       if(auth().currentUser?.uid===account.uid)Alert.alert(appText("الصورة"),uiError(error));
