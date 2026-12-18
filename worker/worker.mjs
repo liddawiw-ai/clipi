@@ -51,7 +51,7 @@ import {supportCase} from './support-case.mjs';
 import {accountCheckout,externalPayment} from './external-checkout.mjs';
 import {linkHostWallet,unlinkHostWallet,readWallet,readPiPurchaseHistory} from './diamond-wallet.mjs';
 import {account,changePiPublicNumber} from './identity.mjs';
-import {roomStore,roomControls,helpRoomId,helpRoomName} from './room-controls.mjs';
+import {loginStore,roomStore,roomControls,helpRoomId,helpRoomName} from './room-controls.mjs';
 import { piLogin,revokeAccountSessions } from './pi-login.mjs';
 import {profilePhoto} from './profile-photo.mjs';
 import {removeProfilePhoto} from './profile-photo-moderation.mjs';
@@ -277,7 +277,7 @@ export default {
       if(input?.op==='ownerChangePublicNumber'&&!androidNumberStore)return json({error:'غير مصرح'},403);
       if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!mobileGiftUpload&&!nativeOwnerAgency&&!androidNumberStore&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!piNumbers)
         return json({error:'سجّل الدخول بحساب Pi'},403);
-      const qAccount=await roomStore(env.PI_GIFTS_DB);
+      const qAccount=await (registration?loginStore:roomStore)(env.PI_GIFTS_DB);
       if(nativeOwnerAgency&&!await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID))
         return json({error:'إدارة الوكالات متاحة لمالك التطبيق فقط'},403);
       if(await isSuspended(qAccount,uid,env.CLIPI_OWNER_UID)&&input?.op!=='premiumComplete')return suspensionResponse(json);

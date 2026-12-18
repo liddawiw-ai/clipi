@@ -59,6 +59,8 @@ test('new Pi and Android accounts require the age check on the server, legacy ac
   };
   try{
     assert.ok((await post('/auth/pi','existing')).token);
+    assert.equal((await post('/registration/admit',native('native-legacy'))).eligible,true);
+    assert.equal((await post('/registration/admit',native('native-adult'))).code,'AGE_REQUIRED');
     assert.equal(sql.prepare("SELECT 1 FROM sqlite_master WHERE name='short_friend_inbox'").get(),undefined);
   }finally{env.PI_GIFTS_DB=originalDb}
   assert.ok((await post('/auth/pi','new-pi',{birthDate:adult})).token);
