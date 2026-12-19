@@ -9,6 +9,7 @@ on:
       - App.js
       - RoomControls.js
       - app.config.js
+      - scripts/check-release.cjs
       - .github/workflows/clipi-android-70-ota.yml
 
 permissions:
