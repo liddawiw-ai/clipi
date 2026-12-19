@@ -1,0 +1,43 @@
+name: Clipi Android 70 production OTA
+on:
+  push:
+    branches:
+      - release/android-70
+    paths:
+      - App.js
+      - .github/workflows/clipi-android-70-ota.yml
+
+permissions:
+  contents: read
+
+jobs:
+  publish-production-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_BUILD_PROFILE: production
+      EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN: ${{ secrets.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN || vars.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify production OTA target and credentials
+        run: |
+          node -e '
+          if (!process.env.EXPO_TOKEN) throw Error("Missing EXPO_TOKEN GitHub Actions secret");
+          const {expo} = require("./app.config.js");
+          if (expo.version !== "1.1.0" || expo.android.versionCode !== 70 ||
+              expo.android.runtimeVersion?.policy !== "nativeVersion" ||
+              expo.updates.requestHeaders["expo-channel-name"] !== "production" ||
+              expo.extra.playStore !== true) {
+            throw Error("This workflow is not targeting the Android 70 Play production runtime");
+          }
+          console.log("Verified Android 70 / runtime nativeVersion / production channel");
+          '
+      - name: Install dependencies and run release checks
+        run: npm ci --ignore-scripts --no-audit --no-fund && npm run test:ci
+      - name: Publish Android production OTA
+        run: npx --yes eas-cli@27.11.0 update --channel production --platform android --environment production --non-interactive --message "Preserve Android login session after app resume"
