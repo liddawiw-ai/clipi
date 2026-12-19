@@ -960,11 +960,16 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
   await call('host','join');
   for(const theme of ['palace','upload','default']){
     const image=theme==='upload'?'data:image/jpeg;base64,/9j/AAAA':null;
-    const selected=await call('host','settings',{theme,image});
+    const selected=await call('host','settings',{theme,image},'/room-control','test','host','audio',{mobile:true});
     const id='restored-'+theme;
-    const restored=await call('host','join',{},'/room-control',id);
+    const restored=await call('host','join',{},'/room-control',id,'host','audio',{mobile:true});
     assert.equal(restored.theme,selected.theme);
     assert.equal(sql.prepare('SELECT image FROM room_theme WHERE room=?').get(id).image,image);
+    const piRoom='new-pi-'+theme;
+    assert.equal((await call('host','join',{},'/room-control',piRoom)).theme,'default');
+    assert.equal((await call('host','settings',{theme,image},'/room-control',piRoom)).status,200);
+    const piTheme=(await call('host','poll',{},'/room-control',piRoom)).theme;
+    assert.equal((await call('host','join',{},'/room-control',piRoom)).theme,piTheme);
     assert.equal((await call('another','join',{},'/room-control','another-room','another')).theme,'default');
   }
   for(let slot=1;slot<=8;slot++){

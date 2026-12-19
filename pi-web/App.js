@@ -41,7 +41,7 @@ import ProfileShorts from './ProfileShorts';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
 import MicFace from './MicFace';
-import GoldFrame from './GoldFrame';
+import defaultRoomBackground from './assets/default-room-background.jpg';
 import {useRegistrationAge} from './RegistrationAge';
 import {Supervisors,LiveSupervision,useSupervisorAccess} from './Supervisors';
 import {HelpCenter} from './HelpCenter';
@@ -247,16 +247,18 @@ function RoomMicrophones({room,people=[],participants=[],lockedSlots=[],allMicsL
     const person=seats.get(slot);
     const main=slot===0;
     const locked=lockedSlots.includes(slot)||allMicsLocked;
-    const micName=main?ui('المايك الرئيسي'):ui('المايك')+' '+slot;
+    const micName=ui(main?'المايك الرئيسي':'المايك');
+    const seatLabel=main?micName:micName+' '+slot;
     const live=participants.find(p=>p.identity===person?.uid);
     const press=showMenu=>onSeat({slot,person,anchor:seatRefs.current[slot],micName,showMenu,
       toggleMic,micOn});
     return <TouchableOpacity key={slot} ref={node=>{seatRefs.current[slot]=node}}
-      testID={'room-mic-'+slot} accessibilityRole="button" accessibilityLabel={micName+(person?' · '+person.name:locked?' · '+ui('مقفل'):micFree===false?' · '+ui('طلب مايك'):'')}
+      testID={'room-mic-'+slot} accessibilityRole="button" accessibilityLabel={seatLabel+(person?' · '+person.name:locked?' · '+ui('مقفل'):micFree===false?' · '+ui('طلب مايك'):'')}
       style={compact?{alignItems:'center',minWidth:48,maxWidth:70,flexShrink:0}:main?S.hostSeat:S.seatItem} disabled={!onSeat} onPress={()=>press(false)} onLongPress={()=>press(true)}>
       <MicFace compact={compact} main={main} person={person} host={!!person&&person.uid===room.ownerUid}
         locked={locked} approvalOnly={micFree===false} speaking={!!live?.isMicrophoneEnabled&&!person?.muted}/>
-      <Text numberOfLines={1} style={[!compact&&main?S.hostSeatName:S.tiny,S.micCaption,compact&&{fontSize:10}]}>{person?.name||(main?micName:slot)}</Text>
+      {(person?.name||main)&&<Text numberOfLines={1}
+        style={[!compact&&main?S.hostSeatName:S.tiny,S.micCaption,compact&&{fontSize:10}]}>{person?.name||micName}</Text>}
     </TouchableOpacity>;
   }
   if(gameSeats){
@@ -290,14 +292,19 @@ function RoomCameraPreview({cameraPreview}){
     style={{position:'absolute',inset:0,width:'100%',height:'100%',objectFit:'cover',transform:'scaleX(-1)',pointerEvents:'none'}}/>;
 }
 
+function RoomBackdrop({uri=defaultRoomBackground}){
+  return <Image accessible={false} pointerEvents="none" resizeMode="cover" testID="room-background"
+    style={[StyleSheet.absoluteFillObject,{width:'100%',height:'100%'}]} source={{uri}}/>;
+}
+
 function OpeningRoomStage({room,onBack,error}){
   const audio=room.type==='audio';
-    return <View testID="room-opening-stage" style={[S.room,{backgroundColor:audio?theme.canvas:theme.ink}]}>
-      {audio&&<GoldFrame stage tone="audioRoom"/>}
+    return <View testID="room-opening-stage" style={[S.room,{backgroundColor:theme.ink}]}>
+      <RoomBackdrop/>
       {!audio&&<RoomCameraPreview cameraPreview={room.cameraPreview}/>}
       <View style={S.roomTopRow}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('رجوع')} style={S.roomMenuTrigger} onPress={onBack}><Text style={[S.roomControlGlyph,!audio&&S.onVideo]}>✕</Text></TouchableOpacity>
-        <Text numberOfLines={1} style={[S.roomName,!audio&&S.onVideo]}>{room.name}</Text>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('رجوع')} style={S.roomMenuTrigger} onPress={onBack}><Text style={[S.roomControlGlyph,S.onVideo]}>✕</Text></TouchableOpacity>
+        <Text numberOfLines={1} style={[S.roomName,S.onVideo]}>{room.name}</Text>
       </View>
       {audio&&<RoomMicrophones room={room}/>}
       {!!error&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{error}</Text>}
@@ -1206,16 +1213,17 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   </Modal>;
   const selectedTheme=membership.state?.theme;
   const roomTheme=selectedTheme&&selectedTheme!=='default'?selectedTheme:null;
-  const headerOnImage=!audio||!!roomTheme;
+  const roomBackground=roomTheme&&!officialHelp?MEDIA_ENDPOINT+'/themes/'+
+    (['palace','aurora','dunes'].includes(roomTheme)?roomTheme+'.jpg':encodeURIComponent(room.id)+'/'+roomTheme):undefined;
   const roomSettingsButton=<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("إعدادات الغرفة")}
     accessibilityState={{expanded:roomMenu!==null}} style={S.roomMenuTrigger}
     onPress={()=>{Keyboard.dismiss();setRoomMenu('settings')}}>
-    <Text style={[S.roomControlGlyph,S.roomMenuDots,headerOnImage&&S.onVideo]}>⋮</Text>
+    <Text style={[S.roomControlGlyph,S.roomMenuDots,S.onVideo]}>⋮</Text>
   </TouchableOpacity>;
   const closeRoomButton=<TouchableOpacity accessibilityRole="button"
     accessibilityLabel={isHost?appText('إغلاق البث'):appText('مغادرة الغرفة')}
     testID="room-close" style={S.roomMenuTrigger} onPress={isHost?closeHostedRoom:exitRoomOnce}>
-    <Text style={[S.roomCloseGlyph,headerOnImage&&S.onVideo]}>✕</Text>
+    <Text style={[S.roomCloseGlyph,S.onVideo]}>✕</Text>
   </TouchableOpacity>;
   if(!membership.state&&!membership.error&&!membership.pinRequired)
     return <OpeningRoomStage room={room} onBack={isHost?closeHostedRoom:exitRoomOnce}/>;
@@ -1239,11 +1247,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const gameChatHeight=chatVisible?Math.max(44,Math.min(78,roomViewport*.12))
     :canApprove&&stagePanelVisible&&requests.length?88:22;
   const giftChrome=!minimized&&isUploadedGiftVideo(fx?.gift)?{zIndex:96}:null;
-  return <KeyboardAvoidingView style={[S.room,{backgroundColor:audio?theme.canvas:theme.ink}]} behavior={Platform.OS==='ios'?'padding':undefined}>
-    <StatusBar barStyle="dark-content"/>
-    {audio&&(!roomTheme||officialHelp)&&<GoldFrame stage tone="audioRoom"/>}
+  return <KeyboardAvoidingView style={[S.room,{backgroundColor:theme.ink}]} behavior={Platform.OS==='ios'?'padding':undefined}>
+    <StatusBar barStyle="light-content"/>
+    <RoomBackdrop uri={roomBackground}/>
     {officialHelp&&<Image accessible={false} pointerEvents="none" source={helpCoverImage} resizeMode="contain" style={{position:'absolute',width:'72%',height:'45%',left:'14%',top:'33%'}}/>}
-    {roomTheme&&!officialHelp&&<Image pointerEvents="none" resizeMode="cover" style={[StyleSheet.absoluteFillObject,{width:'100%',height:'100%'}]} source={{uri:MEDIA_ENDPOINT+'/themes/'+(['palace','aurora','dunes'].includes(roomTheme)?roomTheme+'.jpg':encodeURIComponent(room.id)+'/'+roomTheme)}}/>}
     {!audio&&<View style={split?{position:'absolute',top:0,left:0,width:'50%',height:pkHeight,overflow:'hidden'}:StyleSheet.absoluteFillObject}><RoomMedia onGiftPacket={onGiftPacket} musicControl={mediaMinimized?null:musicControl} onConnectionChange={setPrimaryConnected} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} autoCamera={!mediaMinimized&&(isHost?hostWantsCamera:onStage&&(guestWantsCamera??(guestCallMode!=='audio')))} onCameraIntent={isHost?setHostWantsCamera:setGuestWantsCamera} autoMic={!mediaMinimized&&videoMicWanted&&(isHost||onStage)} promptMic onMicIntent={setVideoMicWanted} guestMount={pk?null:guestMount} mutedSources={mutedSources} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(videoCanPublish)+String(!!self?.muted)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted}/></View>}
     {!audio&&split&&<View style={{position:'absolute',top:0,right:0,width:'50%',height:pkHeight,overflow:'hidden'}}><PkOpponent key={pk.id} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted} onVisit={onVisitLive}/></View>}
     {!audio&&split&&!keyboardOn&&<View pointerEvents="none" style={{position:'absolute',top:pkHeight,left:0,right:0,zIndex:1}}><PkScore pk={pk} roomId={room.id}/></View>}
@@ -1274,17 +1281,17 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       <View style={S.roomTopRow}>
         {roomSettingsButton}
         {audio&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("تصغير الغرفة")} style={S.roomMenuTrigger} onPress={onMinimize}>
-          <Text style={[S.roomControlGlyph,headerOnImage&&S.onVideo]}>−</Text>
+          <Text style={[S.roomControlGlyph,S.onVideo]}>−</Text>
         </TouchableOpacity>}
         <View style={S.roomIdentity}>
-          {!!room.name&&room.name.trim()!==displayHostName.trim()&&<Text style={[S.roomName,headerOnImage&&S.onVideo]} numberOfLines={1}>{room.name}</Text>}
-          <Text style={[S.roomType,headerOnImage&&S.onVideo]}>{audio?ui("🎙 غرفة صوتية"):ui("📹 بث فيديو")}</Text>
+          {!!room.name&&room.name.trim()!==displayHostName.trim()&&<Text style={[S.roomName,S.onVideo]} numberOfLines={1}>{room.name}</Text>}
+          <Text style={[S.roomType,S.onVideo]}>{audio?ui("🎙 غرفة صوتية"):ui("📹 بث فيديو")}</Text>
         </View>
         {closeRoomButton}
       </View>
       {!minimized&&<View style={S.roomHeaderDetails}>
         {officialHelp?<Image accessible accessibilityLabel={appText(helpRoom.name)} source={helpCoverImage} resizeMode="contain" style={{width:38,height:38,borderRadius:10}}/>:
-          <RoomHostCard textStyle={headerOnImage&&S.onVideo} hostName={displayHostName} portrait={hostPhoto} total={hostSummary.roomTotal}
+          <RoomHostCard textStyle={S.onVideo} hostName={displayHostName} portrait={hostPhoto} total={hostSummary.roomTotal}
             locale={locale} act={membership.act} lastGiftId={lastGiftId}
             onProfile={()=>openParticipantMenu({uid:room.ownerUid,name:hostSummary.profileName||displayHostName,avatar:hostPhoto})}/>}
         {officialHelp&&<Small plain title={ui('اترك طلب مساعدة')} onPress={()=>startReport('help',room.id)}/>}

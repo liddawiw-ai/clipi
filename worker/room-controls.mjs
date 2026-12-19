@@ -446,7 +446,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     return json({recipient:target,senderDiamonds:balance.diamonds});
   }
   if(host&&(op==='join'||(op==='poll'&&now-member.seen>=20)))await q('INSERT OR REPLACE INTO room_host VALUES(?,?)',room,user).run();
-  if(host&&type==='audio'&&op==='join'){
+  if(mobile&&host&&type==='audio'&&op==='join'){
     await env.PI_GIFTS_DB.batch([
       q('INSERT OR IGNORE INTO audio_host_theme(uid,theme,image) SELECT ?,theme,image FROM room_theme WHERE room=?',user,room),
       q('INSERT OR IGNORE INTO audio_host_theme(uid,theme,image) SELECT ?,t.theme,t.image FROM room_theme t JOIN room_host h ON h.room=t.room WHERE h.uid=? ORDER BY t.rowid DESC LIMIT 1',user,user),
@@ -528,7 +528,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       const theme=photo?crypto.randomUUID():input.theme;
       const image=photo?input.image:null;
       const writes=[q('INSERT OR REPLACE INTO room_theme(room,theme,image) VALUES(?,?,?)',room,theme,image)];
-      if(host&&type==='audio')writes.push(q('INSERT OR REPLACE INTO audio_host_theme(uid,theme,image) VALUES(?,?,?)',user,theme,image));
+      if(mobile&&host&&type==='audio')writes.push(q('INSERT OR REPLACE INTO audio_host_theme(uid,theme,image) VALUES(?,?,?)',user,theme,image));
       await env.PI_GIFTS_DB.batch(writes);
     }
     if(input.pin!==undefined){
