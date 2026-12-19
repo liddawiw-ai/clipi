@@ -1,5 +1,6 @@
 name: Clipi Android 70 production OTA
 on:
+  workflow_dispatch:
   push:
     branches:
       - release/android-70
