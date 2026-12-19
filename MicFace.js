@@ -1,3 +1,4 @@
+import {ManagedFrame} from './ManagedCosmetics';
 import React from 'react';
 import {Image, StyleSheet, Text, View} from 'react-native';
 import RoyalFrame from './RoyalFrame';
@@ -9,7 +10,10 @@ export default function MicFace({main, person, host, locked, approvalOnly, speak
   const royal=hasRoyalFrame(person?.premiumFrame);
   return <View pointerEvents="none" style={[s.seat, main && s.main, compact && s.compact, person ? s.occupied : s.empty,
     host && s.host, speaking && s.live, person?.frame && s.frame, royal&&s.royalSeat]}>
-    {royal?<RoyalFrame id={person.premiumFrame} size={compact?42:main?76:59}>
+    {person?.managedFrame?<ManagedFrame frame={person.managedFrame}>
+      {portrait?<Image source={{uri:person.avatar}} style={{width:32,height:32,borderRadius:16}}/>:
+        <Text style={s.avatar}>{person.avatar||Array.from(person.name||'👤')[0]}</Text>}
+    </ManagedFrame>:royal?<RoyalFrame id={person.premiumFrame} size={compact?42:main?76:59}>
       {portrait?<Image source={{uri:person.avatar}} style={s.royalPortrait}/>:
         <Text style={s.royalInitial}>{person?.avatar||Array.from(person?.name?.trim()||'👤')[0]}</Text>}
     </RoyalFrame>:portrait ? <Image source={{uri:person.avatar}} style={s.photo}/> : person?.avatar ?

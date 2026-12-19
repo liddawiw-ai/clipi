@@ -100,7 +100,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     if(!joined)return;
     let stopped=false,timer;
     async function poll(){
-      try{await act('poll',waitingForVideoGuest?{waitingForVideoGuest:true}:undefined)}catch(e){if(!stopped)setError(uiError(e))}
+      try{await act('poll',waitingForVideoGuest?{waitingForVideoGuest:true}:undefined)}catch(e){if(!stopped){setError(uiError(e));if(e.status===410)setState(null);}}
       if(!stopped)timer=setTimeout(poll,waitingForVideoGuest?1500:3500);
     }
     if(state.bootstrap)void poll();
