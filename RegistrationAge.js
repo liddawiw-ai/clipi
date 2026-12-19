@@ -26,13 +26,15 @@ function BirthDateForm({endpoint,finish}){
     if(!day||!month||year.length!==4){setError(ageMessages.DATE_INVALID);return}
     const birthDate=year+'-'+month.padStart(2,'0')+'-'+day.padStart(2,'0');
     lock.current=true;setBusy(true);setError('');Keyboard.dismiss();
+    const request=new AbortController();
+    const timeout=setTimeout(()=>request.abort(),12000);
     try{
-      const response=await fetch(endpoint+'/registration/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({birthDate})});
+      const response=await fetch(endpoint+'/registration/check',{signal:request.signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({birthDate})});
       const data=await response.json();
       if(!response.ok||data.eligible!==true)throw Error(ageMessages[data.code]||'تعذّر التحقق من العمر. حاول مجددًا.');
       if(alive.current)finish(birthDate);
     }catch(e){if(alive.current)setError(uiError(e,'تعذّر التحقق من العمر. حاول مجددًا.'))}
-    finally{lock.current=false;if(alive.current)setBusy(false)}
+    finally{clearTimeout(timeout);lock.current=false;if(alive.current)setBusy(false)}
   }
   return <ScrollView keyboardShouldPersistTaps="handled" style={s.screen} contentContainerStyle={s.content}>
     <Text accessibilityRole="header" style={s.title}>{ui('تاريخ الميلاد')}</Text>

@@ -122,6 +122,7 @@ assert(source.includes("{index&&<HubRows items={[{label:appText('وكالتي'),
   source.includes("if(page==='myAgency')")&&
   source.includes("<MyAgencyScreen request={supportRequest}"),
   'The Android Agencies page must link to My Agency');
-assert(fs.readFileSync('ClipiProfileMenu.js','utf8').includes("['agencies','الوكالات',"),
-  'The profile menu must keep the Agencies directory available to all users');
+assert(fs.readFileSync('owner-layout.mjs','utf8').includes("['agencies','الوكالات',") &&
+  fs.readFileSync('ClipiProfileMenu.js','utf8').includes("profileGroups('phone')"),
+  'The default profile layout must include the Agencies directory');
 console.log('Clipi release guards passed (static assertions only).');
