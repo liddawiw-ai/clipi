@@ -6,13 +6,17 @@ const when=value=>new Intl.DateTimeFormat(interfaceLocale(),{hour:'numeric',minu
 const merge=(existing,latest,key)=>Array.from(new Map([...existing,...latest].map(row=>[row[key],row])).values());
 const nameOf=person=>person?.name||ui('مستخدم كليبي');
 
-export default function DirectMessages({uid,peer,onSelect,onBack,request,dock,blocked=[]}){
+export default function DirectMessages({uid,peer,onSelect,onBack,request,dock,onProfile,blocked=[]}){
   const [rows,setRows]=useState([]),[next,setNext]=useState(null),[name,setName]=useState('');
   const [canSend,setCanSend]=useState(false);
   const [text,setText]=useState(''),[sending,setSending]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState('');
   const initialRead=useRef(true),scrollAfterRead=useRef(null);
   const alive=useRef(false),inFlight=useRef(false),sendLock=useRef(false),attempt=useRef(null),scroll=useRef(null);
   const hide=peer&&blocked.includes(peer.uid);
+  function profileName(person,name,className=''){
+    return <button type="button" className={'direct-sender '+className} dir="auto"
+      aria-label={ui('عرض الملف الشخصي')+' · '+name} onClick={()=>onProfile?.({...person,name})}>{name}</button>;
+  }
   useEffect(()=>{
     alive.current=true;
     if(hide){setLoading(false);return()=>{alive.current=false;};}
@@ -86,7 +90,7 @@ export default function DirectMessages({uid,peer,onSelect,onBack,request,dock,bl
   return <section className="clipi-direct" aria-label={ui('الرسائل')}>
     <header>
       <button aria-label={ui('رجوع')} onClick={onBack}>‹</button>
-      <strong dir="auto">{peer?(name||nameOf(peer)):ui('الرسائل')}</strong>
+      {peer&&!hide?profileName(peer,name||nameOf(peer)):<strong dir="auto">{peer?nameOf(peer):ui('الرسائل')}</strong>}
     </header>
     {hide?<p role="status">{ui('المحادثة متاحة بين الأصدقاء')}</p>:<>
       <main ref={scroll} aria-label={ui('الرسائل')}>
@@ -94,12 +98,17 @@ export default function DirectMessages({uid,peer,onSelect,onBack,request,dock,bl
         {loading&&<p role="status">{ui('جارٍ التحميل')}</p>}
         {!loading&&!rows.length&&!error&&<p role="status">{ui(peer?'ابدأ المحادثة برسالة':'ما عندك رسائل بعد')}</p>}
         {peer?rows.map(message=><article className={message.sender===uid?'direct-mine':'direct-peer'} key={message.id}>
+          {message.sender!==uid&&profileName(peer,name||nameOf(peer))}
           <span dir="auto">{message.body}</span><time dateTime={new Date(message.created).toISOString()}>{when(message.created)}</time>
-        </article>):rows.filter(item=>!blocked.includes(item.uid)).map(item=><button className="direct-thread" key={item.uid} onClick={()=>onSelect(item)}>
-          {item.avatar?.startsWith('data:image/')?<img alt="" src={item.avatar}/>:<span className="direct-avatar">{Array.from(nameOf(item))[0]}</span>}
-          <span dir="auto"><strong>{nameOf(item)}</strong><small>{item.body}</small></span>
+        </article>):rows.filter(item=>!blocked.includes(item.uid)).map(item=><div className="direct-thread" key={item.uid}>
+          <button type="button" className="direct-open-avatar" aria-label={ui('الرسائل')+' · '+nameOf(item)} onClick={()=>onSelect(item)}>
+            {item.avatar?.startsWith('data:image/')?<img alt="" src={item.avatar}/>:<span className="direct-avatar">{Array.from(nameOf(item))[0]}</span>}
+          </button>
+          <div className="direct-thread-copy">{profileName(item,nameOf(item))}
+            <button type="button" className="direct-preview" dir="auto" onClick={()=>onSelect(item)}>{item.body}</button>
+          </div>
           {item.unread?<span aria-label={ui('رسالة غير مقروءة')} className="direct-unread"/>:null}<time>{when(item.created)}</time>
-        </button>)}
+        </div>)}
         {!peer&&next&&<button onClick={()=>void read(next)}>{ui('عرض المزيد')}</button>}
       </main>
       {error&&<p role="alert">{error} <button onClick={()=>void read()}>{ui('إعادة المحاولة')}</button></p>}

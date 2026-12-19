@@ -1247,6 +1247,16 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const gameChatHeight=chatVisible?Math.max(44,Math.min(78,roomViewport*.12))
     :canApprove&&stagePanelVisible&&requests.length?88:22;
   const giftChrome=!minimized&&isUploadedGiftVideo(fx?.gift)?{zIndex:96}:null;
+  function chatAuthor(message){
+    const uid=message.userUid;
+    const name=message.userName||ui('مستخدم');
+    if(typeof uid!=='string'||!uid)return <Text style={S.roomChatAuthor}>{name}</Text>;
+    return <Text accessibilityRole="button" accessibilityLabel={ui('عرض الملف الشخصي')+' · '+name}
+      style={[S.roomChatAuthor,S.senderProfileLink]} onPress={event=>{
+        event.stopPropagation?.();
+        onParticipantProfile({uid,name,avatar:people.find(person=>person.uid===uid)?.avatar});
+      }}>{name}</Text>;
+  }
   return <KeyboardAvoidingView style={[S.room,{backgroundColor:theme.ink}]} behavior={Platform.OS==='ios'?'padding':undefined}>
     <StatusBar barStyle="light-content"/>
     <RoomBackdrop uri={roomBackground}/>
@@ -1321,7 +1331,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     {!keyboardOn&&!isHost&&<Text style={[S.tiny,!audio&&S.videoTag]}>{ui('👤 أنت مشاهد')}</Text>}
     {chatVisible&&membership.state.pinned&&!blocked.includes(membership.state.pinned.userUid)&&
       <TouchableOpacity accessibilityRole="button" onPress={()=>moderateMessage(membership.state.pinned)} style={{paddingHorizontal:8,paddingVertical:4}}>
-        <Text style={S.roomChatAuthor} numberOfLines={2}>{ui('رسالة مثبّتة')} · {membership.state.pinned.text}</Text>
+        <Text style={S.roomChatAuthor} numberOfLines={2}>{ui('رسالة مثبّتة')} · {chatAuthor(membership.state.pinned)} · {membership.state.pinned.text}</Text>
       </TouchableOpacity>}
     {chatVisible&&membership.state.slow>0&&<Text style={S.tiny}>{ui('مهلة الدردشة')} · {membership.state.slow} {ui('ثانية')}</Text>}
     {chatVisible&&!keyboardOn&&<ScrollView ref={chatRef} testID="room-chat-feed" style={S.chat}
@@ -1330,7 +1340,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       <Text style={[S.roomChatMessage,{fontSize:11}]}>{ui("اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.")}</Text>
       {roomChatRows(audio?legacyChat:[],membership.state.chat,giftComments,blocked).map(({key,message,text})=>message?
         <TouchableOpacity key={key} onLongPress={()=>moderateMessage(message)} style={{paddingVertical:3}}>
-          <Text style={S.roomChatMessage}><Text style={S.roomChatAuthor}>{message.userName||ui("مستخدم")}: </Text>{message.text}</Text>
+          <Text style={S.roomChatMessage}>{chatAuthor(message)}: {message.text}</Text>
         </TouchableOpacity>:
         <Text key={key} accessibilityLiveRegion="polite" style={[S.roomChatMessage,S.roomChatGift]}>🎁 {text}</Text>)}
     </ScrollView>}
@@ -2252,6 +2262,11 @@ export default function App(){
   }
   const shortPlayerProps={translate:appText,liveRooms:rooms.filter(r=>!blockedUsers.includes(r.ownerUid)),
     onVisitLive:room=>visitLiveRoom(room.id),followRevision,onFollowChange,followLabels:menu,
+    onCommentAuthor:(person,clip)=>{
+      if(!person.uid||blockedUsers.includes(person.uid))return;
+      if(page==='home')setInitialShort(clip);
+      openListedPerson(person);
+    },
     viewer:{uid:user?.uid,name:name||user?.displayName||'مستخدم كليبي',avatar,canModeratePosts:supervision?.manage===true},
     playable:!activeRoom,gifts:roomVideoGifts,onWallet:()=>go('wallet'),onShop:()=>go('wallet'),
     onReport:(id,comment=null)=>{setReportComment(comment);setInitialShort(id);go('reportShort');}
@@ -2451,7 +2466,8 @@ export default function App(){
       rooms={rooms.filter(room=>!blockedUsers.includes(room.ownerUid))} onMessage={openMessages} onLive={visitLiveRoom}/>
   </HubScreen>;
   if(page==='messages')return <DirectMessages key={user.uid+'|'+(dmPeer?.uid||'inbox')} uid={user.uid} peer={dmPeer}
-    blocked={blockedUsers} request={mediaRequest} dock={dmPeer?null:nav()} onSelect={peer=>{dmFromInbox.current=true;setDmPeer(peer);}}
+    blocked={blockedUsers} request={mediaRequest} dock={dmPeer?null:nav()} onProfile={openListedPerson}
+    onSelect={peer=>{dmFromInbox.current=true;setDmPeer(peer);}}
     onBack={()=>{
       if(dmPeer&&dmFromInbox.current)setDmPeer(null);
       else showPage(dmOrigin.current);
@@ -2645,6 +2661,7 @@ export default function App(){
 const S=StyleSheet.create({
   roomChatMessage:{color:'#fff',fontSize:15,lineHeight:22,fontWeight:'700',textShadowColor:'#071713',textShadowOffset:{width:0,height:1},textShadowRadius:4},
   roomChatAuthor:{color:'#c3ffe4',fontSize:15,fontWeight:'800',textShadowColor:'#071713',textShadowOffset:{width:0,height:1},textShadowRadius:4},
+  senderProfileLink:{textDecorationLine:'underline'},
   roomChatGift:{color:'#ffe27d',fontWeight:'900'},
   hostSeat:{alignSelf:'stretch',width:'100%',alignItems:'center',paddingVertical:5},
 

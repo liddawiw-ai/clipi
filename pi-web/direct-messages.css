@@ -10,8 +10,11 @@
 .clipi-direct article{display:flex;flex-direction:column;gap:3px;max-width:84%;width:fit-content;padding:8px 12px;border-radius:14px;background:white;white-space:pre-wrap;overflow-wrap:anywhere}
 .clipi-direct .direct-mine{align-self:flex-end;background:#dceee4}
 .clipi-direct time{color:#51706a;font-size:11px}
-.clipi-direct .direct-thread{width:100%;display:grid;align-items:center;grid-template-columns:36px minmax(0,1fr) auto auto;gap:9px;text-align:start;background:white}
-.clipi-direct .direct-thread small,.clipi-direct .direct-thread strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.clipi-direct .direct-thread{box-sizing:border-box;width:100%;display:grid;align-items:center;grid-template-columns:40px minmax(0,1fr) auto auto;gap:9px;text-align:start;background:white;padding:6px 12px;border-radius:11px}
+.clipi-direct :is(header,main) button.direct-sender,.clipi-direct main button.direct-preview{min-height:32px;padding:2px 0;background:transparent;text-align:start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.clipi-direct :is(header,main) button.direct-sender{font-weight:750;text-decoration:underline;text-underline-offset:2px}
+.clipi-direct main button.direct-preview{display:block;width:100%;font-size:.88rem}
+.clipi-direct main button.direct-open-avatar{display:grid;place-items:center;min-height:40px;background:transparent;padding:0}
 .clipi-direct img,.direct-avatar{display:grid;place-items:center;width:35px;height:35px;border-radius:50%;object-fit:cover;background:#d6eae0}
 .direct-unread{width:8px;height:8px;border-radius:50%;background:#147a62}
 .clipi-direct p{padding:6px 10px;margin:0}
