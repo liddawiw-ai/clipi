@@ -31,7 +31,7 @@ import {rechargeAgentDetailsSchema,rechargeAgentSchema} from './recharge-agents.
 import {shortSchema} from './short-videos.mjs';
 import {walletSchema,diamondBalance,walletScope,giftWalletScope,diamondSpendScopeMigrations} from './diamond-wallet.mjs';
 import {roomVideoGiftCost} from '../room-video-gifts.mjs';
-import {customGiftEventSql,customGiftSchema,customGiftVisibilitySchema,customGiftTile,giftUnitCost} from './custom-gifts.mjs';
+import {customGiftEventSql,customGiftSchema,customGiftVisibilitySchema,customGiftTile,giftUnitCost,upgradeCustomGifts} from './custom-gifts.mjs';
 import {giftQuantities} from '../room-gift-presentation.mjs';
 import {ownerLayoutSchema} from './owner-layout.mjs';
 import {ownerReleaseSchema} from './owner-releases.mjs';
@@ -46,13 +46,13 @@ const giftParticipantName=uid=>`COALESCE(
   NULLIF((SELECT name FROM room_member WHERE room=g.room AND uid=${uid}), ''),
   NULLIF((SELECT name FROM short_profile WHERE uid=${uid}), '')
 )`;
-const giftEventColumns=(sender,recipient,total,mobile)=>`g.rowid AS id,${sender} AS sender,g.nonce,g.gift,
+const giftEventColumns=(sender,recipient,total,mobile,ledger)=>`g.rowid AS id,${sender} AS sender,g.nonce,g.gift,
   ${recipient} AS recipient,${total} AS total,
   ${giftParticipantName(sender)} AS senderName,${giftParticipantName(recipient)} AS recipientName,
-  ${customGiftEventSql('g.gift',mobile)}`;
-const paidGiftEvent=mobile=>giftEventColumns('g.sender','g.host','g.cost',mobile);
-const trialGiftEvent=giftEventColumns('g.sender','g.recipient','g.cost',true);
-const moralGiftEvent=giftEventColumns('g.uid','g.recipient','-g.delta');
+  ${customGiftEventSql('g.gift',mobile,ledger)}`;
+const paidGiftEvent=mobile=>giftEventColumns('g.sender','g.host','g.cost',mobile,'paid');
+const trialGiftEvent=giftEventColumns('g.sender','g.recipient','g.cost',true,'trial');
+const moralGiftEvent=giftEventColumns('g.uid','g.recipient','-g.delta',false,'moral');
 function giftEventWithQuantity(event,mobile){
   const {customGift,...fields}=event;
   const tile=customGift?customGiftTile(JSON.parse(customGift)):null;
@@ -224,6 +224,7 @@ async function scopeDiamondSpending(db,query) {
   }
 }
 export const roomStore=schemaStore(tables,async(db,query)=>{
+  await upgradeCustomGifts(db,query);
   await scopeDiamondSpending(db,query);
   await upgradeMarketplace(db,query);
 });

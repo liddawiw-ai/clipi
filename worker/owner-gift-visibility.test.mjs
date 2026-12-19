@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {appOwnerSchema} from './app-owners.mjs';
 import {customGiftCatalog,customGiftEventSql,customGiftSchema,customGiftVisibilitySchema,
-  giftUnitCost,manageCustomGift} from './custom-gifts.mjs';
+  giftUnitCost,manageCustomGift,upgradeCustomGifts} from './custom-gifts.mjs';
 
 test('owner can hide and restore a gift separately on Pi and Android with an audit trail',async t=>{
   const db=new DatabaseSync(':memory:');
@@ -21,6 +21,9 @@ test('owner can hide and restore a gift separately on Pi and Android with an aud
   const change=(uid,target,hidden,giftId=id)=>manageCustomGift(
     q,uid,'owner',{op:'ownerGiftVisibility',id:giftId,target,hidden},json);
   q('INSERT INTO custom_gift VALUES(?,?,?,?,?,?,?,?)',id,name,name.toLowerCase(),'فاخر',500,100,'video/mp4','owner').run();
+  await upgradeCustomGifts({prepare:sql=>sql,batch:async statements=>{
+    for(const statement of statements)db.exec(statement);
+  }},q);
   assert.equal((await read('viewer')).status,403);
   assert.equal((await change('viewer','both',true)).status,403);
   assert.equal((await change('owner','invalid',true)).status,400);

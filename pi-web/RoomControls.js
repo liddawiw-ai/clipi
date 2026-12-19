@@ -1,4 +1,4 @@
-import {GiftCreateButton,OwnerGiftForm,useGiftCatalog} from './GiftCatalog';
+import {GiftCreateButton,OwnerGiftForm,SelectedGiftEditor,useGiftCatalog} from './GiftCatalog';
 import {giftQuantities} from '../room-gift-presentation.mjs';
 import {luckGiftOdds} from '../room-video-gifts.mjs';
 import {ui as appText} from './interface-language.mjs';
@@ -113,10 +113,13 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
     setPending(true);
     try{await onSend(selected,moral,quantity)}finally{sending.current=false;setPending(false)}
   }
-  if(editing&&owner)return <View style={s.sheet}>
-    <OwnerGiftForm translate={translate} onCancel={()=>setEditing(false)}
-      onCreated={()=>{refresh();setEditing(false);setCategory(allLabel);}}/>
-  </View>;
+  if(editing&&owner){
+    const Editor=editing===true?OwnerGiftForm:SelectedGiftEditor;
+    return <View style={s.sheet}>
+      <Editor id={editing===true?undefined:editing} translate={translate} onCancel={()=>setEditing(false)}
+        onCreated={()=>{refresh();setEditing(false);setCategory(allLabel);setSelected(null);}}/>
+    </View>;
+  }
   return <View style={s.sheet}>
     <View style={s.sheetHeading}>
       {!recipientPicker&&(recipientAvatar?.startsWith('data:image/jpeg;base64,')
@@ -129,6 +132,10 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
       <RoomAction icon="×" label={appText(copy.close)} onPress={onClose}/>
     </View>
     {owner&&<GiftCreateButton translate={translate} disabled={pending} onPress={()=>setEditing(true)}/>}
+    {owner&&selected?.[7]&&/^[0-9a-f-]{36}$/.test(selected[3])&&<TouchableOpacity accessibilityRole="button"
+      style={s.tab} disabled={pending} onPress={()=>setEditing(selected[3])}>
+      <Text style={s.sub}>{translate('تعديل الهدية')}</Text>
+    </TouchableOpacity>}
     {recipientPicker}
     {!luckSelected&&Number.isSafeInteger(moralBalance)&&<TouchableOpacity accessibilityRole="button"
       accessibilityState={{selected:moral,disabled:pending}} disabled={pending}

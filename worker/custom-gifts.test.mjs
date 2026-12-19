@@ -104,12 +104,14 @@ test('custom gift publication is owner-only and gift sends use the price for the
   assert.equal(await shortVideoDuration(movie),1);
   assert.ok(movie.includes('mp4a'));
 
+  let pollPi;
   for(const mobile of [false,true]){
     const room=mobile?'phone-gift-room':'pi-gift-room';
     const session=crypto.randomUUID(),receiverSession=crypto.randomUUID();
     const act=(user,op,fields={})=>roomControls({env,room,user,host:user===owner,ownerUid:owner,type:'audio',
       path:'/room-control',mobile,json:(data,status=200)=>({data,status}),
       input:{name:user,session:user===owner?receiverSession:session,op,...fields}});
+    if(!mobile)pollPi=()=>act(owner,'poll');
     await act(owner,'join');
     await act(payer,'join');
     await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)',
@@ -126,4 +128,25 @@ test('custom gift publication is owner-only and gift sends use the price for the
     assert.equal(customGift[2],cost);
     assert.equal(customGift[7].path,display[7].path);
   }
+
+  const edit=(uid,revision,name,body,giftId=id)=>add(uid,new URLSearchParams({
+    id:giftId,revision,name,category:'هدايا صغيرة',pi:'80',phone:'45',...(body?{replace:'1'}:{}),
+  }),body??null);
+  assert.equal((await edit(payer,0,'غير مصرح')).status,403);
+  assert.equal((await edit(owner,0,'فيديو آيفون')).status,409);
+  assert.equal((await edit(owner,0,'هدية اختبار')).status,200);
+  assert.equal((await edit(owner,0,'تعديل قديم')).status,409);
+  assert.equal((await list(piOwner)).find(gift=>gift[3]===id)[2],80);
+  const unchanged=await send(null,display[7].path,'GET');
+  assert.deepEqual(Buffer.from(await unchanged.arrayBuffer()),png);
+  assert.equal((await edit(owner,1,'هدية معدلة',iphone)).status,200);
+  const editedTile=(await list(piOwner)).find(gift=>gift[3]===id);
+  assert.deepEqual(editedTile.slice(1,5),['هدية معدلة',80,id,'هدايا صغيرة']);
+  assert.notEqual(editedTile[7].path,display[7].path);
+  assert.equal((await send(null,editedTile[7].path,'GET')).headers.get('Content-Type'),'video/mp4');
+  assert.equal((await send(null,display[7].path,'GET')).headers.get('Content-Type'),'image/png');
+  assert.equal((await add(piOwner,fields)).status,409);
+  const previous=(await pollPi()).data.giftEvents;
+  assert.equal(previous[0].quantity,2);
+  assert.equal(previous[0].customGift[7].path,display[7].path);
 });

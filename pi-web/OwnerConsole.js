@@ -117,7 +117,8 @@ export default function OwnerConsole({request,translate:t,links}){
   }
 
   if(layout)return <OwnerLayoutEditor kind={layout} request={request} translate={t} onClose={()=>setLayout(null)}/>;
-  if(editing)return <OwnerGiftForm translate={t} onCancel={()=>setEditing(false)}
+  if(editing)return <OwnerGiftForm gift={editing===true?undefined:editing} translate={t}
+    onCancel={()=>{setEditing(false);if(editing!==true)void reload();}}
     onCreated={()=>{setEditing(false);void reload();}}/>;
 
   return <View style={styles.container}>
@@ -146,6 +147,7 @@ export default function OwnerConsole({request,translate:t,links}){
           {t(label)} · {price} 💎 · {t(hidden?'مخفية':'ظاهرة')}
         </Text>)}
         <View style={styles.row}>
+          {gift.revision!=null&&<Action label={t('تعديل الهدية')} onPress={()=>setEditing(gift)} disabled={busy||loading}/>}
           {selected.some(([,hidden])=>!hidden)&&<Action label={t('إخفاء الهدية')} onPress={()=>confirm(gift,true)} disabled={busy||loading}/>}
           {selected.some(([,hidden])=>hidden)&&<Action label={t('إعادة إظهار الهدية')} onPress={()=>confirm(gift,false)} disabled={busy||loading}/>}
         </View>

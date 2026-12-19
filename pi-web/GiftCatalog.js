@@ -60,19 +60,19 @@ export function GiftCreateButton({translate,onPress,disabled}){
   </TouchableOpacity>;
 }
 
-export function OwnerGiftForm({translate:t,onCreated,onCancel}){
+export function OwnerGiftForm({translate:t,onCreated,onCancel,gift}){
   const context=useContext(Catalog);
-  const [name,setName]=useState('');
-  const [category,setCategory]=useState(categories[0]);
-  const [pi,setPi]=useState('');
-  const [phone,setPhone]=useState('');
+  const [name,setName]=useState(gift?.name??'');
+  const [category,setCategory]=useState(gift?.category??categories[0]);
+  const [pi,setPi]=useState(String(gift?.piPrice??''));
+  const [phone,setPhone]=useState(String(gift?.phonePrice??''));
   const [file,setFile]=useState(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const sending=useRef(false);
   if(!context?.owner)return null;
   const validPrice=price=>price===''||(/^\d{1,7}$/.test(price)&&+price>=1&&+price<=1000000);
-  const valid=!!(file&&name.trim()&&(pi||phone)&&validPrice(pi)&&validPrice(phone));
+  const valid=!!((file||gift)&&name.trim()&&(pi||phone)&&validPrice(pi)&&validPrice(phone));
   async function pick(){
     try{
       const item=await pickGiftFile();
@@ -90,6 +90,11 @@ export function OwnerGiftForm({translate:t,onCreated,onCancel}){
       const token=await user.getIdToken();
       if(context.auth().currentUser?.uid!==user.uid)throw Error(t('انتهت جلسة الدخول'));
       const fields=new URLSearchParams({name:name.trim(),category,pi,phone});
+      if(gift){
+        fields.set('id',gift.id);
+        fields.set('revision',String(gift.revision));
+        if(file)fields.set('replace','1');
+      }
       await uploadGiftFile(context.endpoint,fields.toString(),token,file);
       if(context.auth().currentUser?.uid===user.uid)onCreated();
     }catch(error){setError(t(error.message));}
@@ -105,7 +110,7 @@ export function OwnerGiftForm({translate:t,onCreated,onCancel}){
         editable={!busy} value={value} onChangeText={text=>update(text.replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[^0-9]/g,''))}/></View>;
   }
   return <ScrollView style={s.form} contentContainerStyle={s.formContent} keyboardShouldPersistTaps="handled">
-    <Text accessibilityRole="header" style={s.title}>{t('إضافة هدية جديدة')}</Text>
+    <Text accessibilityRole="header" style={s.title}>{t(gift?'تعديل الهدية':'إضافة هدية جديدة')}</Text>
     <Text style={s.label}>{t('اسم الهدية')}</Text>
     <TextInput accessibilityLabel={t('اسم الهدية')} style={s.input} maxLength={50} editable={!busy} value={name} onChangeText={setName}/>
     <Text style={s.label}>{t('نوع الهدية')}</Text>
@@ -114,12 +119,36 @@ export function OwnerGiftForm({translate:t,onCreated,onCancel}){
       style={[s.button,category===value&&s.active]}><Text style={s.buttonText}>{t(value)}</Text></TouchableOpacity>)}</View>
     <View style={s.row}>{price('السعر على باي',pi,setPi)}{price('السعر على أندرويد',phone,setPhone)}</View>
     <Text style={s.label}>{t('اترك السعر فارغًا للنسخة التي لا تريد نشر الهدية عليها')}</Text>
-    {button(file?file.name:t('اختر صورة أو فيديو'),pick,busy)}
+    {button(file?file.name:t(gift?'استبدال صورة أو فيديو الهدية':'اختر صورة أو فيديو'),pick,busy)}
+    {gift&&<Text style={s.label}>{t('اختيار ملف جديد اختياري')}</Text>}
     <Text style={s.label}>JPEG · PNG · WebP · MP4 · MOV · 12 MB · {t('الفيديو حتى 20 ثانية')}</Text>
     {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
     {button(t(busy?'جارٍ حفظ الهدية…':'حفظ الهدية'),submit,busy||!valid)}
     {button(t('إلغاء'),onCancel,busy)}
   </ScrollView>;
+}
+
+export function SelectedGiftEditor({id,translate:t,onCreated,onCancel}){
+  const {request}=useContext(Catalog);
+  const [gift,setGift]=useState(null);
+  const [error,setError]=useState('');
+  useEffect(()=>{
+    const controller=new AbortController();
+    request('/account-number',{op:'ownerGiftCatalog'},controller.signal).then(data=>{
+      if(controller.signal.aborted)return;
+      const item=data.gifts.find(item=>item.id===id&&item.revision!=null);
+      if(item)setGift(item);
+      else setError('الهدية غير متاحة');
+    }).catch(error=>{if(!controller.signal.aborted)setError(error.message);});
+    return ()=>controller.abort();
+  },[id,request]);
+  if(gift)return <OwnerGiftForm gift={gift} translate={t} onCreated={onCreated} onCancel={onCancel}/>;
+  return <View style={s.formContent}>
+    <Text accessibilityRole={error?'alert':undefined} style={error?s.error:s.label}>{t(error||'جاري التحميل')}</Text>
+    <TouchableOpacity accessibilityRole="button" style={s.button} onPress={onCancel}>
+      <Text style={s.buttonText}>{t('إلغاء')}</Text>
+    </TouchableOpacity>
+  </View>;
 }
 
 const s=StyleSheet.create({

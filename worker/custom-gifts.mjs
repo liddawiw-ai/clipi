@@ -8,6 +8,39 @@ export const customGiftSchema=`CREATE TABLE IF NOT EXISTS custom_gift(
   id TEXT PRIMARY KEY,name TEXT UNIQUE NOT NULL,name_key TEXT UNIQUE NOT NULL,
   category TEXT NOT NULL,pi_price INTEGER,phone_price INTEGER,mime TEXT NOT NULL,created_by TEXT NOT NULL
 )`;
+const giftRevisionSchema=[
+  `CREATE TABLE IF NOT EXISTS custom_gift_previous(
+    id TEXT NOT NULL, revision INTEGER NOT NULL, name TEXT NOT NULL, name_key TEXT NOT NULL,
+    category TEXT NOT NULL, pi_price INTEGER, phone_price INTEGER, mime TEXT NOT NULL, media_id TEXT,
+    paid_through INTEGER, trial_through INTEGER, moral_through INTEGER,
+    PRIMARY KEY(id,revision)
+  )`,
+  'CREATE INDEX IF NOT EXISTS custom_gift_previous_name ON custom_gift_previous(name_key)',
+  'CREATE INDEX IF NOT EXISTS custom_gift_previous_event ON custom_gift_previous(name,revision)',
+  'CREATE INDEX IF NOT EXISTS custom_gift_previous_media ON custom_gift_previous(media_id)',
+  `CREATE TRIGGER IF NOT EXISTS custom_gift_save_previous BEFORE UPDATE ON custom_gift
+    BEGIN INSERT INTO custom_gift_previous(id,revision,name,name_key,category,pi_price,phone_price,mime,media_id,
+      paid_through,trial_through,moral_through)
+    VALUES(OLD.id,OLD.revision,OLD.name,OLD.name_key,OLD.category,OLD.pi_price,OLD.phone_price,OLD.mime,OLD.media_id,
+      (SELECT MAX(rowid) FROM paid_room_gift),(SELECT MAX(rowid) FROM phone_trial_gift),
+      (SELECT MAX(rowid) FROM moral_support_activity)); END`,
+];
+
+export async function upgradeCustomGifts(db,q){
+  const columns=async()=>new Set((await q('PRAGMA table_info(custom_gift)').all()).results.map(row=>row.name));
+  const existing=await columns();
+  const additions={revision:'INTEGER NOT NULL DEFAULT 0',media_id:'TEXT'};
+  const missing=Object.entries(additions).filter(([name])=>!existing.has(name));
+  try{
+    await db.batch([...missing.map(([name,type])=>`ALTER TABLE custom_gift ADD COLUMN ${name} ${type}`),
+      ...giftRevisionSchema].map(sql=>db.prepare(sql)));
+  }catch(error){
+    if(!/duplicate column name/i.test(error.message))throw error;
+    const current=await columns();
+    if(!Object.keys(additions).every(name=>current.has(name)))throw error;
+    await db.batch(giftRevisionSchema.map(sql=>db.prepare(sql)));
+  }
+}
 export const customGiftPath=/^\/custom-gift-media\/([0-9a-f-]{36})$/;
 const categories=['هدايا صغيرة','فاخر'];
 const maxGifts=200;
@@ -37,9 +70,9 @@ const giftHiddenSql=(id,mobile)=>`COALESCE((SELECT hidden FROM custom_gift_visib
   WHERE gift_id=${id} AND target IN ('both','${mobile?'phone':'pi'}') ORDER BY revision DESC LIMIT 1),0)`;
 
 async function ownerGiftCatalog(q){
-  const {results:gifts}=await q(`WITH catalog(id,name,category,piPrice,phonePrice) AS (
-    SELECT id,name,category,pi_price,phone_price FROM custom_gift
-    UNION ALL SELECT ?,?,?,?,?
+  const {results:gifts}=await q(`WITH catalog(id,name,category,piPrice,phonePrice,revision) AS (
+    SELECT id,name,category,pi_price,phone_price,revision FROM custom_gift
+    UNION ALL SELECT ?,?,?,?,?,NULL
   ) SELECT c.*, ${giftHiddenSql('c.id',false)} AS piHidden, ${giftHiddenSql('c.id',true)} AS phoneHidden
     FROM catalog c ORDER BY c.category,c.name`,
     dreamShipGift.id,dreamShipGift.name,dreamShipGift.category,dreamShipGift.piPrice,dreamShipGift.phonePrice).all();
@@ -72,7 +105,7 @@ export function customGiftTile({id,name,category,price,mime,path='/custom-gift-m
 
 export async function customGiftCatalog(q,mobile){
   const price=priceColumn(mobile);
-  const {results}=await q(`SELECT id,name,category,${price} AS price,mime
+  const {results}=await q(`SELECT id,name,category,${price} AS price,mime,'/custom-gift-media/'||COALESCE(media_id,id) AS path
     FROM custom_gift WHERE ${price} IS NOT NULL AND NOT ${giftHiddenSql('custom_gift.id',mobile)} ORDER BY rowid DESC LIMIT ?`,maxGifts).all();
   const catalog=results.map(customGiftTile);
   const dreamShip=await q(`SELECT ${giftHiddenSql('?',mobile)} AS hidden`,dreamShipGift.id).first();
@@ -90,12 +123,16 @@ export async function giftUnitCost(q,name,mobile){
   return (await q(`SELECT ${priceColumn(mobile)} AS price FROM custom_gift WHERE name=? AND NOT ${giftHiddenSql('custom_gift.id',mobile)}`,name).first())?.price??undefined;
 }
 
-export function customGiftEventSql(gift,mobile){
+export function customGiftEventSql(gift,mobile,ledger){
   const price=priceColumn(mobile);
   const dreamShip=JSON.stringify({...dreamShipGift,price:dreamShipPrice(mobile)});
+  const tile=`json_object('id',id,'name',name,'category',category,'price',${price},'mime',mime,
+    'path','/custom-gift-media/'||COALESCE(media_id,id))`;
+  // Use the version that was active when the gift was sent, even after a price or media edit.
+  const previous=ledger?`(SELECT ${tile} FROM custom_gift_previous WHERE name=${gift}
+    AND ${ledger}_through>=g.rowid AND ${price} IS NOT NULL ORDER BY revision LIMIT 1),`:'';
   return `CASE WHEN ${gift}='${dreamShipGift.name}' THEN '${dreamShip}' ELSE
-    (SELECT json_object('id',id,'name',name,'category',category,'price',${price},'mime',mime)
-    FROM custom_gift WHERE name=${gift} AND ${price} IS NOT NULL) END AS customGift`;
+    COALESCE(${previous}(SELECT ${tile} FROM custom_gift WHERE name=${gift} AND ${price} IS NOT NULL),NULL) END AS customGift`;
 }
 
 function mimeOf(bytes){
@@ -125,16 +162,37 @@ const internal='https://video.internal/custom-gift';
 
 export async function publishCustomGift(q,media,request,uid,owner,json){
   if(!await isAppOwner(q,uid,owner))return json({error:'غير مصرح'},403);
-  if(!media)return json({error:'التخزين غير متاح'},503);
   const fields=new URL(request.url).searchParams;
+  const editing=fields.has('id');
+  const id=editing?fields.get('id'):crypto.randomUUID();
+  const revision=fields.get('revision');
+  const editConflict=()=>json({error:'تغيّرت الهدية. أغلق نموذج التعديل وافتحه من جديد.'},409);
+  if(editing&&(!/^[0-9a-f-]{36}$/.test(id)||!/^\d+$/.test(revision??'')||!Number.isSafeInteger(Number(revision))))
+    return json({error:'اختيار الهدية أو النسخة غير صالح'},400);
+  if(editing){
+    const gift=await q('SELECT revision FROM custom_gift WHERE id=?',id).first();
+    if(!gift)return json({error:'الهدية غير متاحة'},404);
+    if(gift.revision!==Number(revision))return editConflict();
+  }
+  const hasFile=!editing||fields.get('replace')==='1';
+  if(hasFile&&!media)return json({error:'التخزين غير متاح'},503);
   const name=(fields.get('name')??'').trim().normalize('NFC');
   const category=fields.get('category'),pi=parsePrice(fields.get('pi')),phone=parsePrice(fields.get('phone'));
   if(!name||name.length>50||/[\p{Cc}\p{Cf}]/u.test(name)||!categories.includes(category)||
     Number.isNaN(pi)||Number.isNaN(phone)||(pi===null&&phone===null))
     return json({error:'أدخل اسم الهدية ونوعها وسعرًا صحيحًا'},400);
   const key=nameKey(name);
-  if(builtInNames.has(key)||await q('SELECT 1 FROM custom_gift WHERE name_key=?',key).first())
+  const nameTaken=`EXISTS(SELECT 1 FROM custom_gift WHERE name_key=? AND id<>?) OR
+    EXISTS(SELECT 1 FROM custom_gift_previous WHERE name_key=? AND id<>?)`;
+  const nameArgs=[key,id,key,id];
+  if(builtInNames.has(key)||(await q(`SELECT (${nameTaken}) AS taken`,...nameArgs).first()).taken)
     return json({error:'اسم الهدية مستخدم بالفعل'},409);
+  if(!hasFile){
+    const saved=await q(`UPDATE custom_gift SET name=?,name_key=?,category=?,pi_price=?,phone_price=?,revision=revision+1
+      WHERE id=? AND revision=? AND NOT (${nameTaken}) AND ${appOwnerSql('?')}`,
+      name,key,category,pi,phone,id,Number(revision),...nameArgs,uid,owner??null,uid).run();
+    return saved.meta.changes===1?json({id,name}):editConflict();
+  }
   let bytes;
   try{bytes=await readBoundedBytes(request,sizeLimit);}
   catch(error){if(error instanceof RequestBodyTooLarge)return json({error:sizeError},413);throw error;}
@@ -155,27 +213,37 @@ export async function publishCustomGift(q,media,request,uid,owner,json){
       mime='video/mp4';
     }
   }
-  const id=crypto.randomUUID(),stub=mediaStub(media,id);
+  const mediaId=editing?crypto.randomUUID():id;
+  const stub=mediaStub(media,mediaId);
   const uploaded=await stub.fetch(internal,{method:'PUT',headers:{'Content-Type':mime},body:bytes});
   if(!uploaded.ok)return json({error:'تعذّر حفظ ملف الهدية'},503);
   try{
-    const result=await q(`INSERT INTO custom_gift(id,name,name_key,category,pi_price,phone_price,mime,created_by)
-      SELECT ?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM custom_gift)<? AND ${appOwnerSql('?')}
-      ON CONFLICT(name_key) DO NOTHING`,id,name,key,category,pi,phone,mime,uid,maxGifts,uid,owner??null,uid).run();
-    if(result.meta.changes)return json({id,name},201);
+    const statement=editing
+      ?q(`UPDATE custom_gift SET name=?,name_key=?,category=?,pi_price=?,phone_price=?,mime=?,media_id=?,revision=revision+1
+        WHERE id=? AND revision=? AND NOT (${nameTaken}) AND ${appOwnerSql('?')}`,
+        name,key,category,pi,phone,mime,mediaId,id,Number(revision),...nameArgs,uid,owner??null,uid)
+      :q(`INSERT INTO custom_gift(id,name,name_key,category,pi_price,phone_price,mime,created_by)
+        SELECT ?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM custom_gift)<? AND NOT (${nameTaken}) AND ${appOwnerSql('?')}
+        ON CONFLICT(name_key) DO NOTHING`,id,name,key,category,pi,phone,mime,uid,maxGifts,...nameArgs,uid,owner??null,uid);
+    const result=await statement.run();
+    if(result.meta.changes)return json({id,name},editing?200:201);
   }catch(error){
     // D1 may have committed despite a transient connection failure. Keep media in that case.
-    const saved=await q('SELECT 1 FROM custom_gift WHERE id=?',id).first();
-    if(saved)return json({id,name},201);
+    const saved=editing?await q(`SELECT 1 FROM custom_gift WHERE id=? AND media_id=?
+      UNION ALL SELECT 1 FROM custom_gift_previous WHERE id=? AND media_id=? LIMIT 1`,id,mediaId,id,mediaId).first()
+      :await q('SELECT 1 FROM custom_gift WHERE id=?',id).first();
+    if(saved)return json({id,name},editing?200:201);
     await stub.fetch(internal,{method:'DELETE'}).catch(()=>{});
     throw error;
   }
   await stub.fetch(internal,{method:'DELETE'}).catch(()=>{});
+  if(editing)return editConflict();
   return json({error:'تعذّرت الإضافة. تحقّق من الاسم ومن عدد الهدايا المنشورة.'},409);
 }
 
 export async function serveCustomGift(q,media,request,id,json){
-  if(!media||!await q('SELECT 1 FROM custom_gift WHERE id=?',id).first())return json({error:'الهدية غير متاحة'},404);
+  if(!media||!await q(`SELECT 1 FROM custom_gift WHERE id=? OR media_id=?
+    UNION ALL SELECT 1 FROM custom_gift_previous WHERE media_id=? LIMIT 1`,id,id,id).first())return json({error:'الهدية غير متاحة'},404);
   return mediaStub(media,id).fetch(internal,{method:request.method,headers:request.headers});
 }
 

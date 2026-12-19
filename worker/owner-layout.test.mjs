@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {appOwnerSchema} from './app-owners.mjs';
-import {customGiftSchema,customGiftVisibilitySchema} from './custom-gifts.mjs';
+import {customGiftSchema,customGiftVisibilitySchema,upgradeCustomGifts} from './custom-gifts.mjs';
 import {editLayout,ownerLayoutSchema,readLayout} from './owner-layout.mjs';
 import {arrange,arrangeGifts,profileGroups} from '../owner-layout.mjs';
 import {roomVideoGifts} from '../room-video-gifts.mjs';
@@ -15,6 +15,9 @@ test('owner publishes independent profile and gift ordering and can restore defa
     all:()=>({results:db.prepare(sql).all(...args)}),first:()=>db.prepare(sql).get(...args),
     run:()=>({meta:db.prepare(sql).run(...args)}),
   });
+  await upgradeCustomGifts({prepare:sql=>sql,batch:async statements=>{
+    for(const statement of statements)db.exec(statement);
+  }},q);
   const save=(params,uid='owner')=>editLayout(q,uid,'owner',{
     op:'ownerLayoutSave',platform:'pi',kind:'profile',section:'shortcuts',revision:0,order:[],hidden:[],...params,
   },(body,status=200)=>({body,status}));
