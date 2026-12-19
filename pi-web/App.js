@@ -561,7 +561,7 @@ const mediaStyles=StyleSheet.create({
   requests:{maxHeight:110,backgroundColor:theme.paper},
 });
 
-function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onParticipantProfile,onVisitLive,onOpenMarket,userId,username,avatar,equipped,diamonds,onExit,onMinimize,onWallet,minimized,visitingProfile}){
+function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onParticipantProfile,onVisitLive,onOpenMarket,userId,username,avatar,equipped,diamonds,onExit,onMinimize,onRestore,onWallet,minimized,visitingProfile}){
   const [chatVisible,setChatVisible]=useState(true);
   const [micStageHeight,setMicStageHeight]=useState(0);
   const {height:roomViewport}=useWindowDimensions();
@@ -774,6 +774,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     finally{roomActionLock.current=false;setRoomActionPending(false)}
   }
   function openGifts(uid){
+    // Restore the Pi room before showing its body-level gift sheet. The room
+    // can remain mounted but hidden while the app is on another page.
+    onRestore?.();
     // Opening the gift box must not be blocked by a pending gift request.
     // The send handler already prevents duplicate submissions independently.
     Keyboard.dismiss();
@@ -2618,7 +2621,7 @@ export default function App(){
       {(!activeRoom||mini)&&renderPage()}
     </div>
     <PolicyModal page={policy} endpoint={MEDIA_ENDPOINT} onClose={()=>setPolicy(null)}/>
-    {activeRoom&&user&&<View style={mini?{position:'absolute',width:1,height:1,overflow:'hidden',opacity:0,pointerEvents:'none'}:[StyleSheet.absoluteFillObject,{zIndex:10,backgroundColor:theme.canvas,overflow:'hidden'}]}><Room key={activeRoom.id} helpCoverImage={helpCoverImage} onHelpCoverChange={setHelpCover} inviteFriends={inviteRoomId===activeRoom.id} room={activeRoom} onParticipantProfile={openRoomParticipantProfile} onVisitLive={visitLiveRoom} onOpenMarket={openMarket} locale={locale} userId={user.uid} username={name||'مستخدم'} avatar={avatar} equipped={equipped} diamonds={available} onWallet={()=>{setMini(true);go("wallet")}} minimized={mini} visitingProfile={visitingRoomProfile||visitingRoomMarket} onMinimize={()=>setMini(true)} onExit={()=>{roomProfileOrigin.current=null;setRoomProfileUid(null);setActiveRoom(null);setMini(false)}}/></View>}
+    {activeRoom&&user&&<View style={mini?{position:'absolute',width:1,height:1,overflow:'hidden',opacity:0,pointerEvents:'none'}:[StyleSheet.absoluteFillObject,{zIndex:10,backgroundColor:theme.canvas,overflow:'hidden'}]}><Room key={activeRoom.id} helpCoverImage={helpCoverImage} onHelpCoverChange={setHelpCover} inviteFriends={inviteRoomId===activeRoom.id} room={activeRoom} onParticipantProfile={openRoomParticipantProfile} onVisitLive={visitLiveRoom} onOpenMarket={openMarket} locale={locale} userId={user.uid} username={name||'مستخدم'} avatar={avatar} equipped={equipped} diamonds={available} onWallet={()=>{setMini(true);go("wallet")}} onRestore={()=>setMini(false)} minimized={mini} visitingProfile={visitingRoomProfile||visitingRoomMarket} onMinimize={()=>setMini(true)} onExit={()=>{roomProfileOrigin.current=null;setRoomProfileUid(null);setActiveRoom(null);setMini(false)}}/></View>}
     {user?.uid&&<InviteInbox key={user.uid} roomId={activeRoom?.id} locale={locale} blocked={blockedUsers} request={mediaRequest} onJoin={async id=>{
       if(activeRoom?.ownerUid===user.uid)throw Error(locale==='ar'?appText('أنهِ بثك الحالي قبل الانضمام إلى غرفة أخرى.'):appText('End your current broadcast before joining another room.'));
       if(id===helpRoom.id){enterRoom(helpRoom);return;}
