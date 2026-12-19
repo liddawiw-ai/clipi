@@ -94,7 +94,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
       if(stopped||polling)return;
       clearTimeout(timer);
       polling=true;
-      try{await act('poll')}catch(e){if(!stopped)setError(uiError(e))}
+      try{await act('poll')}catch(e){if(!stopped){setError(uiError(e));if(e.status===410)setState(null);}}
       finally{
         polling=false;
         if(!stopped)timer=setTimeout(poll,3500);

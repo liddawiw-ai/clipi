@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
+import {ownerAdminSchema} from './owner-admin.mjs';
 import {appOwnerSchema} from './app-owners.mjs';
 import {customGiftCatalog,customGiftEventSql,customGiftSchema,customGiftVisibilitySchema,
   giftUnitCost,manageCustomGift} from './custom-gifts.mjs';
@@ -8,7 +9,7 @@ import {customGiftCatalog,customGiftEventSql,customGiftSchema,customGiftVisibili
 test('owner can hide and restore a gift separately on Pi and Android with an audit trail',async t=>{
   const db=new DatabaseSync(':memory:');
   t.after(()=>db.close());
-  for(const schema of [appOwnerSchema,customGiftSchema,...customGiftVisibilitySchema])db.exec(schema);
+  for(const schema of [appOwnerSchema,customGiftSchema,...customGiftVisibilitySchema,...ownerAdminSchema.slice(0,2)])db.exec(schema);
   const q=(sql,...params)=>({
     first:()=>db.prepare(sql).get(...params),
     all:()=>({results:db.prepare(sql).all(...params)}),

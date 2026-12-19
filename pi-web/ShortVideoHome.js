@@ -174,13 +174,13 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   }
   const showing=dialog==='comments';
   const authorName=stats?.authorName||appText('صاحب المقطع');
-  async function submit(kind,value,callback,quantity=1){
+  async function submit(kind,value,callback,quantity=1,quotedUnitPrice){
     if(lock.current || (kind==='shortGift' && confirmedClip!==item.id))return;
     lock.current=true;setMessage('');
-    if(pending.current?.kind!==kind||pending.current.value!==value||pending.current.quantity!==quantity)pending.current={kind,value,quantity,nonce:nonce()};
+    if(pending.current?.kind!==kind||pending.current.value!==value||pending.current.quantity!==quantity||pending.current.quotedUnitPrice!==quotedUnitPrice)pending.current={kind,value,quantity,quotedUnitPrice,nonce:nonce()};
     try{
       const key=pending.current.nonce;
-      const result=await api(kind,{nonce:key,...(kind==='shortGift'?{gift:value,quantity}:{body:value})});
+      const result=await api(kind,{nonce:key,...(kind==='shortGift'?{gift:value,quantity,quotedUnitPrice}:{body:value})});
       pending.current=null;
       if(alive.current)callback(result);
     }catch(e){if(alive.current)setMessage(uiError(e,'تعذّر الإرسال'));}
@@ -262,7 +262,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
     {dialog==='gift'&&<RoomGiftSheet visible recipientReady={confirmedClip===item.id} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
       recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>{setConfirmedClip(null);setDialog('');setViewMode('');}}
-      onSend={(gift,_moral,quantity)=>submit('shortGift',gift[1],()=>{setDialog('');setViewMode('');setMessage(appText('تم إرسال الهدية'));},quantity)}>
+      onSend={(gift,_moral,quantity)=>submit('shortGift',gift[1],()=>{setDialog('');setViewMode('');setMessage(appText('تم إرسال الهدية'));},quantity,gift[2])}>
       <Text style={s.label}>{message||appText('دعم للمقطع بالماس المشترى. الهدية ما إلها عائد نقدي لصاحب الفيديو.')}</Text>
     </RoomGiftSheet>}
   </View>;

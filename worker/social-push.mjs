@@ -111,7 +111,7 @@ export async function deliverSocialPush(q,env,send=fetch){
     WHERE rowid IN (SELECT i.rowid FROM social_push_delivery i
       JOIN social_push_device d ON d.token=i.token AND d.uid=i.recipient
       WHERE i.sent=0 AND i.next<=unixepoch() AND i.attempts<5 AND i.created>=unixepoch()-3600
-      AND ${blocked('i.recipient','i.actor')}
+      AND (i.kind='ownerNotice' OR ${blocked('i.recipient','i.actor')})
       AND (i.kind NOT IN ('video','audioLive','videoLive') OR EXISTS(
         SELECT 1 FROM visible_short_follow f WHERE f.viewer=i.recipient AND f.owner=i.actor))
       AND (i.kind NOT IN ('video','like','comment') OR EXISTS(
@@ -130,21 +130,29 @@ export async function deliverSocialPush(q,env,send=fetch){
   const byUid=new Map(profiles.map(profile=>[profile.uid,profile.name]));
   const ready=batch.filter(row=>byToken.get(row.token)?.uid===row.recipient);
   if(!ready.length)return;
-  const payload=ready.map(row=>{
+  const ids=ready.filter(row=>row.kind==='ownerNotice').map(row=>row.target);
+  const notices=ids.length?(await q(`SELECT id,document FROM owner_admin_current
+    WHERE section='notifications' AND id IN (SELECT value FROM json_each(?))`,JSON.stringify(ids)).all()).results:[];
+  const noticesById=new Map(notices.map(row=>[row.id,JSON.parse(row.document)]));
+  const deliverable=ready.filter(row=>row.kind!=='ownerNotice'||noticesById.has(row.target));
+  if(!deliverable.length)return;
+  const payload=deliverable.map(row=>{
     const copy=messages[row.kind],english=byToken.get(row.token).locale!=='ar';
+    const notice=row.kind==='ownerNotice'?noticesById.get(row.target):null;
     const name=byUid.get(row.actor)?.slice(0,64)||(english?'A Clipi user':'مستخدم من كليبي');
     return {
       to:row.token,channelId:'clipi-social',sound:'default',ttl:3600,
-      title:copy[english?1:0],body:name+' '+copy[english?3:2],
+      title:notice?(english?notice.nameEn:notice.nameAr):copy[english?1:0],
+      body:notice?(english?notice.bodyEn:notice.bodyAr):name+' '+copy[english?3:2],
       data:{kind:row.kind,target:row.target,recipient:row.recipient},
     };
   });
   const response=await postToExpo(env,send,'send',payload);
   if(!response.ok){console.warn('Clipi push service status:',response.status);return;}
   const {data}=await response.json();
-  if(!Array.isArray(data)||data.length!==ready.length)return;
+  if(!Array.isArray(data)||data.length!==deliverable.length)return;
   await Promise.all(data.map(async(ticket,index)=>{
-    const {event,token,recipient}=ready[index];
+    const {event,token,recipient}=deliverable[index];
     const error=ticket?.details?.error;
     if(error==='DeviceNotRegistered')
       await q('DELETE FROM social_push_device WHERE token=? AND uid=?',token,recipient).run();

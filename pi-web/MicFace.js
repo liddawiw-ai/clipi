@@ -1,3 +1,4 @@
+import {ManagedFrame} from './ManagedCosmetics';
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import RoyalFrame from './RoyalFrame';
@@ -13,7 +14,7 @@ export default function MicFace({main, compact, person, host, locked, approvalOn
     <Text style={s.emptyGlyph}>{locked?'🔒':approvalOnly?'🛋️':'+'}</Text>;
   return <View pointerEvents="none" style={[s.seat, main&&s.main, compact&&s.compact, person?s.occupied:s.empty,
     host&&s.host, speaking&&s.live, (person?.frame||frame==='crown')&&s.frame, frame==='jade'&&s.jade,ornate&&s.ornate]}>
-    {ornate?<RoyalFrame id={frame} className="royal-mic-frame">{face}</RoyalFrame>:face}
+    {person?.managedFrame?<ManagedFrame frame={person.managedFrame}>{face}</ManagedFrame>:ornate?<RoyalFrame id={frame} className="royal-mic-frame">{face}</RoyalFrame>:face}
     {!!person && <View style={[s.status, speaking && s.speaking]}/>}
   </View>;
 }
