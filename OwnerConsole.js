@@ -1,3 +1,4 @@
+import OwnerAdmin from './OwnerAdmin';
 import React,{useCallback,useEffect,useState} from 'react';
 import {Alert,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
 import OwnerLayoutEditor from './OwnerLayoutEditor';
@@ -68,7 +69,8 @@ function ReleaseBuilds({request,t}){
   </View>;
 }
 
-export default function OwnerConsole({request,translate:t,links}){
+export default function OwnerConsole({request,endpoint,credentials,translate:t,links}){
+  const [admin,setAdmin]=useState(false);
   const [target,setTarget]=useState('both');
   const [editing,setEditing]=useState(false);
   const [layout,setLayout]=useState(null);
@@ -116,11 +118,13 @@ export default function OwnerConsole({request,translate:t,links}){
     ]);
   }
 
+  if(admin)return <OwnerAdmin request={request} endpoint={endpoint} credentials={credentials} t={t} links={links} onBack={()=>setAdmin(false)}/>;
   if(layout)return <OwnerLayoutEditor kind={layout} request={request} translate={t} onClose={()=>setLayout(null)}/>;
   if(editing)return <OwnerGiftForm translate={t} onCancel={()=>setEditing(false)}
     onCreated={()=>{setEditing(false);void reload();}}/>;
 
   return <View style={styles.container}>
+    <Action label={t('إدارة محتوى التطبيق وعملياته')} onPress={()=>setAdmin(true)}/>
     <Text accessibilityRole="header" style={styles.title}>{t('ترتيب الواجهة')}</Text>
     <View style={styles.row}>
       <Action label={t('ترتيب أزرار الملف الشخصي')} onPress={()=>setLayout('profile')}/>

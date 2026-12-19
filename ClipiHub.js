@@ -1,3 +1,4 @@
+import {ManagedFrame} from './ManagedCosmetics';
 import RoyalFrame from './RoyalFrame';
 import {hasRoyalFrame} from './premium-catalog.mjs';
 import {validNameStyle} from './profile-name-style.mjs';
@@ -168,7 +169,9 @@ function OwnerNumberEditor({number,onChangeNumber}){
 function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premium,nameStyle,onChangeNumber,children}){
   return <View style={s.account}><View pointerEvents="none" style={s.royalHalo}/><View pointerEvents="none" style={s.royalRing}/><View style={s.royalBrand}><Text style={s.royalCrown}>♛</Text><Text style={s.royalWordmark}>Clipi Live</Text></View>
     <View style={s.identity}>
-      <View style={s.photoColumn}><AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel} frame={premium?.frame}/>{followAction}</View>
+      <View style={s.photoColumn}>{premium?.managedFrame?<ManagedFrame frame={premium.managedFrame}>
+        <AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel}/></ManagedFrame>:
+        <AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel} frame={premium?.frame}/>}{followAction}</View>
       <View style={{flex:1}}>
         <Text style={[s.profileName,nameStyle]} numberOfLines={2}>{name}</Text>
         {premium?.vip&&<Text style={s.followText}>{appText('الشارة الملكية')} · VIP</Text>}
@@ -228,7 +231,7 @@ function SocialAccountCard({socialProfile,labels,...identity}){
     </>}
   </>;
   const nameStyle=validNameStyle(state)?{color:state.color,fontSize:state.fontSize}:null;
-  return <IdentityCard {...identity} name={state?.displayName||identity.name} nameStyle={nameStyle}
+  return <IdentityCard {...identity} name={state?.verifiedAccount?(state.displayName||identity.name)+' ✓':state?.displayName||identity.name} nameStyle={nameStyle}
     number={identity.number??state?.number} premium={state?.premium} followAction={followAction}>
     <View style={s.socialCounts}>{['friends','followers','followingCount'].map(key=><TouchableOpacity key={key} accessibilityRole="button" onPress={()=>setList(key)}
       accessibilityLabel={labels[key]+' '+(state?.[key]??'…')} style={s.socialCount}>
