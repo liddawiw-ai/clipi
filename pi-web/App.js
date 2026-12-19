@@ -1,6 +1,6 @@
 import OwnerConsole from './OwnerConsole';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
-import CustomGiftEffect from './CustomGiftEffect';
+import CustomGiftEffect,{isUploadedGiftVideo} from './CustomGiftEffect';
 import {roomChatRows,roomGiftLabel} from '../room-gift-presentation.mjs';
 import {prepareRoomCamera} from './room-camera-preview.mjs';
 import {useCaptureRecovery} from './room-microphone';
@@ -1238,6 +1238,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   }
   const gameChatHeight=chatVisible?Math.max(44,Math.min(78,roomViewport*.12))
     :canApprove&&stagePanelVisible&&requests.length?88:22;
+  const giftChrome=!minimized&&isUploadedGiftVideo(fx?.gift)?{zIndex:96}:null;
   return <KeyboardAvoidingView style={[S.room,{backgroundColor:audio?theme.canvas:theme.ink}]} behavior={Platform.OS==='ios'?'padding':undefined}>
     <StatusBar barStyle="dark-content"/>
     {audio&&(!roomTheme||officialHelp)&&<GoldFrame stage tone="audioRoom"/>}
@@ -1269,7 +1270,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       onDone={entrance.finish}/>}
     <div className={roomGameStage?'clipi-audio-game-flow':undefined} style={roomGameStage?undefined:{display:'contents'}}>
     <View collapsable={false} testID="room-mic-stage" onLayout={e=>setMicStageHeight(Math.round(e.nativeEvent.layout.height))}>
-    <View style={S.roomTop} testID="room-header">
+    <View style={[S.roomTop,giftChrome]} testID="room-header">
       <View style={S.roomTopRow}>
         {roomSettingsButton}
         {audio&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("تصغير الغرفة")} style={S.roomMenuTrigger} onPress={onMinimize}>
@@ -1301,7 +1302,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       {!isHost&&sourceButton(room.ownerUid,true)}
       {guestId&&guestId!==userId&&sourceButton(guestId,false)}
     </>}>
-    <View style={{flex:roomGameStage?0:1,height:roomGameStage?gameChatHeight:undefined,minHeight:0,overflow:'hidden',justifyContent:'flex-end'}}>
+    <View style={[{flex:roomGameStage?0:1,height:roomGameStage?gameChatHeight:undefined,minHeight:0,overflow:'hidden',justifyContent:'flex-end'},giftChrome]}>
     {audio&&canApprove&&stagePanelVisible&&requests.length>0&&!minimized&&<ScrollView accessibilityLiveRegion="polite" style={mediaStyles.requests}>
       <Text style={S.white}>{ui("طلبات المقاعد")} ({requests.length})</Text>
       {requests.map(item=><View key={item.uid} style={S.seatRequest}>
@@ -1346,7 +1347,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
         <PracticeWheel/>
       </View></View>
     </Modal>}
-    <View style={[S.roomBottom,!audio&&S.videoChrome]}>
+    <View style={[S.roomBottom,!audio&&S.videoChrome,giftChrome]}>
       {!keyboardOn&&!minimized&&<View style={S.roomQuickLinks}>
         {!audio&&!pk&&canApprove&&requests.length>0&&<Small title={ui('طلبات الاتصال')+' · '+requests.length} onPress={()=>setRoomMenu('callRequests')}/>}
         <Small plain title={ui('شروط الخدمة')} onPress={()=>setRoomMenu('terms')}/>
