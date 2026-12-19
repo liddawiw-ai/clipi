@@ -205,18 +205,18 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   }
   const showing=dialog==='comments';
   const authorName=stats?.authorName||appText('صاحب المقطع');
-  async function submit(kind,value,callback,quantity=1){
+  async function submit(kind,value,callback,quantity=1,quotedUnitPrice){
     if(lock.current)return;
     if(kind==='shortGift'&&!isCurrent){
       setMessage(appText('الفيديو غير متاح'));
       return;
     }
     lock.current=true;setMessage('');
-    if(pending.current?.kind!==kind||pending.current.value!==value||pending.current.quantity!==quantity||pending.current.clip!==item.id)
-      pending.current={kind,value,quantity,clip:item.id,nonce:nonce()};
+    if(pending.current?.kind!==kind||pending.current.value!==value||pending.current.quantity!==quantity||pending.current.quotedUnitPrice!==quotedUnitPrice||pending.current.clip!==item.id)
+      pending.current={kind,value,quantity,quotedUnitPrice,clip:item.id,nonce:nonce()};
     try{
       const key=pending.current.nonce;
-      const result=await api(kind,{nonce:key,...(kind==='shortGift'?{gift:value,quantity}:{body:value})});
+      const result=await api(kind,{nonce:key,...(kind==='shortGift'?{gift:value,quantity,quotedUnitPrice}:{body:value})});
       pending.current=null;
       if(alive.current)callback(result);
     }catch(e){if(alive.current)setMessage(uiError(e,'تعذّر الإرسال'));}
@@ -288,7 +288,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
     {dialog==='gift'&&<RoomGiftSheet visible recipientReady={isCurrent} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
       recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>setDialog('')}
-      onSend={(gift,quantity)=>submit('shortGift',gift[1],()=>{setDialog('');setMessage(appText('تم إرسال الهدية'));},quantity)}>
+      onSend={(gift,quantity)=>submit('shortGift',gift[1],()=>{setDialog('');setMessage(appText('تم إرسال الهدية'));},quantity,gift[2])}>
       <Text style={s.paperLabel}>{message||appText('دعم للمقطع بالماس المشترى. الهدية ما إلها عائد نقدي لصاحب الفيديو.')}</Text>
     </RoomGiftSheet>}
   </View>;

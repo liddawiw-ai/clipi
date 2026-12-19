@@ -1,3 +1,5 @@
+import ManagedCosmetics from './ManagedCosmetics';
+import {OwnerHomeContent,OwnerMaintenance,useOwnerPublicContent} from './OwnerPublicContent';
 import OwnerConsole from './OwnerConsole';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
@@ -1931,9 +1933,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {fx?.gift[7]&&!minimized?<CustomGiftEffect key={fx.key} gift={fx.gift}
       endpoint={MEDIA_ENDPOINT} muted={speakerMuted} onDone={finishGift}/>:videoGiftRide&&!minimized?<RoomEntrance inRoom gift key={'gift:'+fx.key} person={{ride:videoGiftRide}}
       muted={speakerMuted} onDone={finishGift}/>:fx&&<GiftFX key={fx.key} gift={fx.gift} fullScreen muted={speakerMuted||minimized} onDone={finishGift}/>}
-    {entrance.current&&!minimized&&!videoGiftRide&&!fx?.gift[7]&&<RoomEntrance inRoom key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
+    {entrance.current&&!minimized&&!videoGiftRide&&!fx?.gift[7]&&(entrance.current.managedEntrance?<CustomGiftEffect
+      key={entrance.current.entranceId||entrance.current.joined} gift={[null,null,null,null,'فاخر',null,null,{
+        path:entrance.current.managedEntrance.video,mime:'video/mp4',audio:entrance.current.managedEntrance.audio,size:'full',seconds:20,
+      }]} endpoint={MEDIA_ENDPOINT} muted={speakerMuted} onDone={entrance.finish}/>:<RoomEntrance inRoom key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
       person={entrance.current} host={entrance.current.uid===room.ownerUid} muted={speakerMuted}
-      onDone={entrance.finish}/>}
+      onDone={entrance.finish}/>)}
     <View ref={roomSurface} collapsable={false} pointerEvents={seatMenu||pkOpen?'auto':'none'}
       style={[StyleSheet.absoluteFillObject,{direction:'ltr',zIndex:100,elevation:16}]}
       onLayout={()=>{menuRequest.current++;setSeatMenu(null);if(pkOpen)placePkPanel();}}>
@@ -2632,7 +2637,7 @@ export default function App(){
     if(!user?.uid||!needsRoomDirectory)return;
     setRooms([]);setRoomError('');
     let candidates=[],live=new Set(),liveTags={},mounted=true,pending=false;
-    const display=()=>setRooms(candidates.filter(r=>r.id!==helpRoom.id&&r.status==='open'&&live.has(r.id)).map(r=>({...r,...liveTags[r.id],coverUrl:liveTags[r.id]?.cover?MEDIA_ENDPOINT+'/room-covers/'+encodeURIComponent(r.id)+'/'+liveTags[r.id].cover+'.jpg':null})));
+    const display=()=>setRooms(candidates.filter(r=>r.id!==helpRoom.id&&r.status==='open'&&live.has(r.id)).sort((a,b)=>Number(Boolean(liveTags[b.id]?.pinned))-Number(Boolean(liveTags[a.id]?.pinned))).map(r=>({...r,...liveTags[r.id],coverUrl:liveTags[r.id]?.cover?MEDIA_ENDPOINT+'/room-covers/'+encodeURIComponent(r.id)+'/'+liveTags[r.id].cover+'.jpg':null})));
     async function refresh(){
       if(pending)return;
       pending=true;
@@ -3073,6 +3078,7 @@ export default function App(){
   const myProfile=<View style={S.card}><AccountPhoto avatar={avatar} onPress={pickAccountPhoto} label={appText("اختيار صورة من الاستوديو")}/><Text style={S.title}>{name||user?.displayName||appText('مستخدم')} {ownerDemo?'👑':''}</Text><CopyableId id={visibleNumber?.number} style={S.gold} showCopyButton>{'ID · '+(visibleNumber?.number??'…')}</CopyableId>{SHOW_UNRELEASED_DEMOS&&<Text style={S.big}>💎 {fmt(total)}</Text>}<Text style={S.white}>{appText(equipped.frame)}</Text><Text style={S.white}>{appText(equipped.ride)}</Text>{SHOW_UNRELEASED_DEMOS&&<Text style={S.muted}>{appText("دعم تجريبي تم إرساله: ")}{fmt(spent)}{appText(" ماسة")}</Text>}</View>;
 
   const languageButton=<LanguageDropdown locale={locale} label={menu.changeLanguage} onSelect={selectLanguage}/>;
+  const ownerContent=useOwnerPublicContent(mediaRequest,user?.uid);
   function renderPage(){
     if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error}/>;
   if(registrationAge.form)return registrationAge.form;
@@ -3309,6 +3315,7 @@ export default function App(){
     request={mediaRequest} name={name||user.displayName} avatar={avatar} locale={locale}
     onAppearanceChange={onFollowChange}/>,back);
   if(page==='store')return <HubScreen title={appText('متجر كليبي')} action={{label:appText('رجوع'),onPress:back}} dock={nav()}>
+    <ManagedCosmetics request={mediaRequest} locale={locale} t={appText} avatar={avatar} onChange={()=>setFollowRevision(value=>value+1)}/>
     <ClipiStore key={user.uid} request={mediaRequest} avatar={avatar} name={name||user.displayName} onChange={onFollowChange}
       other={<HubRows items={[{label:appText('حقيبتي'),onPress:()=>go('inventory')},{label:appText('أرقام مميزة'),onPress:()=>go('premiumNumbers')},{label:appText('خدمات كليبي'),onPress:()=>go('premiumBenefits')}]}/>}/>
   </HubScreen>;
@@ -3326,11 +3333,17 @@ export default function App(){
       onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
   </HubScreen>;
   if(page==='ownerConsole'&&supervision?.manage===true)return <HubScreen title={appText('لوحة تحكم المالك')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
-    <OwnerConsole key={user.uid} request={mediaRequest} translate={appText} links={[
-      ['إدارة الحسابات','accountModeration'],['الإشراف والبلاغات','supervisors'],['شحن الألماس','ownerDiamondRecharge'],['مؤثرات الدخول','royalPreviews'],['المتجر','store'],['VIP','vipBenefits'],['الحقيبة','inventory'],['الغرف','rooms'],
+    <OwnerConsole key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} credentials={async()=>{
+      const account=auth().currentUser;
+      if(account?.uid!==user.uid)throw Error('انتهت جلسة الدخول');
+      const token=await account.getIdToken();
+      if(auth().currentUser?.uid!==user.uid)throw Error('انتهت جلسة الدخول');
+      return token;
+    }} translate={appText} links={[
+      ['إدارة الحسابات','accountModeration'],['الإشراف والبلاغات','supervisors'],['الوكالات','agencies'],['مركز المضيف','hostCenter'],['وكلاء الشحن','rechargeAgentAccess'],['شحن الألماس','ownerDiamondRecharge'],['مؤثرات الدخول','royalPreviews'],['المتجر','store'],['VIP','vipBenefits'],['الحقيبة','inventory'],['الغرف','rooms'],
     ].map(([label,page])=>[label,()=>go(page)])}/>
   </HubScreen>;
-  if(page==='gifts')return layout(appText('الهدايا'),<><Text style={S.muted}>{appText("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><GiftCatalogPanel baseGifts={roomVideoGifts} translate={appText}>{gifts=><View style={S.giftGrid}>{gifts.map(g=><View key={g[3]} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{g[1]}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View>}</GiftCatalogPanel><Btn title={appText("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
+  if(page==='gifts')return layout(appText('الهدايا'),<><Text style={S.muted}>{appText("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><GiftCatalogPanel baseGifts={roomVideoGifts} translate={appText}>{gifts=><View style={S.giftGrid}>{gifts.map(g=><View key={g[3]} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{(locale==='ar'?g[7]?.nameAr:g[7]?.nameEn)||g[1]}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View>}</GiftCatalogPanel><Btn title={appText("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
   const canModerateAccounts=Platform.OS==='android'&&!!(supervision?.manage||supervision?.supervise);
   if(canModerateAccounts&&(page==='accountModeration'||(page==='profileModeration'&&shortAuthor)))
     return <HubScreen title={appText('إدارة حسابات كليبي')} action={{label:menu.back,onPress:back}} dock={nav()}>
@@ -3574,6 +3587,7 @@ export default function App(){
   <View style={{flex:1}}><StatusBar barStyle={captureVisible?'light-content':'dark-content'} backgroundColor={captureVisible?'#101415':theme.canvas}/>
     <View style={[{flex:1},captureVisible&&{opacity:0}]} pointerEvents={captureVisible?'none':'auto'}
       importantForAccessibility={captureVisible?'no-hide-descendants':'auto'} accessibilityElementsHidden={captureVisible}>
+      {page==='home'&&!activeRoom&&user?.uid&&<OwnerHomeContent key={user.uid} content={ownerContent} endpoint={MEDIA_ENDPOINT} locale={locale}/>}
       {renderPage()}
       <PolicyModal page={policy} endpoint={MEDIA_ENDPOINT} onClose={()=>setPolicy(null)}/>
       {activeRoom?.id&&user?.uid&&<View style={mini?{position:'absolute',width:1,height:1,overflow:'hidden',opacity:0,pointerEvents:'none'}:StyleSheet.absoluteFillObject}><RoomFailureBoundary key={activeRoom.id} label={appText("الغرفة")} onExit={()=>{setActiveRoom(null);setMini(false)}}><Room key={activeRoom.id} helpCoverImage={helpCoverImage} onHelpCoverChange={setHelpCover} inviteFriends={inviteRoomId===activeRoom.id} room={activeRoom} onHostProfile={openHostProfile} onVisitLive={visitLiveRoom} visitingProfile={mini&&!!roomProfileUid} locale={locale} userId={user.uid} username={name||'مستخدم'} avatar={avatar} equipped={equipped} diamonds={available} onShop={()=>{setMini(true);go('diamondShop')}} onWallet={()=>{setMini(true);go('wallet')}} onBet={spend}
@@ -3594,6 +3608,7 @@ export default function App(){
         request={mediaRequest} getToken={()=>auth().currentUser.getIdToken()}
         onClose={closeUpload} onDone={id=>{closeUpload();setInitialShort(id);go('home')}}/>
     </View>}
+    {supervision?.manage!==true&&<OwnerMaintenance content={ownerContent?.maintenance} locale={locale}/>}
   </View>
   </GiftCatalogProvider>;
   if(!PLAY_STORE_TEST)return content;
