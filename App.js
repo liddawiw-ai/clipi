@@ -2347,7 +2347,9 @@ export default function App(){
       }
       return isCurrent();
     }catch(error){
-      if(isCurrent())await auth().signOut().catch(()=>{});
+      // A temporary network, token-refresh, or admission-service failure must not
+      // destroy Firebase's persisted session. Keep the user signed in and let the
+      // admission check retry on the next app launch / explicit retry.
       throw error;
     }
   }
