@@ -74,17 +74,20 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
 }
 
 export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, luckTest, children}) {
-  return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+  // Pi Browser embeds this React Native Web screen inside its own WebView.
+  // Render the sheet in the room tree rather than relying on a native Modal portal.
+  if(!visible)return null;
+  return <View pointerEvents="box-none" style={s.giftOverlayRoot}>
     <View style={s.overlay}>
       <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={onClose}/>
-      {visible&&<GiftPanel recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
-        recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} moralBalance={moralBalance} onClose={onClose} onSend={onSend} luckTest={luckTest}>{children}</GiftPanel>}
+      <GiftPanel recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
+        recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} moralBalance={moralBalance} onClose={onClose} onSend={onSend} luckTest={luckTest}>{children}</GiftPanel>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="إغلاق صندوق الهدايا والعودة"
         testID="pi-room-gift-emergency-close" onPress={onClose} style={s.modalClose}>
         <Text style={s.modalCloseText}>✕  رجوع</Text>
       </TouchableOpacity>
     </View>
-  </Modal>;
+  </View>;
 }
 
 function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, luckTest, children}) {
@@ -194,6 +197,7 @@ const s=StyleSheet.create({
   activeGlyph:{color:theme.accent,fontWeight:'800'},
   option:{width:'100%',minHeight:44,padding:8,borderRadius:0,backgroundColor:'transparent',justifyContent:"center",borderBottomWidth:1,borderBottomColor:theme.line,alignItems:'stretch',paddingHorizontal:4,paddingVertical:8},
   optionText:{color:theme.ink,fontSize:15,fontWeight:'600',textAlign:'auto'},
+  giftOverlayRoot:{position:'absolute',top:0,right:0,bottom:0,left:0,zIndex:9999,elevation:9999},
   overlay:{flex:1,justifyContent:'flex-end',backgroundColor:'rgba(0,0,0,0.58)'},
   modalClose:{position:'absolute',top:12,right:14,minHeight:46,minWidth:92,paddingHorizontal:14,
     borderRadius:24,backgroundColor:'#260C49',borderWidth:1,borderColor:'#FFFFFF',
