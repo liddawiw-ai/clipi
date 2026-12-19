@@ -115,7 +115,7 @@ export function OwnerGiftForm({translate:t,onCreated,onCancel}){
     <View style={s.row}>{price('السعر على باي',pi,setPi)}{price('السعر على أندرويد',phone,setPhone)}</View>
     <Text style={s.label}>{t('اترك السعر فارغًا للنسخة التي لا تريد نشر الهدية عليها')}</Text>
     {button(file?file.name:t('اختر صورة أو فيديو'),pick,busy)}
-    <Text style={s.label}>JPEG · PNG · WebP · MP4 · 12 MB · {t('الفيديو حتى 20 ثانية')}</Text>
+    <Text style={s.label}>JPEG · PNG · WebP · MP4 · MOV · 12 MB · {t('الفيديو حتى 20 ثانية')}</Text>
     {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
     {button(t(busy?'جارٍ حفظ الهدية…':'حفظ الهدية'),submit,busy||!valid)}
     {button(t('إلغاء'),onCancel,busy)}

@@ -2,7 +2,7 @@ export function pickGiftFile(){
   return new Promise(resolve=>{
     const input=document.createElement('input');
     input.type='file';
-    input.accept='image/jpeg,image/png,image/webp,video/mp4';
+    input.accept='image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov';
     input.style.display='none';
     const finish=()=>{const file=input.files?.[0];input.remove();resolve(file);};
     input.addEventListener('change',finish,{once:true});

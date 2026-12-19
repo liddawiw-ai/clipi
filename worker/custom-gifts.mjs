@@ -12,6 +12,9 @@ export const customGiftPath=/^\/custom-gift-media\/([0-9a-f-]{36})$/;
 const categories=['هدايا صغيرة','فاخر'];
 const maxGifts=200;
 const sizeLimit=12*1024*1024;
+const durationLimit=20;
+const sizeError='حجم ملف الهدية يجب ألا يتجاوز 12 ميغابايت';
+const durationError='مدة فيديو الهدية تتجاوز 20 ثانية. قصّر الفيديو ثم حاول مجددًا.';
 const nameKey=name=>name.normalize('NFKC').toLowerCase();
 export const dreamShipGiftPath='/entrance-cinema/dream-ship-gift.mp4';
 const dreamShipGift={id:'dream-ship-gift',name:'سفينة الأحلام',category:'فاخر',mime:'video/mp4',
@@ -100,7 +103,19 @@ function mimeOf(bytes){
   if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255&&bytes.length>4)return 'image/jpeg';
   if(text(0,8)==='\x89PNG\r\n\x1a\n'&&text(12,16)==='IHDR')return 'image/png';
   if(text(0,4)==='RIFF'&&text(8,12)==='WEBP')return 'image/webp';
-  if(text(4,8)==='ftyp'&&bytes.length>=24&&['isom','iso2','mp41','mp42','avc1','M4V ','iso5','iso6'].includes(text(8,12)))return 'video/mp4';
+  if(text(4,8)==='ftyp'&&bytes.length>=24){
+    const brand=text(8,12);
+    if(brand==='qt  ')return 'video/quicktime';
+    if(['isom','iso2','mp41','mp42','avc1','M4V ','iso5','iso6'].includes(brand))return 'video/mp4';
+  }
+  return null;
+}
+
+async function giftVideoError(bytes,quickTime=false){
+  const seconds=await shortVideoDuration(bytes,quickTime);
+  if(seconds===null)return {error:'تعذّرت قراءة مدة الفيديو. اختر ملف MP4 أو MOV صالحًا.',status:415};
+  if(seconds>durationLimit&&(mp4EditedDuration(bytes)??seconds)>durationLimit)
+    return {error:durationError,status:422};
   return null;
 }
 
@@ -122,14 +137,23 @@ export async function publishCustomGift(q,media,request,uid,owner,json){
     return json({error:'اسم الهدية مستخدم بالفعل'},409);
   let bytes;
   try{bytes=await readBoundedBytes(request,sizeLimit);}
-  catch(error){if(error instanceof RequestBodyTooLarge)return json({error:'حجم ملف الهدية يجب ألا يتجاوز 12 ميغابايت'},413);throw error;}
-  const mime=mimeOf(bytes);
-  if(!mime)return json({error:'اختر صورة JPEG أو PNG أو WebP أو فيديو MP4'},415);
-  if(mime==='video/mp4'){
-    const seconds=await shortVideoDuration(bytes);
-    if(seconds===null)return json({error:'تعذّرت قراءة مدة الفيديو. اختر ملف MP4 صالحًا.'},415);
-    if(seconds>20&&(mp4EditedDuration(bytes)??seconds)>20)
-      return json({error:'مدة فيديو الهدية تتجاوز 20 ثانية. قصّر الفيديو ثم حاول مجددًا.'},422);
+  catch(error){if(error instanceof RequestBodyTooLarge)return json({error:sizeError},413);throw error;}
+  let mime=mimeOf(bytes);
+  if(!mime)return json({error:'اختر صورة JPEG أو PNG أو WebP أو فيديو MP4 أو MOV'},415);
+  if(mime==='video/mp4'||mime==='video/quicktime'){
+    const quickTime=mime==='video/quicktime';
+    const problem=await giftVideoError(bytes,quickTime);
+    if(problem)return json({error:problem.error},problem.status);
+    if(quickTime){
+      const {convertQuickTimeGift}=await import('../pi-web/gift-video.mjs');
+      const converted=await convertQuickTimeGift(bytes);
+      if(!converted)return json({error:'تعذّر تحويل هذا الفيديو من MOV. اختر نسخة MP4 من «الملفات».'},415);
+      if(converted.byteLength>sizeLimit)return json({error:sizeError},413);
+      const outputProblem=await giftVideoError(converted);
+      if(outputProblem)return json({error:outputProblem.error},outputProblem.status);
+      bytes=converted;
+      mime='video/mp4';
+    }
   }
   const id=crypto.randomUUID(),stub=mediaStub(media,id);
   const uploaded=await stub.fetch(internal,{method:'PUT',headers:{'Content-Type':mime},body:bytes});

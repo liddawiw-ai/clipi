@@ -4,6 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import worker from './worker.mjs';
 import {roomStore,roomControls} from './room-controls.mjs';
+import {shortVideoDuration} from '../pi-web/short-upload-limits.mjs';
 
 test('custom gift publication is owner-only and gift sends use the price for the sending platform',async t=>{
   const sqlite=new DatabaseSync(':memory:');
@@ -92,6 +93,16 @@ test('custom gift publication is owner-only and gift sends use the price for the
   const editedMedia=await send(null,'/custom-gift-media/'+editedId,'GET');
   assert.equal(editedMedia.headers.get('Content-Type'),'video/mp4');
   assert.deepEqual(Buffer.from(await editedMedia.arrayBuffer()),video);
+
+  const iphone=await readFile(new URL('./fixtures/gift-iphone.mov',import.meta.url));
+  const acceptedMovie=await add(piOwner,form('فيديو آيفون',20,''),iphone);
+  assert.equal(acceptedMovie.status,201);
+  const {id:movieId}=await acceptedMovie.json();
+  const movieMedia=await send(null,'/custom-gift-media/'+movieId,'GET');
+  assert.equal(movieMedia.headers.get('Content-Type'),'video/mp4');
+  const movie=Buffer.from(await movieMedia.arrayBuffer());
+  assert.equal(await shortVideoDuration(movie),1);
+  assert.ok(movie.includes('mp4a'));
 
   for(const mobile of [false,true]){
     const room=mobile?'phone-gift-room':'pi-gift-room';
