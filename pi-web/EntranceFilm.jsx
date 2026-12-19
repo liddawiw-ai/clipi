@@ -4,9 +4,11 @@ import EntranceRibbon from './EntranceRibbon';
 import {boostEntranceVideo,unlockEffectsAudio} from './effect-audio.mjs';
 import {ui} from './interface-language.mjs';
 import {paintEntranceMatte} from './entrance-matte.mjs';
+import {recordedEntranceMediaPath} from '../worker/android-entrance-catalog.mjs';
+import {playVideoEffectSound} from './uploaded-gift-playback.mjs';
 
 export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,ribbon,avatar,host,gift,onEnd,onFailure,previewPlayer,retry=false}){
- const video=useRef(null),canvas=useRef(null);
+ const video=useRef(null),canvas=useRef(null),sound=useRef(null);
  const fullScreenFilm=scene.fullScreen||scene.recording?.fullScreen;
  const fullScreen=inRoom&&Boolean(fullScreenFilm);
  const ambient=inRoom&&scene.recording?.ambient;
@@ -18,7 +20,14 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
  const retryStalls=Boolean(scene.backupVideo);
  const [playing,setPlaying]=useState(false),[locked,setLocked]=useState(false);
  const callbacks=useRef({onEnd,onFailure});
- useEffect(()=>boostEntranceVideo(video.current),[]);
+ const fallbackSound=scene.fallback?.sound??(scene.recording?.id?recordedEntranceMediaPath(scene.recording.id+'.mp3'):null);
+ useEffect(()=>{
+  if(!inRoom)return boostEntranceVideo(video.current);
+  const playback=playVideoEffectSound(video.current,setLocked,{kind:gift?'gift':'entrance',fallbackSource:fallbackSound});
+  sound.current=playback;
+  return ()=>{playback.dispose();sound.current=null;};
+ },[inRoom,gift,source,fallbackSound]);
+ useEffect(()=>sound.current?.setMuted(muted),[inRoom,gift,source,fallbackSound,muted]);
  callbacks.current={onEnd,onFailure};
  const finished=useRef(false);
  const finish=success=>{
@@ -57,23 +66,24 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
  async function begin(){
   const element=video.current;
   if(!element||document.hidden){finish(true);return;}
-  element.muted=muted;
+  element.muted=inRoom||muted;
   try{
    // In the store this call runs within the tap that opened the preview.
    await element.play();
-   if(video.current===element)setLocked(false);
+   if(!inRoom&&video.current===element)setLocked(false);
   }catch(error){
    if(video.current!==element||error.name==='AbortError')return;
    if(error.name!=='NotAllowedError'){finish(false);return;}
-   element.muted=true;setLocked(!muted);
+   element.muted=true;if(!inRoom)setLocked(!muted);
    try{await element.play();}catch{if(video.current===element)finish(false);}
   }
  }
  useImperativeHandle(previewPlayer,()=>begin);
  useEffect(()=>{
-  if(!previewPlayer||retry)void begin();
- },[muted,source,previewPlayer,retry]);
+  if(inRoom||!previewPlayer||retry)void begin();
+ },[inRoom,inRoom?false:muted,source,previewPlayer,retry]);
  function enable(){
+  if(inRoom){sound.current?.retry();return;}
   unlockEffectsAudio();
   const element=video.current;
   element.muted=false;
@@ -84,7 +94,7 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
   {ambient&&playing&&<div className="clipi-entry-ambient-glow" style={{backgroundImage:'url('+ambient+')'}} aria-hidden="true"/>}
   <video ref={video} src={source} className={'clipi-entry-film'+(scene.fitAspect?' clipi-entry-film-fit':'')+(!matte&&playing?' is-playing':'')}
    style={scene.fitAspect?{'--entry-film-aspect':scene.fitAspect}:undefined}
-   playsInline preload="auto" disablePictureInPicture aria-hidden="true"
+   muted={inRoom||muted} playsInline preload="auto" disablePictureInPicture aria-hidden="true"
    onPlaying={()=>setPlaying(true)} onEnded={()=>finish(true)} onError={()=>finish(false)}/>
   {matte&&<canvas ref={canvas} className="clipi-entry-film clipi-entry-matte is-playing" aria-hidden="true"/>}
   {name&&(!scene.showRibbonOnPlayback||playing)&&<EntranceRibbon gift={gift} name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}

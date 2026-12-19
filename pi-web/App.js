@@ -1266,7 +1266,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     {!!room.entryNotice&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{room.entryNotice}</Text>}
     {shareSheet}
     {entrance.current&&!minimized&&!videoGiftRide&&!fx?.gift[7]&&<RoomEntrance key={entrance.current.uid+'/'+(entrance.current.entranceId||entrance.current.joined)}
-      person={entrance.current} host={entrance.current.uid===room.ownerUid} muted={speakerMuted}
+      person={entrance.current} host={entrance.current.uid===room.ownerUid} muted={speakerMuted||Boolean(fx)}
       onDone={entrance.finish}/>}
     <div className={roomGameStage?'clipi-audio-game-flow':undefined} style={roomGameStage?undefined:{display:'contents'}}>
     <View collapsable={false} testID="room-mic-stage" onLayout={e=>setMicStageHeight(Math.round(e.nativeEvent.layout.height))}>
@@ -1392,7 +1392,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     </View>
     {fx?.gift[7]&&!minimized?<CustomGiftEffect key={fx.key} gift={fx.gift}
       endpoint={MEDIA_ENDPOINT} muted={speakerMuted} onDone={finishGift}/>:videoGiftRide&&!minimized?<RoomEntrance key={'gift:'+fx.key} gift person={{ride:videoGiftRide}}
-      muted={speakerMuted} onDone={finishGift}/>:fx&&<div className="room-gift-effect" aria-hidden="true">
+      muted={speakerMuted} onDone={finishGift}/>:fx&&<div className="room-gift-effect">
         <GiftFX key={fx.key} gift={fx.gift} moral={fx.moral} muted={speakerMuted||minimized} onDone={finishGift}/>
       </div>}
     <View ref={roomSurface} collapsable={false} pointerEvents={seatMenu?'auto':'none'}

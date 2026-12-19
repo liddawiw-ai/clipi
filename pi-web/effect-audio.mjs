@@ -3,6 +3,37 @@ export const effectsContext=()=>context;
 const videoSources=new WeakMap();
 const entranceProfile={gain:1.45,limit:-6,knee:3,ratio:12,attack:.003};
 const giftProfile={gain:5,limit:-2,knee:0,ratio:20,attack:.001,compress:true};
+const roomEntranceProfile={...giftProfile,gain:4};
+
+export function effectNormalization(buffer){
+  let total=0,count=0;
+  for(let channel=0;channel<buffer.numberOfChannels;channel++){
+    const data=buffer.getChannelData(channel);
+    for(let i=0;i<data.length;i+=4){
+      total+=data[i]*data[i];
+      count++;
+    }
+  }
+  const rms=count?Math.sqrt(total/count):0;
+  return rms>0?Math.max(1,Math.min(32,.24/rms)):1;
+}
+
+const clips=new Map();
+export function loadEffectClip(url){
+  if(!context||!url)return null;
+  if(clips.has(url))return clips.get(url);
+  if(clips.size>=24)clips.delete(clips.keys().next().value);
+  const audio=context;
+  const task=fetch(url).then(response=>{
+    if(!response.ok)throw Error('Effect audio unavailable');
+    return response.arrayBuffer();
+  }).then(bytes=>audio.decodeAudioData(bytes)).catch(()=>{
+    if(clips.get(url)===task)clips.delete(url);
+    return null;
+  });
+  clips.set(url,task);
+  return task;
+}
 
 function connectEffectAudio(audio,source,profile,normalization=1){
   const gain=audio.createGain();
@@ -69,11 +100,16 @@ function boostEffectVideo(video,profile){
 export function boostEntranceVideo(video){
   return boostEffectVideo(video,entranceProfile);
 }
-export function boostGiftVideo(video){
-  return boostEffectVideo(video,giftProfile);
+export function boostRoomEffectVideo(video,kind){
+  return boostEffectVideo(video,kind==='gift'?giftProfile:roomEntranceProfile);
 }
-export function connectGiftBuffer(audio,source,normalization){
-  return connectEffectAudio(audio,source,giftProfile,normalization);
+export function connectRoomEffectBuffer(audio,source,normalization,kind){
+  return connectEffectAudio(audio,source,kind==='gift'?giftProfile:roomEntranceProfile,normalization);
+}
+
+function announceAudioState(){
+  window.dispatchEvent(new Event('clipi-effects-state'));
+  if(context?.state==='running')window.dispatchEvent(new Event('clipi-effects-ready'));
 }
 
 export function unlockEffectsAudio(){
@@ -81,15 +117,24 @@ export function unlockEffectsAudio(){
   if(!Audio)return;
   try{
     if(context?.state==='running')return;
-    context??=new Audio();
+    if(!context){
+      context=new Audio();
+      context.addEventListener('statechange',announceAudioState);
+    }
     const pulse=context.createBufferSource();
     pulse.buffer=context.createBuffer(1,1,context.sampleRate);
     pulse.connect(context.destination);pulse.onended=()=>pulse.disconnect();pulse.start();
-    Promise.resolve(context.resume()).then(()=>{
-      if(context.state==='running')window.dispatchEvent(new Event('clipi-effects-ready'));
-    }).catch(()=>{});
-    if(context.state==='running')window.dispatchEvent(new Event('clipi-effects-ready'));
+    Promise.resolve(context.resume()).then(announceAudioState).catch(()=>{});
+    if(context.state==='running')announceAudioState();
   }catch{}
 }
-for(const type of ['pointerdown','pointerup','touchend','keydown'])
+for(const type of ['pointerdown','pointerup','touchend','click','keydown'])
   window.addEventListener(type,unlockEffectsAudio,{capture:true,passive:true});
+
+function restoreEffectsAudio(){
+  if(context&&context.state!=='running'&&!document.hidden)
+    void context.resume().then(announceAudioState).catch(()=>{});
+}
+document.addEventListener('visibilitychange',restoreEffectsAudio);
+window.addEventListener('pageshow',restoreEffectsAudio);
+window.addEventListener('focus',restoreEffectsAudio);

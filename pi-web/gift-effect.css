@@ -242,3 +242,5 @@
   33%{transform:rotate(-4deg) scaleX(1.025)}
   67%{transform:rotate(3deg) scaleX(.99)}
 }
+
+.gift-audio-enable{position:absolute;z-index:4;left:50%;bottom:15%;transform:translateX(-50%);pointer-events:auto;border:0;border-radius:8px;padding:8px 12px;background:#142d27;color:#fff;font:inherit;white-space:nowrap;cursor:pointer}

@@ -1,6 +1,6 @@
-import {boostGiftVideo,connectGiftBuffer,effectsContext,unlockEffectsAudio} from './effect-audio.mjs';
+import {boostRoomEffectVideo,connectRoomEffectBuffer,effectNormalization,effectsContext,loadEffectClip,unlockEffectsAudio} from './effect-audio.mjs';
 
-export function playUploadedGiftSound(video,onBlocked){
+export function playVideoEffectSound(video,onBlocked,{kind="gift",fallbackSource}={}){
   const controller=new AbortController();
   let muted=true,paused=false,fallback=false,silent=false,loading=false;
   let buffer,start,normalization,playing,disconnect,releaseFallback,observedContext;
@@ -45,18 +45,22 @@ export function playUploadedGiftSound(video,onBlocked){
     if(!buffer){
       if(loading)return;
       loading=true;
-      import('./gift-sound-source.mjs').then(async({readGiftSound,giftNormalization})=>{
+      import('./gift-sound-source.mjs').then(async({readGiftSound})=>{
         const track=await readGiftSound(video.currentSrc||video.src,controller.signal);
         if(controller.signal.aborted)return;
-        if(!track){silent=true;return;}
+        if(!track){
+          if(fallbackSource)await useFallback();
+          else silent=true;
+          return;
+        }
         const decoded=await audio.decodeAudioData(track.bytes);
         if(controller.signal.aborted)return;
         buffer=decoded;
         start=track.start;
-        normalization=giftNormalization(buffer);
+        normalization=effectNormalization(buffer);
         sync();
       }).catch(()=>{
-        if(!controller.signal.aborted)enableFallback();
+        if(!controller.signal.aborted)void useFallback();
       });
       return;
     }
@@ -66,7 +70,7 @@ export function playUploadedGiftSound(video,onBlocked){
     try{
       const source=audio.createBufferSource();
       source.buffer=buffer;
-      disconnect=connectGiftBuffer(audio,source,normalization);
+      disconnect=connectRoomEffectBuffer(audio,source,normalization,kind);
       playing=source;
       source.onended=()=>{
         disconnect();
@@ -83,12 +87,20 @@ export function playUploadedGiftSound(video,onBlocked){
     sync();
   }
 
+  async function useFallback(){
+    const clip=await loadEffectClip(fallbackSource);
+    if(controller.signal.aborted)return;
+    if(!clip){enableFallback();return;}
+    buffer=clip;start=0;normalization=effectNormalization(buffer);
+    sync();
+  }
+
   function enableFallback(){
     stop();
     fallback=true;
     observedContext?.removeEventListener('statechange',contextChanged);
     observedContext=null;
-    releaseFallback=boostGiftVideo(video);
+    releaseFallback=boostRoomEffectVideo(video,kind);
     playNative();
   }
 

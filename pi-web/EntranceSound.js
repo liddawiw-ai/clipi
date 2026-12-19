@@ -1,40 +1,69 @@
-import {useEffect} from 'react';
-import {effectsContext} from './effect-audio.mjs';
+import React,{useEffect,useState} from 'react';
+import {connectRoomEffectBuffer,effectNormalization,effectsContext,loadEffectClip,unlockEffectsAudio} from './effect-audio.mjs';
+import {ui} from './interface-language.mjs';
 
-const clips=new Map();
-export function loadEntranceSound(url){
-  const context=effectsContext();
-  if(!context)return null;
-  if(!clips.has(url)){
-    const task=fetch(url).then(response=>{
-      if(!response.ok)throw Error('Entrance audio unavailable');
-      return response.arrayBuffer();
-    }).then(bytes=>context.decodeAudioData(bytes)).catch(()=>{clips.delete(url);return null});
-    clips.set(url,task);
-  }
-  return clips.get(url);
-}
-export default function EntranceSound({source,startedAt,muted}){
+export default function EffectClipSound({source,startedAt,muted,kind='entrance'}){
+  const [blocked,setBlocked]=useState(false);
   useEffect(()=>{
-    if(!startedAt||muted||document.hidden)return;
-    let stopped=false,loading=false,node=null,gain=null;
-    async function play(){
-      const context=effectsContext();
-      if(stopped||loading||node||context?.state!=='running'||document.hidden)return;
-      loading=true;
-      const buffer=await loadEntranceSound(source);
-      loading=false;
-      const offset=Math.max(0,(performance.now()-startedAt)/1000);
-      if(stopped||document.hidden||context.state!=='running'||!buffer||offset>=buffer.duration-.04)return;
-      node=context.createBufferSource();node.buffer=buffer;
-      gain=context.createGain();gain.gain.value=.90;node.connect(gain);gain.connect(context.destination);
-      node.start(0,offset);
+    setBlocked(false);
+    if(!source||!startedAt||muted)return;
+    let stopped=false,loading=false,played=false,finished=false,node,disconnect,clip;
+    function stop(){
+      if(!node)return;
+      node.onended=null;
+      try{node.stop();}catch{}
+      disconnect();
+      node=null;
     }
-    void play();window.addEventListener('clipi-effects-ready',play);
+    async function sync(){
+      if(stopped||finished)return;
+      const audio=effectsContext();
+      if(document.hidden||audio?.state!=='running'){
+        stop();
+        setBlocked(!document.hidden);
+        return;
+      }
+      setBlocked(false);
+      if(loading||node)return;
+      if(!clip){
+        loading=true;
+        clip=await loadEffectClip(source);
+        loading=false;
+      }
+      if(stopped||document.hidden||audio.state!=='running'||!clip||node)return;
+      const elapsed=Math.max(0,(performance.now()-startedAt)/1000);
+      if(played&&elapsed>=clip.duration-.04)return;
+      // A short one-shot can finish loading after its original time window.
+      // Give it one audible start while its animation is still mounted.
+      const offset=elapsed>=clip.duration-.04?0:elapsed;
+      try{
+        node=audio.createBufferSource();
+        node.buffer=clip;
+        disconnect=connectRoomEffectBuffer(audio,node,effectNormalization(clip),kind);
+        node.onended=()=>{
+          disconnect();
+          node=null;
+          finished=true;
+        };
+        node.start(0,offset);
+        played=true;
+      }catch{
+        if(node){node.onended=null;node.disconnect();node=null;}
+      }
+    }
+    const play=()=>{void sync();};
+    window.addEventListener('clipi-effects-state',play);
+    document.addEventListener('visibilitychange',play);
+    play();
     return ()=>{
-      stopped=true;window.removeEventListener('clipi-effects-ready',play);
-      if(node){try{node.stop()}catch{}node.disconnect();gain.disconnect()}
+      stopped=true;
+      window.removeEventListener('clipi-effects-state',play);
+      document.removeEventListener('visibilitychange',play);
+      stop();
     };
-  },[source,startedAt,muted]);
-  return null;
+  },[source,startedAt,muted,kind]);
+  if(muted||!blocked)return null;
+  return <button className={kind==='gift'?'gift-audio-enable':'clipi-entry-enable'} type="button" onClick={unlockEffectsAudio}>
+    {ui('تشغيل الصوت')}
+  </button>;
 }

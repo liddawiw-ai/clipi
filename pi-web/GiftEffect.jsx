@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import GiftMark from './GiftMark';
-import GiftAudio from './GiftAudio';
+import EffectClipSound from './EntranceSound';
 import {giftScores} from './giftScores';
 import {giftScenes} from './gift-scenes.mjs';
 import {ui} from './interface-language.mjs';
@@ -55,14 +55,14 @@ export default function GiftEffect({gift,muted,onDone,moral}){
     return ()=>clearTimeout(timer);
   },[duration,gift[1]]);
   return <div className={`gift-scene gift-motion-${movement} gift-trail-${trail}`} style={{'--gift-color':color,'--gift-duration':duration+'ms'}}>
-    {!muted&&score&&<GiftAudio source={score.sound} startedAt={startedAt.current}/>}
+    {score&&<EffectClipSound source={score.sound} startedAt={startedAt.current} muted={muted} kind="gift"/>}
     <div className="gift-scene-glow"/>
     <div className="gift-scene-halo"><i/><i/><i/></div>
     {(movement==='waltz'||movement==='drive'||movement==='drift')&&<div className="gift-scene-floor"/>}
     <div className="gift-scene-particles">{particles.map((p,i)=><i key={i} style={{
       '--gift-x':p.x*57+'vw','--gift-y':p.y*55+'dvh','--gift-delay':p.delay+'s','--gift-turn':p.turn+'deg','--gift-particle-size':p.scale,
     }}>{accent}</i>)}</div>
-    <div className="gift-scene-subject"><Subject gift={gift} scene={movement} asset={asset}/></div>
-    <div className="gift-scene-title" dir="auto">{ui(gift[1])}{moral&&' · '+ui('دعم معنوي')}</div>
+    <div className="gift-scene-subject" aria-hidden="true"><Subject gift={gift} scene={movement} asset={asset}/></div>
+    <div className="gift-scene-title" dir="auto" aria-hidden="true">{ui(gift[1])}{moral&&' · '+ui('دعم معنوي')}</div>
   </div>;
 }

@@ -24,16 +24,3 @@ export async function readGiftSound(url,signal){
     input.dispose();
   }
 }
-
-export function giftNormalization(buffer){
-  let total=0,count=0;
-  for(let channel=0;channel<buffer.numberOfChannels;channel++){
-    const data=buffer.getChannelData(channel);
-    for(let i=0;i<data.length;i+=4){
-      total+=data[i]*data[i];
-      count++;
-    }
-  }
-  const rms=count?Math.sqrt(total/count):0;
-  return rms>0?Math.max(1,Math.min(32,.24/rms)):1;
-}

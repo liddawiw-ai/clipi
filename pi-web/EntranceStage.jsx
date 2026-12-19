@@ -2,13 +2,12 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {entranceScenes,entranceAsset,entrancePose,entranceSurface} from './entrance-scenes.mjs';
 import {dragonRenderer,softwareDragon} from './dragon-flight.mjs';
-import EntranceSound,{loadEntranceSound} from './EntranceSound';
+import EntranceSound from './EntranceSound';
 import {entranceCinema,entranceApproach} from './entrance-cinema.mjs';
 import EntranceFilm from './EntranceFilm';
 import {recordedEntranceByRide,recordedEntranceMediaPath} from '../worker/android-entrance-catalog.mjs';
 import EntranceRibbon from './EntranceRibbon';
-import {effectsContext,unlockEffectsAudio} from './effect-audio.mjs';
-import {ui} from './interface-language.mjs';
+import {loadEffectClip} from './effect-audio.mjs';
 import './entrances.css';
 
 const entranceLight={sport:'#ff7562',sedan:'#b0d4ff',midnight:'#c39aff',jet:'#a1dbff',balloon:'#ffc880',
@@ -57,7 +56,7 @@ function EntranceStill({scene,inRoom,muted,name,ribbon,avatar,host,gift,onDone})
     <img className={'clipi-entry-film'+(scene.fitAspect?' clipi-entry-film-fit':'')+(started?' is-playing':'')} alt=""
       style={scene.fitAspect?{'--entry-film-aspect':scene.fitAspect}:undefined} src={portrait&&scene.portraitImage?scene.portraitImage:scene.image}
       onLoad={()=>setStarted(performance.now())} onError={()=>done.current?.(false)}/>
-    {started>0&&scene.sound&&<EntranceSound source={scene.sound} startedAt={started} muted={muted}/>}
+    {started>0&&scene.sound&&<EntranceSound source={scene.sound} startedAt={started} muted={muted} kind={gift?'gift':'entrance'}/>}
     {started>0&&name&&<EntranceRibbon gift={gift} name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
   </div>;
   return inRoom&&!roomSize?createPortal(still,document.body):still;
@@ -68,12 +67,6 @@ function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,gift
   const root=useRef(null),body=useRef(null),bitmap=useRef(null),surface=useRef(null),trail=useRef(null);
   const done=useRef(onDone),silent=useRef(muted);done.current=onDone;silent.current=muted;
   const [started,setStarted]=useState(0);
-  const [locked,setLocked]=useState(()=>effectsContext()?.state!=='running');
-  useEffect(()=>{
-    const check=()=>setLocked(effectsContext()?.state!=='running');
-    check();window.addEventListener('clipi-effects-ready',check);
-    return ()=>window.removeEventListener('clipi-effects-ready',check);
-  },[]);
   useEffect(()=>{
     const stage=root.current,figure=body.current,img=bitmap.current;
     let shown=false,disposed=false,finished=false,raf=0,timer=0,audioWait=0,renderer=null,canvas=null,resize;
@@ -157,7 +150,7 @@ function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,gift
     // Listening for load before adding the source also handles cached artwork.
     async function ready(){
       if(img)img.onload=img.onerror=null;
-      const sound=silent.current?null:loadEntranceSound(asset(scene.sound));
+      const sound=silent.current||!scene.sound?null:loadEffectClip(asset(scene.sound));
       if(sound)await Promise.race([sound,new Promise(resolve=>{audioWait=setTimeout(resolve,250)})]);
       if(!disposed&&!finished)start(!img||img.naturalWidth>0);
     }
@@ -186,8 +179,7 @@ function MotionStage({cinema,ride,muted=false,name,ribbon,avatar,host=false,gift
       {scene.image&&<img ref={bitmap} alt="" draggable="false"/>}<span ref={surface} className="clipi-entry-rig"/>
       <i className="clipi-entry-highlight"/>
     </div>}
-    {scene&&started>0&&locked&&!muted&&<button className="clipi-entry-enable" type="button" onClick={unlockEffectsAudio}>{ui('تشغيل الصوت')}</button>}
     {name&&<EntranceRibbon gift={gift} name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
-    {scene&&started>0&&<EntranceSound source={asset(scene.sound)} startedAt={started} muted={muted}/>}
+    {scene?.sound&&started>0&&<EntranceSound source={asset(scene.sound)} startedAt={started} muted={muted} kind={gift?'gift':'entrance'}/>}
   </div>;
 }
