@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {entranceScenes,entranceAsset,entrancePose,entranceSurface} from './entrance-scenes.mjs';
 import {dragonRenderer,softwareDragon} from './dragon-flight.mjs';
@@ -26,7 +26,7 @@ const roomLightScenes={
 
 
 export default function EntranceStage(props){
- const cinema=entranceCinema(props.ride,{gift:props.gift});
+ const cinema=useMemo(()=>entranceCinema(props.ride,{gift:props.gift}),[props.ride,props.gift]);
  const [failed,setFailed]=useState(null);
  const attempt=failed?.ride===props.ride?failed.attempt:0;
  const roomFilm=props.inRoom&&Boolean(cinema?.recording||cinema?.fullScreen);
