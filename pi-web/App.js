@@ -781,7 +781,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     // The send handler already prevents duplicate submissions independently.
     Keyboard.dismiss();
     setGiftIssue('');
-    setGiftNotice('');
     setGiftTarget(uid&&(uid!==userId||isHost)?uid:null);
     setGiftOpen(true);
   }
