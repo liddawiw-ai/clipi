@@ -1,64 +1,81 @@
 let context;
 export const effectsContext=()=>context;
 const videoSources=new WeakMap();
+const entranceProfile={gain:1.45,limit:-6,knee:3,ratio:12,attack:.003};
+const giftProfile={gain:5,limit:-2,knee:0,ratio:20,attack:.001,compress:true};
+
+function connectEffectAudio(audio,source,profile,normalization=1){
+  const gain=audio.createGain();
+  gain.gain.value=profile.gain;
+  const limiter=audio.createDynamicsCompressor();
+  limiter.threshold.value=profile.limit;
+  limiter.knee.value=profile.knee;
+  limiter.ratio.value=profile.ratio;
+  limiter.attack.value=profile.attack;
+  const nodes=[];
+  if(profile.compress){
+    const input=audio.createGain();
+    input.gain.value=normalization;
+    const compressor=audio.createDynamicsCompressor();
+    compressor.threshold.value=-24;
+    compressor.knee.value=12;
+    compressor.ratio.value=5;
+    compressor.attack.value=.005;
+    compressor.release.value=.18;
+    nodes.push(input,compressor);
+  }
+  nodes.push(gain,limiter);
+  if(profile.compress){
+    // Catch fast transients that can pass through the compressor's attack.
+    const peakGuard=audio.createWaveShaper();
+    peakGuard.curve=Float32Array.from({length:1025},(_,i)=>{
+      const value=(i-512)/512;
+      const level=Math.abs(value);
+      return level<=.58?value:Math.sign(value)*(.58+.26*Math.tanh((level-.58)/.26));
+    });
+    peakGuard.oversample='2x';
+    nodes.push(peakGuard);
+  }
+  let tail=source;
+  for(const node of nodes){
+    tail.connect(node);
+    tail=node;
+  }
+  tail.connect(audio.destination);
+  return ()=>{
+    source.disconnect();
+    for(const node of nodes)node.disconnect();
+  };
+}
+
 function boostEffectVideo(video,profile){
-  let source,gain,limiter,compressor,peakGuard;
+  let disconnect;
   function connect(){
-    if(source||context?.state!=='running')return;
+    if(disconnect||context?.state!=='running')return;
     try{
-      gain=context.createGain();
-      gain.gain.value=profile.gain;
-      limiter=context.createDynamicsCompressor();
-      limiter.threshold.value=profile.limit;
-      limiter.knee.value=profile.knee;
-      limiter.ratio.value=profile.ratio;
-      limiter.attack.value=profile.attack;
-      if(profile.compress){
-        compressor=context.createDynamicsCompressor();
-        compressor.threshold.value=-24;
-        compressor.knee.value=12;
-        compressor.ratio.value=5;
-        compressor.attack.value=.005;
-        compressor.release.value=.18;
-        // Catch fast transients that can pass through the compressor's attack.
-        peakGuard=context.createWaveShaper();
-        peakGuard.curve=Float32Array.from({length:1025},(_,i)=>{
-          const value=(i-512)/512;
-          const level=Math.abs(value);
-          return level<=.58?value:Math.sign(value)*(.58+.26*Math.tanh((level-.58)/.26));
-        });
-        peakGuard.oversample='2x';
-      }
-      source=videoSources.get(video)??context.createMediaElementSource(video);
+      const source=videoSources.get(video)??context.createMediaElementSource(video);
       videoSources.set(video,source);
-      if(compressor){
-        source.connect(compressor);
-        compressor.connect(gain);
-      }else source.connect(gain);
-      gain.connect(limiter);
-      if(peakGuard){
-        limiter.connect(peakGuard);
-        peakGuard.connect(context.destination);
-      }else limiter.connect(context.destination);
+      disconnect=connectEffectAudio(context,source,profile);
     }catch{}
   }
   window.addEventListener('clipi-effects-ready',connect);
   connect();
   return ()=>{
     window.removeEventListener('clipi-effects-ready',connect);
-    source?.disconnect();
-    compressor?.disconnect();
-    gain?.disconnect();
-    limiter?.disconnect();
-    peakGuard?.disconnect();
+    disconnect?.();
   };
 }
+
 export function boostEntranceVideo(video){
-  return boostEffectVideo(video,{gain:1.45,limit:-6,knee:3,ratio:12,attack:.003});
+  return boostEffectVideo(video,entranceProfile);
 }
 export function boostGiftVideo(video){
-  return boostEffectVideo(video,{compress:true,gain:5,limit:-2,knee:0,ratio:20,attack:.001});
+  return boostEffectVideo(video,giftProfile);
 }
+export function connectGiftBuffer(audio,source,normalization){
+  return connectEffectAudio(audio,source,giftProfile,normalization);
+}
+
 export function unlockEffectsAudio(){
   const Audio=window.AudioContext||window.webkitAudioContext;
   if(!Audio)return;

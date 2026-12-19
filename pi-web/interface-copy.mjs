@@ -404,6 +404,7 @@ export const english = {
   "الأصدقاء المتاحون": "Available friends",
   "لا يوجد أصدقاء متاحون الآن": "No friends available now",
   "كتم صوت المضيف": "Mute host audio",
+  "تشغيل صوت الهدية": "Play gift sound",
   "تشغيل صوت المضيف": "Unmute host audio",
   "كتم صوت الضيف": "Mute guest audio",
   "تشغيل صوت الضيف": "Unmute guest audio",
