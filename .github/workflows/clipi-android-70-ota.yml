@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - release/android-70
       - release/android-73
     paths:
       - App.js
