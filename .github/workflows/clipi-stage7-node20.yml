@@ -17,7 +17,7 @@ jobs:
       - name: Set up Expo build Node 20
         uses: actions/setup-node@v4
         with:
-          node-version: '20.19.2'
+          node-version: '22'
       - name: Install Yarn classic used by EAS Build
         run: npm install --global yarn@1.22.22
       - name: Reproduce Expo Yarn dependency install under Node 20
