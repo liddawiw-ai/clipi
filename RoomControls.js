@@ -3,7 +3,7 @@ import {ui as appText} from './interface-language.mjs';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
 import React, {useEffect, useRef, useState} from 'react';
-import {FlatList, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {BackHandler, FlatList, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 
 export function RoomAction({icon, label, active, expanded, testID, onPress,children}) {
   return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={label}
@@ -61,17 +61,26 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
 }
 
 export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, children}) {
-  return <Modal visible={visible} transparent animationType="fade" statusBarTranslucent hardwareAccelerated onRequestClose={onClose}>
-    <View style={s.overlay}>
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(()=>{
+    if(!visible)return;
+    const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
+      close.current();
+      return true;
+    });
+    return ()=>subscription.remove();
+  },[visible]);
+  if(!visible)return null;
+  return <View style={s.overlay} accessibilityViewIsModal>
       <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={onClose}/>
-      {visible&&<GiftPanel recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
-        recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} feedback={feedback} onClose={onClose} onSend={onSend} funding={funding}>{children}</GiftPanel>}
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="إغلاق صندوق الهدايا والعودة"
+      <GiftPanel recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
+        recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} feedback={feedback} onClose={onClose} onSend={onSend} funding={funding}>{children}</GiftPanel>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={translate("إغلاق صندوق الهدايا والعودة")}
         testID="room-gift-emergency-close" onPress={onClose} style={s.modalClose}>
-        <Text style={s.modalCloseText}>✕  رجوع</Text>
+        <Text style={s.modalCloseText}>{translate("رجوع")}  ✕</Text>
       </TouchableOpacity>
-    </View>
-  </Modal>;
+    </View>;
 }
 
 function GiftPanel({recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, children}) {
@@ -151,8 +160,8 @@ const s=StyleSheet.create({
   activeGlyph:{color:theme.accent,fontWeight:'800'},
   option:{width:'100%',minHeight:44,padding:8,borderRadius:0,backgroundColor:'transparent',justifyContent:"center",borderBottomWidth:1,borderBottomColor:theme.line,alignItems:'stretch',paddingHorizontal:4,paddingVertical:8},
   optionText:{color:theme.ink,fontSize:15,fontWeight:'600',textAlign:'auto'},
-  overlay:{flex:1,justifyContent:'flex-end',backgroundColor:'rgba(0,0,0,0.58)'},
-  modalClose:{position:'absolute',top:Platform.select({android:42,default:52}),right:14,minHeight:46,minWidth:92,
+  overlay:{...StyleSheet.absoluteFillObject,zIndex:120,elevation:25,justifyContent:'flex-end',backgroundColor:'rgba(0,0,0,0.58)'},
+  modalClose:{position:'absolute',top:12,right:14,minHeight:46,minWidth:92,
     paddingHorizontal:14,borderRadius:24,backgroundColor:'#260C49',borderWidth:1,borderColor:'#FFFFFF',
     alignItems:'center',justifyContent:'center',zIndex:9999,elevation:30},
   modalCloseText:{color:'#FFFFFF',fontSize:15,fontWeight:'900'},

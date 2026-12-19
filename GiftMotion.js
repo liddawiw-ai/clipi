@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {AccessibilityInfo,Animated,Easing,Image,Platform,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {VideoView,useVideoPlayer} from 'expo-video';
 import GiftMark from './GiftMark';
 import {giftScores} from './giftScores';
 import GiftAudio from './GiftAudio';
@@ -44,7 +45,52 @@ const paths={
   spritz:{y:[0,0,8,0,0],r:[-12,-3,9,0,-5]},flutter:{x:[-42,-20,0,18,44],y:[25,-12,6,-18,-3],r:[-18,18,-14,14,-8]}
 };
 const timeline=[0,.25,.5,.75,1];
-export default function GiftMotion({gift,muted,onDone,label=gift[1],renderMark,fullScreen=false}){
+export function validCustomGift(gift){
+  const media=gift?.[7];
+  return Array.isArray(gift)&&typeof gift[1]==='string'&&Number.isSafeInteger(gift[2])&&gift[2]>0&&
+    typeof gift[4]==='string'&&typeof media?.path==='string'&&(
+      /^\/custom-gift-media\/[a-f0-9-]{36}$/.test(media.path)&&['video/mp4','image/jpeg','image/png','image/webp'].includes(media.mime)||
+      media.path==='/entrance-cinema/dream-ship-gift.mp4'&&media.mime==='video/mp4');
+}
+
+function CustomGiftVideo({uri,muted,finish}){
+  const player=useVideoPlayer(uri,p=>{p.audioMixingMode='mixWithOthers';p.volume=1;p.muted=muted;p.play();});
+  useEffect(()=>{player.muted=muted},[player,muted]);
+  useEffect(()=>{
+    const ended=player.addListener('playToEnd',finish);
+    const failed=player.addListener('statusChange',({status})=>{if(status==='error')finish();});
+    if(player.status==='error')finish();
+    return ()=>{ended.remove();failed.remove();};
+  },[player,finish]);
+  return <VideoView player={player} style={styles.media} contentFit="contain"
+    nativeControls={false} allowsFullscreen={false} surfaceType="textureView"/>;
+}
+
+function CustomGiftMotion({gift,endpoint,muted,onDone}){
+  const {mime,path}=gift[7],movie=mime==='video/mp4';
+  const done=useRef(onDone),ended=useRef(false);
+  done.current=onDone;
+  const finish=React.useCallback(()=>{
+    if(ended.current)return;
+    ended.current=true;
+    done.current();
+  },[]);
+  useEffect(()=>{
+    const deadline=setTimeout(finish,movie?25_000:3500);
+    return ()=>clearTimeout(deadline);
+  },[finish,movie]);
+  return <View pointerEvents="none" style={styles.overlay}>
+    {movie?<CustomGiftVideo uri={endpoint+path} muted={muted} finish={finish}/>:
+      <Image accessible={false} source={{uri:endpoint+path}} resizeMode="contain" style={styles.media} onError={finish}/>}
+  </View>;
+}
+
+export default function GiftMotion(props){
+  if(validCustomGift(props.gift))return <CustomGiftMotion endpoint={origin} {...props}/>;
+  return <BuiltInGiftMotion {...props}/>;
+}
+
+function BuiltInGiftMotion({gift,muted,onDone,label=gift[1],renderMark,fullScreen=false}){
   const score=giftScores[gift[1]];
   const [movement,color,accent,trail,asset]=giftScenes[gift[1]]??['pulse','#ffda86','✦','confetti'];
   const image=fullScreen&&(artwork[movement]||artwork[asset]);
@@ -105,6 +151,7 @@ export default function GiftMotion({gift,muted,onDone,label=gift[1],renderMark,f
 }
 const styles=StyleSheet.create({
  overlay:{...StyleSheet.absoluteFillObject,justifyContent:'center',alignItems:'center',zIndex:100,elevation:12},
+ media:{width:'75%',height:'75%'},
  stage:{width:'95%',height:222,justifyContent:'center',alignItems:'center'},
  accent:{position:'absolute',fontSize:21},label:{position:'absolute',bottom:0,color:'#fff',backgroundColor:'#173e38',borderRadius:14,paddingHorizontal:12,paddingVertical:4,overflow:'hidden',fontWeight:'700',textAlign:'center'}
 });
