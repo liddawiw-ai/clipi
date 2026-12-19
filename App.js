@@ -1356,7 +1356,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     setGiftTarget(uid&&(uid!==userId||allowSelfGift)?uid:null);
   }
   function openGifts(uid){
-    if(giftSending.current)return;
+    // Opening the gift sheet must remain available even while a previous send is pending.
+    // sendRoomGift has its own duplicate-send guard; do not let it block the sheet itself.
     Keyboard.dismiss();
     closePkPanel();
     selectGiftRecipient(uid);
