@@ -1384,7 +1384,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
           <RoomAction icon="▤" label={chatVisible?ui("إخفاء الدردشة"):ui("إظهار الدردشة")} active={chatVisible}
             onPress={()=>setChatVisible(value=>!value)}/>
         </>}
-        <RoomAction icon="🎁" label={ui("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
+        <RoomAction testID="pi-room-gift-open" icon="🎁" label={ui("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
     {fx?.gift[7]&&!minimized?<CustomGiftEffect key={fx.key} gift={fx.gift}
