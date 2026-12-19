@@ -5,8 +5,9 @@ import DiamondFundingChoice from './DiamondFundingChoice';
 import {ui as appText} from './interface-language.mjs';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import React, {useEffect, useRef, useState} from 'react';
-import {BackHandler, FlatList, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {BackHandler, FlatList, Image, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 
 export function RoomAction({icon, label, active, expanded, testID, onPress,children}) {
   return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={label}
@@ -63,7 +64,7 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
   </>;
 }
 
-export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, luckTest, children}) {
+export function RoomGiftSheet({visible, inRoom, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, luckTest, children}) {
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(()=>{
@@ -75,17 +76,25 @@ export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, transl
     return ()=>subscription.remove();
   },[visible]);
   if(!visible)return null;
+  const fullPage=inRoom&&Platform.OS==='android';
+  const panel=<GiftPanelBoundary translate={translate}>
+    <GiftPanel fullPage={fullPage} recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
+      recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop}
+      balance={balance} feedback={feedback} onClose={onClose} onSend={onSend} luckTest={luckTest} funding={funding}>{children}</GiftPanel>
+  </GiftPanelBoundary>;
+  const backButton=<TouchableOpacity accessibilityRole="button" accessibilityLabel={translate('إغلاق صندوق الهدايا والعودة')}
+    testID="room-gift-emergency-close" onPress={onClose} style={[s.modalClose,fullPage&&s.roomClose]}>
+    <Text style={s.modalCloseText}>{translate('رجوع')}  ✕</Text>
+  </TouchableOpacity>;
+  if(fullPage)return <SafeAreaView testID="room-gift-page" style={[s.overlay,s.roomPage]} accessibilityViewIsModal>
+    {backButton}
+    {panel}
+  </SafeAreaView>;
   return <View style={s.overlay} accessibilityViewIsModal>
-      <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={onClose}/>
-      <GiftPanelBoundary translate={translate}>
-        <GiftPanel recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
-          recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} feedback={feedback} onClose={onClose} onSend={onSend} luckTest={luckTest} funding={funding}>{children}</GiftPanel>
-      </GiftPanelBoundary>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={translate("إغلاق صندوق الهدايا والعودة")}
-        testID="room-gift-emergency-close" onPress={onClose} style={s.modalClose}>
-        <Text style={s.modalCloseText}>{translate("رجوع")}  ✕</Text>
-      </TouchableOpacity>
-    </View>;
+    <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={onClose}/>
+    {panel}
+    {backButton}
+  </View>;
 }
 
 class GiftPanelBoundary extends React.Component {
@@ -100,7 +109,7 @@ class GiftPanelBoundary extends React.Component {
   }
 }
 
-function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, luckTest, children}) {
+function GiftPanel({fullPage, recipientPicker, gifts:baseGifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, luckTest, children}) {
   const {gifts,owner,refresh}=useGiftCatalog(baseGifts);
   const [editing,setEditing]=useState(false);
   const [category,setCategory]=useState(allLabel);
@@ -123,11 +132,11 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
     setPending(true);
     try{await onSend(selected,quantity)}finally{sending.current=false;setPending(false)}
   }
-  if(editing&&owner)return <View style={s.sheet}>
+  if(editing&&owner)return <View style={[s.sheet,fullPage&&s.roomPanel]}>
     <OwnerGiftForm translate={translate} onCancel={()=>setEditing(false)}
       onCreated={()=>{refresh();setEditing(false);setCategory(allLabel);}}/>
   </View>;
-  return <View style={s.sheet}>
+  return <View style={[s.sheet,fullPage&&s.roomPanel]}>
     <View style={s.sheetHeading}>
       {!recipientPicker&&(recipientAvatar?.startsWith('data:image/jpeg;base64,')
         ?<Image accessibilityLabel={recipient} source={{uri:recipientAvatar}} style={{width:44,height:44,borderRadius:22}}/>
@@ -136,7 +145,7 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
         <Text accessibilityRole="header" style={s.title}>{appText(copy.title)}</Text>
         <Text numberOfLines={1} style={s.sub}>{recipient}</Text>
       </View>
-      <RoomAction icon="×" label={appText(copy.close)} onPress={onClose}/>
+      {!fullPage&&<RoomAction icon="×" label={appText(copy.close)} onPress={onClose}/>}
     </View>
     {funding&&!luckSelected&&<DiamondFundingChoice {...funding} disabled={pending}/>}
     {owner&&<GiftCreateButton translate={translate} disabled={pending} onPress={()=>setEditing(true)}/>}
@@ -150,17 +159,18 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
         <Text style={[s.sub,category===item&&s.activeGlyph]}>{translate(item)}</Text>
       </TouchableOpacity>)}
     </ScrollView>
-    <ScrollView style={s.catalog} contentContainerStyle={s.grid} keyboardShouldPersistTaps="handled">
-      {gifts.filter(gift=>category===allLabel||category===gift[4]).map(gift=>
-        <TouchableOpacity key={gift[1]} accessibilityRole="button" accessibilityState={{selected:selected===gift}}
+    <FlatList key={fullPage?'room-catalog':'gift-catalog'} testID="room-gift-grid" style={[s.catalog,fullPage&&s.roomCatalog]}
+      keyboardShouldPersistTaps="handled" numColumns={5} initialNumToRender={16} maxToRenderPerBatch={12}
+      data={gifts.filter(gift=>category===allLabel||category===gift[4])} keyExtractor={gift=>gift[1]}
+      columnWrapperStyle={s.gridRow} renderItem={({item:gift})=>
+        <TouchableOpacity accessibilityRole="button" accessibilityState={{selected:selected===gift}}
           disabled={pending} onPress={()=>{setSelected(gift);setQuantity(1);}} style={[s.gift,selected===gift&&s.selectedGift]}>
           {selected===gift&&<Text accessible={false} style={s.check}>✓</Text>}
           <GiftMark gift={gift} size={25}/>
           <Text numberOfLines={2} style={s.giftName}>{translate(gift[1])}</Text>
           <Text style={s.price}>{gift[2]} 💎</Text>
-        </TouchableOpacity>
-      )}
-    </ScrollView>
+        </TouchableOpacity>}
+    />
     {selected&&!luckSelected&&<View>
       <Text style={s.sub}>{translate('الكمية')} · {translate('الإجمالي')} {(selected[2]*quantity).toLocaleString()} 💎</Text>
       <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
@@ -205,6 +215,11 @@ const s=StyleSheet.create({
   option:{width:'100%',minHeight:44,padding:8,borderRadius:0,backgroundColor:'transparent',justifyContent:"center",borderBottomWidth:1,borderBottomColor:theme.line,alignItems:'stretch',paddingHorizontal:4,paddingVertical:8},
   optionText:{color:theme.ink,fontSize:15,fontWeight:'600',textAlign:'auto'},
   overlay:{...StyleSheet.absoluteFillObject,zIndex:150,elevation:30,justifyContent:'flex-end',backgroundColor:theme.scrim},
+  roomPage:{backgroundColor:theme.paper,justifyContent:'flex-start',zIndex:220,elevation:48},
+  roomClose:{position:'relative',top:0,right:0,alignSelf:'flex-end',marginHorizontal:14,marginVertical:6},
+  roomPanel:{flex:1,maxHeight:undefined,borderWidth:0,paddingTop:8,minHeight:0},
+  roomCatalog:{flex:1,maxHeight:undefined,minHeight:0},
+  gridRow:{justifyContent:'flex-start'},
   modalClose:{position:'absolute',top:12,right:14,minHeight:46,minWidth:92,
     paddingHorizontal:14,borderRadius:24,backgroundColor:'#260C49',borderWidth:1,borderColor:'#FFFFFF',
     alignItems:'center',justifyContent:'center',zIndex:9999,elevation:30},
@@ -225,7 +240,6 @@ const s=StyleSheet.create({
   tabContent:{alignItems:'center',gap:6},
   tab:{backgroundColor:'transparent',paddingVertical:8,paddingHorizontal:11,borderRadius:0,borderBottomWidth:1,borderBottomColor:theme.line},
   catalog:{maxHeight:234,minHeight:80},
-  grid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between'},
   gift:{width:'24%',minHeight:83,marginBottom:5,backgroundColor:theme.canvas,borderWidth:1,borderColor:theme.line,borderRadius:12,padding:4,alignItems:'center'},
   check:{position:'absolute',top:2,right:5,color:theme.accent,fontSize:15,fontWeight:'900'},
   selectedGift:{borderColor:theme.accent,backgroundColor:theme.mint},
