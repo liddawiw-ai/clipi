@@ -1381,7 +1381,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     setGiftTarget(uid&&(uid!==userId||allowSelfGift)?uid:null);
   }
   function openGifts(uid){
-    if(giftSending.current)return;
     Keyboard.dismiss();
     closePkPanel();
     selectGiftRecipient(uid);
@@ -1924,7 +1923,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
           <Text style={[S.pkDockGlyph,(pkOpen||pk)&&S.pkDockGlyphActive]}>PK</Text>
           {pkRequests>0&&<View style={S.pkDockBadge}><Text style={S.pkDockCount}>{pkRequests}</Text></View>}
         </RoomAction></View>}
-        <RoomAction icon="🎁" label={appText("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
+        <RoomAction testID="room-gift-open" icon="🎁" label={appText("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
     {fx?.gift[7]&&!minimized?<CustomGiftEffect key={fx.key} gift={fx.gift}
@@ -2142,7 +2141,7 @@ export default function App(){
       if(/^clipi:\/\/account\/?$/i.test(url||'')){
         returnToAccount.current=true;
         returnToWallet.current=false;
-        if(auth().currentUser&&!profileSetupRef.current&&pageRef.current!=='loading'){setMini(true);go('profile');returnToAccount.current=false}
+        if(admittedUid.current&&auth().currentUser?.uid===admittedUid.current&&!profileSetupRef.current&&pageRef.current!=='loading'){setMini(true);go('profile');returnToAccount.current=false}
         return;
       }
       const match=/^clipi:\/\/wallet\/?(?:\?order=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$/i.exec(url||'');
@@ -2293,6 +2292,7 @@ export default function App(){
   const currentSessionUidRef=useRef(undefined);
   const smsBirthDate=useRef(null);
   const pendingProfileSetup=useRef(null);
+  const admittedUid=useRef(null);
   const [admissionRetryUid,setAdmissionRetryUid]=useState(null);
   async function admitMobile(account,birthDate){
     const request=new AbortController();
@@ -2318,7 +2318,7 @@ export default function App(){
         new Promise((_,reject)=>{
           timer=setTimeout(()=>{
             request.abort();
-            reject(Error('استغرق التحقق من الحساب وقتًا طويلًا. حاول مجددًا.'));
+            reject(Object.assign(Error('استغرق التحقق من الحساب وقتًا طويلًا. حاول مجددًا.'),{code:'ADMISSION_TIMEOUT'}));
           },12_000);
         }),
       ]);
@@ -2349,7 +2349,9 @@ export default function App(){
           setAdmissionRetryUid(null);
           await auth().signOut().catch(()=>{});
         }else setAdmissionRetryUid(account.uid);
-        setAuthError(uiError(error,'تعذّر التحقق من الحساب. حاول مجددًا.'));
+        setAuthError(uiError(error,error.code==='ADMISSION_TIMEOUT'
+          ?'استغرق التحقق من الحساب وقتًا طويلًا. حاول مجددًا.'
+          :'تعذّر التحقق من الحساب. حاول مجددًا.'));
         go('login');
       }
       return false;
@@ -2357,6 +2359,8 @@ export default function App(){
     return isActive()&&auth().currentUser?.uid===account.uid;
   }
   function openAdmittedAccount(account){
+    if(auth().currentUser?.uid!==account.uid||admittedUid.current===account.uid)return;
+    admittedUid.current=account.uid;
     setAdmissionRetryUid(null);
     setAuthError('');
     setUser(account);
@@ -2581,12 +2585,15 @@ export default function App(){
     let active=true;
     let unsub;
     try{unsub=auth().onAuthStateChanged(async u=>{
-      if(!active)return;
+      if(!active||u?.uid!==auth().currentUser?.uid)return;
       // Local demo data must never leak between Firebase accounts on the same device.
       if(currentSessionUidRef.current!==u?.uid){
         itinerary.current={entries:[],index:-1,session:0};
         currentSessionUidRef.current=u?.uid;
-        setAdmissionRetryUid(null);
+        if(admittedUid.current!==u?.uid){
+          admittedUid.current=null;
+          setUser(null);
+        }
         if(pendingProfileSetup.current?.uid!==u?.uid)pendingProfileSetup.current=null;
         setHomeReadyUid(null);
         setInitialShort(null);setShortAuthor(null);setMessagePeer(null);setReportComment(null);
@@ -2606,11 +2613,13 @@ export default function App(){
         clearTimeout(timerRef.current);
       }
       if(u){
-        if(profileSetupRef.current)return;
-        if(!await confirmAccountAdmission(u,null,()=>active))return;
+        if(profileSetupRef.current||admittedUid.current===u.uid)return;
+        const pending=pendingProfileSetup.current;
+        if(!await confirmAccountAdmission(u,pending?.uid===u.uid?pending.birthDate:null,
+          ()=>active&&!profileSetupRef.current&&admittedUid.current!==u.uid))return;
         if(!active||auth().currentUser?.uid!==u.uid)return;
       }
-      if(!u)setUser(null);
+      if(!u){setUser(null);setAdmissionRetryUid(null);}
       setDraftCover(null);setRooms([]);setActiveRoom(null);setBroadcastName('');setInviteAll(false);setInviteRoomId(null);setRoomProfileUid(null);
       if(u){
         // Account creation or SMS confirmation owns profile creation and navigation until it finishes.

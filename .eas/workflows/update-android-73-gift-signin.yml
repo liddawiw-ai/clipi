@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: "Android 73: gift audio, gift box, and sign-in recovery"
+      message: "Android 73: fix opening live gifts and resuming sign-in"
       upload_sentry_sourcemaps: false
     hooks:
       before_update:
