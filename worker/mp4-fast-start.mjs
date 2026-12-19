@@ -19,6 +19,66 @@ function box(bytes, offset, available) {
   return {type:String.fromCharCode(...bytes.subarray(offset + 4, offset + 8)), size, header};
 }
 
+function childBoxes(bytes, start, end) {
+  const children = [];
+  while (start < end) {
+    const child = box(bytes, start, end - start);
+    if (!child) return [];
+    children.push({type:child.type, start:start + child.header, end:start + child.size});
+    start += child.size;
+  }
+  return children;
+}
+
+// A lossless trim can leave samples after the last edit. Those samples still
+// appear in packet-based duration estimates, but are outside the MP4 timeline.
+export function mp4EditedDuration(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const children = parent => parent ? childBoxes(bytes, parent.start, parent.end) : [];
+  const top = childBoxes(bytes, 0, bytes.length);
+  const movie = top.filter(item => item.type === 'moov');
+  if (movie.length !== 1 || top.some(item => item.type === 'moof')) return null;
+  const boxes = children(movie[0]);
+  if (boxes.some(item => item.type === 'mvex')) return null;
+  const header = boxes.find(item => item.type === 'mvhd');
+  if (!header || header.end - header.start < 20) return null;
+  const version = view.getUint8(header.start);
+  if (version > 1 || (version === 1 && header.end - header.start < 32)) return null;
+  const timescale = view.getUint32(header.start + (version === 1 ? 20 : 12));
+  const movieDuration = version === 1 ? Number(view.getBigUint64(header.start + 24))
+    : view.getUint32(header.start + 16);
+  if (!timescale) return null;
+
+  let duration = 0;
+  for (const track of boxes.filter(item => item.type === 'trak')) {
+    const trackBoxes = children(track);
+    const trackHeader = trackBoxes.find(item => item.type === 'tkhd');
+    const edits = children(trackBoxes.find(item => item.type === 'edts'));
+    const list = edits.find(item => item.type === 'elst');
+    if (!trackHeader || trackHeader.end - trackHeader.start < 24 || !list || list.end - list.start < 8) return null;
+    const trackVersion = view.getUint8(trackHeader.start);
+    if (trackVersion > 1 || (trackVersion === 1 && trackHeader.end - trackHeader.start < 36)) return null;
+    const trackDuration = trackVersion === 1 ? Number(view.getBigUint64(trackHeader.start + 28))
+      : view.getUint32(trackHeader.start + 20);
+    const listVersion = view.getUint8(list.start);
+    const width = listVersion === 1 ? 20 : 12;
+    const count = view.getUint32(list.start + 4);
+    if (listVersion > 1 || count === 0 || list.start + 8 + width * count !== list.end) return null;
+    let trackEdits = 0;
+    let hasMedia = false;
+    for (let pos = list.start + 8; pos < list.end; pos += width) {
+      const length = listVersion === 1 ? Number(view.getBigUint64(pos)) : view.getUint32(pos);
+      const mediaTime = listVersion === 1 ? Number(view.getBigInt64(pos + 8)) : view.getInt32(pos + 4);
+      if (length <= 0 || mediaTime < -1 || view.getInt32(pos + width - 4) !== 0x00010000) return null;
+      trackEdits += length;
+      if (mediaTime >= 0) hasMedia = true;
+    }
+    if (!hasMedia || !Number.isSafeInteger(trackEdits) || trackDuration !== trackEdits) return null;
+    duration = Math.max(duration, trackEdits);
+  }
+  return duration > 0 && duration === movieDuration ? duration / timescale : null;
+}
+
 function movieIndex(bytes, mdat) {
   const output = Uint8Array.from(bytes);
   const view = new DataView(output.buffer);

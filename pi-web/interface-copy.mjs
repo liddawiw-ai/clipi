@@ -787,6 +787,7 @@ export const english = {
   "حفظ الهدية": "Save gift",
   "الفيديو حتى 20 ثانية": "Video up to 20 seconds",
   "اختر فيديو MP4 صالحًا مدته 20 ثانية أو أقل": "Choose a valid MP4 video up to 20 seconds.",
+  "مدة فيديو الهدية تتجاوز 20 ثانية. قصّر الفيديو ثم حاول مجددًا.": "Gift videos must be 20 seconds or shorter. Trim the video and try again.",
   "أدخل اسم الهدية ونوعها وسعرًا صحيحًا": "Enter a gift name, category and valid price.",
   "اسم الهدية مستخدم بالفعل": "This gift name is already in use.",
   "حجم ملف الهدية يجب ألا يتجاوز 12 ميغابايت": "Gift media must be 12 MB or less.",

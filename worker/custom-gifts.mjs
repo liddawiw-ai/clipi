@@ -2,6 +2,7 @@ import {shortVideoDuration} from '../pi-web/short-upload-limits.mjs';
 import {roomLuckGifts,roomVideoGifts,roomVideoGiftCost} from '../room-video-gifts.mjs';
 import {appOwnerSql,isAppOwner} from './app-owners.mjs';
 import {readBoundedBytes,RequestBodyTooLarge} from './http-safety.mjs';
+import {mp4EditedDuration} from './mp4-fast-start.mjs';
 
 export const customGiftSchema=`CREATE TABLE IF NOT EXISTS custom_gift(
   id TEXT PRIMARY KEY,name TEXT UNIQUE NOT NULL,name_key TEXT UNIQUE NOT NULL,
@@ -126,7 +127,9 @@ export async function publishCustomGift(q,media,request,uid,owner,json){
   if(!mime)return json({error:'اختر صورة JPEG أو PNG أو WebP أو فيديو MP4'},415);
   if(mime==='video/mp4'){
     const seconds=await shortVideoDuration(bytes);
-    if(seconds===null||seconds>20)return json({error:'اختر فيديو MP4 صالحًا مدته 20 ثانية أو أقل'},422);
+    if(seconds===null)return json({error:'تعذّرت قراءة مدة الفيديو. اختر ملف MP4 صالحًا.'},415);
+    if(seconds>20&&(mp4EditedDuration(bytes)??seconds)>20)
+      return json({error:'مدة فيديو الهدية تتجاوز 20 ثانية. قصّر الفيديو ثم حاول مجددًا.'},422);
   }
   const id=crypto.randomUUID(),stub=mediaStub(media,id);
   const uploaded=await stub.fetch(internal,{method:'PUT',headers:{'Content-Type':mime},body:bytes});

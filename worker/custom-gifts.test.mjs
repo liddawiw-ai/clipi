@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import worker from './worker.mjs';
@@ -70,6 +71,27 @@ test('custom gift publication is owner-only and gift sends use the price for the
   assert.equal(art.headers.get('Content-Type'),'image/png');
   assert.deepEqual(Buffer.from(await art.arrayBuffer()),png);
   assert.equal((await send(null,'/custom-gift-media/'+crypto.randomUUID(),'GET')).status,404);
+
+  const video=await readFile(new URL('./fixtures/short-180s.mp4',import.meta.url));
+  const tooLong=await add(piOwner,form('فيديو طويل',20,''),video);
+  assert.equal(tooLong.status,422);
+  assert.match((await tooLong.json()).error,/تتجاوز 20 ثانية/);
+  const unreadable=await add(piOwner,form('فيديو تالف',20,''),video.subarray(0,24));
+  assert.equal(unreadable.status,415);
+  assert.match((await unreadable.json()).error,/تعذّرت قراءة مدة الفيديو/);
+
+  // Keep the source samples and trim playback with an MP4 edit, as a lossless editor can.
+  for(const [box,offset] of [['mvhd',20],['tkhd',24],['elst',12]]){
+    const duration=video.indexOf(box)+offset;
+    assert.equal(video.readUInt32BE(duration),180000);
+    video.writeUInt32BE(19000,duration);
+  }
+  const edited=await add(piOwner,form('فيديو مقصوص',20,''),video);
+  assert.equal(edited.status,201);
+  const {id:editedId}=await edited.json();
+  const editedMedia=await send(null,'/custom-gift-media/'+editedId,'GET');
+  assert.equal(editedMedia.headers.get('Content-Type'),'video/mp4');
+  assert.deepEqual(Buffer.from(await editedMedia.arrayBuffer()),video);
 
   for(const mobile of [false,true]){
     const room=mobile?'phone-gift-room':'pi-gift-room';
