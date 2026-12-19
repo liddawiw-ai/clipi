@@ -1,3 +1,4 @@
+import {matchesManagedPiPack} from './owner-admin.mjs';
 import {boundedRequestText,RequestBodyTooLarge} from './http-safety.mjs';
 import {linkStore,linkedEmail} from './pi-account-link.mjs';
 import {validPack} from './diamond-wallet.mjs';
@@ -93,9 +94,15 @@ export async function piGifts(request, env, json) {
     const metadata = payment.metadata;
     const cancelled=payment.status?.cancelled===true||payment.status?.user_cancelled===true;
     const product = mainnet && Object.hasOwn(gifts, metadata?.gift) ? gifts[metadata.gift] : null;
+    const approvedPack=packRequest&&metadata?.kind==='diamond_pack'&&(
+      Object.hasOwn(metadata,'packId')?
+        await matchesManagedPiPack(await roomStore(env.PI_GIFTS_DB),metadata,payment.amount,
+          action!=='approve'||payment.status?.developer_approved===true):
+        validPack(metadata,payment.amount,action!=='approve'||payment.status?.developer_approved)
+    );
     if (!identity.uid || payment.user_uid !== identity.uid || payment.identifier !== paymentId ||
         payment.direction !== 'user_to_app' || payment.network !== (mainnet ? 'Pi Network' : 'Pi Testnet') ||
-        (packRequest ? metadata?.kind!=='diamond_pack'||!validPack(metadata,payment.amount,action!=='approve'||payment.status?.developer_approved) :
+        (packRequest ? !approvedPack :
         metadata?.roomId!==roomId||(mainnet ? !product||payment.amount!==product.amount : payment.amount!==roseAmount||metadata?.gift!=='rose')) ||
         (action==='recordCancellation'?!cancelled:cancelled)) {
       return json({ error: 'Payment does not match the gift' }, 403);

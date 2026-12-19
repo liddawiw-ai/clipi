@@ -1,3 +1,4 @@
+import {managedGiftEligibility} from './owner-admin.mjs';
 import {shortStreamSchema} from './short-stream.mjs';
 import {profileByPublicNumber,profileDisplayNumber} from './pi-number-store.mjs';
 import {bucketPlayback} from './bucket-playback.mjs';
@@ -213,8 +214,11 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     if (unitCost===undefined || !giftQuantities.includes(quantity) || !publishedId.test(input.nonce)) return json({error:'هدية غير صالحة'},400);
     // Video support uses the sender's platform wallet and does not earn host points.
     const room='short/'+clip,cost=unitCost*quantity;
-    await q(`INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits,wallet_scope) SELECT ?,?,?,'',?,?,0,? WHERE (${diamondBalance(mobile)})>=? AND EXISTS(SELECT 1 FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL) ON CONFLICT(sender,nonce) DO NOTHING`,
-      uid,input.nonce,room,input.gift,cost,walletScope(mobile),uid,uid,cost,clip).run();
+    const availability=managedGiftEligibility(input.gift,mobile,unitCost);
+    if(input.gift.startsWith('managed-gift:')&&input.quotedUnitPrice!==unitCost)
+      return json({error:'تغيّر سعر الهدية. أعد فتح صندوق الهدايا.'},409);
+    await q(`INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits,wallet_scope) SELECT ?,?,?,'',?,?,0,? WHERE (${diamondBalance(mobile)})>=? AND ${availability.sql} AND EXISTS(SELECT 1 FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL) ON CONFLICT(sender,nonce) DO NOTHING`,
+      uid,input.nonce,room,input.gift,cost,walletScope(mobile),uid,uid,cost,...availability.args,clip).run();
     const receipt=await q(`SELECT room,gift,cost FROM paid_room_gift g WHERE sender=? AND nonce=? AND (${giftWalletScope})=?`,uid,input.nonce,walletScope(mobile)).first();
     if (receipt?.room!==room || receipt?.gift!==input.gift || receipt?.cost!==cost) return json({error:'تعذّر إرسال الهدية. تحقّق من رصيد الماس المشترى'},409);
     return json({sent:true});

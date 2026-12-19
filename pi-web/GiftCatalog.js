@@ -21,10 +21,19 @@ export function useGiftCatalog(baseGifts=emptyGifts){
   useEffect(()=>{
     if(!userId||!request){setCatalog(null);return;}
     const controller=new AbortController();
-    request('/account-number',{op:'customGiftList'},controller.signal).then(data=>{
-      if(!controller.signal.aborted&&Array.isArray(data?.gifts))setCatalog(data);
-    }).catch(()=>{});
-    return ()=>controller.abort();
+    let previous='',pending=false;
+    function load(){
+      if(pending)return;
+      pending=true;
+      request('/account-number',{op:'customGiftList'},controller.signal).then(data=>{
+        if(controller.signal.aborted||!Array.isArray(data?.gifts))return;
+        const snapshot=JSON.stringify(data);
+        if(previous!==snapshot){previous=snapshot;setCatalog(data);}
+      }).catch(()=>{}).finally(()=>{pending=false;});
+    }
+    load();
+    const timer=setInterval(load,6000);
+    return ()=>{clearInterval(timer);controller.abort();};
   },[request,userId,revision]);
   const gifts=useMemo(()=>arrangeGifts(catalog?.gifts.length?[...catalog.gifts,...baseGifts]:baseGifts,catalog?.layouts),[catalog,baseGifts]);
   return {gifts,owner,refresh};

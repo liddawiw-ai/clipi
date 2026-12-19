@@ -99,6 +99,20 @@ export function DiamondWallet({uid,onHelp,onEarnings,openPacks=false}){
   const [editingWallet,setEditingWallet]=useState(false);
   const [unlinkAddress,setUnlinkAddress]=useState(null);
   const [walletDraft,setWalletDraft]=useState(''),[walletChoices,setWalletChoices]=useState([]);
+  const [managedPacks,setManagedPacks]=useState([]);
+  useEffect(()=>{
+    const request=new AbortController();
+    async function load(){
+      try{
+        const response=await fetch('/owner-pi-packs',{signal:request.signal});
+        const data=await response.json();
+        if(!request.signal.aborted&&response.ok&&Array.isArray(data.packs))setManagedPacks(data.packs);
+      }catch{}
+    }
+    void load();
+    const timer=setInterval(load,9000);
+    return ()=>{clearInterval(timer);request.abort();};
+  },[]);
   const lock=useRef(false);
   const revision=useRef(0);
   useEffect(()=>{
@@ -234,7 +248,7 @@ export function DiamondWallet({uid,onHelp,onEarnings,openPacks=false}){
       setRestoreMessage(appText(restored?'تم التحقق من الشراء وتحديث المحفظة':'لم نجد دفعة مؤكدة لاستعادتها. تحقق من معرّف الدفعة في محفظة Pi.'));
     }catch(e){setRestoreMessage(uiError(e))}finally{lock.current=false;setBusy(false)}
   }
-  async function buy(diamonds){
+  async function buy(diamonds,pack){
     if(lock.current)return;
     lock.current=true;setBusy(true);setMessage('');
     const finish=text=>{lock.current=false;setBusy(false);setMessage(text)};
@@ -245,7 +259,8 @@ export function DiamondWallet({uid,onHelp,onEarnings,openPacks=false}){
       const accessToken=session.accessToken;
       for(const old of pending)await recoverPiPayment(old,accessToken,uid);
       if(pending.length){await refresh();finish(appText('تمت مراجعة الدفعة السابقة'));return}
-      await sdk.createPayment({amount:packPrice(diamonds),memo:'Clipi · '+diamonds+' diamonds',metadata:{kind:'diamond_pack',uid,diamonds,rate:diamondsPerPi}},{
+      await sdk.createPayment({amount:pack?pack.piMicros/1000000:packPrice(diamonds),memo:'Clipi · '+diamonds+' diamonds',
+        metadata:{kind:'diamond_pack',uid,diamonds,...(pack?{packId:pack.id,packRevision:pack.revision}:{rate:diamondsPerPi})}},{
         onReadyForServerApproval:id=>payment('approve',{paymentId:id,kind:'diamond_pack',accessToken}).catch(e=>setMessage(uiError(e))),
         onReadyForServerCompletion:async(id,txid)=>{try{await payment('complete',{paymentId:id,txid,kind:'diamond_pack',accessToken});await refresh();finish(appText('تم شحن الماس'))}catch(e){finish(e.message)}},
         onCancel:async paymentId=>{
@@ -319,6 +334,12 @@ export function DiamondWallet({uid,onHelp,onEarnings,openPacks=false}){
     <section className="clipi-wallet-section" aria-labelledby="clipi-packs">
       <h3 id="clipi-packs">{appText('شراء الماس')}</h3>
       {paymentPiUid?<div className="clipi-wallet-packs">
+        {managedPacks.map(pack=><button type="button" key={pack.id} disabled={busy} onClick={()=>buy(pack.diamonds+pack.bonus,pack)}>
+          <strong>{interfaceLocale()==='ar'?pack.nameAr:pack.nameEn}</strong>
+          <bdi className="clipi-wallet-pack-count">{pack.diamonds.toLocaleString(interfaceLocale())} 💎
+            {pack.bonus>0?' + '+pack.bonus.toLocaleString(interfaceLocale()):''}</bdi>
+          <bdi className="clipi-wallet-pack-price">{(pack.piMicros/1000000).toLocaleString(interfaceLocale(),{maximumFractionDigits:6})} Pi</bdi>
+        </button>)}
         {packs.map(n=><button type="button" key={n} disabled={busy} onClick={()=>buy(n)}>
           <bdi className="clipi-wallet-pack-count">{n.toLocaleString(interfaceLocale())} 💎</bdi>
           <bdi className="clipi-wallet-pack-price">{packPrice(n).toLocaleString(interfaceLocale())} Pi</bdi>

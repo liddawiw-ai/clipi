@@ -1,7 +1,7 @@
 import {GiftCreateButton,OwnerGiftForm,useGiftCatalog} from './GiftCatalog';
 import {giftQuantities} from '../room-gift-presentation.mjs';
 import {luckGiftOdds} from '../room-video-gifts.mjs';
-import {ui as appText} from './interface-language.mjs';
+import {interfaceLocale,ui as appText} from './interface-language.mjs';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
 import React, {useEffect, useRef, useState} from 'react';
@@ -142,7 +142,7 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
           disabled={pending} onPress={()=>{setSelected(gift);setQuantity(1);}} style={[s.gift,selected===gift&&s.selectedGift]}>
           {selected===gift&&<Text accessible={false} style={s.check}>✓</Text>}
           <GiftMark gift={gift} size={25}/>
-          <Text numberOfLines={2} style={s.giftName}>{translate(gift[1])}</Text>
+          <Text numberOfLines={2} style={s.giftName}>{(interfaceLocale()==='ar'?gift[7]?.nameAr:gift[7]?.nameEn)||translate(gift[1])}</Text>
           <Text style={s.price}>{gift[2]} 💎</Text>
         </TouchableOpacity>
       )}

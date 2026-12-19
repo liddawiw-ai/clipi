@@ -1,3 +1,5 @@
+import {isOwnerClosedRoom,isOwnerVerifiedAccount,ownerAdmin,ownerAdminOperations,ownerCosmetics,ownerCosmeticOps,ownerCosmeticLooks,ownerManagedGifts,ownerMediaRead,ownerMediaUpload,ownerPublicContent,ownerPiPacks} from './owner-admin.mjs';
+import {ownerAssetPath} from '../pi-web/owner-admin-catalog.mjs';
 import {customGiftCatalog,customGiftPath,dreamShipGiftPath,manageCustomGift,publishCustomGift,serveCustomGift} from './custom-gifts.mjs';
 import {enqueueLivePush,registerSocialPush} from './social-push.mjs';
 import {marketplace} from './marketplace.mjs';
@@ -100,12 +102,32 @@ async function signToken(env, payload) {
   return `${unsigned}.${base64url(new Uint8Array(signature))}`;
 }
 
+async function endOwnerRoom(env,q,room,uid){
+  const since=Math.floor(Date.now()/1000);
+  await env.PI_GIFTS_DB.batch([
+    q('UPDATE broadcast_invite SET dismissed=1 WHERE room=? AND dismissed=0',room),
+    q(`UPDATE pk_challenge SET state=CASE WHEN state='pending' THEN 'cancelled' ELSE 'finished' END,expires=MIN(expires,?)
+      WHERE (fromRoom=? OR toRoom=?) AND state IN ('pending','active')`,since,room,room),
+  ]);
+  const token=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:uid,nbf:since-5,exp:since+30,video:{roomCreate:true}});
+  const origin=new URL(env.LIVEKIT_URL.replace('wss:','https:')).origin;
+  await Promise.all(['clipi:web:'+room,'clipi-'+room].map(async liveRoom=>{
+    const response=await fetch(origin+'/twirp/livekit.RoomService/DeleteRoom',{
+      method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify({room:liveRoom}),signal:AbortSignal.timeout(8000),
+    });
+    if(!response.ok&&response.status!==404)throw Error('Unable to end room media');
+  }));
+}
+
 export default {
   async fetch(request, env, context) {
     const requestedPath=new URL(request.url).pathname;
     const mobileMusicUpload=request.method==='PUT'&&requestedPath.startsWith('/mobile-community/')&&
       musicId.test(requestedPath.slice('/mobile-community'.length));
     const giftUpload=request.method==='PUT'&&['/custom-gifts','/mobile-community/custom-gifts'].includes(requestedPath);
+    const adminMediaUpload=request.method==='PUT'&&['/owner-media','/mobile-community/owner-media'].includes(requestedPath);
+    const mobileAdminMedia=adminMediaUpload&&requestedPath.startsWith('/mobile-community/');
     const mobileGiftUpload=giftUpload&&requestedPath.startsWith('/mobile-community/');
     const mobile=request.method==='POST'&&['/mobile-community/account-number','/mobile-community/token','/mobile-community/room-control'].includes(requestedPath);
     const path=mobile||mobileMusicUpload?requestedPath.slice('/mobile-community'.length):requestedPath;
@@ -182,15 +204,21 @@ export default {
       if(!match)return new Response(null,{status:404});
       return coverResponse(await roomStore(env.PI_GIFTS_DB),match[1],match[2]);
     }
+    if(env.PI_GIFTS_NETWORK==='mainnet'&&['GET','HEAD'].includes(request.method)){
+      const asset=ownerAssetPath.exec(path);
+      if(asset)return ownerMediaRead(await roomStore(env.PI_GIFTS_DB),env.CLIP_MEDIA,request,asset[1],json);
+    }
+    if(path==='/owner-pi-packs'&&request.method==='GET'&&env.PI_GIFTS_NETWORK==='mainnet')
+      return json({packs:await ownerPiPacks(await roomStore(env.PI_GIFTS_DB))});
     if(path==='/active-rooms'&&request.method==='GET'){
       const q=await roomStore(env.PI_GIFTS_DB);
-      const rows=await q('SELECT h.room,l.language,l.topic,c.revision AS cover FROM room_host h LEFT JOIN room_continuation chain ON chain.session=h.room LEFT JOIN room_cover c ON c.root=COALESCE(chain.root,h.room) LEFT JOIN room_listing l ON l.room=h.room JOIN room_member m ON m.room=h.room AND m.uid=h.uid WHERE m.seen>=? AND NOT EXISTS(SELECT 1 FROM case_action a WHERE a.target=h.uid AND a.action=\'suspend\' AND a.lifted_by IS NULL) ORDER BY m.seen DESC LIMIT 200',Math.floor(Date.now()/1000)-90).all();
+      const rows=await q(`SELECT h.room,l.language,l.topic,c.revision AS cover,COALESCE(json_extract(admin.document,'$.pinned'),0) AS pinned FROM room_host h LEFT JOIN room_continuation chain ON chain.session=h.room LEFT JOIN room_cover c ON c.root=COALESCE(chain.root,h.room) LEFT JOIN room_listing l ON l.room=h.room LEFT JOIN owner_admin_current admin ON admin.section='rooms' AND admin.id=h.room JOIN room_member m ON m.room=h.room AND m.uid=h.uid WHERE m.seen>=? AND COALESCE(json_extract(admin.document,'$.closed'),0)=0 AND NOT EXISTS(SELECT 1 FROM case_action a WHERE a.target=h.uid AND a.action=\'suspend\' AND a.lifted_by IS NULL) ORDER BY pinned DESC,m.seen DESC LIMIT 200`,Math.floor(Date.now()/1000)-90).all();
       const rooms=rows.results.map(row=>row.room).filter(id=>id!==helpRoomId);
       const supportRoom=env.PI_GIFTS_NETWORK==='mainnet'?{
         id:helpRoomId,type:'audio',name:helpRoomName,status:'open',
         cover:(await q('SELECT revision FROM room_cover WHERE root=?',helpRoomId).first())?.revision??null
       }:null;
-      return json({rooms,tags:Object.fromEntries(rows.results.filter(r=>r.language||r.cover).map(r=>[r.room,{language:r.language,topic:r.topic,cover:r.cover}])), ...(supportRoom?{supportRoom}:{})});
+      return json({rooms,tags:Object.fromEntries(rows.results.filter(r=>r.language||r.cover||r.pinned).map(r=>[r.room,{language:r.language,topic:r.topic,cover:r.cover,pinned:Boolean(r.pinned)}])), ...(supportRoom?{supportRoom}:{})});
     }
     if(request.method==='GET'&&path.startsWith('/themes/')){
       if(/^\/themes\/(palace|aurora|dunes)\.jpg$/.test(path))return env.CLIPI_APP.fetch(request);
@@ -244,11 +272,11 @@ export default {
     const marketDownload=request.method==='GET'?marketFilePath.exec(path):null;
     const marketMedia=marketUpload||marketDownload;
     const registration=path==='/registration/admit'&&request.method==='POST';
-    if(giftUpload||marketMedia||registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music||androidMusic)&&request.method==='PUT')){
+    if(adminMediaUpload||giftUpload||marketMedia||registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music||androidMusic)&&request.method==='PUT')){
       const token=(request.headers.get('Authorization')||'').match(/^Bearer ([^ ]{1,8192})$/)?.[1];
       if(!token)return json({error:'سجل الدخول'},401);
       let input=null;
-      if(!giftUpload&&!marketMedia&&!registration&&!(shortFile||music||androidMusic)){
+      if(!adminMediaUpload&&!giftUpload&&!marketMedia&&!registration&&!(shortFile||music||androidMusic)){
         try{
           input=JSON.parse(await boundedRequestText(request,1_048_576));
           if(!input||typeof input!=='object'||Array.isArray(input))return json({error:'طلب غير صالح'},400);
@@ -270,7 +298,7 @@ export default {
       // Android 48 sends these video and social operations to the original account endpoint.
       // Preserve Firebase verification, age admission and suspension checks; never extend payment access.
       const legacyMobileCommunity=requestedPath==='/account-number'&&['shortList','shortRandom','shortLookup','shortState','shortProfileList','shortProfileSocial','shortProfilePeople','shortProfileFollow','shortFriend','roomTag'].includes(input?.op);
-      if((mobileMusicUpload||mobileGiftUpload)&&!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))
+      if((mobileMusicUpload||mobileGiftUpload||mobileAdminMedia)&&!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))
         return json({error:'غير مصرح'},403);
       // Installed Android clients send owner agency actions to the original account endpoint.
       const nativeOwnerAgency=env.PI_GIFTS_NETWORK==='mainnet'&&requestedPath==='/account-number'&&
@@ -279,7 +307,7 @@ export default {
       const androidNumberStore=env.PI_GIFTS_NETWORK==='mainnet'&&requestedPath==='/account-number'&&
         ['read','buy','equip','customNumberQuote','ownerChangePublicNumber'].includes(input?.op)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID);
       if(input?.op==='ownerChangePublicNumber'&&!androidNumberStore)return json({error:'غير مصرح'},403);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!mobileGiftUpload&&!nativeOwnerAgency&&!androidNumberStore&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!piNumbers)
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!mobileGiftUpload&&!mobileAdminMedia&&!nativeOwnerAgency&&!androidNumberStore&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT'))&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!piNumbers)
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await (registration?loginStore:roomStore)(env.PI_GIFTS_DB);
       if(nativeOwnerAgency&&!await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID))
@@ -291,6 +319,18 @@ export default {
         if(denied)return denied;
       }
       if(registration)return json({eligible:true});
+      if(adminMediaUpload||ownerAdminOperations.includes(input?.op)){
+        if(env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);
+        if(adminMediaUpload)return ownerMediaUpload(qAccount,env.CLIP_MEDIA,request,uid,env.CLIPI_OWNER_UID,json);
+        if(input.op==='ownerAdminOverview')return json(await ownerPublicContent(qAccount,mobile?'phone':'pi',uid));
+        return ownerAdmin(qAccount,uid,env.CLIPI_OWNER_UID,input,json,{
+          closeRoom:room=>endOwnerRoom(env,qAccount,room,uid),helpId:helpRoomId,
+        });
+      }
+      if(ownerCosmeticOps.includes(input?.op)){
+        if(env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);
+        return ownerCosmetics(qAccount,uid,input,mobile,json);
+      }
       if(marketMedia){
         if(!piNumbers)return json({error:'سجّل الدخول بحساب Pi'},403);
         return marketFileRequest(request,marketDownload,env.PI_GIFTS_DB,qAccount,uid,identity,env,json);
@@ -381,7 +421,7 @@ export default {
       const layoutPlatform=mobile?'phone':'pi';
       if(input?.op==='profileLayout')return json({layouts:await readLayout(qAccount,layoutPlatform,'profile')});
       if(input?.op==='customGiftList')return json({
-        gifts:await customGiftCatalog(qAccount,mobile),layouts:await readLayout(qAccount,layoutPlatform,'gifts'),
+        gifts:[...await ownerManagedGifts(qAccount,mobile),...await customGiftCatalog(qAccount,mobile)],layouts:await readLayout(qAccount,layoutPlatform,'gifts'),
       });
       if(androidMusic){
         if(!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))return json({error:'غير مصرح'},403);
@@ -444,13 +484,15 @@ export default {
         const result=await shortAccount(q,uid,input,json,env.PI_GIFTS_NETWORK==='mainnet',mobile,piNumbers);
         if(!result.ok)return result;
         const owner=input.owner??uid;
-        const [premium,portrait]=await Promise.all([
+        const [premium,portrait,verifiedAccount,looks]=await Promise.all([
           premiumAppearance(q,owner,env.CLIPI_OWNER_UID,piNumbers),
           q(`SELECT COALESCE(NULLIF((SELECT avatar FROM short_profile WHERE uid=? AND avatar<>'👤'),''),
             NULLIF((SELECT avatar FROM gift_avatar WHERE uid=?),'')) AS avatar,
-            EXISTS(SELECT 1 FROM pi_profile_photo WHERE uid=?) AS avatarManaged`,owner,owner,owner).first()
+            EXISTS(SELECT 1 FROM pi_profile_photo WHERE uid=?) AS avatarManaged`,owner,owner,owner).first(),
+          isOwnerVerifiedAccount(q,owner),
+          ownerCosmeticLooks(q,[owner],mobile?'phone':'pi')
         ]);
-        return json({...await result.json(),premium,avatar:portrait?.avatar??'',...(portrait?.avatarManaged?{avatarManaged:true}:{})});
+        return json({...await result.json(),premium:{...premium,...looks.get(owner)},verifiedAccount,avatar:portrait?.avatar??'',...(portrait?.avatarManaged?{avatarManaged:true}:{})});
       }
       if(['eventCreate','eventCancel','eventList','eventRemind','eventSeen'].includes(input?.op))return liveProgram(qAccount,uid,input,json);
       if(input?.op==='roomNumber'||input?.op==='findRoomNumber'){
@@ -783,6 +825,9 @@ export default {
         return json({ error: 'Room unavailable' }, 404);
       }
 
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&(path==='/token'||path==='/room-control')&&
+        await isOwnerClosedRoom(await roomStore(env.PI_GIFTS_DB),roomId))
+        return json({error:'الغرفة مغلقة'},410);
       const host = fields.ownerUid?.stringValue === claims.sub;
       const guests = fields.stageGuests?.mapValue?.fields ?? {};
       const enhanced = env.PI_GIFTS_NETWORK==='mainnet' && Boolean(input.session);

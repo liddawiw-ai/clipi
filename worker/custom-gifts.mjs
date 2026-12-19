@@ -1,3 +1,5 @@
+import {managedGiftEventSql,ownerManagedGiftCost} from './owner-admin.mjs';
+import {giftCategories} from '../pi-web/owner-admin-catalog.mjs';
 import {shortVideoDuration} from '../pi-web/short-upload-limits.mjs';
 import {roomLuckGifts,roomVideoGifts,roomVideoGiftCost} from '../room-video-gifts.mjs';
 import {appOwnerSql,isAppOwner} from './app-owners.mjs';
@@ -62,7 +64,9 @@ export async function manageCustomGift(q,uid,owner,input,json){
 }
 
 
-export function customGiftTile({id,name,category,price,mime,path='/custom-gift-media/'+id}){
+export function customGiftTile({id,key,name,category,price,mime,path='/custom-gift-media/'+id,image,video,audio,size,seconds,nameEn}){
+  if(key)return ['🎁',key,price,id,giftCategories[category],null,image,
+    {path:video||image,mime:video?'video/mp4':'image/png',audio,size,seconds,nameAr:name,nameEn}];
   return [id===dreamShipGift.id?'🚢':'🎁',name,price,id,category,null,mime.startsWith('image/')?path:null,{path,mime}];
 }
 
@@ -77,6 +81,7 @@ export async function customGiftCatalog(q,mobile){
 }
 
 export async function giftUnitCost(q,name,mobile){
+  if(typeof name==='string'&&name.startsWith('managed-gift:'))return ownerManagedGiftCost(q,name,mobile);
   if(name===dreamShipGift.name){
     const state=await q(`SELECT ${giftHiddenSql('?',mobile)} AS hidden`,dreamShipGift.id).first();
     return state?.hidden?undefined:dreamShipPrice(mobile);
@@ -86,10 +91,10 @@ export async function giftUnitCost(q,name,mobile){
   return (await q(`SELECT ${priceColumn(mobile)} AS price FROM custom_gift WHERE name=? AND NOT ${giftHiddenSql('custom_gift.id',mobile)}`,name).first())?.price??undefined;
 }
 
-export function customGiftEventSql(gift,mobile){
+export function customGiftEventSql(gift,mobile,sender,source,nonce){
   const price=priceColumn(mobile);
   const dreamShip=JSON.stringify({...dreamShipGift,price:dreamShipPrice(mobile)});
-  return `CASE WHEN ${gift}='${dreamShipGift.name}' THEN '${dreamShip}' ELSE
+  return `CASE WHEN ${gift} LIKE 'managed-gift:%' THEN ${managedGiftEventSql(gift,sender,source,nonce)} WHEN ${gift}='${dreamShipGift.name}' THEN '${dreamShip}' ELSE
     (SELECT json_object('id',id,'name',name,'category',category,'price',${price},'mime',mime)
     FROM custom_gift WHERE name=${gift} AND ${price} IS NOT NULL) END AS customGift`;
 }

@@ -1,3 +1,4 @@
+import {managedGiftEligibility,ownerAdminSchema,ownerCosmeticLooks} from './owner-admin.mjs';
 import {socialPushSchema} from './social-push.mjs';
 import {marketplaceSchema,upgradeMarketplace} from './marketplace.mjs';
 import {recordedEntrances} from './android-entrance-catalog.mjs';
@@ -46,13 +47,13 @@ const giftParticipantName=uid=>`COALESCE(
   NULLIF((SELECT name FROM room_member WHERE room=g.room AND uid=${uid}), ''),
   NULLIF((SELECT name FROM short_profile WHERE uid=${uid}), '')
 )`;
-const giftEventColumns=(sender,recipient,total,mobile)=>`g.rowid AS id,${sender} AS sender,g.nonce,g.gift,
+const giftEventColumns=(sender,recipient,total,mobile,source)=>`g.rowid AS id,${sender} AS sender,g.nonce,g.gift,
   ${recipient} AS recipient,${total} AS total,
   ${giftParticipantName(sender)} AS senderName,${giftParticipantName(recipient)} AS recipientName,
-  ${customGiftEventSql('g.gift',mobile)}`;
-const paidGiftEvent=mobile=>giftEventColumns('g.sender','g.host','g.cost',mobile);
-const trialGiftEvent=giftEventColumns('g.sender','g.recipient','g.cost',true);
-const moralGiftEvent=giftEventColumns('g.uid','g.recipient','-g.delta');
+  ${customGiftEventSql('g.gift',mobile,sender,source,'g.nonce')}`;
+const paidGiftEvent=mobile=>giftEventColumns('g.sender','g.host','g.cost',mobile,'paid');
+const trialGiftEvent=giftEventColumns('g.sender','g.recipient','g.cost',true,'trial');
+const moralGiftEvent=giftEventColumns('g.uid','g.recipient','-g.delta',false,'moral');
 function giftEventWithQuantity(event,mobile){
   const {customGift,...fields}=event;
   const tile=customGift?customGiftTile(JSON.parse(customGift)):null;
@@ -171,7 +172,8 @@ const tables = [
         AND NOT EXISTS (SELECT 1 FROM diamond_gift d WHERE d.sender=s.sender AND d.nonce=s.nonce)`,
   'CREATE INDEX IF NOT EXISTS room_chat_recent ON room_chat(room,id)',
   ...supervisorSchema,
-  ...registrationSchema
+  ...registrationSchema,
+  ...ownerAdminSchema,
 ];
 // Each legacy bootstrap applied all its statements atomically. Inspect the catalog so
 // existing installations only run missing migrations, including after a Worker restart.
@@ -313,7 +315,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     }
     const look=await premiumAppearance(q,user,env.CLIPI_OWNER_UID,!mobile&&env.PI_GIFTS_NETWORK==='mainnet');
     const legacyRide=[0,3,4,6].includes(input.ride)?input.ride:0;
-    const ride=premiumItems[look.entrance]?.ride??shopNewPremium[look.entrance]?.ride??recordedEntrances[look.entrance]?.ride??legacyRide;
+    const managed=await ownerCosmeticLooks(q,[user],walletScope(mobile));
+    const ride=managed.get(user)?.managedEntrance?3:premiumItems[look.entrance]?.ride??shopNewPremium[look.entrance]?.ride??recordedEntrances[look.entrance]?.ride??legacyRide;
     const entered=await q(`INSERT INTO room_member(room,uid,visit,name,frame,ride,joined,seen,seat)
       SELECT ?,?,?,?,?,?,?,?,CASE WHEN ? AND (
         EXISTS(SELECT 1 FROM room_lock WHERE room=? AND slot=0) OR
@@ -660,10 +663,11 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     }
     if(trialGifts&&recipient===user)return json({error:'الدعم الذاتي متاح بالألماس التجريبي في التحدي فقط.'},403);
     // Both writes use the same eligibility check and commit with a single gift receipt.
-    const eligible=`(${balanceSql})>=?
+    const availability=managedGiftEligibility(gift,mobile,giftCost);
+    const eligible=`(${balanceSql})>=? AND ${availability.sql}
       AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?)
       AND (? IS NULL OR EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?))`;
-    const eligibilityArgs=[user,user,cost,room,recipient,cutoff,requiredGiftHost,room,requiredGiftHost,cutoff];
+    const eligibilityArgs=[user,user,cost,...availability.args,room,recipient,cutoff,requiredGiftHost,room,requiredGiftHost,cutoff];
     const debit=q(`INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits,wallet_scope) SELECT ?,?,?,?,?,?,0,?
       WHERE ${eligible} ON CONFLICT(sender,nonce) DO NOTHING`,
       user,nonce,room,recipient,gift,cost,walletScope(mobile),...eligibilityArgs);
@@ -757,6 +761,10 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   if(micFrames)for(const person of people.results){
     const frame=micFrames.get(person.uid);
     if(frame)person.premiumFrame=frame;
+  }
+  if(env.PI_GIFTS_NETWORK==='mainnet'&&people.results.length){
+    const looks=await ownerCosmeticLooks(q,people.results.map(person=>person.uid),walletScope(mobile));
+    for(const person of people.results)Object.assign(person,looks.get(person.uid));
   }
   const me=people.results.find(person=>person.uid===user);
   if(!me)return json({error:'انتهت جلسة الغرفة'},403);

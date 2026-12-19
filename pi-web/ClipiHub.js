@@ -1,3 +1,4 @@
+import {ManagedFrame} from './ManagedCosmetics';
 import {shortProfile} from './photo';
 import RoyalFrame from './RoyalFrame';
 import {hasRoyalFrame} from './premium-catalog.mjs';
@@ -117,7 +118,7 @@ function IdentityCard({name,nameStyle,avatar,number,numberActions,onPhoto,photoL
     </View>
     <View style={s.identity}>
       <View style={s.photoColumn}>
-        {hasRoyalFrame(premium?.frame)?<RoyalFrame id={premium.frame}>{photo}</RoyalFrame>:
+        {premium?.managedFrame?<ManagedFrame frame={premium.managedFrame}>{photo}</ManagedFrame>:hasRoyalFrame(premium?.frame)?<RoyalFrame id={premium.frame}>{photo}</RoyalFrame>:
           <div className={premium?.frame?'clipi-profile-frame frame-'+premium.frame:undefined}>{photo}</div>}
         {followAction}
       </View>
@@ -192,7 +193,8 @@ function SocialAccountCard({socialProfile,labels,...identity}){
     </>}
   </>;
   const publicAvatar=state?.avatarManaged?state.avatar:state?.avatar||identity.avatar;
-  return <IdentityCard {...identity} name={owner===viewer?identity.name:(state?.displayName||identity.name)} nameStyle={state?.color?{color:state.color,fontSize:state.fontSize}:undefined} avatar={owner===viewer?(identity.avatar||state?.avatar):publicAvatar} number={owner===viewer?(identity.number??state?.number):(state?.number??identity.number)} premium={state?.premium} followAction={followAction}>
+  const profileName=owner===viewer?identity.name:(state?.displayName||identity.name);
+  return <IdentityCard {...identity} name={state?.verifiedAccount?profileName+' ✓':profileName} nameStyle={state?.color?{color:state.color,fontSize:state.fontSize}:undefined} avatar={owner===viewer?(identity.avatar||state?.avatar):publicAvatar} number={owner===viewer?(identity.number??state?.number):(state?.number??identity.number)} premium={state?.premium} followAction={followAction}>
     <View style={s.socialCounts}>{['friends','followers','followingCount'].map(key=><TouchableOpacity key={key} accessibilityRole="button" onPress={()=>onList(key)}
       accessibilityLabel={labels[key]+' '+(state?.[key]??'…')} style={s.socialCount}>
       <Text style={s.socialValue}>{state?.[key]??'…'}</Text><Text style={s.socialLabel}>{labels[key]}</Text>
