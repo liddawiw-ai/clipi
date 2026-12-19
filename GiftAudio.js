@@ -4,7 +4,7 @@ import {useAudioPlayer} from 'expo-audio';
 export default function GiftAudio({source}){
   const player=useAudioPlayer(source);
   useEffect(()=>{
-    player.volume=.42;
+    player.volume=1;
     player.play();
   },[player]);
   return null;

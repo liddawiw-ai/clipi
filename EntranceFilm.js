@@ -11,7 +11,7 @@ export default function EntranceFilm({scene,person,host,gift,muted,onDone,onFail
  const retryStalls=Boolean(scene.backupVideo);
  const player=useVideoPlayer(source,p=>{
   p.audioMixingMode='mixWithOthers';
-  p.volume=.76;
+  p.volume=gift?1:.76;
   p.muted=muted;
  });
  const progress=useRef(new Animated.Value(0)).current;

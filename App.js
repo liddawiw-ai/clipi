@@ -1385,6 +1385,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     Keyboard.dismiss();
     closePkPanel();
     selectGiftRecipient(uid);
+    setSeatMenu(null);
     setGiftOpen(true);
   }
   const giftPeople=people.filter(person=>!blocked.includes(person.uid))
@@ -1884,19 +1885,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         <Text style={S.roomChatAuthor} numberOfLines={2}>{appText('رسالة مثبّتة')} · {membership.state.pinned.text}</Text>
       </TouchableOpacity>}
     {chatVisible&&membership.state.slow>0&&<Text style={S.tiny}>{appText('مهلة الدردشة')} · {membership.state.slow} {appText('ثانية')}</Text>}
-    <RoomGiftSheet funding={ANDROID_TRIAL_DIAMONDS?{value:giftSource,onChange:value=>{
-        if(giftSending.current)return;
-        setGiftSource(value);setGiftIssue('');setGiftTarget(null);
-      }}:null} recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId} allowSelf={allowSelfGift}
-        act={membership.act} onSelect={selectGiftRecipient}/>} visible={giftOpen&&!minimized} recipientReady={recipientReady}
-      gifts={membership.state?.luckTest?roomGiftsWithLuckPreview:roomVideoGifts} luckTest={membership.state?.luckTest} allLabel="الكل" translate={appText}
-      copy={{title:appText("صندوق الهدايا"),close:"إغلاق",balance:trialGift?'ألماس تجريبي':'ألماس حقيقي للدعم',insufficient:trialGift?'رصيد الألماس التجريبي غير كافٍ':null,wallet:"المحفظة",shop:"شراء الماس",send:"إرسال"}}
-      recipient={recipientUid===userId?appText("نفسي"):selectedPerson?.name||appText("اختر مستلمًا للهدية")}
-      feedback={giftIssue||(giftTarget&&!selectedPerson?appText("المستلم غير متاح"):'')}
-      balance={giftBalance}
-      onWallet={()=>{setGiftOpen(false);onWallet()}}
-      onShop={ANDROID_TRIAL_DIAMONDS?undefined:()=>{setGiftOpen(false);onShop()}}
-      onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}/>
     <RoomLiveChat messages={roomMessages} roomHeight={roomHeight} bottom={chatBottom} visible={chatVisible}
       obscured={keyboardOn||minimized} compact={tableVisible&&!gameFinished}
       narrow={!audio&&Object.keys(guests).length>0} onModerate={moderateMessage}/>
@@ -2004,6 +1992,19 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       diamonds={ANDROID_TRIAL_DIAMONDS?undefined:diamonds}
       onBet={ANDROID_TRIAL_DIAMONDS?undefined:onBet}
       onCredit={ANDROID_TRIAL_DIAMONDS?undefined:onCredit} onClose={()=>setGamePanel('picker')}/>}
+    <RoomGiftSheet funding={ANDROID_TRIAL_DIAMONDS?{value:giftSource,onChange:value=>{
+        if(giftSending.current)return;
+        setGiftSource(value);setGiftIssue('');setGiftTarget(null);
+      }}:null} recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId} allowSelf={allowSelfGift}
+        act={membership.act} onSelect={selectGiftRecipient}/>} visible={giftOpen&&!minimized} recipientReady={recipientReady}
+      gifts={membership.state?.luckTest?roomGiftsWithLuckPreview:roomVideoGifts} luckTest={membership.state?.luckTest} allLabel="الكل" translate={appText}
+      copy={{title:appText("صندوق الهدايا"),close:"إغلاق",balance:trialGift?'ألماس تجريبي':'ألماس حقيقي للدعم',insufficient:trialGift?'رصيد الألماس التجريبي غير كافٍ':null,wallet:"المحفظة",shop:"شراء الماس",send:"إرسال"}}
+      recipient={recipientUid===userId?appText("نفسي"):selectedPerson?.name||appText("اختر مستلمًا للهدية")}
+      feedback={giftIssue||(giftTarget&&!selectedPerson?appText("المستلم غير متاح"):'')}
+      balance={giftBalance}
+      onWallet={()=>{setGiftOpen(false);onWallet()}}
+      onShop={ANDROID_TRIAL_DIAMONDS?undefined:()=>{setGiftOpen(false);onShop()}}
+      onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}/>
   </KeyboardAvoidingView>;
 }
 
@@ -2246,7 +2247,6 @@ export default function App(){
   const [emailMode,setEmailMode]=useState('login');
   const [email,setEmail]=useState(''),[password,setPassword]=useState('');
   const [confirmation,setConfirmation]=useState(null),[smsCode,setSmsCode]=useState(''),[busy,setBusy]=useState(false),[authError,setAuthError]=useState('');
-  const [restoreError,setRestoreError]=useState(''),[restoreAttempt,setRestoreAttempt]=useState(0);
   const [avatar,setAvatar]=useState('👤');
   const [policy,setPolicy]=useState(null);
   const pickingPhoto=useRef(false);
@@ -2292,36 +2292,93 @@ export default function App(){
   const socialLoginPending=useRef(false);
   const currentSessionUidRef=useRef(undefined);
   const smsBirthDate=useRef(null);
-  async function admitMobile(account,birthDate,refresh=false){
-    const token=await account.getIdToken(refresh);
-    const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),12000);
-    let result,data;
+  const pendingProfileSetup=useRef(null);
+  const [admissionRetryUid,setAdmissionRetryUid]=useState(null);
+  async function admitMobile(account,birthDate){
+    const request=new AbortController();
+    let timer;
     try{
-      result=await fetch(MEDIA_ENDPOINT+'/registration/admit',{method:'POST',signal:controller.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(birthDate?{birthDate}:{})});
-      data=await result.json().catch(()=>null);
-    }finally{clearTimeout(timeout);}
-    if(auth().currentUser?.uid!==account.uid)throw Error('انتهت جلسة الدخول');
-    if(result.status===401&&!refresh)return admitMobile(account,birthDate,true);
-    if(!result.ok||data?.eligible!==true)throw Object.assign(Error(data?.error||'تعذّر التحقق من جلسة الدخول. حاول مجددًا.'),{code:data?.code,status:result.status});
+      await Promise.race([
+        (async()=>{
+          async function verify(refresh=false){
+            const token=await account.getIdToken(refresh);
+            if(request.signal.aborted||auth().currentUser?.uid!==account.uid)throw Error('انتهت جلسة الدخول');
+            return fetch(MEDIA_ENDPOINT+'/registration/admit',{
+              method:'POST',signal:request.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+              body:JSON.stringify(birthDate?{birthDate}:{})
+            });
+          }
+          let result=await verify();
+          if(result.status===401)result=await verify(true);
+          const data=await result.json().catch(()=>({}));
+          if(!result.ok||data.eligible!==true)throw Object.assign(
+            Error(data.error||'تعذّر التحقق من الحساب. حاول مجددًا.'),{code:data.code,status:result.status});
+          if(auth().currentUser?.uid!==account.uid)throw Error('انتهت جلسة الدخول');
+        })(),
+        new Promise((_,reject)=>{
+          timer=setTimeout(()=>{
+            request.abort();
+            reject(Error('استغرق التحقق من الحساب وقتًا طويلًا. حاول مجددًا.'));
+          },12_000);
+        }),
+      ]);
+    }finally{clearTimeout(timer);}
   }
-  async function admitWithAgePrompt(account,isActive=()=>true,restoring=false){
+  async function admitWithAgePrompt(account,isActive=()=>true){
     const isCurrent=()=>isActive()&&auth().currentUser?.uid===account.uid;
-    try{
-      try{await admitMobile(account)}
-      catch(error){
-        if(error.code!=='AGE_REQUIRED'||!isCurrent())throw error;
-        const birthDate=await registrationAge.ask();
-        if(!isCurrent())return false;
-        if(!birthDate){await auth().signOut();return false;}
-        await admitMobile(account,birthDate);
-      }
-      return isCurrent();
-    }catch(error){
-      const denied=error.status===401||error.status===403||['auth/user-disabled','auth/user-not-found','auth/user-token-expired','auth/invalid-user-token'].includes(error.code);
-      if(isCurrent()&&(!restoring||denied))await auth().signOut().catch(()=>{});
-      throw error;
+    try{await admitMobile(account)}
+    catch(error){
+      if(error.code!=='AGE_REQUIRED'||!isCurrent())throw error;
+      const birthDate=await registrationAge.ask();
+      if(!isCurrent())return false;
+      if(!birthDate){await auth().signOut();return false;}
+      await admitMobile(account,birthDate);
     }
+    return isCurrent();
+  }
+  async function confirmAccountAdmission(account,birthDate,isActive=()=>true){
+    try{
+      if(birthDate)await admitMobile(account,birthDate);
+      else if(!await admitWithAgePrompt(account,isActive))return false;
+    }catch(error){
+      if(isActive()&&auth().currentUser?.uid===account.uid){
+        const denied=error.status===401||
+          ['auth/user-disabled','auth/user-not-found','auth/user-token-expired','auth/invalid-user-token'].includes(error.code);
+        if(denied){
+          pendingProfileSetup.current=null;
+          setAdmissionRetryUid(null);
+          await auth().signOut().catch(()=>{});
+        }else setAdmissionRetryUid(account.uid);
+        setAuthError(uiError(error,'تعذّر التحقق من الحساب. حاول مجددًا.'));
+        go('login');
+      }
+      return false;
+    }
+    return isActive()&&auth().currentUser?.uid===account.uid;
+  }
+  function openAdmittedAccount(account){
+    setAdmissionRetryUid(null);
+    setAuthError('');
+    setUser(account);
+    go(returnToWallet.current?'wallet':(pageRef.current==='profile'?'profile':accountLanding()));
+    returnToWallet.current=false;
+    const profile=pendingProfileSetup.current;
+    if(profile?.uid===account.uid){
+      pendingProfileSetup.current=null;
+      setName(profile.name);
+      void account.updateProfile({displayName:profile.name}).catch(error=>console.warn('Account name sync failed',error.code));
+      void saveProfile(account,profile.name).catch(error=>console.warn('Account profile sync failed',error.code));
+    }
+  }
+  async function retryAdmission(){
+    const account=auth().currentUser;
+    if(busy||!account||account.uid!==admissionRetryUid)return;
+    setBusy(true);
+    setAuthError('');
+    try{
+      const profile=pendingProfileSetup.current;
+      if(await confirmAccountAdmission(account,profile?.uid===account.uid?profile.birthDate:null))openAdmittedAccount(account);
+    }finally{setBusy(false);}
   }
   async function loadAccountProfile(account,isActive=()=>true){
     const doc=await firestore().collection('users').doc(account.uid).get();
@@ -2331,10 +2388,6 @@ export default function App(){
     if(displayName){setName(displayName);indexPublicName(displayName);}
     if(doc.exists)setAvatar(profile.avatar||'👤');
     return doc.exists;
-  }
-  async function admitBeforeProfile(account,birthDate){
-    try{await admitMobile(account,birthDate)}
-    catch(e){if(auth().currentUser?.uid===account.uid)await auth().signOut();throw e}
   }
   // جميع هذه الأرصدة عرض محلي فقط، لا تُمنح فعليًا لكل حساب على Firebase.
   const [wallet,setWallet]=useState({welcome:WELCOME,purchased:0,owner:0});
@@ -2533,6 +2586,8 @@ export default function App(){
       if(currentSessionUidRef.current!==u?.uid){
         itinerary.current={entries:[],index:-1,session:0};
         currentSessionUidRef.current=u?.uid;
+        setAdmissionRetryUid(null);
+        if(pendingProfileSetup.current?.uid!==u?.uid)pendingProfileSetup.current=null;
         setHomeReadyUid(null);
         setInitialShort(null);setShortAuthor(null);setMessagePeer(null);setReportComment(null);
         searchMemory.current={};
@@ -2552,26 +2607,15 @@ export default function App(){
       }
       if(u){
         if(profileSetupRef.current)return;
-        const restoring=pageRef.current==='loading';
-        try{if(!await admitWithAgePrompt(u,()=>active,restoring))return;}
-        catch(error){
-          if(active){
-            const message=uiError(error,'تعذّر التحقق من جلسة الدخول. حاول مجددًا.');
-            if(restoring&&auth().currentUser?.uid===u.uid)setRestoreError(message);
-            else setAuthError(message);
-          }
-          return;
-        }
+        if(!await confirmAccountAdmission(u,null,()=>active))return;
         if(!active||auth().currentUser?.uid!==u.uid)return;
       }
-      setRestoreError('');
-      setUser(u);
+      if(!u)setUser(null);
       setDraftCover(null);setRooms([]);setActiveRoom(null);setBroadcastName('');setInviteAll(false);setInviteRoomId(null);setRoomProfileUid(null);
       if(u){
         // Account creation or SMS confirmation owns profile creation and navigation until it finishes.
         if(profileSetupRef.current)return;
-        go(returnToWallet.current?'wallet':(pageRef.current==='profile'?'profile':accountLanding()));
-        returnToWallet.current=false;
+        openAdmittedAccount(u);
 
       }else{
         setConfirmation(null);setSmsCode('');setAvatar('👤');setBlockedUsers([]);
@@ -2584,7 +2628,7 @@ export default function App(){
       go('login');
     }
     return ()=>{active=false;unsub?.()};
-  },[restoreAttempt]);
+  },[]);
   const loadedProfile=useRef(null);
   useEffect(()=>{
     if(!user?.uid){loadedProfile.current=null;return;}
@@ -2704,30 +2748,14 @@ export default function App(){
       }
       if(!creating){
         const {user:account}=await auth().signInWithEmailAndPassword(address,password);
-        try{
-          if(!await admitWithAgePrompt(account))return;
-        }catch(error){
-          const message=uiError(error,'تعذّر التحقق من جلسة الدخول. حاول مجددًا.');
-          setAuthError(message);
-          Alert.alert(appText('الدخول بالبريد'),message);
-          return;
-        }
-        setUser(account);
-        go(returnToWallet.current?'wallet':(pageRef.current==='profile'?'profile':accountLanding()));
-        returnToWallet.current=false;
+        if(await confirmAccountAdmission(account))openAdmittedAccount(account);
         return;
       }
       const birthDate=await registrationAge.ask();
       if(!birthDate)return;
       const {user:created}=await auth().createUserWithEmailAndPassword(address,password);
-      await admitBeforeProfile(created,birthDate);setUser(created);
-      const displayName=name.trim();
-      try{await created.updateProfile({displayName});}
-      catch(error){console.warn('Email profile update failed',error.code);}
-      try{await saveProfile(created,displayName);}
-      catch(error){console.warn('Email profile sync failed',error.code);}
-      setName(displayName);
-      go(pageRef.current==='profile'?'profile':accountLanding());
+      pendingProfileSetup.current={uid:created.uid,birthDate,name:name.trim()};
+      if(await confirmAccountAdmission(created,birthDate))openAdmittedAccount(created);
     }catch(error){
       const messages={
         'auth/operation-not-allowed':'خدمة الدخول بالبريد غير مفعّلة حاليًا.',
@@ -2780,11 +2808,11 @@ export default function App(){
     setBusy(true);setAuthError('');
     try{
       const credential=await confirmation.confirm(smsCode.trim());
-      await admitBeforeProfile(credential.user,smsBirthDate.current);smsBirthDate.current=null;
-      // A valid SMS code must not be reported as invalid if Firestore is unavailable.
-      try{await saveProfile(credential.user,name.trim())}
-      catch(e){console.warn('Profile save failed:',e.message);Alert.alert(appText('تعذر حفظ الملف الشخصي'),appText('تم تسجيل الدخول بنجاح، لكن تعذر حفظ الاسم مؤقتًا. يمكنك المحاولة لاحقًا.'));}
-      setUser(credential.user);setConfirmation(null);go(pageRef.current==='profile'?'profile':accountLanding());
+      const birthDate=smsBirthDate.current;
+      pendingProfileSetup.current={uid:credential.user.uid,birthDate,name:name.trim()};
+      smsBirthDate.current=null;
+      setConfirmation(null);
+      if(await confirmAccountAdmission(credential.user,birthDate))openAdmittedAccount(credential.user);
     }
     catch(e){const message=phoneAuthMessage(e);setAuthError(message);Alert.alert(appText('فشل التحقق'),uiError(message))}
     finally{profileSetupRef.current=false;setBusy(false)}
@@ -2813,14 +2841,12 @@ export default function App(){
         if(!credential)return;
       }
       const signed=await auth().signInWithCredential(credential);
-      if(!await admitWithAgePrompt(signed.user))return;
-      try{
-        const exists=await loadAccountProfile(signed.user);
+      if(!await confirmAccountAdmission(signed.user))return;
+      openAdmittedAccount(signed.user);
+      void loadAccountProfile(signed.user).then(exists=>{
         if(!exists&&auth().currentUser?.uid===signed.user.uid)
-          await saveProfile(signed.user,signed.user.displayName||name.trim());
-      }catch(profileError){console.warn(provider+' profile sync:',profileError.message)}
-      if(auth().currentUser?.uid!==signed.user.uid)return;
-      setUser(signed.user);go(pageRef.current==='profile'?'profile':accountLanding());
+          return saveProfile(signed.user,signed.user.displayName||name.trim());
+      }).catch(profileError=>console.warn(provider+' profile sync:',profileError.message));
     }catch(error){
       const code=String(error?.code||'');
       if(code==='SIGN_IN_CANCELLED'||code==='12501')return;
@@ -3070,11 +3096,6 @@ export default function App(){
   function renderPage(){
     if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error}/>;
   if(registrationAge.form)return registrationAge.form;
-  if(restoreError)return <View style={[S.page,{justifyContent:'center',padding:24}]}>
-    <Text accessibilityRole="alert" style={S.title}>{restoreError}</Text>
-    <Btn title={appText('إعادة المحاولة')} onPress={()=>{setRestoreError('');setRestoreAttempt(value=>value+1);}}/>
-    <Small title={appText('تسجيل الخروج')} onPress={()=>void logout()}/>
-  </View>;
   if(page==='loading'||(!user&&!['login','verify'].includes(page)))return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>{appText("Clipi · تحميل الحساب...")}</Text></View>;
   if(page==='rechargeDirectory'&&DIRECT_ANDROID)
     return layout(appText('وكالات الشحن'),<RechargeAgents key={user.uid} request={mediaRequest}/>,back);
@@ -3144,7 +3165,8 @@ export default function App(){
           onPress={()=>{setEmailMode('reset');setPassword('');setAuthError('');}}/>}
       </>:<Btn title={busy?appText('جارٍ العمل...'):appText('📱 تسجيل بالهاتف (SMS)')} disabled={busy} onPress={phoneLogin}/>}
       <Btn title={GOOGLE_WEB_CLIENT_ID?appText("🌐 متابعة باستخدام Google"):appText("🌐 Google · يحتاج إعدادًا")} color={ORANGE} disabled={busy||!GOOGLE_WEB_CLIENT_ID} onPress={googleLogin}/><Btn title={FACEBOOK_CONFIGURED?appText("📘 متابعة باستخدام Facebook"):appText("📘 Facebook · يحتاج إعدادًا")} color={ORANGE} disabled={busy||!FACEBOOK_CONFIGURED} onPress={facebookLogin}/>
-      {authError?<Text style={{color:theme.danger}}>{uiError(authError)}</Text>:null}
+      {authError?<Text accessibilityLiveRegion="polite" style={{color:theme.danger}}>{uiError(authError)}</Text>:null}
+      {admissionRetryUid&&<Btn title={appText('إعادة محاولة الدخول')} disabled={busy} onPress={retryAdmission}/>}
     </>}
   </View></ScrollView></View>;
   function playFoundVideo(id){setInitialShort(id);go('home');}

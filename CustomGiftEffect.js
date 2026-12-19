@@ -3,11 +3,12 @@ import {Image,StyleSheet,View} from 'react-native';
 import {useVideoPlayer,VideoView} from 'expo-video';
 
 function GiftMovie({source,muted,onDone}){
-  const player=useVideoPlayer(source,p=>{p.audioMixingMode='mixWithOthers';p.muted=muted;p.play();});
+  const player=useVideoPlayer(source,p=>{p.audioMixingMode='mixWithOthers';p.volume=1;p.muted=muted;p.play();});
   useEffect(()=>{player.muted=muted;},[player,muted]);
   useEffect(()=>{
     const end=player.addListener('playToEnd',onDone);
     const error=player.addListener('statusChange',({status})=>{if(status==='error')onDone();});
+    if(player.status==='error')onDone();
     return ()=>{end.remove();error.remove();};
   },[player,onDone]);
   return <VideoView player={player} nativeControls={false} contentFit="contain" surfaceType="textureView" style={s.art}/>;
