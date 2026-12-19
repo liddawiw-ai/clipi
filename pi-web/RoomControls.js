@@ -5,10 +5,11 @@ import {ui as appText} from './interface-language.mjs';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
 import React, {useEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {FlatList, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 
-export function RoomAction({icon, label, active, onPress,children}) {
-  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label}
+export function RoomAction({icon, label, active, onPress,children,testID}) {
+  return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={label}
     accessibilityState={active==null?undefined:{selected:active}} onPress={onPress}
     style={[s.action,active&&s.active]}>
     {children||<Text style={[s.glyph,active&&s.activeGlyph]}>{icon}</Text>}
@@ -76,8 +77,8 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
 export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, luckTest, children}) {
   // Pi Browser embeds this React Native Web screen inside its own WebView.
   // Render the sheet in the room tree rather than relying on a native Modal portal.
-  if(!visible)return null;
-  return <View pointerEvents="box-none" style={s.giftOverlayRoot}>
+  if(!visible||typeof document==='undefined'||!document.body)return null;
+  return createPortal(<View pointerEvents="box-none" testID="pi-room-gift-overlay" style={s.giftOverlayRoot}>
     <View style={s.overlay}>
       <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={onClose}/>
       <GiftPanel recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
@@ -87,7 +88,7 @@ export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, transl
         <Text style={s.modalCloseText}>✕  رجوع</Text>
       </TouchableOpacity>
     </View>
-  </View>;
+  </View>,document.body);
 }
 
 function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, luckTest, children}) {
@@ -197,7 +198,7 @@ const s=StyleSheet.create({
   activeGlyph:{color:theme.accent,fontWeight:'800'},
   option:{width:'100%',minHeight:44,padding:8,borderRadius:0,backgroundColor:'transparent',justifyContent:"center",borderBottomWidth:1,borderBottomColor:theme.line,alignItems:'stretch',paddingHorizontal:4,paddingVertical:8},
   optionText:{color:theme.ink,fontSize:15,fontWeight:'600',textAlign:'auto'},
-  giftOverlayRoot:{position:'absolute',top:0,right:0,bottom:0,left:0,zIndex:9999,elevation:9999},
+  giftOverlayRoot:{position:'fixed',top:0,right:0,bottom:0,left:0,zIndex:2147483000,elevation:9999},
   overlay:{flex:1,justifyContent:'flex-end',backgroundColor:'rgba(0,0,0,0.58)'},
   modalClose:{position:'absolute',top:12,right:14,minHeight:46,minWidth:92,paddingHorizontal:14,
     borderRadius:24,backgroundColor:'#260C49',borderWidth:1,borderColor:'#FFFFFF',
