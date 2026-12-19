@@ -1,4 +1,4 @@
-name: Publish recharge agents for the official APK 63
+name: Clipi APK 63 gift and sign-in recovery
 on:
   workflow_dispatch: {}
 jobs:
@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: facebook-direct-63
-      message: Add direct platform account moderation
+      message: Fix opening live gifts and resuming sign-in
       upload_sentry_sourcemaps: false
     hooks:
       before_update:
@@ -30,3 +30,5 @@ jobs:
             assert.equal(expo.extra.playStore, false);
             assert.equal(expo.extra.facebookConfigured, true);
             JS
+        - name: Run Android release checks
+          run: npm run test:ci
