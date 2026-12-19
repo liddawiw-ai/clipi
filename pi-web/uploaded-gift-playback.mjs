@@ -1,8 +1,11 @@
 import {boostRoomEffectVideo,connectRoomEffectBuffer,effectNormalization,effectsContext,loadEffectClip,unlockEffectsAudio} from './effect-audio.mjs';
 
+const trackLoadTimeout=1500;
+
 export function playVideoEffectSound(video,onBlocked,{kind="gift",fallbackSource}={}){
   const controller=new AbortController();
-  let muted=true,paused=false,fallback=false,silent=false,loading=false;
+  const trackRequest=new AbortController();
+  let muted=true,paused=false,fallback=false,loading=false,loadTimer;
   let buffer,start,normalization,playing,disconnect,releaseFallback,observedContext;
 
   function stop(){
@@ -28,7 +31,7 @@ export function playVideoEffectSound(video,onBlocked,{kind="gift",fallbackSource
   }
 
   function sync(){
-    if(controller.signal.aborted||muted||silent||paused||video.paused||video.ended)return;
+    if(controller.signal.aborted||muted||paused||video.paused||video.ended)return;
     if(fallback){playNative();return;}
     const audio=effectsContext();
     if(audio&&audio!==observedContext){
@@ -45,23 +48,23 @@ export function playVideoEffectSound(video,onBlocked,{kind="gift",fallbackSource
     if(!buffer){
       if(loading)return;
       loading=true;
+      loadTimer=setTimeout(enableFallback,trackLoadTimeout);
       import('./gift-sound-source.mjs').then(async({readGiftSound})=>{
-        const track=await readGiftSound(video.currentSrc||video.src,controller.signal);
-        if(controller.signal.aborted)return;
+        const track=await readGiftSound(video.currentSrc||video.src,trackRequest.signal);
+        if(trackRequest.signal.aborted)return;
         if(!track){
-          if(fallbackSource)await useFallback();
-          else silent=true;
+          await useFallback();
           return;
         }
         const decoded=await audio.decodeAudioData(track.bytes);
-        if(controller.signal.aborted)return;
+        if(trackRequest.signal.aborted)return;
         buffer=decoded;
         start=track.start;
         normalization=effectNormalization(buffer);
         sync();
       }).catch(()=>{
-        if(!controller.signal.aborted)void useFallback();
-      });
+        if(!trackRequest.signal.aborted)return useFallback();
+      }).finally(()=>clearTimeout(loadTimer));
       return;
     }
     if(playing)return;
@@ -89,19 +92,23 @@ export function playVideoEffectSound(video,onBlocked,{kind="gift",fallbackSource
 
   async function useFallback(){
     const clip=await loadEffectClip(fallbackSource);
-    if(controller.signal.aborted)return;
+    if(trackRequest.signal.aborted)return;
     if(!clip){enableFallback();return;}
     buffer=clip;start=0;normalization=effectNormalization(buffer);
     sync();
   }
 
   function enableFallback(){
+    if(fallback||controller.signal.aborted)return;
+    clearTimeout(loadTimer);
+    trackRequest.abort();
     stop();
     fallback=true;
     observedContext?.removeEventListener('statechange',contextChanged);
     observedContext=null;
     releaseFallback=boostRoomEffectVideo(video,kind);
-    playNative();
+    if(paused)video.muted=muted;
+    else playNative();
   }
 
   function playingVideo(){
@@ -129,11 +136,15 @@ export function playVideoEffectSound(video,onBlocked,{kind="gift",fallbackSource
     },
     retry(){
       unlockEffectsAudio();
-      if(fallback)playNative();
-      else sync();
+      if(fallback){playNative();return;}
+      if(effectsContext()?.state==='running'){sync();return;}
+      enableFallback();
+      if(paused)playNative();
     },
     dispose(){
+      clearTimeout(loadTimer);
       controller.abort();
+      trackRequest.abort();
       stop();
       releaseFallback?.();
       observedContext?.removeEventListener('statechange',contextChanged);
