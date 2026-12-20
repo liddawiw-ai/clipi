@@ -2206,7 +2206,7 @@ export default function App(){
   const unregisterSocialNotifications=useSocialNotifications({
     uid:user?.uid,locale,request:mediaRequest,onOpen:({kind,target})=>{
       if(typeof target!=='string'||!/^[A-Za-z0-9_:-]{1,128}$/.test(target))return;
-      if(kind==='audioLive'||kind==='videoLive')void visitLiveRoom(target);
+      if(kind==='audioLive'||kind==='videoLive'||kind==='roomInvite')void visitLiveRoom(target);
       else if(kind==='message')openMessages({uid:target});
       else if(kind==='follow')openPerson({uid:target});
       else if(['video','like','comment'].includes(kind)){setInitialShort(target);go('home');}
