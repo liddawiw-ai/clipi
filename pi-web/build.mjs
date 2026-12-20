@@ -53,6 +53,7 @@ for(const [key,data] of Object.entries(themes))await writeFile('dist/themes/'+ke
 await mkdir('dist/game-art',{recursive:true});
 for(const id of ['welcome','ludo','jackaroo','pool'])
   await copyFile('assets/arena/'+id+'.jpg','dist/game-art/'+id+'.jpg');
+await copyFile('assets/arena/sky-guardian.svg','dist/game-art/sky-guardian.svg');
 
 await cp('assets/premium','dist/premium-art',{recursive:true});
 
