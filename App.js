@@ -667,13 +667,20 @@ async function mediaRequest(path,body,signal,appCheckToken){
 }
 
 class RoomFailureBoundary extends React.Component {
-  state={failed:false,attempt:0};
-  static getDerivedStateFromError(){return {failed:true}}
+  state={failed:false,attempt:0,details:''};
+  static getDerivedStateFromError(error){
+    const kind=['ReferenceError','TypeError','RangeError'].includes(error?.name)?error.name:'Audio/Video';
+    const message=String(error?.message??'');
+    const identifier=message.match(/^(?:Property |Cannot read property )['"]([\w$]{1,48})['"]/)?.[1]
+      ??message.match(/^([\w$]{1,48}) is (?:not defined|not a function)/)?.[1];
+    return {failed:true,details:identifier?kind+' · '+identifier:kind};
+  }
   componentDidCatch(error){console.warn('Clipi screen rendering failed',error?.message)}
   render(){
     if(this.state.failed){
       const panel=<View style={[S.panel,this.props.dock&&{flex:1}]}><Text style={S.white}>{appText("تعذّر تشغيل ")}{this.props.label}</Text>
-        <Small title={appText("إعادة المحاولة")} onPress={()=>this.setState(({attempt})=>({attempt:attempt+1,failed:false}))}/>
+        {this.props.showDetails&&<Text selectable style={S.tiny}>{this.state.details}</Text>}
+        <Small title={appText("إعادة المحاولة")} onPress={()=>this.setState(({attempt})=>({attempt:attempt+1,failed:false,details:''}))}/>
         {this.props.onExit&&<Small title={appText("رجوع")} onPress={this.props.onExit}/>}</View>;
       return this.props.dock?<View style={{flex:1}}>{panel}{this.props.dock}</View>:panel;
     }
@@ -801,8 +808,8 @@ function RoomMedia(props){
   if(error)return <>{seats}<View style={mediaStyles.notice}><Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{error}</Text>
     <Small title={appText("إعادة الاتصال")} onPress={()=>{setError('');setAttempt(value=>value+1)}}/></View></>;
   return <>
-    {props.canPublish&&props.room.startup&&<BroadcastPreview startup={props.room.startup}/>}
-    {runtime?<RoomFailureBoundary label={appText("الصوت والفيديو")}>
+    {!props.hideVideo&&props.canPublish&&props.room.startup&&<BroadcastPreview startup={props.room.startup}/>}
+    {runtime?<RoomFailureBoundary label={appText("الصوت والفيديو")} showDetails={PLAY_STORE_TEST}>
       <RoomMediaSession key={String(props.canPublish)+':'+String(props.mediaRevision)} {...props} runtime={runtime}/>
     </RoomFailureBoundary>:seats}
   </>;
@@ -1821,7 +1828,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     </View>;
   }
   const roomMessages=roomChatRows(audio?legacyChat:[],membership.state.chat,giftComments,blocked);
-  return <KeyboardAvoidingView onLayout={e=>setRoomHeight(e.nativeEvent.layout.height)} style={[S.room,{backgroundColor:audio?theme.canvas:theme.ink}]} behavior={Platform.OS==='ios'?'padding':undefined}>
+  const roomContent=<KeyboardAvoidingView onLayout={e=>setRoomHeight(e.nativeEvent.layout.height)} style={[S.room,{backgroundColor:audio?theme.canvas:theme.ink}]} behavior={Platform.OS==='ios'?'padding':undefined}
+    pointerEvents={giftsVisible?'none':'auto'} importantForAccessibility={giftsVisible?'no-hide-descendants':'auto'} accessibilityElementsHidden={giftsVisible}>
     <StatusBar barStyle="dark-content" translucent={Platform.OS==='android'} backgroundColor="transparent"/>
     {audio&&(!roomTheme||officialHelp)&&<GoldFrame stage tone="audioRoom"/>}
     {officialHelp&&<Image accessible={false} pointerEvents="none" source={helpCoverImage} resizeMode="contain" style={{position:'absolute',width:'72%',height:'45%',left:'14%',top:'33%'}}/>}
@@ -2019,6 +2027,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       diamonds={ANDROID_TRIAL_DIAMONDS?undefined:diamonds}
       onBet={ANDROID_TRIAL_DIAMONDS?undefined:onBet}
       onCredit={ANDROID_TRIAL_DIAMONDS?undefined:onCredit} onClose={()=>setGamePanel('picker')}/>}
+  </KeyboardAvoidingView>;
+  return <View style={S.room}>
+    {roomContent}
     <RoomGiftSheet inRoom funding={ANDROID_TRIAL_DIAMONDS?{value:giftSource,onChange:value=>{
         if(giftSending.current)return;
         setGiftSource(value);setGiftIssue('');setGiftTarget(null);
@@ -2032,7 +2043,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       onWallet={()=>{setGiftOpen(false);onWallet()}}
       onShop={ANDROID_TRIAL_DIAMONDS?undefined:()=>{setGiftOpen(false);onShop()}}
       onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}/>
-  </KeyboardAvoidingView>;
+  </View>;
 }
 
 const accountLanguageFile = FileSystem.documentDirectory + 'clipi-language.txt';

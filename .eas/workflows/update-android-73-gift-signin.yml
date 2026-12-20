@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: "Android 73: fix runtime errors in live media, gifts, and session restore"
+      message: "Android 73: keep live gifts in the room window with a working return button"
       upload_sentry_sourcemaps: false
     hooks:
       before_update:
