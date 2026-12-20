@@ -237,13 +237,18 @@ test('phone store purchase debits once and unlocks the selected ribbon',async t=
   const q=(sql,...args)=>{const stmt=db.prepare(sql);return {first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})}};
   const uid='android-user',sku='ribbon-silver';
   const call=(op,extra={},mobile=true)=>premiumAccount(q,uid,{op,sku,...extra},{PI_GIFTS_NETWORK:'mainnet'},(data,status=200)=>({data,status}),false,mobile);
+  await q("INSERT INTO premium_gift(id,sender,recipient,sku,created) VALUES('old-grant','staff',?,'ribbon-violet',unixepoch())",uid).run();
+  assert.deepEqual((await call('premiumState')).data.phoneOwned,[]);
+  assert.equal((await call('premiumEquip',{sku:'ribbon-violet'})).status,403);
   assert.equal((await call('premiumPhoneBuy',{price:200},false)).status,403);
   assert.equal((await call('premiumPhoneBuy',{price:200})).status,409);
+  assert.deepEqual((await call('premiumState')).data.phoneOwned,[]);
   await q("INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES('store:fixture',?,220,'test')",uid).run();
   assert.equal((await call('premiumPhoneBuy',{price:1})).status,409);
   assert.equal((await call('premiumPhoneBuy',{price:200})).data.diamonds,20);
   assert.equal((await call('premiumPhoneBuy',{price:200})).data.diamonds,20);
   assert.equal((await q(`SELECT ${diamondBalance(true)} AS diamonds`,uid,uid).first()).diamonds,20);
+  assert.deepEqual((await call('premiumState')).data.phoneOwned.map(row=>[row.sku,row.cost]),[[sku,200]]);
   assert.equal((await call('premiumEquip')).status,200);
   assert.equal((await premiumAppearance(q,uid)).ribbon,sku);
   assert.equal((await call('premiumEquip',{sku:'ribbon-violet'})).status,403);

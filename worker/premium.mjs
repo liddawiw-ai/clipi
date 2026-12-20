@@ -42,8 +42,9 @@ export const premiumSchema=[
 const activeSql=`granted IS NOT NULL AND (sku<>'vip' OR granted+${week}>unixepoch())
   AND NOT EXISTS(SELECT 1 FROM premium_order_expiry e WHERE e.order_id=premium_order.id AND e.expires<=unixepoch())`;
 function validSku(sku){return sku==='vip'||sku===limitedOffer.id||sku===shopBundle.id||sku===formerShopBundleId||sku===formerLimitedOfferId||Object.hasOwn(premiumItems,sku)}
-function canUse(sku,access,ownerAccess){
+function canUse(sku,access,ownerAccess,phoneAccess){
   if(isRetiredCarEntrance(premiumItems[sku]?.ride))return false;
+  if(phoneAccess&&Object.hasOwn(shopItems,sku))return phoneAccess.has(sku);
   return ownerAccess||access.has(sku)||shopBundleIncludes(shopBundle.id,sku)&&access.has(shopBundle.id)||
     shopBundleIncludes(formerShopBundleId,sku)&&access.has(formerShopBundleId)||
     (access.has(limitedOffer.id)&&limitedOffer.items.includes(sku))||
@@ -56,13 +57,14 @@ async function activeBenefits(q,uid){
       CASE WHEN sku='vip' THEN granted+${week} ELSE (SELECT expires FROM premium_order_expiry WHERE order_id=premium_order.id) END AS expires
       FROM premium_order WHERE uid=? AND ${activeSql} GROUP BY sku`,uid).all(),
     q('SELECT sku,CASE WHEN COUNT(*)>COUNT(expires) THEN NULL ELSE MAX(expires) END AS expires FROM premium_gift WHERE recipient=? AND (expires IS NULL OR expires>unixepoch()) GROUP BY sku',uid).all(),
-    q('SELECT sku,purchased FROM premium_phone_purchase WHERE uid=?',uid).all()
+    q('SELECT sku,cost,purchased FROM premium_phone_purchase WHERE uid=? AND cost>0 AND purchased>0',uid).all()
   ]);
   const owned=orders.results.map(row=>({sku:row.sku,receipt:row.payment,expires:row.expires??null}));
   for(const row of phone.results)if(!owned.some(item=>item.sku===row.sku))
     owned.push({sku:row.sku,receipt:null,expires:null});
   const gifted=gifts.results;
-  return {owned,gifted,access:new Set([...owned,...gifted].map(row=>row.sku))};
+  return {owned,gifted,phoneOwned:phone.results,phoneAccess:new Set(phone.results.map(row=>row.sku)),
+    access:new Set([...owned,...gifted].map(row=>row.sku))};
 }
 function network(env){return env.PI_GIFTS_NETWORK==='mainnet'?'Pi Network':env.PI_GIFTS_TESTNET==='1'?'Pi Testnet':null}
 function isCancelled(payment){return payment.status?.cancelled===true||payment.status?.user_cancelled===true}
@@ -70,24 +72,26 @@ function hasNoTransaction(payment){
   return payment.transaction===null&&payment.status?.transaction_verified===false&&payment.status?.developer_completed===false;
 }
 
-function appearanceFor(looks,access,ownerAccess){
+function appearanceFor(looks,access,ownerAccess,phoneAccess){
   const vip=ownerAccess||access.has('vip')||access.has(limitedOffer.id)||access.has(formerLimitedOfferId);
   function selected(slot,fallback){
     const item=looks.find(look=>look.slot===slot)?.sku;
-    return item===''?'':item&&canUse(item,access,ownerAccess)?item:vip?fallback:'';
+    if(item==='')return '';
+    if(item&&canUse(item,access,ownerAccess,phoneAccess))return item;
+    return vip&&(!phoneAccess||phoneAccess.has(fallback))?fallback:'';
   }
   const ribbon=selected('ribbon','');
   return {vip,frame:selected('frame',vipShopFrame),entrance:selected('entrance','ember-dragon'),...(ribbon?{ribbon}:{})};
 }
-export async function premiumAppearance(q,uid,configuredOwnerUid,piOwnerAccess=false){
-  const [{access},looks,ownerAccess]=await Promise.all([
+export async function premiumAppearance(q,uid,configuredOwnerUid,piOwnerAccess=false,mobile=false){
+  const [{access,phoneAccess},looks,ownerAccess]=await Promise.all([
     activeBenefits(q,uid),q('SELECT slot,sku FROM premium_look WHERE uid=?',uid).all(),
     q(ownerAccessSql,uid,configuredOwnerUid??null,Number(piOwnerAccess)).first()
   ]);
-  return appearanceFor(looks.results,access,!!ownerAccess);
+  return appearanceFor(looks.results,access,!!ownerAccess,mobile?phoneAccess:undefined);
 }
 
-export async function premiumMicFrames(q,room,ownerUid,cutoff,configuredOwnerUid,piOwnerAccess=false){
+export async function premiumMicFrames(q,room,ownerUid,cutoff,configuredOwnerUid,piOwnerAccess=false,mobile=false){
   const {results}=await q(`WITH seated AS (
     SELECT uid FROM room_member WHERE room=? AND banned=0 AND seen>=? AND (seat BETWEEN 1 AND 9 OR (uid=? AND seat=0))
   )
@@ -95,19 +99,22 @@ export async function premiumMicFrames(q,room,ownerUid,cutoff,configuredOwnerUid
     WHERE ${activeSql}
   UNION ALL SELECT g.recipient,g.sku,'gift' FROM seated s JOIN premium_gift g ON g.recipient=s.uid
     WHERE g.expires IS NULL OR g.expires>unixepoch()
-  UNION ALL SELECT p.uid,p.sku,'order' FROM seated s JOIN premium_phone_purchase p ON p.uid=s.uid
+  UNION ALL SELECT p.uid,p.sku,'phone' FROM seated s JOIN premium_phone_purchase p ON p.uid=s.uid WHERE p.cost>0 AND p.purchased>0
   UNION ALL SELECT l.uid,l.sku,'look' FROM seated s JOIN premium_look l ON l.uid=s.uid AND l.slot='frame'
   UNION ALL SELECT s.uid,'','owner' FROM seated s WHERE ${ownerCosmeticsSql('s.uid')}`,
     room,cutoff,ownerUid,configuredOwnerUid??null,Number(piOwnerAccess)).all();
   const states=new Map();
   for(const row of results){
-    if(!states.has(row.uid))states.set(row.uid,{looks:[],access:new Set(),owner:false});
+    if(!states.has(row.uid))states.set(row.uid,{looks:[],access:new Set(),phoneAccess:new Set(),owner:false});
     const state=states.get(row.uid);
     if(row.source==='look')state.looks.push({slot:'frame',sku:row.sku});
     else if(row.source==='owner')state.owner=true;
-    else state.access.add(row.sku);
+    else {
+      state.access.add(row.sku);
+      if(row.source==='phone')state.phoneAccess.add(row.sku);
+    }
   }
-  return new Map([...states].map(([uid,state])=>[uid,appearanceFor(state.looks,state.access,state.owner).frame]));
+  return new Map([...states].map(([uid,state])=>[uid,appearanceFor(state.looks,state.access,state.owner,mobile?state.phoneAccess:undefined).frame]));
 }
 
 export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS_NETWORK==='mainnet',mobile=false){
@@ -130,9 +137,9 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
       q(ownerAccessSql,uid,env.CLIPI_OWNER_UID??null,Number(piOwnerAccess)).first()
     ]);
     return json({network:net,enabled:!!env.PI_NETWORK_API_KEY,owner,ownerAccess:!!ownerAccess,
-      appearance:appearanceFor(looks.results,benefits.access,!!ownerAccess),pending:pending.results,
+      appearance:appearanceFor(looks.results,benefits.access,!!ownerAccess,mobile?benefits.phoneAccess:undefined),pending:pending.results,
       prices:{...defaultPrices,...salePrices,...Object.fromEntries(prices.results.filter(p=>allowedPrice(p.sku,p.price)).map(p=>[p.sku,p.price])),vip:vip.price,[limitedOffer.id]:limitedOffer.price,[shopBundle.id]:shopBundle.price},
-      owned:benefits.owned,gifted:benefits.gifted});
+      owned:benefits.owned,gifted:benefits.gifted,...(mobile?{phoneOwned:benefits.phoneOwned}:{})});
   }
   if(op==='premiumPhoneBuy'){
     if(!mobile)return json({error:'غير مصرح'},403);
@@ -142,7 +149,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
     await q(`INSERT INTO premium_phone_purchase(uid,sku,cost,purchased)
       SELECT ?,?,?,unixepoch() WHERE (${diamondBalance(true)})>=?
       ON CONFLICT(uid,sku) DO NOTHING`,uid,sku,item.diamonds,uid,uid,item.diamonds).run();
-    const order=await q('SELECT cost FROM premium_phone_purchase WHERE uid=? AND sku=?',uid,sku).first();
+    const order=await q('SELECT cost FROM premium_phone_purchase WHERE uid=? AND sku=? AND cost>0 AND purchased>0',uid,sku).first();
     if(!order)return json({error:'رصيد الألماس غير كافٍ'},409);
     const wallet=await q(`SELECT ${diamondBalance(true)} AS diamonds`,uid,uid).first();
     return json({purchased:true,diamonds:wallet.diamonds});
@@ -183,8 +190,8 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
   if(op==='premiumEquip'){
     const slot=premiumItems[sku]?.slot;
     if(!Object.hasOwn(premiumItems,sku)||!slot)return json({error:'طلب غير صالح'},400);
-    const [{access},ownerAccess]=await Promise.all([activeBenefits(q,uid),q(ownerAccessSql,uid,env.CLIPI_OWNER_UID??null,Number(piOwnerAccess)).first()]);
-    if(input.remove!==true&&!canUse(sku,access,!!ownerAccess))return json({error:'يتطلب امتلاك المقتنى'},403);
+    const [{access,phoneAccess},ownerAccess]=await Promise.all([activeBenefits(q,uid),q(ownerAccessSql,uid,env.CLIPI_OWNER_UID??null,Number(piOwnerAccess)).first()]);
+    if(input.remove!==true&&!canUse(sku,access,!!ownerAccess,mobile?phoneAccess:undefined))return json({error:'يتطلب امتلاك المقتنى'},403);
     if(input.remove===true)await q("UPDATE premium_look SET sku='' WHERE uid=? AND slot=? AND sku=?",uid,slot,sku).run();
     else await q('INSERT INTO premium_look(uid,slot,sku) VALUES(?,?,?) ON CONFLICT(uid,slot) DO UPDATE SET sku=excluded.sku',uid,slot,sku).run();
     return json({saved:true});

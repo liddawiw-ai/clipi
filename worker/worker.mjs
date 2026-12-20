@@ -485,7 +485,7 @@ export default {
         if(!result.ok)return result;
         const owner=input.owner??uid;
         const [premium,portrait,verifiedAccount,looks]=await Promise.all([
-          premiumAppearance(q,owner,env.CLIPI_OWNER_UID,piNumbers),
+          premiumAppearance(q,owner,env.CLIPI_OWNER_UID,piNumbers,mobile),
           q(`SELECT COALESCE(NULLIF((SELECT avatar FROM short_profile WHERE uid=? AND avatar<>'👤'),''),
             NULLIF((SELECT avatar FROM gift_avatar WHERE uid=?),'')) AS avatar,
             EXISTS(SELECT 1 FROM pi_profile_photo WHERE uid=?) AS avatarManaged`,owner,owner,owner).first(),

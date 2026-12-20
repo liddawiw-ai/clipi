@@ -313,7 +313,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       if(await pinHash(env.LIVEKIT_API_SECRET,await rootFor(q,room),input.pin)!==policy.pin)return json({error:'رمز الغرفة غير صحيح',pinRequired:true},403);
       await q('UPDATE room_attempt SET hits=hits-1 WHERE room=? AND uid=? AND bucket=? AND hits>0',room,user,bucket).run();
     }
-    const look=await premiumAppearance(q,user,env.CLIPI_OWNER_UID,!mobile&&env.PI_GIFTS_NETWORK==='mainnet');
+    const look=await premiumAppearance(q,user,env.CLIPI_OWNER_UID,!mobile&&env.PI_GIFTS_NETWORK==='mainnet',mobile);
     const legacyRide=[0,3,4,6].includes(input.ride)?input.ride:0;
     const managed=await ownerCosmeticLooks(q,[user],walletScope(mobile));
     const ride=managed.get(user)?.managedEntrance?3:premiumItems[look.entrance]?.ride??shopNewPremium[look.entrance]?.ride??recordedEntrances[look.entrance]?.ride??legacyRide;
@@ -746,7 +746,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     q('SELECT theme FROM room_theme WHERE room=?',room).first(),
     q('SELECT slot FROM room_lock WHERE room=?',room).all(),
     type==='video'&&op!=='join'?pkSnapshot(q,room,now,host?user:null):null,
-    (type==='audio'||(mobile&&type==='video'))?premiumMicFrames(q,room,ownerUid,cutoff,env.CLIPI_OWNER_UID,!mobile&&env.PI_GIFTS_NETWORK==='mainnet'):null,
+    (type==='audio'||(mobile&&type==='video'))?premiumMicFrames(q,room,ownerUid,cutoff,env.CLIPI_OWNER_UID,!mobile&&env.PI_GIFTS_NETWORK==='mainnet',mobile):null,
     moralEnabled?readInteractiveBalance():null,
     moralEnabled?q(`SELECT ${moralGiftEvent} FROM moral_support_activity g WHERE g.room=? ORDER BY g.rowid DESC LIMIT 80`,room).all():null,
     dualGifts?q('SELECT '+balanceSql+' AS diamonds',user,user).first():null,

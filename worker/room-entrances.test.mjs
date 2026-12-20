@@ -46,6 +46,9 @@ test('entrance selection, self entry, host re-entry and repeated polls',async()=
     INSERT INTO premium_look VALUES ('host','frame','naval-crown'),('host','entrance','royal-ocean-liner');
     INSERT INTO short_profile(uid,name,avatar) VALUES ('host','Host','data:image/jpeg;base64,/9j/');
   `);
+  const unpaidMobileHost=await call('host','join',{},mobile);
+  assert.equal(unpaidMobileHost.people.find(p=>p.uid==='host').ride,0);
+  sql.exec("INSERT INTO premium_phone_purchase(uid,sku,cost,purchased) VALUES('host','royal-ocean-liner',3000,unixepoch());");
   const mobileHost=await call('host','join',{},mobile);
   assert.equal(mobileHost.people.find(p=>p.uid==='host').ride,17);
   assert.equal(mobileHost.people.find(p=>p.uid==='host').premiumFrame,'naval-crown');
