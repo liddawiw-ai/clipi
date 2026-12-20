@@ -16,7 +16,7 @@ export function PkCameraOff({name,avatar}){
   <Text style={styles.cameraText}>{ui('كاميرا المضيف مغلقة')}</Text>
  </View>;
 }
-function OpponentTracks({hideVideo,uid,name,muted,runtime}){
+function OpponentTracks({uid,name,muted,runtime}){
  const {useTracks,Track,isTrackReference,VideoTrack}=runtime;
  const tracks=useTracks([Track.Source.Camera,Track.Source.Microphone],{onlySubscribed:false});
  const publication=source=>tracks.find(t=>t.source===source&&t.participant.identity===uid&&isTrackReference(t));
@@ -30,10 +30,9 @@ function OpponentTracks({hideVideo,uid,name,muted,runtime}){
   if(!micPub||muted)return;
   micPub.setSubscribed(true);return()=>micPub.setSubscribed(false);
  },[micPub,muted]);
- if(hideVideo)return null;
  return camera&&cameraPub.track&&!cameraPub.isMuted?<VideoTrack trackRef={camera} style={StyleSheet.absoluteFillObject}/>:<PkCameraOff name={name}/>;
 }
-export function PkOpponent({hideVideo,pk,request,roomId,session,blocked,speakerMuted,runtime,onVisit}){
+export function PkOpponent({pk,request,roomId,session,blocked,speakerMuted,runtime,onVisit}){
  const {LiveKitRoom}=runtime;
  const [credentials,setCredentials]=useState(null),[failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
  const other=pk.fromRoom===roomId?pk.toUid:pk.fromUid;
@@ -57,7 +56,7 @@ export function PkOpponent({hideVideo,pk,request,roomId,session,blocked,speakerM
   {failed&&!hidden&&<TouchableOpacity accessibilityRole="button" onPress={retry}><Text style={{color:'#fff',textAlign:'center',padding:10}}>{ui('إعادة الاتصال')}</Text></TouchableOpacity>}</View>;
  return <View style={styles.pane}>
   <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} connectOptions={selective} speakerMuted={speakerMuted} onError={()=>setFailed(true)} onDisconnected={()=>setFailed(true)}>
-   <OpponentTracks hideVideo={hideVideo} runtime={runtime} uid={credentials.uid} name={name} muted={speakerMuted}/>
+   <OpponentTracks runtime={runtime} uid={credentials.uid} name={name} muted={speakerMuted}/>
   </LiveKitRoom>
   <Pressable accessibilityRole="button" accessibilityLabel={ui('زيارة بث المضيف')} testID="pk-opponent-video"
     style={StyleSheet.absoluteFillObject} onPress={()=>Alert.alert(name||ui('المضيف'),'',[
