@@ -6,7 +6,7 @@ import {ui as appText} from './interface-language.mjs';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
 import React, {useEffect, useRef, useState} from 'react';
-import {BackHandler, FlatList, Image, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {BackHandler, FlatList, Image, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 
 export function RoomAction({icon, label, active, expanded, testID, onPress,children}) {
   return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={label}
@@ -64,36 +64,30 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
 }
 
 export function RoomGiftSheet({visible, inRoom, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, luckTest, children}) {
-  const fullPage=inRoom&&Platform.OS==='android';
+  const nativeModal=inRoom&&Platform.OS==='android';
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(()=>{
-    if(!visible)return;
+    if(!visible||nativeModal)return;
     const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
       close.current();
       return true;
     });
     return ()=>subscription.remove();
-  },[visible]);
+  },[visible,nativeModal]);
   if(!visible)return null;
-  const panel=<GiftPanelBoundary translate={translate}>
-    <GiftPanel fullPage={fullPage} recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
-      recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop}
-      balance={balance} feedback={feedback} onClose={onClose} onSend={onSend} luckTest={luckTest} funding={funding}>{children}</GiftPanel>
-  </GiftPanelBoundary>;
-  const backButton=<TouchableOpacity accessibilityRole="button" accessibilityLabel={translate('إغلاق صندوق الهدايا والعودة')}
-    testID="room-gift-emergency-close" onPress={onClose} style={[s.modalClose,fullPage&&s.roomClose]}>
-    <Text style={s.modalCloseText}>{translate('رجوع')}  ✕</Text>
-  </TouchableOpacity>;
-  if(fullPage)return <View testID="room-gift-page" style={[s.overlay,s.roomPage]} accessibilityViewIsModal>
-    {backButton}
-    {panel}
-  </View>;
-  return <View style={s.overlay} accessibilityViewIsModal>
+  const sheet=<View testID="room-gift-sheet" style={s.overlay} accessibilityViewIsModal>
     <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={onClose}/>
-    {panel}
-    {backButton}
+    <GiftPanelBoundary translate={translate} onClose={onClose}>
+      <GiftPanel recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
+        recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop}
+        balance={balance} feedback={feedback} onClose={onClose} onSend={onSend} luckTest={luckTest} funding={funding}>{children}</GiftPanel>
+    </GiftPanelBoundary>
   </View>;
+  if(!nativeModal)return sheet;
+  return <Modal visible transparent hardwareAccelerated animationType="fade" onRequestClose={onClose}>
+    {sheet}
+  </Modal>;
 }
 
 class GiftPanelBoundary extends React.Component {
@@ -103,12 +97,15 @@ class GiftPanelBoundary extends React.Component {
   render(){
     if(!this.state.failed)return this.props.children;
     return <View style={s.sheet}>
-      <Text accessibilityRole="alert" style={s.title}>{this.props.translate('تعذّر فتح صندوق الهدايا. أغلقه وحاول مجددًا.')}</Text>
+      <View style={s.sheetHeading}>
+        <Text accessibilityRole="alert" style={[s.title,s.errorTitle]}>{this.props.translate('تعذّر فتح صندوق الهدايا. أغلقه وحاول مجددًا.')}</Text>
+        <RoomAction icon="×" label={this.props.translate('إغلاق')} onPress={this.props.onClose}/>
+      </View>
     </View>;
   }
 }
 
-function GiftPanel({fullPage, recipientPicker, gifts:baseGifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, luckTest, children}) {
+function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, luckTest, children}) {
   const {gifts,owner,refresh}=useGiftCatalog(baseGifts);
   const [editing,setEditing]=useState(false);
   const [category,setCategory]=useState(allLabel);
@@ -131,11 +128,11 @@ function GiftPanel({fullPage, recipientPicker, gifts:baseGifts, allLabel, transl
     setPending(true);
     try{await onSend(selected,quantity)}finally{sending.current=false;setPending(false)}
   }
-  if(editing&&owner)return <View style={[s.sheet,fullPage&&s.roomPanel]}>
+  if(editing&&owner)return <View style={s.sheet}>
     <OwnerGiftForm translate={translate} onCancel={()=>setEditing(false)}
       onCreated={()=>{refresh();setEditing(false);setCategory(allLabel);}}/>
   </View>;
-  return <View style={[s.sheet,fullPage&&s.roomPanel]}>
+  return <View style={s.sheet}>
     <View style={s.sheetHeading}>
       {!recipientPicker&&(recipientAvatar?.startsWith('data:image/jpeg;base64,')
         ?<Image accessibilityLabel={recipient} source={{uri:recipientAvatar}} style={{width:44,height:44,borderRadius:22}}/>
@@ -144,7 +141,7 @@ function GiftPanel({fullPage, recipientPicker, gifts:baseGifts, allLabel, transl
         <Text accessibilityRole="header" style={s.title}>{appText(copy.title)}</Text>
         <Text numberOfLines={1} style={s.sub}>{recipient}</Text>
       </View>
-      {!fullPage&&<RoomAction icon="×" label={appText(copy.close)} onPress={onClose}/>}
+      <RoomAction testID="room-gift-close" icon="×" label={appText(copy.close)} onPress={onClose}/>
     </View>
     {funding&&!luckSelected&&<DiamondFundingChoice {...funding} disabled={pending}/>}
     {owner&&<GiftCreateButton translate={translate} disabled={pending} onPress={()=>setEditing(true)}/>}
@@ -158,7 +155,7 @@ function GiftPanel({fullPage, recipientPicker, gifts:baseGifts, allLabel, transl
         <Text style={[s.sub,category===item&&s.activeGlyph]}>{translate(item)}</Text>
       </TouchableOpacity>)}
     </ScrollView>
-    <FlatList key={fullPage?'room-catalog':'gift-catalog'} testID="room-gift-grid" style={[s.catalog,fullPage&&s.roomCatalog]}
+    <FlatList testID="room-gift-grid" style={s.catalog}
       keyboardShouldPersistTaps="handled" numColumns={5} initialNumToRender={16} maxToRenderPerBatch={12}
       data={gifts.filter(gift=>category===allLabel||category===gift[4])} keyExtractor={gift=>gift[1]}
       columnWrapperStyle={s.gridRow} renderItem={({item:gift})=>
@@ -214,15 +211,8 @@ const s=StyleSheet.create({
   option:{width:'100%',minHeight:44,padding:8,borderRadius:0,backgroundColor:'transparent',justifyContent:"center",borderBottomWidth:1,borderBottomColor:theme.line,alignItems:'stretch',paddingHorizontal:4,paddingVertical:8},
   optionText:{color:theme.ink,fontSize:15,fontWeight:'600',textAlign:'auto'},
   overlay:{...StyleSheet.absoluteFillObject,zIndex:150,elevation:30,justifyContent:'flex-end',backgroundColor:theme.scrim},
-  roomPage:{backgroundColor:theme.paper,justifyContent:'flex-start'},
-  roomClose:{position:'relative',top:0,right:0,alignSelf:'flex-end',marginHorizontal:14,marginVertical:6},
-  roomPanel:{flex:1,maxHeight:undefined,borderWidth:0,paddingTop:8,minHeight:0},
-  roomCatalog:{flex:1,maxHeight:undefined,minHeight:0},
   gridRow:{justifyContent:'flex-start'},
-  modalClose:{position:'absolute',top:12,right:14,minHeight:46,minWidth:92,
-    paddingHorizontal:14,borderRadius:24,backgroundColor:'#260C49',borderWidth:1,borderColor:'#FFFFFF',
-    alignItems:'center',justifyContent:'center',zIndex:9999,elevation:30},
-  modalCloseText:{color:'#FFFFFF',fontSize:15,fontWeight:'900'},
+  errorTitle:{flex:1},
   sheet:{backgroundColor:'#fff',borderTopLeftRadius:26,borderTopRightRadius:26,padding:14,maxHeight:'72%',borderWidth:1,borderColor:theme.line},
   sheetHeading:{flexDirection:'row',alignItems:'center',gap:8,marginBottom:8},
   title:{fontSize:20,fontWeight:'800',color:theme.ink},
@@ -239,7 +229,7 @@ const s=StyleSheet.create({
   tabContent:{alignItems:'center',gap:6},
   tab:{backgroundColor:'transparent',paddingVertical:8,paddingHorizontal:11,borderRadius:0,borderBottomWidth:1,borderBottomColor:theme.line},
   catalog:{maxHeight:234,minHeight:80},
-  gift:{width:'24%',minHeight:83,marginBottom:5,backgroundColor:theme.canvas,borderWidth:1,borderColor:theme.line,borderRadius:12,padding:4,alignItems:'center'},
+  gift:{width:'20%',minHeight:83,marginBottom:5,backgroundColor:theme.canvas,borderWidth:1,borderColor:theme.line,borderRadius:12,padding:4,alignItems:'center'},
   check:{position:'absolute',top:2,right:5,color:theme.accent,fontSize:15,fontWeight:'900'},
   selectedGift:{borderColor:theme.accent,backgroundColor:theme.mint},
   giftIcon:{fontSize:23},

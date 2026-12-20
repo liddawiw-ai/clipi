@@ -1,4 +1,4 @@
-import {definitivelyInvalidAccount,recoverableAdmission,verifyWithRecovery} from './android-admission-retry.mjs';
+import {canRetryAdmission,definitivelyInvalidAccount,recoverableAdmission,verifyWithRecovery} from './android-admission-retry.mjs';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
 import {roomChatRows,roomGiftLabel} from './room-gift-presentation.mjs';
@@ -808,7 +808,7 @@ function RoomMedia(props){
   if(error)return <>{seats}<View style={mediaStyles.notice}><Text style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{error}</Text>
     <Small title={appText("إعادة الاتصال")} onPress={()=>{setError('');setAttempt(value=>value+1)}}/></View></>;
   return <>
-    {!props.hideVideo&&props.canPublish&&props.room.startup&&<BroadcastPreview startup={props.room.startup}/>}
+    {props.canPublish&&props.room.startup&&<BroadcastPreview startup={props.room.startup}/>}
     {runtime?<RoomFailureBoundary label={appText("الصوت والفيديو")} showDetails={PLAY_STORE_TEST}>
       <RoomMediaSession key={String(props.canPublish)+':'+String(props.mediaRevision)} {...props} runtime={runtime}/>
     </RoomFailureBoundary>:seats}
@@ -822,7 +822,7 @@ function scheduleAudioSession(action){
   audioSessionTasks=task.catch(()=>{});
   return task;
 }
-function RoomMediaSession({hideVideo,onGiftPacket,room,userId,canPublish,guestMedia,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,micFree,people,initialMedia,speakerMuted,onMediaControls,gameSeats,pkHost}){
+function RoomMediaSession({onGiftPacket,room,userId,canPublish,guestMedia,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,micFree,people,initialMedia,speakerMuted,onMediaControls,gameSeats,pkHost}){
   const {LiveKitRoom,voiceRoomOptions}=runtime;
   const [credentials,setCredentials]=useState(()=>initialMedia?.canPublish===canPublish?initialMedia:null);
   const firstToken=useRef(credentials);
@@ -886,11 +886,11 @@ function RoomMediaSession({hideVideo,onGiftPacket,room,userId,canPublish,guestMe
     onConnected={()=>{failures.current=0;}}
     onError={()=>setError(appText('تعذر الاتصال بالبث'))}
     onDisconnected={()=>setError(appText('انقطع اتصال البث'))}>
-    <ConnectedMedia hideVideo={hideVideo} audioIntent={audioIntent} onGiftPacket={onGiftPacket} gameSeats={gameSeats} onMediaControls={onMediaControls} runtime={runtime} room={room} guestMedia={guestMedia} canPublish={canPublish} audio={audio} blocked={blocked} guests={guests} people={people} lockedSlots={lockedSlots} allMicsLocked={allMicsLocked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted} pkHost={pkHost}/>
+    <ConnectedMedia audioIntent={audioIntent} onGiftPacket={onGiftPacket} gameSeats={gameSeats} onMediaControls={onMediaControls} runtime={runtime} room={room} guestMedia={guestMedia} canPublish={canPublish} audio={audio} blocked={blocked} guests={guests} people={people} lockedSlots={lockedSlots} allMicsLocked={allMicsLocked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted} pkHost={pkHost}/>
   </LiveKitRoom>;
 }
 
-function ConnectedMedia({hideVideo,audioIntent,onGiftPacket,onMediaControls,room,canPublish,guestMedia,audio,blocked,guests,runtime,onSeat,lockedSlots,allMicsLocked,micFree,people,speakerMuted,gameSeats,pkHost}){
+function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublish,guestMedia,audio,blocked,guests,runtime,onSeat,lockedSlots,allMicsLocked,micFree,people,speakerMuted,gameSeats,pkHost}){
   const {useDataChannel,useRoomContext,RoomEvent,VideoTrack,isTrackReference,useConnectionState,useLocalParticipant,useLocalParticipantPermissions,useParticipants,useTracks,ConnectionQuality,ConnectionState,Track}=runtime;
   useDataChannel('clipi.gift',onGiftPacket);
   const voiceRoom=useRoomContext();
@@ -1103,7 +1103,7 @@ function ConnectedMedia({hideVideo,audioIntent,onGiftPacket,onMediaControls,room
   },[onMediaControls,canControl,microphoneReady,isCameraEnabled,busy,cameraBusy,micLocked,cameraLocked]);
   const {RTCView}=loadRoomMediaRuntime();
   return <>
-    {!hideVideo&&cameraProbe&&<View pointerEvents="none" style={mediaStyles.cameraProbe}>
+    {cameraProbe&&<View pointerEvents="none" style={mediaStyles.cameraProbe}>
       <RTCView streamURL={cameraProbe.url} style={StyleSheet.absoluteFill}
         onDimensionsChange={({nativeEvent:{width,height}})=>{
           if(width>0&&height>0&&probeRef.current===cameraProbe)cameraProbe.resolve();
@@ -1111,8 +1111,8 @@ function ConnectedMedia({hideVideo,audioIntent,onGiftPacket,onMediaControls,room
     </View>}
     {!audio&&!showingHost&&state!==ConnectionState.Connected&&<Text accessibilityLiveRegion="polite"
       style={[mediaStyles.status,mediaStyles.videoStatus]}>{appText(state===ConnectionState.Reconnecting?'جارٍ إعادة الاتصال بالبث…':'جارٍ الاتصال بالبث…')}</Text>}
-    {!hideVideo&&!audio&&showingHost&&<VideoTrack trackRef={camera} style={StyleSheet.absoluteFillObject}/>}
-    {!hideVideo&&!audio&&!pkHost&&guestCamera&&<View pointerEvents="none" style={mediaStyles.guest}><VideoTrack trackRef={guestCamera} style={StyleSheet.absoluteFillObject}/></View>}
+    {!audio&&showingHost&&<VideoTrack trackRef={camera} style={StyleSheet.absoluteFillObject}/>}
+    {!audio&&!pkHost&&guestCamera&&<View pointerEvents="none" style={mediaStyles.guest}><VideoTrack trackRef={guestCamera} style={StyleSheet.absoluteFillObject}/></View>}
     {audio?<RoomMicrophones {...{room,people,participants,lockedSlots,allMicsLocked,micFree,onSeat,gameSeats}} micOn={microphoneReady} toggleMic={()=>toggle('microphone')}/>:
       state===ConnectionState.Connected&&(!room.startup||!busy)&&(pkHost
         ?!showingHost&&<PkCameraOff name={pkHost.name} avatar={hostBlocked?null:pkHost.avatar}/>
@@ -1196,7 +1196,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const [giftIssue,setGiftIssue]=useState('');
   const [giftOpen,setGiftOpen]=useState(false),[keyboardOn,setKeyboardOn]=useState(false);
   const giftsVisible=giftOpen&&!minimized;
-  const hideRoomVideo=Platform.OS==='android'&&giftsVisible;
   const roomRef=firestore().collection('rooms').doc(room.id);
   const [legacyChat,setLegacyChat]=useState([]);
   const [roomMusicOpen,setRoomMusicOpen]=useState(false);
@@ -1835,9 +1834,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {officialHelp&&<Image accessible={false} pointerEvents="none" source={helpCoverImage} resizeMode="contain" style={{position:'absolute',width:'72%',height:'45%',left:'14%',top:'33%'}}/>}
     {roomTheme&&!officialHelp&&<Image pointerEvents="none" resizeMode="cover" style={[StyleSheet.absoluteFillObject,{width:'100%',height:'100%'}]} source={{uri:MEDIA_ENDPOINT+'/themes/'+(['palace','aurora','dunes'].includes(roomTheme)?roomTheme+'.jpg':encodeURIComponent(room.id)+'/'+roomTheme)}}/>}
     {!audio&&<PkVideoStage split={pkSplit} height={pkVideoHeight}
-      primary={<RoomMedia hideVideo={hideRoomVideo} onGiftPacket={onGiftPacket} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} guestMedia={isHost?null:guestMedia??{mic:true,camera:self?.callMode!=='audio'}} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} mediaRevision={!!self?.muted} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted}
+      primary={<RoomMedia onGiftPacket={onGiftPacket} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} guestMedia={isHost?null:guestMedia??{mic:true,camera:self?.callMode!=='audio'}} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} mediaRevision={!!self?.muted} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted}
         pkHost={pkSplit?{name:displayHostName,avatar:hostPhoto}:null}/>}
-      opponent={pkSplit?<PkOpponent hideVideo={hideRoomVideo} key={pk.id} runtime={loadRoomMediaRuntime()} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted} onVisit={onVisitLive}/>:null}/>}
+      opponent={pkSplit?<PkOpponent key={pk.id} runtime={loadRoomMediaRuntime()} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted} onVisit={onVisitLive}/>:null}/>}
     <Modal visible={!!(report||messageMenu)&&!minimized} transparent animationType="fade"
       onRequestClose={()=>{setReport(null);setMessageMenu(null)}}>
       <View style={S.roomMenuOverlay}><View style={S.roomMenuPanel}>
@@ -2333,7 +2332,7 @@ export default function App(){
   const smsBirthDate=useRef(null);
   const pendingProfileSetup=useRef(null);
   const admittedUid=useRef(null);
-  const [admissionRetryUid,setAdmissionRetryUid]=useState(null);
+  const [admissionRecovery,setAdmissionRecovery]=useState(null);
   const admissionRetryBusy=useRef(false);
   const provisionalAdmission=useRef(null);
   async function admitMobile(account,birthDate){
@@ -2359,8 +2358,8 @@ export default function App(){
         })(),
         new Promise((_,reject)=>{
           timer=setTimeout(()=>{
-            request.abort();
             reject(Object.assign(Error('استغرق التحقق من الحساب وقتًا طويلًا. حاول مجددًا.'),{code:'ADMISSION_TIMEOUT'}));
+            request.abort();
           },12_000);
         }),
       ]);
@@ -2386,12 +2385,12 @@ export default function App(){
       if(!isCurrent())return false;
       if(confirmed){
         provisionalAdmission.current=null;
-        if(PLAY_STORE_TEST)void FileSystem.writeAsStringAsync(playAdmissionFile,
-          JSON.stringify({uid:account.uid,verifiedAt:Date.now()})).catch(()=>{});
-        return true;
+        if(PLAY_STORE_TEST)await FileSystem.writeAsStringAsync(playAdmissionFile,
+          JSON.stringify({uid:account.uid,verifiedAt:Date.now()})).catch(error=>console.warn('Could not save Play admission',error.code));
+        return isCurrent();
       }
       closeProvisionalAccount(account.uid);
-      setAdmissionRetryUid(account.uid);
+      setAdmissionRecovery({uid:account.uid,automatic:false});
       setAuthError(appText('أكمل التحقق من الحساب للمتابعة.'));
       return false;
     }catch(error){
@@ -2399,7 +2398,7 @@ export default function App(){
         if(definitivelyInvalidAccount(error)){
           closeProvisionalAccount(account.uid);
           pendingProfileSetup.current=null;
-          setAdmissionRetryUid(null);
+          setAdmissionRecovery(null);
           await auth().signOut().catch(()=>{});
           go('login');
         }else{
@@ -2414,7 +2413,7 @@ export default function App(){
               closeProvisionalAccount(account.uid);
             }
           }
-          setAdmissionRetryUid(account.uid);
+          setAdmissionRecovery({uid:account.uid,automatic:canRetryAdmission(error)});
         }
         setAuthError(uiError(error,'تعذّر الاتصال للتحقق من حسابك. حاول مجددًا.'));
       }
@@ -2430,7 +2429,7 @@ export default function App(){
   }
   function openAdmittedAccount(account){
     if(auth().currentUser?.uid!==account.uid)return;
-    setAdmissionRetryUid(null);
+    setAdmissionRecovery(null);
     setAuthError('');
     if(admittedUid.current===account.uid)return;
     admittedUid.current=account.uid;
@@ -2447,7 +2446,7 @@ export default function App(){
   }
   async function retryAdmission(){
     const account=auth().currentUser;
-    if(admissionRetryBusy.current||busy||!account||account.uid!==admissionRetryUid)return;
+    if(admissionRetryBusy.current||busy||!account||account.uid!==admissionRecovery?.uid)return;
     admissionRetryBusy.current=true;
     const showProgress=provisionalAdmission.current!==account.uid;
     if(showProgress)setBusy(true);
@@ -2460,13 +2459,13 @@ export default function App(){
   const onAdmissionResume=useRef(retryAdmission);
   onAdmissionResume.current=retryAdmission;
   useEffect(()=>{
-    if(!admissionRetryUid)return;
+    if(!admissionRecovery?.automatic)return;
     const sub=AppState.addEventListener('change',state=>{if(state==='active')void onAdmissionResume.current();});
     const interval=PLAY_STORE_TEST?setInterval(()=>{
       if(AppState.currentState==='active')void onAdmissionResume.current();
     },20_000):null;
     return ()=>{sub.remove();clearInterval(interval);};
-  },[admissionRetryUid]);
+  },[admissionRecovery?.uid,admissionRecovery?.automatic]);
   async function loadAccountProfile(account,isActive=()=>true){
     const doc=await firestore().collection('users').doc(account.uid).get();
     if(!isActive()||auth().currentUser?.uid!==account.uid)return false;
@@ -2676,7 +2675,7 @@ export default function App(){
         provisionalAdmission.current=null;
         if(admittedUid.current!==u?.uid){
           admittedUid.current=null;
-          setAdmissionRetryUid(null);
+          setAdmissionRecovery(null);
           setUser(null);
         }
         if(pendingProfileSetup.current?.uid!==u?.uid)pendingProfileSetup.current=null;
@@ -2704,7 +2703,7 @@ export default function App(){
           ()=>active&&!profileSetupRef.current&&admittedUid.current!==u.uid,true))return;
         if(!active||auth().currentUser?.uid!==u.uid)return;
       }
-      if(!u){setUser(null);setAdmissionRetryUid(null);}
+      if(!u){setUser(null);setAdmissionRecovery(null);}
       setDraftCover(null);setRooms([]);setActiveRoom(null);setBroadcastName('');setInviteAll(false);setInviteRoomId(null);setRoomProfileUid(null);
       if(u){
         // Account creation or SMS confirmation owns profile creation and navigation until it finishes.
@@ -3190,9 +3189,9 @@ export default function App(){
   function renderPage(){
     if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error}/>;
   if(registrationAge.form)return registrationAge.form;
-  if(admissionRetryUid&&!user)return <View testID="account-session-recovery" style={[S.page,{padding:24,justifyContent:'center'}]}>
+  if(admissionRecovery&&!user)return <View testID="account-session-recovery" style={[S.page,{padding:24,justifyContent:'center'}]}>
     <Text accessibilityRole="header" style={S.title}>{appText('استعادة جلسة الدخول')}</Text>
-    <Text accessibilityLiveRegion="polite" style={S.muted}>{authError||appText('جارٍ التحقق من حسابك…')}</Text>
+    <Text accessibilityLiveRegion="polite" style={S.muted}>{busy?appText('جارٍ التحقق من حسابك…'):authError||appText('جارٍ التحقق من جلسة الدخول المحفوظة…')}</Text>
     <Btn title={appText('إعادة محاولة الدخول')} disabled={busy} onPress={retryAdmission}/>
     <Small title={appText('تسجيل الخروج')} onPress={()=>{if(!busy)void logout();}}/>
   </View>;
