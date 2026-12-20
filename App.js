@@ -879,11 +879,11 @@ function RoomMediaSession({hideVideo,onGiftPacket,room,userId,canPublish,guestMe
     onConnected={()=>{failures.current=0;}}
     onError={()=>setError(appText('تعذر الاتصال بالبث'))}
     onDisconnected={()=>setError(appText('انقطع اتصال البث'))}>
-    <ConnectedMedia audioIntent={audioIntent} onGiftPacket={onGiftPacket} gameSeats={gameSeats} onMediaControls={onMediaControls} runtime={runtime} room={room} guestMedia={guestMedia} canPublish={canPublish} audio={audio} blocked={blocked} guests={guests} people={people} lockedSlots={lockedSlots} allMicsLocked={allMicsLocked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted} pkHost={pkHost}/>
+    <ConnectedMedia hideVideo={hideVideo} audioIntent={audioIntent} onGiftPacket={onGiftPacket} gameSeats={gameSeats} onMediaControls={onMediaControls} runtime={runtime} room={room} guestMedia={guestMedia} canPublish={canPublish} audio={audio} blocked={blocked} guests={guests} people={people} lockedSlots={lockedSlots} allMicsLocked={allMicsLocked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted} pkHost={pkHost}/>
   </LiveKitRoom>;
 }
 
-function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublish,guestMedia,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,micFree,people,speakerMuted,gameSeats,pkHost}){
+function ConnectedMedia({hideVideo,audioIntent,onGiftPacket,onMediaControls,room,canPublish,guestMedia,audio,blocked,guests,runtime,onSeat,lockedSlots,allMicsLocked,micFree,people,speakerMuted,gameSeats,pkHost}){
   const {useDataChannel,useRoomContext,RoomEvent,VideoTrack,isTrackReference,useConnectionState,useLocalParticipant,useLocalParticipantPermissions,useParticipants,useTracks,ConnectionQuality,ConnectionState,Track}=runtime;
   useDataChannel('clipi.gift',onGiftPacket);
   const voiceRoom=useRoomContext();
@@ -1402,7 +1402,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   function selectGiftRecipient(uid){
     if(giftSending.current)return;
     setGiftIssue('');
-    setGiftNotice('');
     setGiftTarget(uid&&(uid!==userId||allowSelfGift)?uid:null);
   }
   function openGifts(uid){
@@ -2674,7 +2673,7 @@ export default function App(){
         setInitialShort(null);setShortAuthor(null);setMessagePeer(null);setReportComment(null);
         searchMemory.current={};
         leaveOpeningRoom();
-        closeUpload();setLoginLanguages(false);
+        closeUpload();
         selectedEmoji.current=null;setAvatar('👤');setNameStyle(defaultNameStyle);nameStyleChanged.current=false;
         setBalance({welcome:WELCOME,purchased:0,owner:0});
         setOwnerDemo(false);setOwnerGranted(false);

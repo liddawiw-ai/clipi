@@ -11,7 +11,7 @@ jobs:
     params:
       platform: android
       channel: production
-      message: "Android 73: dedicated live gifts screen and automatic session recovery"
+      message: "Android 73: fix runtime errors in live media, gifts, and session restore"
       upload_sentry_sourcemaps: false
     hooks:
       before_update:

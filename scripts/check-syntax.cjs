@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const parser = require('@babel/parser');
+const traverse = require('@babel/traverse').default;
 
 function checkJavaScript(filename, options = {}) {
   const source = fs.readFileSync(filename, 'utf8');
@@ -17,6 +18,23 @@ function checkJavaScript(filename, options = {}) {
   return ast;
 }
 const app = checkJavaScript('App.js', {jsx: true});
+const appGlobals = new Set([
+  'AbortController', 'Array', 'Boolean', 'Date', 'Error', 'Infinity', 'Intl', 'JSON',
+  'Map', 'Math', 'Number', 'Object', 'Promise', 'RegExp', 'Set', 'String', 'Symbol',
+  'TypeError', 'Uint32Array', 'URL', 'URLSearchParams', '__DEV__', 'clearInterval',
+  'clearTimeout', 'cancelAnimationFrame', 'console', 'decodeURIComponent',
+  'encodeURIComponent', 'fetch', 'navigator', 'performance', 'process',
+  'requestAnimationFrame', 'require', 'setInterval', 'setTimeout', 'undefined',
+]);
+const undefinedAppReferences = new Set();
+traverse(app, {
+  ReferencedIdentifier(path) {
+    const {name, loc} = path.node;
+    if (!path.scope.hasBinding(name, true) && !appGlobals.has(name))
+      undefinedAppReferences.add(name + ' at App.js:' + loc.start.line);
+  },
+});
+assert.deepEqual([...undefinedAppReferences], [], 'Undefined runtime references in App.js');
 checkJavaScript("storeBilling.js");
 checkJavaScript("DiamondShop.js",{jsx:true});
 checkJavaScript('RechargeAgents.js',{jsx:true});
