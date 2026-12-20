@@ -7,6 +7,7 @@ jobs:
     env:
       EAS_BUILD_PROFILE: playAuth74
     steps:
+      - uses: eas/checkout
       - name: Verify the Android 74 test configuration
         run: |
           node <<'JS'
