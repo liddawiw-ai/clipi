@@ -1590,6 +1590,8 @@ export const english = {
   "تعذّر الاتصال بالخدمة (": "Could not reach the service (",
   "تعذّر الاتصال بالطاولات. اللعب على نفس الجهاز متاح.": "Could not connect to online tables. Local play is available.",
   "تعذّر التحقق من الحساب": "Could not verify account",
+  "تعذّر استعادة جلسة الدخول على هذا الجهاز. سجّل دخولك بالبريد وكلمة السر.": "Your sign-in session could not be restored on this device. Sign in with your email and password.",
+  "تعذّر الاتصال للتحقق من حسابك. حاول مجددًا.": "We could not connect to verify your account. Try again.",
   "تعذّر التحقق من تسجيل الدخول حاليًا. حاول مجددًا.": "Could not verify sign-in. Try again.",
   "تعذّر التحقق من حساب Pi": "Could not verify Pi account",
   "تعذّر التحقق من رابط PI": "Could not verify Pi link",
