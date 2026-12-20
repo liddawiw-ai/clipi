@@ -36,11 +36,11 @@ export default function ClipiGames({userName,onBack}){
       {games.map(item=><article className="clipi-game-card" key={item.id}>
         <div className="clipi-game-art">
           <img src={item.image} alt="" loading="lazy" decoding="async"/>
-          {item.recommended&&<span className="clipi-game-recommended">⭐ موصى به</span>}
         </div>
         <div className="clipi-game-content">
           <p className="clipi-games-eyebrow">{item.englishName}</p>
           <h2>{item.name}</h2>
+          {item.recommended&&<span className="clipi-game-recommended">⭐ موصى به</span>}
           <p>{item.description}</p>
           <button type="button" className="clipi-game-start" onClick={()=>setSelected(item.id)}>ابدأ اللعب</button>
         </div>
