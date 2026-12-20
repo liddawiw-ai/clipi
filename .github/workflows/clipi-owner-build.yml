@@ -117,7 +117,7 @@ jobs:
 
   android-shop-verification:
     if: inputs.target == 'play' && inputs.request_id == 'android-shop-native-verification' && github.ref == 'refs/heads/release/owner-android-shop-paid-ownership'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
       CI: '1'
@@ -139,7 +139,16 @@ jobs:
       - run: npm run test:ci
       - run: node scripts/build-android-filters.mjs
       - run: npx expo prebuild --platform android --no-install
-      - run: ./gradlew --no-daemon :app:bundleRelease -PreactNativeArchitectures=arm64-v8a
+      - name: Use the runner's installed Android NDK 27
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk_version="$(basename "$ANDROID_NDK_HOME")"
+          [[ "$ndk_version" =~ ^27\.[0-9]+\.[0-9]+$ ]]
+          test -f "$ANDROID_NDK_HOME/source.properties"
+          sed -i "/^apply plugin: \"expo-root-project\"/i ext.ndkVersion = '$ndk_version'" android/build.gradle
+          echo "CLIPI_VERIFY_NDK=$ndk_version" >> "$GITHUB_ENV"
+      - run: ./gradlew --no-daemon :app:bundleRelease -PreactNativeArchitectures=arm64-v8a -PndkVersion="$CLIPI_VERIFY_NDK"
         working-directory: android
       - name: Upload verification bundle
         uses: actions/upload-artifact@v4
