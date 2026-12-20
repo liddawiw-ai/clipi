@@ -1,0 +1,13 @@
+name: Update Clipi Android 68 recorded entrances
+on:
+  workflow_dispatch: {}
+jobs:
+  publish_android:
+    name: Restore the entrance effects shortcut in the Android 68 account menu
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+    params:
+      platform: android
+      channel: production

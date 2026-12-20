@@ -1,0 +1,127 @@
+import {enforceAccountSuspension} from './account-suspension';
+import {communityPath} from './community-path.mjs';
+import {uiError,ui as appText} from './interface-language.mjs';
+import {equippedEntrance,incomingEntries} from './entranceStyles.mjs';
+import {useState,useRef,useEffect} from 'react';
+import {AppState} from 'react-native';
+import auth from '@react-native-firebase/auth';
+import {randomUUID} from 'expo-crypto';
+
+export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,initialGame,minimized,trialGifts=false,fastVideoJoin=false){
+  const [session]=useState(()=>randomUUID());
+  const [state,setState]=useState(null),[error,setError]=useState(''),[pinRequired,setPinRequired]=useState(false);
+  const current=useRef({onEntry,onExit,username,equipped,avatar});
+  current.current={onEntry,onExit,username,equipped,avatar};
+  const known=useRef(null),sequence=useRef(0),lastApplied=useRef(0),alive=useRef(true);
+  const endedPkIds=useRef(new Set());
+  const [supportBalance,setSupportBalance]=useState(null);
+  const [paidSupportBalance,setPaidSupportBalance]=useState(null);
+  const lastBalanceResponse=useRef(0),lastPaidResponse=useRef(0),tableRevision=useRef(0);
+  tableRevision.current=state?.audioTable?.rev??0;
+  async function act(op,extra={}){
+    const index=++sequence.current;
+    const user=auth().currentUser;
+    const token=await user?.getIdToken();
+    const gift=op==='paidGift'||op==='phoneTrialGift';
+    const controller=gift||op==='luckGiftTest'?new AbortController():null;
+    const timer=controller&&setTimeout(()=>controller.abort(),15000);
+    let response,data;
+    try{
+      response=await fetch('https://clipi-mainnet.liddawiw.workers.dev'+communityPath('/room-control',{op}),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,roomId,session,trialGifts,dualGifts:trialGifts,quickGifts:trialGifts,...extra}),signal:controller?.signal});
+      data=await response.json();
+    }finally{if(timer)clearTimeout(timer)}
+    if(!response.ok){
+      enforceAccountSuspension(data,user);
+      if(alive.current){
+        if(data.pinRequired)setPinRequired(true);
+        if(op==='poll'&&[403,404].includes(response.status)){current.current.onExit(appText(data.error));return}
+      }
+      throw Object.assign(Error(appText(data.error)||appText('تعذّر الاتصال بالغرفة')),{status:response.status});
+    }
+    if(op==='luckGiftTest'){
+      if(alive.current&&data.luckTest&&index>lastApplied.current){
+        lastApplied.current=index;
+        setState(previous=>previous&&{...previous,luckTest:data.luckTest});
+      }
+      return data.receipt;
+    }
+    const diamonds=trialGifts&&data.trialGifts!==true&&data.receipt?.trial!==true?null:data.senderDiamonds??data.supportBalance;
+    if(alive.current&&index>lastBalanceResponse.current&&Number.isSafeInteger(diamonds)){
+      lastBalanceResponse.current=index;
+      setSupportBalance(diamonds);
+    }
+    const paid=op==='paidGift'?data.senderDiamonds:data.paidSupportBalance;
+    if(alive.current&&trialGifts&&index>lastPaidResponse.current&&Number.isSafeInteger(paid)){
+      lastPaidResponse.current=index;
+      setPaidSupportBalance(paid);
+    }
+    if(['giftRecipient','hostCard','roomAdmins','setRoomAdmin','inviteChoices','inviteFriends','inviteAtStart'].includes(op))return data;
+    if(gift)return data.receipt;
+    if(op==='ludoSync'||(op==='audioMove'&&extra.tableOnly&&data.audioTable&&!data.people)){
+      if(alive.current&&data.audioTable)setState(previous=>
+        previous&&data.audioTable.rev>(previous.audioTable?.rev??0)?{...previous,audioTable:data.audioTable}:previous);
+      return data;
+    }
+    if(alive.current&&op==='pkEnd'&&extra.id){
+      endedPkIds.current.add(extra.id);
+      setState(previous=>previous?.pk?.id===extra.id?{...previous,pk:null}:previous);
+    }
+    if(!alive.current||!data.people||index<lastApplied.current)return data;
+    lastApplied.current=index;
+    const {known:next,arrivals}=incomingEntries(known.current,data.people,auth().currentUser?.uid);
+    if(!data.bootstrap)known.current=next;
+    if(data.pk?.state==='finished')endedPkIds.current.add(data.pk.id);
+    const snapshot=endedPkIds.current.has(data.pk?.id)?{...data,pk:null}:data;
+    setState(previous=>(previous?.audioTable?.rev??0)>(data.audioTable?.rev??0)
+      ?{...snapshot,audioTable:previous.audioTable}:snapshot);
+    setError('');setPinRequired(false);
+    if(arrivals.length)current.current.onEntry(arrivals);
+    return data;
+  }
+  const [joining,setJoining]=useState(false);
+  const joinLock=useRef(false);
+  async function join(pin){
+    if(joinLock.current)return;
+    joinLock.current=true;
+    setJoining(true);
+    try{
+      await act('join',{pin,initialGame,fastVideoJoin,avatar:current.current.avatar,name:current.current.username,frame:!!current.current.equipped.frame,ride:equippedEntrance(current.current.equipped)});
+    }catch(error){if(alive.current)setError(uiError(error))}
+    finally{joinLock.current=false;if(alive.current)setJoining(false)}
+  }
+  useEffect(()=>{
+    alive.current=true;
+    void join();
+    return ()=>{alive.current=false;void act('leave').catch(()=>{})};
+  },[roomId]);
+  const joined=!!state;
+  const waitingForVideoGuest=fastVideoJoin&&!!state?.people?.find(person=>person.uid===auth().currentUser?.uid)?.waiting;
+  useEffect(()=>{
+    if(!joined)return;
+    let stopped=false,timer;
+    async function poll(){
+      try{await act('poll',waitingForVideoGuest?{waitingForVideoGuest:true}:undefined)}catch(e){if(!stopped)setError(uiError(e))}
+      if(!stopped)timer=setTimeout(poll,waitingForVideoGuest?1500:3500);
+    }
+    if(state.bootstrap)void poll();
+    else timer=setTimeout(poll,waitingForVideoGuest?1500:3500);
+    return()=>{stopped=true;clearTimeout(timer)};
+  },[roomId,joined,waitingForVideoGuest]);
+  const table=state?.audioTable;
+  const playingLudo=!minimized&&table?.kind==='ludo'&&table.game?.winner===null
+    &&table.players.includes(auth().currentUser?.uid);
+  useEffect(()=>{
+    if(!playingLudo)return;
+    let stopped=false,timer;
+    async function sync(){
+      if(AppState.currentState==='active'){
+        try{await act('ludoSync',{rev:tableRevision.current});}
+        catch(error){if([400,403,404].includes(error.status))return;}
+      }
+      if(!stopped)timer=setTimeout(sync,750);
+    }
+    timer=setTimeout(sync,750);
+    return ()=>{stopped=true;clearTimeout(timer);};
+  },[roomId,playingLudo]);
+  return {state,supportBalance,paidSupportBalance,error,pinRequired,joining,join,act,session};
+}

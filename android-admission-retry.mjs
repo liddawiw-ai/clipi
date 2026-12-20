@@ -1,0 +1,24 @@
+const transientCodes=new Set(['ADMISSION_TIMEOUT','auth/network-request-failed','auth/internal-error','auth/too-many-requests']);
+const invalidCodes=new Set(['auth/user-disabled','auth/user-not-found']);
+export const definitivelyInvalidAccount=error=>invalidCodes.has(error?.code)||error?.code==='ACCOUNT_SUSPENDED';
+
+export function canRetryAdmission(error){
+  if(definitivelyInvalidAccount(error))return false;
+  return transientCodes.has(error?.code)||[401,408,425,429].includes(error?.status)||error?.status>=500||
+    error?.name==='TypeError'||error?.name==='AbortError'||error?.code==='auth/user-token-expired'||error?.code==='auth/invalid-user-token';
+}
+
+export async function verifyWithRecovery(verify,isCurrent,{wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+  for(const delay of [0,1100,2600]){
+    if(delay)await wait(delay);
+    if(!isCurrent())return false;
+    try{
+      await verify();
+      return isCurrent();
+    }catch(error){
+      if(!isCurrent())return false;
+      if(delay===2600||!canRetryAdmission(error))throw error;
+    }
+  }
+  return false;
+}

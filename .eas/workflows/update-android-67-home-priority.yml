@@ -1,0 +1,13 @@
+name: Update Clipi Android 67 home priority
+on:
+  workflow_dispatch: {}
+jobs:
+  publish_android:
+    name: Prioritize home and start room discovery on demand on Android 67
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+    params:
+      platform: android
+      channel: production

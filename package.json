@@ -1,18 +1,84 @@
 {
   "name": "clipi",
-  "version": "1.0.0",
-  "main": "App.js",
+  "version": "1.1.0",
+  "private": true,
+  "main": "node_modules/expo/AppEntry.js",
+  "expo": {
+    "autolinking": {
+      "apple": {
+        "exclude": [
+          "expo-updates"
+        ]
+      }
+    }
+  },
   "scripts": {
+    "eas-build-post-install": "if [ \"$EAS_BUILD_PLATFORM\" = android ]; then node scripts/check-android-facebook.cjs generated && node scripts/build-android-filters.mjs; fi",
+    "eas-build-on-success": "node scripts/check-android-facebook.cjs archive",
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
-    "web": "expo start --web"
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "check": "expo install --check",
+    "test:release": "node scripts/check-release.cjs",
+    "test:syntax": "node scripts/check-syntax.cjs",
+    "test:ci": "npm run test:syntax && npm run test:release && npm run test:wallet && node --test tests/short-playback.test.mjs tests/room-chat-layout.test.mjs tests/android-admission-retry.test.mjs",
+    "test:wallet": "node --test tests/wallet-safety.test.cjs tests/cash-payout.test.cjs tests/wallet-device.test.cjs",
+    "test:firestore": "node --test tests/firestore.rules.test.cjs",
+    "test:firestore:emulator": "npx --yes firebase-tools@14.2.1 emulators:exec --project demo-clipi-rules --only firestore \"npm run test:firestore\""
   },
   "dependencies": {
+    "@config-plugins/react-native-webrtc": "12.0.0",
+    "@livekit/react-native": "2.9.5",
+    "@livekit/react-native-expo-plugin": "1.0.1",
+    "@livekit/react-native-webrtc": "137.0.2",
+    "@mediabunny/aac-encoder": "1.66.4",
+    "@react-native-firebase/app": "^22.1.0",
+    "@react-native-firebase/app-check": "^22.4.0",
+    "@react-native-firebase/auth": "^22.1.0",
+    "@react-native-firebase/firestore": "^22.1.0",
+    "@react-native-firebase/functions": "^22.1.0",
+    "@react-native-google-signin/google-signin": "^14.0.2",
     "expo": "~53.0.0",
-    "expo-status-bar": "~2.0.0",
-    "react": "18.3.1",
-    "react-native": "0.79.2"
+    "expo-asset": "11.1.7",
+    "expo-audio": "0.4.9",
+    "expo-build-properties": "~0.14.8",
+    "expo-camera": "~16.1.5",
+    "expo-constants": "17.1.8",
+    "expo-crypto": "~14.1.5",
+    "expo-dev-client": "~5.2.0",
+    "expo-document-picker": "~13.1.6",
+    "expo-file-system": "~18.1.11",
+    "expo-image": "~2.4.1",
+    "expo-image-manipulator": "~13.1.7",
+    "expo-image-picker": "^16.1.4",
+    "expo-keep-awake": "~14.1.4",
+    "expo-local-authentication": "~16.0.5",
+    "expo-notifications": "^0.31.5",
+    "expo-status-bar": "~2.2.3",
+    "expo-updates": "~0.28.18",
+    "expo-video": "~2.2.2",
+    "h264-mp4-encoder": "1.0.12",
+    "livekit-client": "~2.15.4",
+    "mediabunny": "1.66.4",
+    "react": "19.0.0",
+    "react-native": "0.79.2",
+    "react-native-fbsdk-next": "^13.4.1",
+    "react-native-google-mobile-ads": "15.8.3",
+    "react-native-purchases": "9.6.2",
+    "react-native-safe-area-context": "~5.4.0"
   },
-  "private": true
+  "devDependencies": {
+    "@babel/parser": "^7.26.10",
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "@mediapipe/tasks-vision": "0.10.32",
+    "esbuild": "0.25.12",
+    "firebase": "^11.6.0",
+    "react-dom": "19.0.0"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.13.6",
+    "cross-spawn": "7.1.1",
+    "postcss": "8.5.23",
+    "websocket-driver": "0.8.3"
+  }
 }

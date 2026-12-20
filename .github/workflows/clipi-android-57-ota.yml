@@ -1,0 +1,43 @@
+name: Clipi APK 57 wheel update
+on:
+  push:
+    branches:
+      - work/android-57-wheel-ota
+    paths:
+      - .github/workflows/clipi-android-57-ota.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish-preview:
+    if: github.ref == 'refs/heads/work/android-57-wheel-ota'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLIPI_DISTRIBUTION: internal
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_PUBLIC_FACEBOOK_APP_ID: "1141915368807928"
+      EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN: ${{ secrets.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN || vars.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check OTA credentials and APK compatibility
+        run: |
+          node -e '
+          if (!process.env.EXPO_TOKEN) throw Error("No EXPO_TOKEN is configured for GitHub Actions");
+          const {expo} = require("./app.config.js");
+          if (!expo.extra.facebookConfigured) throw Error("Missing configuration for existing Facebook sign-in");
+          if (expo.updates.requestHeaders["expo-channel-name"] !== "preview" ||
+              expo.android.runtimeVersion.policy !== "nativeVersion" ||
+              expo.version !== "1.1.0" || expo.android.versionCode !== 57 ||
+              !expo.extra.internalAndroidApk) throw Error("The bundle does not target the installed APK 57");
+          '
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:ci && node --test tests/greedy-room-rules.test.mjs
+      - name: Publish Android JavaScript and assets to preview
+        run: npx --yes eas-cli@27.11.0 update --channel preview --platform android --non-interactive --message "APK 57 food wheel tap, pointer and stand fixes"

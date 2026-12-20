@@ -1,0 +1,68 @@
+name: Clipi source guard checks
+on:
+  push:
+    branches:
+      - feature/clipi-integrated-cloud-rooms
+      - feature/clipi-step-by-step-release
+      - feature/clipi-stage7-build-fix
+      - release/clipi-mvp-beta
+      - "release/android-*"
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install JavaScript dependencies (no native scripts)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Validate JSX, Expo config and release guards
+        run: npm run test:ci
+      - name: Verify Android release profiles
+        env:
+          EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN: 'fixture-android-facebook-client-token'
+        run: |
+          EAS_BUILD_PROFILE=production npm run test:release
+          EAS_BUILD_PROFILE=walletDirect62 npm run test:release
+          EAS_BUILD_PROFILE=facebookDirect63 npm run test:release
+      - name: Check generated Android Facebook settings
+        env:
+          EAS_BUILD_PLATFORM: android
+          EAS_BUILD_PROFILE: facebookDirect63
+          CLIPI_DISTRIBUTION: internal
+          EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN: 'fixture-android-facebook-client-token'
+          EXPO_NO_GIT_STATUS: 1
+        run: |
+          npx expo prebuild --platform android --no-install
+          node scripts/check-android-facebook.cjs generated
+  firestore-rules-emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Java 21 for Firestore emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install JS testing dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Test rules in isolated Firebase emulator
+        run: npm run test:firestore:emulator

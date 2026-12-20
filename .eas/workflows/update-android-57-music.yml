@@ -1,0 +1,14 @@
+name: Update Clipi APK 57 live music
+on:
+  workflow_dispatch: {}
+jobs:
+  publish_android:
+    name: Publish Android preview update
+    type: update
+    environment: preview
+    env:
+      CLIPI_DISTRIBUTION: internal
+      CLIPI_APK_57_OTA: "1"
+    params:
+      platform: android
+      channel: preview

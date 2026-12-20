@@ -1,0 +1,10 @@
+name: Build Clipi Android 68 for closed testing
+on:
+  workflow_dispatch: {}
+jobs:
+  build_android:
+    name: Build Android 68 without the advertising ID permission
+    type: build
+    params:
+      platform: android
+      profile: production
