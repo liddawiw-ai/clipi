@@ -29,12 +29,49 @@ export async function verifyWithRecovery(verify,isCurrent,{wait=ms=>new Promise(
   return false;
 }
 
-export async function restoreSavedGoogleAccount(record,{canStart,getGoogleAccount,signIn,rejectAccount}){
-  if(typeof record?.uid!=='string'||!record.uid||typeof record.googleUid!=='string'||!record.googleUid||!canStart())return false;
-  const google=await getGoogleAccount();
-  if(google?.user?.id!==record.googleUid||!google.idToken||!canStart())return false;
-  const account=await signIn(google.idToken);
-  if(account.uid===record.uid)return true;
-  await rejectAccount(account);
-  return false;
+export function observePlayAuthSession(firebase,{
+  readSavedAdmission,onAccount,onMissingSession,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),
+}){
+  let active=true;
+  let announced=false;
+  let lastUid;
+  let checkingEmptySession=false;
+
+  function publish(user){
+    if(!active||(announced&&lastUid===user?.uid))return;
+    announced=true;
+    lastUid=user?.uid;
+    onAccount(user);
+  }
+
+  function reconcile(){
+    if(!active)return;
+    if(firebase.currentUser||announced){
+      publish(firebase.currentUser);
+      return;
+    }
+    if(checkingEmptySession)return;
+    checkingEmptySession=true;
+    void (async()=>{
+      const admission=await readSavedAdmission();
+      if(!active||announced)return;
+      if(admission?.uid)await wait(2500);
+      if(!active||announced)return;
+      const user=firebase.currentUser;
+      if(!user&&admission?.uid)onMissingSession();
+      publish(user);
+    })();
+  }
+
+  const stopAuth=firebase.onAuthStateChanged(reconcile);
+  let stopToken;
+  try{stopToken=firebase.onIdTokenChanged(reconcile);}
+  catch(error){stopAuth();throw error;}
+  if(firebase.currentUser)reconcile();
+
+  return ()=>{
+    active=false;
+    stopAuth();
+    stopToken();
+  };
 }

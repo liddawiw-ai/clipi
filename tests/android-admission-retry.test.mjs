@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {definitivelyInvalidAccount,recoverableAdmission,restoreSavedGoogleAccount,verifyWithRecovery} from '../android-admission-retry.mjs';
+import {definitivelyInvalidAccount,observePlayAuthSession,recoverableAdmission,verifyWithRecovery} from '../android-admission-retry.mjs';
 
 test('a rejected request and a connectivity failure retry with the same session',async()=>{
   let attempts=0;
@@ -45,30 +45,60 @@ test('an offline restore requires a recent admission for the same Firebase accou
   }
 });
 
-test('cold launch silently restores only the saved Google and Firebase identities',async()=>{
-  const record={uid:'firebase-user',googleUid:'google-user'};
-  let exchanged=0,rejected=null;
-  const options={
-    canStart:()=>true,
-    getGoogleAccount:async()=>({user:{id:'google-user'},idToken:'test-token'}),
-    signIn:async token=>{assert.equal(token,'test-token');exchanged++;return {uid:'firebase-user'};},
-    rejectAccount:async account=>{rejected=account.uid;},
+function simulateFirebase(){
+  const authListeners=new Set(),tokenListeners=new Set();
+  const firebase={
+    currentUser:null,
+    onAuthStateChanged(listener){authListeners.add(listener);return ()=>authListeners.delete(listener);},
+    onIdTokenChanged(listener){tokenListeners.add(listener);return ()=>tokenListeners.delete(listener);},
   };
-  assert.equal(await restoreSavedGoogleAccount(record,options),true);
-  assert.equal(await restoreSavedGoogleAccount({uid:record.uid},options),false);
-  assert.equal(await restoreSavedGoogleAccount(record,{...options,getGoogleAccount:async()=>null}),false);
-  assert.equal(await restoreSavedGoogleAccount(record,{...options,getGoogleAccount:async()=>({user:{id:'other-google'},idToken:'test-token'})}),false);
-  assert.equal(exchanged,1);
-  assert.equal(await restoreSavedGoogleAccount(record,{...options,signIn:async()=>({uid:'other-firebase'})}),false);
-  assert.equal(rejected,'other-firebase');
+  return {
+    firebase,
+    authChanged(user){firebase.currentUser=user;for(const listener of authListeners)listener(user);},
+    tokenChanged(user){firebase.currentUser=user;for(const listener of tokenListeners)listener(user);},
+    listenerCount:()=>authListeners.size+tokenListeners.size,
+  };
+}
+
+test('a saved email session arriving through the token listener opens once without showing login',async()=>{
+  const {firebase,authChanged,tokenChanged,listenerCount}=simulateFirebase();
+  const account={uid:'saved-email-account'};
+  const states=[];
+  let endStartupWait;
+  const stop=observePlayAuthSession(firebase,{
+    readSavedAdmission:async()=>({uid:account.uid}),
+    wait:()=>new Promise(resolve=>{endStartupWait=resolve;}),
+    onMissingSession:()=>assert.fail('The native email session is available'),
+    onAccount:user=>states.push(user),
+  });
+  authChanged(null);
+  await new Promise(setImmediate);
+  assert.deepEqual(states,[]);
+  tokenChanged(account);
+  authChanged(account);
+  endStartupWait();
+  await new Promise(setImmediate);
+  assert.deepEqual(states,[account]);
+  authChanged(null);
+  assert.deepEqual(states,[account,null]);
+  stop();
+  assert.equal(listenerCount(),0);
 });
 
-test('silent recovery stops when Firebase has already restored a session',async()=>{
-  let canStart=true;
-  const result=await restoreSavedGoogleAccount({uid:'firebase-user',googleUid:'google-user'},{
-    canStart:()=>canStart,
-    getGoogleAccount:async()=>{canStart=false;return {user:{id:'google-user'},idToken:'test-token'};},
-    signIn:async()=>assert.fail('An existing Firebase account must not be replaced'),
+test('a saved verification record cannot open the app without a real Firebase session',async()=>{
+  const {firebase,authChanged,tokenChanged}=simulateFirebase();
+  const states=[];
+  let missing=0;
+  const stop=observePlayAuthSession(firebase,{
+    readSavedAdmission:async()=>({uid:'previous-account'}),
+    wait:async()=>{},
+    onMissingSession:()=>missing++,
+    onAccount:user=>states.push(user),
   });
-  assert.equal(result,false);
+  authChanged(null);
+  tokenChanged(null);
+  await new Promise(setImmediate);
+  assert.deepEqual(states,[null]);
+  assert.equal(missing,1);
+  stop();
 });
