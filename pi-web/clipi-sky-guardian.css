@@ -1,0 +1,43 @@
+.clipi-sky-game,.clipi-sky-game *{box-sizing:border-box}
+.clipi-sky-game{position:relative;isolation:isolate;display:flex;width:100%;height:100%;min-height:100dvh;overflow:hidden;background:#17142f;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;touch-action:none}
+.clipi-sky-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.clipi-sky-hud{position:absolute;z-index:2;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));display:flex;align-items:center;justify-content:space-between;gap:6px;pointer-events:none}
+.clipi-sky-hud>*{pointer-events:auto}
+.clipi-sky-icon,.clipi-sky-exit{display:grid;place-items:center;flex:none;min-width:38px;min-height:38px;padding:0 9px;border:1px solid #f3db9b65;border-radius:13px;background:#1a1639b8;color:#ffe7a7;font:700 16px system-ui,sans-serif;backdrop-filter:blur(8px)}
+.clipi-sky-exit{font-size:12px}
+.clipi-sky-icon:disabled{opacity:.55}
+.clipi-sky-score{display:flex;flex-direction:column;align-items:center;min-width:82px;padding:5px 9px;border:1px solid #ffffff24;border-radius:13px;background:#19162fc4;line-height:1.2}
+.clipi-sky-score span{color:#e5d6b7;font-size:10px}
+.clipi-sky-score strong{color:#ffe49b;font-size:17px}
+.clipi-sky-hearts{flex:1;min-width:40px;color:#ff879d;text-align:center;font-size:clamp(15px,4vw,21px);letter-spacing:1px;text-shadow:0 0 12px #f25f83a0;white-space:nowrap}
+.clipi-sky-hearts span{color:#fff7d1}
+.clipi-sky-stats{position:absolute;z-index:2;top:calc(max(8px,env(safe-area-inset-top)) + 53px);left:50%;display:flex;align-items:center;gap:10px;transform:translateX(-50%);padding:5px 11px;border:1px solid #ffffff25;border-radius:999px;background:#211a3bc9;color:#f5e6bd;font-size:11px;white-space:nowrap;backdrop-filter:blur(8px)}
+.clipi-sky-stats b{color:#ffd874}
+.clipi-sky-boss-health{position:absolute;z-index:2;top:calc(max(8px,env(safe-area-inset-top)) + 85px);left:17%;right:17%;display:grid;gap:4px;text-align:center;color:#fff0c4;font-size:11px;text-shadow:0 1px 3px #000}
+.clipi-sky-boss-health>div{height:9px;overflow:hidden;border:1px solid #ffe7b0;border-radius:999px;background:#26172f}
+.clipi-sky-boss-health i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#f390a4,#f1c96e);transition:width .12s linear}
+.clipi-sky-controls{position:absolute;z-index:2;right:max(12px,env(safe-area-inset-right));bottom:max(11px,env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left));display:flex;align-items:center;justify-content:space-between;gap:12px;direction:ltr;pointer-events:none}
+.clipi-sky-controls button{display:grid;place-items:center;width:54px;height:54px;border:1px solid #ffe8ad75;border-radius:19px;background:#241a3bab;color:#fff0b7;font:500 42px/1 system-ui,sans-serif;touch-action:none;pointer-events:auto;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.clipi-sky-controls button:active{background:#755386c9;transform:scale(.96)}
+.clipi-sky-controls p{margin:0;padding:6px 10px;border-radius:999px;background:#211a3b8f;color:#eee4ca;font-size:10px;text-shadow:0 1px 3px #000;direction:rtl}
+.clipi-sky-overlay{position:absolute;z-index:4;inset:0;display:grid;place-items:center;overflow:auto;padding:max(20px,env(safe-area-inset-top)) 18px max(24px,env(safe-area-inset-bottom));background:#0d0b1c8c;backdrop-filter:blur(3px);touch-action:pan-y}
+.clipi-sky-dialog{width:min(100%,390px);max-height:100%;overflow:auto;padding:25px 20px;border:1px solid #f0d38468;border-radius:26px;background:linear-gradient(155deg,#29203fea,#171426f5);box-shadow:0 20px 70px #080611b8;text-align:center;touch-action:pan-y}
+.clipi-sky-dialog h1{margin:4px 0 11px;color:#ffe6a4;font-size:clamp(25px,7vw,34px);line-height:1.25;text-shadow:0 2px 18px #eac86d5c}
+.clipi-sky-dialog>p:not(.clipi-sky-kicker){color:#e5deed;line-height:1.6}
+.clipi-sky-kicker{margin:0;color:#dabb78;font-size:11px;font-weight:800;letter-spacing:.18em}
+.clipi-sky-best{color:#f5d992!important;font-weight:700}
+.clipi-sky-primary,.clipi-sky-secondary{width:100%;min-height:48px;margin-top:8px;border-radius:15px;font:700 15px system-ui,sans-serif}
+.clipi-sky-primary{border:0;background:linear-gradient(100deg,#dfba64,#ffe7a6);color:#32243d}
+.clipi-sky-secondary{border:1px solid #ffffff39;background:#ffffff0b;color:#f5eefc}
+.clipi-sky-primary:active,.clipi-sky-secondary:active{transform:scale(.98)}
+.clipi-sky-primary:focus-visible,.clipi-sky-secondary:focus-visible,.clipi-sky-icon:focus-visible,.clipi-sky-exit:focus-visible,.clipi-sky-controls button:focus-visible{outline:2px solid #fff1b7;outline-offset:2px}
+.clipi-sky-rotate{position:absolute;z-index:3;top:50%;left:50%;max-width:80%;padding:12px 16px;transform:translate(-50%,-50%);border:1px solid #ffe49a;border-radius:14px;background:#211a3be8;color:#fff1c8;text-align:center;font-size:13px}
+@media(max-height:500px){
+  .clipi-sky-hud{top:4px}
+  .clipi-sky-icon,.clipi-sky-exit{min-height:32px;min-width:34px}
+  .clipi-sky-score{padding:3px 7px}
+  .clipi-sky-score strong{font-size:14px}
+  .clipi-sky-stats{top:43px}
+  .clipi-sky-boss-health{top:74px}
+  .clipi-sky-controls button{width:44px;height:44px}
+}

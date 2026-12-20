@@ -37,6 +37,7 @@ import HostCenterReport from './HostCenterReport';
 import {RoomEntrance,useRoomEntrances} from './RoomEntrance';
 import {roomLuckGifts,roomVideoGifts,roomVideoGiftByName} from '../room-video-gifts.mjs';
 import {ShortVideoHome,ShortUpload} from './ShortVideoHome';
+const ClipiGames=React.lazy(()=>import('./ClipiGames'));
 import ProfileShorts from './ProfileShorts';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
@@ -1697,6 +1698,18 @@ export default function App(){
     if(!SHOW_UNRELEASED_DEMOS&&['earnings','payout','gifts'].includes(p))return;
     profileTrail.current=[];setPeopleList(null);showPage(p);
   };
+  function openGames(){
+    const url=new URL(location.href);
+    url.searchParams.set('open','games');
+    history.replaceState(history.state,'',url);
+    go('games');
+  }
+  function closeGames(){
+    const url=new URL(location.href);
+    if(url.searchParams.get('open')==='games')url.searchParams.delete('open');
+    history.replaceState(history.state,'',url);
+    go('home');
+  }
   function openBroadcastPage(destination){
     const url=new URL('/room',location.origin);
     url.searchParams.set('open',destination);
@@ -2067,6 +2080,12 @@ export default function App(){
     if(location.pathname==='/delete-account'){go('deleteAccount');return}
     const target=new URL(location.href);
     const open=target.searchParams.get('open');
+    if(open==='games'){
+      target.searchParams.delete('open');
+      window.history.replaceState(window.history.state,'',target);
+      showPage('games');
+      return;
+    }
     if(open==='liveOptions'||open==='rooms'){
       target.searchParams.delete('open');
       window.history.replaceState(window.history.state,'',target);
@@ -2291,7 +2310,7 @@ export default function App(){
     {location.pathname!=='/delete-account'&&<PiAccountGuide locale={locale} inPiBrowser={inPiBrowser}/>}
   </>);
   if(page==='home'&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={finishWelcome}/>;
-  if(page==='home')return <><ShortVideoHome roomLabels={menu} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{
+  if(page==='home')return <><ShortVideoHome roomLabels={menu} onOpenGames={openGames} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{
     setInitialShort(clip);
     if(own || uid===user.uid){go('profile');return;}
     setRoomProfileUid(null);setShortAuthor({uid,name:authorName,avatar:authorAvatar});go('shortAuthor');
@@ -2299,6 +2318,9 @@ export default function App(){
     onOpenLive={id=>{if(id)setInitialShort(id);openBroadcastPage('liveOptions');}}
     onOpenMarket={user.uid.startsWith('pi:')?id=>{if(id)setInitialShort(id);openMarket()}:undefined}/>
     <DailyLoginRewards key={user.uid} request={supportRequest}/></>;
+  if(page==='games')return <React.Suspense fallback={<View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>{ui('جارٍ تحميل قسم الألعاب…')}</Text></View>}>
+    <ClipiGames userName={name||user?.displayName||'ضيف'} onBack={closeGames}/>
+  </React.Suspense>;
   if(page==='liveOptions'){
     function openRooms(kind){
       setDiscoveryFilter(kind);setRoomSearch('');go('rooms');
