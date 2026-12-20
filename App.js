@@ -125,7 +125,7 @@ const FACEBOOK_CONFIGURED=Constants.expoConfig?.extra?.facebookConfigured===true
 const roomGiftsWithLuckPreview=[...roomVideoGifts,...roomLuckGifts];
 // Decorative luck previews only: no paid stakes, prizes, points, wallet changes or cash value.
 
-const GOODS=[['👑','👑 إطار فاخر',0,'frame'],['✈️','دخول بطائرة',0,'ride'],['🖼️','إطار فضي',250,'frame'],['💜','إطار بنفسجي',1200,'frame'],['👑','إطار أسطوري',5000,'frame'],['🚀','دخول بصاروخ',9000,'ride']];
+const EMPTY_LEGACY_APPEARANCE=Object.freeze({});
 const greedyStarCover=require('./assets/greedy-star.jpg');
 const FOOD=[['🥕','جزر',5],['🦐','جمبري',10],['🥦','بروكلي',5],['🥩','لحم',15],['🥬','خضار',5],['🍗','دجاج',25],['🌽','ذرة',5],['🐟','سمك',45]];
 const COUNTRIES=[['🇯🇴 الأردن','+962'],['🇸🇦 السعودية','+966'],['🇦🇪 الإمارات','+971'],['🇵🇸 فلسطين','+970'],['🇪🇬 مصر','+20'],['🇱🇧 لبنان','+961'],['🇸🇾 سوريا','+963'],['🇮🇶 العراق','+964']];
@@ -2488,8 +2488,7 @@ export default function App(){
   const [wallet,setWallet]=useState({welcome:WELCOME,purchased:0,owner:0});
   const walletRef=useRef({welcome:WELCOME,purchased:0,owner:0});
   const [ownerDemo,setOwnerDemo]=useState(false),[ownerGranted,setOwnerGranted]=useState(false);
-  const [inventory,setInventory]=useState(['👑 إطار فاخر','دخول بطائرة']);
-  const [equipped,setEquipped]=useState({frame:'👑 إطار فاخر'});
+  const equipped=EMPTY_LEGACY_APPEARANCE;
   const [spent,setSpent]=useState(0),[received,setReceived]=useState(0),[supportLog,setSupportLog]=useState([]);
   const [payoutCountry,setPayoutCountry]=useState('JO');
   const [payoutOtherCountry,setPayoutOtherCountry]=useState('');
@@ -2696,8 +2695,6 @@ export default function App(){
         selectedEmoji.current=null;setAvatar('👤');setNameStyle(defaultNameStyle);nameStyleChanged.current=false;
         setBalance({welcome:WELCOME,purchased:0,owner:0});
         setOwnerDemo(false);setOwnerGranted(false);
-        setInventory(['👑 إطار فاخر','دخول بطائرة']);
-        setEquipped({frame:'👑 إطار فاخر'});
         setSpent(0);setReceived(0);setSupportLog([]);
         setPayoutDrafts([]);setPayoutAccount('');setPayoutHolder('');
         setPayoutBankName('');setPayoutSwift('');setPayoutAmount('');
@@ -3086,7 +3083,6 @@ export default function App(){
         catch(e){Alert.alert(appText('تعذر الإغلاق'),uiError(e))}
       }}]);
   }
-  function buyGood(g){if(inventory.includes(g[1]))return Alert.alert(appText('مملوكة'));if(!spend(g[2]))return Alert.alert(appText('رصيد غير كافٍ'));setInventory(v=>[...v,g[1]])}
   function resetGame(){clearTimeout(timerRef.current);betsRef.current={};setBets({});setSeconds(30);setLit(-1);setGameResult(null);phaseRef.current='betting';setPhase('betting')}
   function placeBet(i){
     if(!__DEV__)return Alert.alert(appText('غير متاح'),appText('اللعبة المالية غير مفعلة. المحاكاة للتطوير فقط.'));
@@ -3448,11 +3444,11 @@ export default function App(){
       {label:appText(page==='inventory'?'المتجر':'حقيبتي'),onPress:()=>go(page==='inventory'?'store':'inventory')},
       {label:appText('معاينة المقتنيات ومؤثرات الدخول'),onPress:()=>go('royalPreviews')},
     ]}/>
-    {page==='inventory'&&<ClipiStore key={user.uid+'|owned-frames'} ownedFramesOnly request={mediaRequest} avatar={avatar} name={name||user.displayName}/>}
+    {page==='inventory'&&<ClipiStore key={user.uid+'|owned-store-items'} inventoryOnly request={mediaRequest} avatar={avatar} name={name||user.displayName}/>}
     <ClipiCollection key={user.uid+'|'+page} initialTab={page==='premiumNumbers'?'numbers':undefined} inventoryOnly={page==='inventory'} copy={{store:"المتجر",frame:"إطارات",ride:"مؤثرات الدخول",numbers:"أرقام مميزة",owned:"مقتنياتي",buy:"شراء",equip:"تفعيل",remove:"إزالة",retry:"إعادة تحميل الأرقام",translate:appText}}
-      goods={GOODS} identity={visibleNumber} inventory={inventory} equipped={equipped} error={numberError}
+      goods={[]} identity={visibleNumber} inventory={[]} equipped={equipped} error={numberError}
       onCustomNumber={Platform.OS==='android'?(op,number,days,cost)=>numbers(op,number,days,cost,user.uid):undefined}
-      onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
+      onNumber={numberAction}/>
   </HubScreen>;
   if(page==='gifts')return layout(appText('الهدايا'),<><Text style={S.muted}>{appText("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><GiftCatalogPanel baseGifts={roomVideoGifts} translate={appText}>{gifts=><View style={S.giftGrid}>{gifts.map(g=><View key={g[3]} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{g[1]}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View>}</GiftCatalogPanel><Btn title={appText("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
   const canModerateAccounts=Platform.OS==='android'&&!!(supervision?.manage||supervision?.supervise);

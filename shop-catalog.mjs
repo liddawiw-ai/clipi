@@ -102,12 +102,8 @@ export const shopRibbon=sku=>shopItems[sku]?.category==='ribbons'?shopItems[sku]
 export const shopRibbonColor=sku=>({
  'ribbon-silver':'#b4b9bf','ribbon-sapphire':'#0d43a7','ribbon-emerald':'#056144','ribbon-violet':'#560387'
 })[sku];
-export function shopOwns(state,sku,items,legacyBundle) {
- const active=[...(state?.owned??[]),...(state?.gifted??[])];
- return Boolean(state?.ownerAccess||active.some(record=>
-  record.sku===sku||
-  shopBundleIncludes(record.sku,sku)||
-  (record.sku===legacyBundle.id&&legacyBundle.items.includes(sku))||
-  (record.sku==='royal-limited'&&['naval-crown','royal-ocean-liner'].includes(sku))||
-  (record.sku==='vip'&&items[sku]?.includedInVip)));
+export function shopOwns(state,sku) {
+ if(state?.phoneOwned) return state.phoneOwned.some(record=>record.sku===sku&&record.cost>0);
+ // The current server returns diamond purchases without a Pi payment receipt.
+ return (state?.owned??[]).some(record=>record.sku===sku&&record.receipt===null&&record.expires===null);
 }
