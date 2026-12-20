@@ -1,0 +1,28 @@
+name: Build Clipi Android 74 for session testing
+on:
+  workflow_dispatch: {}
+jobs:
+  verify_play_profile:
+    environment: production
+    env:
+      EAS_BUILD_PROFILE: playAuth74
+    steps:
+      - name: Verify the Android 74 test configuration
+        run: |
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const {expo} = require('./app.config.js');
+          assert.equal(expo.android.package, 'com.walid.clipi');
+          assert.equal(expo.android.versionCode, 74);
+          assert.equal(expo.android.runtimeVersion.policy, 'nativeVersion');
+          assert.equal(expo.extra.playStore, true);
+          assert.equal(expo.extra.facebookConfigured, true);
+          assert.deepEqual(expo.plugins.find(item => Array.isArray(item) && item[0] === './plugins/withPlayAndroidGradle'),
+            ['./plugins/withPlayAndroidGradle', {firebaseAuthVersion: '24.2.0'}]);
+          JS
+  build_android:
+    needs: [verify_play_profile]
+    type: build
+    params:
+      platform: android
+      profile: playAuth74

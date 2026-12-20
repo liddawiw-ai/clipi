@@ -1,6 +1,8 @@
 const buildProfile = process.env.EAS_BUILD_PROFILE;
+const androidAuthTest = buildProfile === 'playAuth74';
+const playStore = androidAuthTest || buildProfile === 'production' || process.env.CLIPI_DISTRIBUTION === 'store';
 const androidRelease = process.env.EAS_BUILD_PLATFORM !== 'ios' &&
-  (buildProfile === 'production' || process.env.CLIPI_DISTRIBUTION === 'store' ||
+  (playStore ||
     /^(walletDirect|facebookDirect)/.test(buildProfile ?? ''));
 // The client token is supplied by the build environment.
 const fbId = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID?.trim() || '1141915368807928';
@@ -20,8 +22,6 @@ const directWallet60 = buildProfile === 'walletDirect60';
 const androidUpdateChannel = directFacebook63 ? 'facebook-direct-63' : directWallet62 ? 'wallet-direct-62' : directWallet61 ? 'wallet-direct-61' : directWallet60 ? 'wallet-direct-60' : buildProfile === 'walletDirect59'
   ? 'wallet-direct-59'
   : isInternalUpdate ? 'preview' : 'production';
-const playStore = buildProfile === 'production' ||
-  process.env.CLIPI_DISTRIBUTION === 'store';
 const directCheckout = !playStore;
 const internalAndroidApk = directCheckout &&
   (process.env.CLIPI_DISTRIBUTION === 'internal' || process.env.EAS_BUILD_PROFILE === 'preview');
@@ -52,7 +52,9 @@ const plugins = [
     ...(playStore ? {android: {compileSdkVersion: 36, targetSdkVersion: 36}} : {})
   }]
 ];
-if (playStore) plugins.push('./plugins/withPlayAndroidGradle');
+if (playStore) plugins.push(androidAuthTest
+  ? ['./plugins/withPlayAndroidGradle', {firebaseAuthVersion: '24.2.0'}]
+  : './plugins/withPlayAndroidGradle');
 if (process.env.EAS_BUILD_PLATFORM !== 'ios') plugins.push(['react-native-google-mobile-ads', {
   androidAppId: playStore ? 'ca-app-pub-2822782804433613~2557535986' : 'ca-app-pub-3940256099942544~3347511713',
   delayAppMeasurementInit: true
@@ -86,7 +88,7 @@ module.exports = {
     },
     android: {
       package: androidPackage,
-      versionCode: playStore ? 73 : directFacebook63 ? 63 : directWallet62 ? 62 : directWallet61 ? 61 : directWallet60 ? 60 : apk57Ota ? 57 : 59,
+      versionCode: playStore ? (androidAuthTest ? 74 : 73) : directFacebook63 ? 63 : directWallet62 ? 62 : directWallet61 ? 61 : directWallet60 ? 60 : apk57Ota ? 57 : 59,
       runtimeVersion: {policy: 'nativeVersion'},
       googleServicesFile: './google-services.json',
       permissions: ['CAMERA', 'RECORD_AUDIO'],
