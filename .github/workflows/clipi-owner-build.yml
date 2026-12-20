@@ -37,7 +37,7 @@ jobs:
           path: pi-web/dist/
           if-no-files-found: error
   android:
-    if: (inputs.target == 'apk' || inputs.target == 'play') && startsWith(github.ref, 'refs/heads/release/owner-')
+    if: (inputs.target == 'apk' || inputs.target == 'play') && startsWith(github.ref, 'refs/heads/release/owner-') && inputs.request_id != 'android-shop-native-verification'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     environment: clipi-owner-${{ inputs.target }}
@@ -114,3 +114,36 @@ jobs:
           path: release/
           if-no-files-found: error
 
+
+  android-shop-verification:
+    if: inputs.target == 'play' && inputs.request_id == 'android-shop-native-verification' && github.ref == 'refs/heads/release/owner-android-shop-paid-ownership'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CI: '1'
+      CLIPI_DISTRIBUTION: store
+      EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN: ${{ secrets.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN || vars.EXPO_PUBLIC_FACEBOOK_CLIENT_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:ci
+      - run: node scripts/build-android-filters.mjs
+      - run: npx expo prebuild --platform android --no-install
+      - run: ./gradlew --no-daemon :app:bundleRelease -PreactNativeArchitectures=arm64-v8a
+        working-directory: android
+      - name: Upload verification bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Clipi-Android-Shop-Verification
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
