@@ -15,7 +15,10 @@ export async function getFaceDetector(lookId) {
       runningMode:'IMAGE',
       numFaces:1,
     });
-  })().catch(error=>{detection=undefined;throw error;});
+  })().catch(error=>{
+    console.warn('Face tracking is unavailable; continuing without facial detection:',error.message);
+    return null;
+  });
   const [detector]=await Promise.all([detection,prepareHairPhoto(lookId)]);
   return detector;
 }

@@ -20,14 +20,17 @@ await mkdir(filters,{recursive:true});
 for(const name of ['vision_wasm_internal.js','vision_wasm_internal.wasm','vision_wasm_nosimd_internal.js','vision_wasm_nosimd_internal.wasm']){
   await copyFile('node_modules/@mediapipe/tasks-vision/wasm/'+name,filters+'/'+name);
 }
-const model=await fetch('https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',{
-  signal:AbortSignal.timeout(30000),
-});
-if(!model.ok)throw Error('Could not retrieve the pinned face landmarks model');
-const modelBytes=Buffer.from(await model.arrayBuffer());
-if(createHash('sha256').update(modelBytes).digest('hex')!=='64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff')
-  throw Error('The pinned face landmarks model checksum did not match');
-await writeFile(filters+'/face_landmarker.task',modelBytes);
+let modelBytes;
+try{modelBytes=await readFile('assets/face_landmarker.task')}
+catch(error){
+  if(error.code!=='ENOENT')throw error;
+  console.warn('Optional face-landmark model is absent; face tracking will be unavailable.');
+}
+if(modelBytes){
+  if(createHash('sha256').update(modelBytes).digest('hex')!=='64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff')
+    throw Error('The pinned face landmarks model checksum did not match');
+  await writeFile(filters+'/face_landmarker.task',modelBytes);
+}
 await mkdir('dist/clipi-music',{recursive:true});
 for(const [index,{id}] of musicStarters.entries())await writeFile('dist/clipi-music/'+id+'.wav',starterMusic(index));
 let template=await readFile('index.html','utf8');
