@@ -5,7 +5,7 @@ const { join } = require('node:path');
 const { AndroidConfig, XML } = require('expo/config-plugins');
 
 const profile = process.env.EAS_BUILD_PROFILE ?? '';
-const releaseProfile = profile === 'production' ||
+const releaseProfile = profile === 'production' || profile === 'playAuth74' ||
   process.env.CLIPI_DISTRIBUTION === 'store' || /^(walletDirect|facebookDirect)/.test(profile);
 const facebookMetadata = {
   'com.facebook.sdk.ApplicationId': 'facebook_app_id',
@@ -34,6 +34,7 @@ function checkArchive(file) {
   const readEntry = name => execFileSync('unzip', ['-p', file, prefix + name]);
   const config = JSON.parse(readEntry('assets/app.config'));
   assert(config.android.package === 'com.walid.clipi', 'Unexpected Android package');
+  if (profile === 'playAuth74') assert(config.android.versionCode === 74, 'Unexpected Android session test build version');
   assert(config.extra.facebookConfigured === true, 'Facebook login is disabled in the packaged Expo config');
   const manifest = readEntry(prefix ? 'manifest/AndroidManifest.xml' : 'AndroidManifest.xml');
   for (const name of Object.keys(facebookMetadata)) {
