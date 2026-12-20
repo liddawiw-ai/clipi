@@ -1,6 +1,7 @@
 const expoToken = /^(?:Expo|Exponent)PushToken\[[A-Za-z0-9_-]{8,200}\]$/;
 const messages = {
   comment: ['تعليق جديد', 'New comment', 'علّق على منشورك', 'commented on your post'],
+  roomInvite: ['دعوة إلى بث', 'Live room invitation', 'دعاك للانضمام إلى البث', 'invited you to a live room'],
   message: ['رسالة جديدة', 'New message', 'أرسل لك رسالة', 'sent you a message'],
   follow: ['متابع جديد', 'New follower', 'بدأ بمتابعتك', 'started following you'],
   like: ['إعجاب جديد', 'New like', 'أعجب بمنشورك', 'liked your post'],
@@ -46,6 +47,12 @@ export const socialPushSchema = [
     FROM social_push_device d
     WHERE d.uid=CASE WHEN NEW.sender=NEW.low THEN NEW.high ELSE NEW.low END
     AND ${blocked('d.uid','NEW.sender')};
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS social_push_new_room_invite AFTER INSERT ON broadcast_invite BEGIN
+    INSERT OR IGNORE INTO social_push_delivery(event,token,recipient,actor,kind,target,created)
+    SELECT 'roomInvite:'||NEW.room,d.token,d.uid,NEW.sender,'roomInvite',NEW.room,unixepoch()
+    FROM social_push_device d
+    WHERE d.uid=NEW.recipient AND d.uid<>NEW.sender AND ${blocked('d.uid','NEW.sender')};
   END`,
   `CREATE TRIGGER IF NOT EXISTS social_push_new_video AFTER UPDATE OF object_key ON short_clip
   WHEN OLD.object_key IS NULL AND NEW.object_key IS NOT NULL AND NEW.object_key NOT LIKE 'photos/%' BEGIN
@@ -116,9 +123,12 @@ export async function deliverSocialPush(q,env,send=fetch){
         SELECT 1 FROM visible_short_follow f WHERE f.viewer=i.recipient AND f.owner=i.actor))
       AND (i.kind NOT IN ('video','like','comment') OR EXISTS(
         SELECT 1 FROM visible_short_clips c WHERE c.id=i.target))
-      AND (i.kind NOT IN ('audioLive','videoLive') OR EXISTS(
+      AND (i.kind NOT IN ('audioLive','videoLive','roomInvite') OR EXISTS(
         SELECT 1 FROM room_host h JOIN room_member m ON m.room=h.room AND m.uid=h.uid
-        WHERE h.room=i.target AND h.uid=i.actor AND m.seen>=unixepoch()-90))
+        WHERE h.room=i.target AND (i.kind='roomInvite' OR h.uid=i.actor) AND m.banned=0 AND m.seen>=unixepoch()-90))
+      AND (i.kind<>'roomInvite' OR EXISTS(
+        SELECT 1 FROM broadcast_invite v WHERE v.room=i.target AND v.recipient=i.recipient AND v.sender=i.actor AND v.dismissed=0
+        AND NOT EXISTS(SELECT 1 FROM room_member me WHERE me.room=i.target AND me.uid=i.recipient AND me.banned=1)))
       ORDER BY i.next,i.created LIMIT 80)
     RETURNING event,token,recipient,actor,kind,target`).all();
   if(!batch.length)return;

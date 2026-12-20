@@ -3,6 +3,7 @@ import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {communityPath} from './community-path.mjs';
 import {roomStore} from './room-controls.mjs';
+import {roomInvites} from './broadcast-access.mjs';
 import {deliverSocialPush,enqueueLivePush,registerSocialPush} from './social-push.mjs';
 
 test('social push targets only the relevant active devices, deduplicates events and removes expired devices',async()=>{
@@ -30,11 +31,18 @@ test('social push targets only the relevant active devices, deduplicates events 
   await q("INSERT OR IGNORE INTO short_like VALUES('video','friend'),('video','friend'),('video','host')").run();
   await q("INSERT INTO short_comment VALUES('video','friend','nonce','comment')").run();
   await q("INSERT INTO direct_message(low,high,sender,nonce,body,created) VALUES('friend','host','friend','nonce','private text',unixepoch())").run();
-  await q("INSERT INTO room_host VALUES('audio','host'),('videoRoom','host')").run();
-  await q("INSERT INTO room_member(room,uid,seen) VALUES('audio','host',unixepoch()),('videoRoom','host',unixepoch())").run();
+  await q("INSERT INTO room_host VALUES('audio','host'),('videoRoom','host'),('inviteRoom','host'),('dismissedRoom','host'),('oldRoom','host')").run();
+  await q("INSERT INTO room_member(room,uid,seen) VALUES('audio','host',unixepoch()),('videoRoom','host',unixepoch()),('inviteRoom','host',unixepoch()),('dismissedRoom','host',unixepoch()),('oldRoom','host',unixepoch()-91)").run();
   await enqueueLivePush(q,'audio','host','audio');
   await enqueueLivePush(q,'audio','host','audio');
   await enqueueLivePush(q,'videoRoom','host','video');
+  const invite=(room)=>roomInvites(q,room,'host','Test room',{op:'inviteFriends',uids:['friend','other']},json);
+  assert.deepEqual((await invite('inviteRoom')).body.invited,['friend']);
+  assert.equal((await invite('inviteRoom')).body.sent,0);
+  await invite('dismissedRoom');
+  await q("UPDATE broadcast_invite SET dismissed=1 WHERE room='dismissedRoom'").run();
+  await invite('oldRoom');
+  await q("INSERT INTO broadcast_invite(room,recipient,sender,title,created) VALUES('inviteRoom','blocked','host','Test room',unixepoch())").run();
   const sent=[];
   const send=async(url,request)=>{
     if(url.endsWith('/getReceipts')){
@@ -55,13 +63,14 @@ test('social push targets only the relevant active devices, deduplicates events 
     assert.equal(matching(kind,'follower').length,1);
     assert.equal(matching(kind,'friend').length,1);
   }
-  assert.equal(sent.length,12);
+  assert.deepEqual(matching('roomInvite','friend').map(row=>row.data.target),['inviteRoom']);
+  assert.equal(sent.length,13);
   assert.equal(sent.some(row=>row.body.includes('private text')),false);
   assert.equal(sent.some(row=>row.data.recipient==='blocked'||row.data.recipient==='other'),false);
   const used=await q("SELECT token FROM social_push_delivery WHERE ticket='ticket-0'").first();
   await q("UPDATE social_push_delivery SET next=0 WHERE ticket IS NOT NULL").run();
   await deliverSocialPush(q,{},send);
   assert.equal(await q('SELECT token FROM social_push_device WHERE token=?',used.token).first(),undefined);
-  assert.equal(sent.length,12);
+  assert.equal(sent.length,13);
   sql.close();
 });
