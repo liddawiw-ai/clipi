@@ -7,7 +7,7 @@ import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import React, {useEffect, useRef, useState} from 'react';
-import {BackHandler, FlatList, Image, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {BackHandler, FlatList, Image, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 
 export function RoomAction({icon, label, active, expanded, testID, onPress,children}) {
   return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={label}
@@ -65,18 +65,18 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
 }
 
 export function RoomGiftSheet({visible, inRoom, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, feedback, onWallet, onShop, onClose, onSend, funding, luckTest, children}) {
+  const fullPage=inRoom&&Platform.OS==='android';
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(()=>{
-    if(!visible)return;
+    if(!visible||fullPage)return;
     const subscription=BackHandler.addEventListener('hardwareBackPress',()=>{
       close.current();
       return true;
     });
     return ()=>subscription.remove();
-  },[visible]);
+  },[visible,fullPage]);
   if(!visible)return null;
-  const fullPage=inRoom&&Platform.OS==='android';
   const panel=<GiftPanelBoundary translate={translate}>
     <GiftPanel fullPage={fullPage} recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
       recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop}
@@ -86,10 +86,12 @@ export function RoomGiftSheet({visible, inRoom, recipientPicker, gifts, allLabel
     testID="room-gift-emergency-close" onPress={onClose} style={[s.modalClose,fullPage&&s.roomClose]}>
     <Text style={s.modalCloseText}>{translate('رجوع')}  ✕</Text>
   </TouchableOpacity>;
-  if(fullPage)return <SafeAreaView testID="room-gift-page" style={[s.overlay,s.roomPage]} accessibilityViewIsModal>
-    {backButton}
-    {panel}
-  </SafeAreaView>;
+  if(fullPage)return <Modal visible animationType="none" presentationStyle="fullScreen" onRequestClose={onClose}>
+    <SafeAreaView testID="room-gift-page" style={s.roomPage} accessibilityViewIsModal>
+      {backButton}
+      {panel}
+    </SafeAreaView>
+  </Modal>;
   return <View style={s.overlay} accessibilityViewIsModal>
     <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={onClose}/>
     {panel}
@@ -215,7 +217,7 @@ const s=StyleSheet.create({
   option:{width:'100%',minHeight:44,padding:8,borderRadius:0,backgroundColor:'transparent',justifyContent:"center",borderBottomWidth:1,borderBottomColor:theme.line,alignItems:'stretch',paddingHorizontal:4,paddingVertical:8},
   optionText:{color:theme.ink,fontSize:15,fontWeight:'600',textAlign:'auto'},
   overlay:{...StyleSheet.absoluteFillObject,zIndex:150,elevation:30,justifyContent:'flex-end',backgroundColor:theme.scrim},
-  roomPage:{backgroundColor:theme.paper,justifyContent:'flex-start',zIndex:220,elevation:48},
+  roomPage:{flex:1,backgroundColor:theme.paper},
   roomClose:{position:'relative',top:0,right:0,alignSelf:'flex-end',marginHorizontal:14,marginVertical:6},
   roomPanel:{flex:1,maxHeight:undefined,borderWidth:0,paddingTop:8,minHeight:0},
   roomCatalog:{flex:1,maxHeight:undefined,minHeight:0},

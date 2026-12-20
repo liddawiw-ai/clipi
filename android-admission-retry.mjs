@@ -8,8 +8,14 @@ export function canRetryAdmission(error){
     error?.name==='TypeError'||error?.name==='AbortError'||error?.code==='auth/user-token-expired'||error?.code==='auth/invalid-user-token';
 }
 
-export async function verifyWithRecovery(verify,isCurrent,{wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
-  for(const delay of [0,1100,2600]){
+export function recoverableAdmission(error,record,uid,now=Date.now()){
+  return Boolean(uid&&record?.uid===uid&&Number.isFinite(record.verifiedAt)&&
+    record.verifiedAt<=now&&now-record.verifiedAt<86_400_000&&canRetryAdmission(error)&&
+    error.status!==401&&!['auth/user-token-expired','auth/invalid-user-token'].includes(error.code));
+}
+
+export async function verifyWithRecovery(verify,isCurrent,{wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),delays=[0,1100,2600]}={}){
+  for(const [index,delay] of delays.entries()){
     if(delay)await wait(delay);
     if(!isCurrent())return false;
     try{
@@ -17,7 +23,7 @@ export async function verifyWithRecovery(verify,isCurrent,{wait=ms=>new Promise(
       return isCurrent();
     }catch(error){
       if(!isCurrent())return false;
-      if(delay===2600||!canRetryAdmission(error))throw error;
+      if(index===delays.length-1||!canRetryAdmission(error))throw error;
     }
   }
   return false;

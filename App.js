@@ -1,4 +1,4 @@
-import {definitivelyInvalidAccount,verifyWithRecovery} from './android-admission-retry.mjs';
+import {definitivelyInvalidAccount,recoverableAdmission,verifyWithRecovery} from './android-admission-retry.mjs';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
 import {roomChatRows,roomGiftLabel} from './room-gift-presentation.mjs';
@@ -95,7 +95,11 @@ function loadRoomMediaRuntime(){
 }
 
 const helpRoom=Object.freeze({id:'clipi-admin-help',type:'audio',status:'open',ownerUid:'',name:'غرفة أدمن كليبي',ownerName:'غرفة المساعدة الرسمية'});
-const MEDIA_ENDPOINT=process.env.EXPO_PUBLIC_CLIPI_MEDIA_URL?.trim().replace(/\/+$/,'')||'https://clipi-mainnet.liddawiw.workers.dev';
+const MAINNET_MEDIA_ENDPOINT='https://clipi-mainnet.liddawiw.workers.dev';
+const PLAY_STORE_TEST=Platform.OS==='android'&&Constants.expoConfig?.extra?.playStore===true;
+// The standalone voice Worker does not implement mobile room control or account admission.
+const MEDIA_ENDPOINT=PLAY_STORE_TEST?MAINNET_MEDIA_ENDPOINT:
+  process.env.EXPO_PUBLIC_CLIPI_MEDIA_URL?.trim().replace(/\/+$/,'')||MAINNET_MEDIA_ENDPOINT;
 configureInterface(MEDIA_ENDPOINT,'ar',{
   read:code=>FileSystem.readAsStringAsync(FileSystem.cacheDirectory+'clipi-ui-v1-'+code+'.json'),
   write:(code,data)=>FileSystem.writeAsStringAsync(FileSystem.cacheDirectory+'clipi-ui-v1-'+code+'.json',data)
@@ -108,7 +112,6 @@ const WELCOME=100,OWNER_DEMO=100000000;
 // Hide financial/game/gift simulations in release builds. They remain available for development testing.
 const SHOW_UNRELEASED_DEMOS=__DEV__;
 const DIRECT_ANDROID=Platform.OS==='android'&&Constants.expoConfig?.extra?.internalAndroidApk===true;
-const PLAY_STORE_TEST=Platform.OS==='android'&&Constants.expoConfig?.extra?.playStore===true;
 const nativeAndroidChannel=getAndroidUpdates()?.channel;
 const ANDROID_TRIAL_DIAMONDS=DIRECT_ANDROID||PLAY_STORE_TEST||['production','facebook-direct-63'].includes(nativeAndroidChannel);
 const SHOW_GREEDY_STAR=SHOW_UNRELEASED_DEMOS||ANDROID_TRIAL_DIAMONDS;
@@ -643,14 +646,19 @@ async function mediaRequest(path,body,signal,appCheckToken){
     if(!user||auth().currentUser?.uid!==user.uid)throw new Error(appText('انتهت جلسة الدخول'));
   };
   requireSameAccount();
-  const idToken=await user.getIdToken();
-  requireSameAccount();
-  const response=await fetch(MEDIA_ENDPOINT+communityPath(path,body),{
-    method:'POST',signal,
-    headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json',
-      ...(appCheckToken?{'X-Firebase-AppCheck':appCheckToken}:{})},
-    body:JSON.stringify(body?.op?.startsWith('short')?{...body,includePhotos:true}:body),
-  });
+  async function request(refresh=false){
+    const idToken=await user.getIdToken(refresh);
+    requireSameAccount();
+    if(signal?.aborted)throw Object.assign(Error('Request cancelled'),{name:'AbortError'});
+    return fetch(MEDIA_ENDPOINT+communityPath(path,body),{
+      method:'POST',signal,
+      headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json',
+        ...(appCheckToken?{'X-Firebase-AppCheck':appCheckToken}:{})},
+      body:JSON.stringify(body?.op?.startsWith('short')?{...body,includePhotos:true}:body),
+    });
+  }
+  let response=await request();
+  if(path==='/token'&&response.status===401)response=await request(true);
   const result=await (response.ok?response.json():response.json().catch(()=>({})));
   requireSameAccount();
   if(!response.ok)enforceAccountSuspension(result,user);
@@ -725,6 +733,12 @@ async function androidVideoPermissions(){
   const result=await PermissionsAndroid.requestMultiple([CAMERA,RECORD_AUDIO]);
   const granted=PermissionsAndroid.RESULTS.GRANTED;
   return {camera:result[CAMERA]===granted,mic:result[RECORD_AUDIO]===granted};
+}
+
+async function androidMicrophonePermission(){
+  const mic=PermissionsAndroid.PERMISSIONS.RECORD_AUDIO;
+  return await PermissionsAndroid.check(mic)||
+    await PermissionsAndroid.request(mic)===PermissionsAndroid.RESULTS.GRANTED;
 }
 
 function BroadcastPreview({startup}){
@@ -813,7 +827,13 @@ function RoomMediaSession({hideVideo,onGiftPacket,room,userId,canPublish,guestMe
     if(firstToken.current&&attempt===0){firstToken.current=null;return}
     const controller=new AbortController();
     let active=true;
-    const timeout=setTimeout(()=>controller.abort(),12000);
+    const timeout=setTimeout(()=>{
+      controller.abort();
+      if(active){
+        active=false;
+        setError(appText('انتهت مهلة الاتصال بالبث'));
+      }
+    },12000);
     (async()=>{
       if(auth().currentUser?.uid!==userId)throw new Error(appText('انتهت جلسة الدخول'));
       const result=await mediaRequest('/token',{roomId:room.id,session},controller.signal);
@@ -967,9 +987,9 @@ function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublis
       const wantsMic=micAllowed&&(!audio||audioIntent.current!==false)&&(!guestMedia||guestMedia.mic);
       const wantsCamera=!audio&&cameraAllowed&&(!guestMedia||guestMedia.camera);
       let permissions={mic:true,camera:true};
-      if(Platform.OS==='android'&&wantsMic&&wantsCamera){
-        try{permissions=await androidVideoPermissions();}
-        catch{permissions={mic:false,camera:false};}
+      if(Platform.OS==='android'&&wantsMic){
+        try{permissions=wantsCamera?await androidVideoPermissions():{...permissions,mic:await androidMicrophonePermission()};}
+        catch{permissions={mic:false,camera:!wantsCamera};}
       }
       if(!active)return;
       const results=await Promise.allSettled([
@@ -995,6 +1015,8 @@ function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublis
       if(source==='camera')await localParticipant.setCameraEnabled(!isCameraEnabled);
       else{
         const enable=enabled??!isMicrophoneEnabled;
+        if(enable&&Platform.OS==='android'&&!await androidMicrophonePermission())
+          throw Error('Microphone permission denied');
         if(audio&&!enable){audioIntent.current=false;setKeepMicrophone(false);}
         await localParticipant.setMicrophoneEnabled(enable);
         if(audio&&enable){audioIntent.current=true;setKeepMicrophone(true);}
@@ -1202,7 +1224,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const videoGiftRide=fx?.gift[5];
   function finishGift(){setEffects(queue=>queue.slice(1))}
   const entrance=useRoomEntrances(minimized,blocked);
-  const membership=useRoomSession(room.id,isHost?(room.ownerName||username):username,equipped,entrance.add,reason=>{if(closingByHostRef.current){exitRoomOnce();return;}if(exitHandledRef.current)return;Alert.alert(appText('الغرفة'),uiError(reason));exitRoomOnce()},avatar,isHost?room.initialGame:null,minimized,ANDROID_TRIAL_DIAMONDS,Platform.OS==='android'&&!audio);
+  const membership=useRoomSession(MAINNET_MEDIA_ENDPOINT,room.id,isHost?(room.ownerName||username):username,equipped,entrance.add,reason=>{if(closingByHostRef.current){exitRoomOnce();return;}if(exitHandledRef.current)return;Alert.alert(appText('الغرفة'),uiError(reason));exitRoomOnce()},avatar,isHost?room.initialGame:null,minimized,ANDROID_TRIAL_DIAMONDS,Platform.OS==='android'&&!audio);
   const audioTable=membership.state?.audioTable,roomGame=audioTable?.kind;
   const gameFinished=audioTable?.game?.winner!=null;
   const tableVisible=audio&&!!roomGame&&!minimized&&!keyboardOn;
@@ -2015,6 +2037,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
 }
 
 const accountLanguageFile = FileSystem.documentDirectory + 'clipi-language.txt';
+const playAdmissionFile = FileSystem.documentDirectory + 'clipi-play-admission.json';
 const programTopics={social:'دردشة',games:'ألعاب',music:'موسيقى',help:'مساعدة',other:'أخرى'};
 function ProgramButton({label,onPress,selected=false,disabled=false}){
   return <TouchableOpacity accessibilityRole="button" accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress}
@@ -2302,6 +2325,7 @@ export default function App(){
   const admittedUid=useRef(null);
   const [admissionRetryUid,setAdmissionRetryUid]=useState(null);
   const admissionRetryBusy=useRef(false);
+  const provisionalAdmission=useRef(null);
   async function admitMobile(account,birthDate){
     const request=new AbortController();
     let timer;
@@ -2332,34 +2356,54 @@ export default function App(){
       ]);
     }finally{clearTimeout(timer);}
   }
-  async function admitWithAgePrompt(account,isActive=()=>true){
+  async function admitWithAgePrompt(account,isActive=()=>true,options){
     const isCurrent=()=>isActive()&&auth().currentUser?.uid===account.uid;
-    try{return await verifyWithRecovery(()=>admitMobile(account),isCurrent);}
+    try{return await verifyWithRecovery(()=>admitMobile(account),isCurrent,options);}
     catch(error){
       if(error.code!=='AGE_REQUIRED'||!isCurrent())throw error;
+      closeProvisionalAccount(account.uid);
       const birthDate=await registrationAge.ask();
       if(!isCurrent()||!birthDate)return false;
       return verifyWithRecovery(()=>admitMobile(account,birthDate),isCurrent);
     }
   }
-  async function confirmAccountAdmission(account,birthDate,isActive=()=>true){
+  async function confirmAccountAdmission(account,birthDate,isActive=()=>true,restore=false){
     const isCurrent=()=>isActive()&&auth().currentUser?.uid===account.uid;
     try{
       const confirmed=birthDate
         ?await verifyWithRecovery(()=>admitMobile(account,birthDate),isCurrent)
-        :await admitWithAgePrompt(account,isActive);
-      if(confirmed||!isCurrent())return confirmed;
+        :await admitWithAgePrompt(account,isActive,restore&&PLAY_STORE_TEST?{delays:[0]}:undefined);
+      if(!isCurrent())return false;
+      if(confirmed){
+        provisionalAdmission.current=null;
+        if(PLAY_STORE_TEST)void FileSystem.writeAsStringAsync(playAdmissionFile,
+          JSON.stringify({uid:account.uid,verifiedAt:Date.now()})).catch(()=>{});
+        return true;
+      }
+      closeProvisionalAccount(account.uid);
       setAdmissionRetryUid(account.uid);
       setAuthError(appText('أكمل التحقق من الحساب للمتابعة.'));
       return false;
     }catch(error){
       if(isCurrent()){
         if(definitivelyInvalidAccount(error)){
+          closeProvisionalAccount(account.uid);
           pendingProfileSetup.current=null;
           setAdmissionRetryUid(null);
           await auth().signOut().catch(()=>{});
           go('login');
         }else{
+          if(PLAY_STORE_TEST&&(restore||provisionalAdmission.current===account.uid)){
+            const record=await FileSystem.readAsStringAsync(playAdmissionFile)
+              .then(JSON.parse).catch(()=>null);
+            if(!isCurrent())return false;
+            if(recoverableAdmission(error,record,account.uid)){
+              openAdmittedAccount(account);
+              provisionalAdmission.current=account.uid;
+            }else{
+              closeProvisionalAccount(account.uid);
+            }
+          }
           setAdmissionRetryUid(account.uid);
         }
         setAuthError(uiError(error,'تعذّر الاتصال للتحقق من حسابك. حاول مجددًا.'));
@@ -2367,11 +2411,19 @@ export default function App(){
       return false;
     }
   }
+  function closeProvisionalAccount(uid){
+    if(provisionalAdmission.current!==uid)return;
+    provisionalAdmission.current=null;
+    admittedUid.current=null;
+    setUser(null);
+    setActiveRoom(null);
+  }
   function openAdmittedAccount(account){
-    if(auth().currentUser?.uid!==account.uid||admittedUid.current===account.uid)return;
-    admittedUid.current=account.uid;
+    if(auth().currentUser?.uid!==account.uid)return;
     setAdmissionRetryUid(null);
     setAuthError('');
+    if(admittedUid.current===account.uid)return;
+    admittedUid.current=account.uid;
     setUser(account);
     go(returnToWallet.current?'wallet':(pageRef.current==='profile'?'profile':accountLanding()));
     returnToWallet.current=false;
@@ -2387,19 +2439,23 @@ export default function App(){
     const account=auth().currentUser;
     if(admissionRetryBusy.current||busy||!account||account.uid!==admissionRetryUid)return;
     admissionRetryBusy.current=true;
-    setBusy(true);
+    const showProgress=provisionalAdmission.current!==account.uid;
+    if(showProgress)setBusy(true);
     setAuthError('');
     try{
       const profile=pendingProfileSetup.current;
       if(await confirmAccountAdmission(account,profile?.uid===account.uid?profile.birthDate:null))openAdmittedAccount(account);
-    }finally{admissionRetryBusy.current=false;setBusy(false);}
+    }finally{admissionRetryBusy.current=false;if(showProgress)setBusy(false);}
   }
   const onAdmissionResume=useRef(retryAdmission);
   onAdmissionResume.current=retryAdmission;
   useEffect(()=>{
     if(!admissionRetryUid)return;
     const sub=AppState.addEventListener('change',state=>{if(state==='active')void onAdmissionResume.current();});
-    return ()=>sub.remove();
+    const interval=PLAY_STORE_TEST?setInterval(()=>{
+      if(AppState.currentState==='active')void onAdmissionResume.current();
+    },20_000):null;
+    return ()=>{sub.remove();clearInterval(interval);};
   },[admissionRetryUid]);
   async function loadAccountProfile(account,isActive=()=>true){
     const doc=await firestore().collection('users').doc(account.uid).get();
@@ -2607,6 +2663,7 @@ export default function App(){
       if(currentSessionUidRef.current!==u?.uid){
         itinerary.current={entries:[],index:-1,session:0};
         currentSessionUidRef.current=u?.uid;
+        provisionalAdmission.current=null;
         if(admittedUid.current!==u?.uid){
           admittedUid.current=null;
           setAdmissionRetryUid(null);
@@ -2634,7 +2691,7 @@ export default function App(){
         if(profileSetupRef.current||admittedUid.current===u.uid)return;
         const pending=pendingProfileSetup.current;
         if(!await confirmAccountAdmission(u,pending?.uid===u.uid?pending.birthDate:null,
-          ()=>active&&!profileSetupRef.current&&admittedUid.current!==u.uid))return;
+          ()=>active&&!profileSetupRef.current&&admittedUid.current!==u.uid,true))return;
         if(!active||auth().currentUser?.uid!==u.uid)return;
       }
       if(!u){setUser(null);setAdmissionRetryUid(null);}
@@ -3123,7 +3180,7 @@ export default function App(){
   function renderPage(){
     if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error}/>;
   if(registrationAge.form)return registrationAge.form;
-  if(admissionRetryUid)return <View testID="account-session-recovery" style={[S.page,{padding:24,justifyContent:'center'}]}>
+  if(admissionRetryUid&&!user)return <View testID="account-session-recovery" style={[S.page,{padding:24,justifyContent:'center'}]}>
     <Text accessibilityRole="header" style={S.title}>{appText('استعادة جلسة الدخول')}</Text>
     <Text accessibilityLiveRegion="polite" style={S.muted}>{authError||appText('جارٍ التحقق من حسابك…')}</Text>
     <Btn title={appText('إعادة محاولة الدخول')} disabled={busy} onPress={retryAdmission}/>
