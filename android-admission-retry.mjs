@@ -28,3 +28,13 @@ export async function verifyWithRecovery(verify,isCurrent,{wait=ms=>new Promise(
   }
   return false;
 }
+
+export async function restoreSavedGoogleAccount(record,{canStart,getGoogleAccount,signIn,rejectAccount}){
+  if(typeof record?.uid!=='string'||!record.uid||typeof record.googleUid!=='string'||!record.googleUid||!canStart())return false;
+  const google=await getGoogleAccount();
+  if(google?.user?.id!==record.googleUid||!google.idToken||!canStart())return false;
+  const account=await signIn(google.idToken);
+  if(account.uid===record.uid)return true;
+  await rejectAccount(account);
+  return false;
+}

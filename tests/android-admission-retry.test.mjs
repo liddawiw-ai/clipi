@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {definitivelyInvalidAccount,recoverableAdmission,verifyWithRecovery} from '../android-admission-retry.mjs';
+import {definitivelyInvalidAccount,recoverableAdmission,restoreSavedGoogleAccount,verifyWithRecovery} from '../android-admission-retry.mjs';
 
 test('a rejected request and a connectivity failure retry with the same session',async()=>{
   let attempts=0;
@@ -43,4 +43,32 @@ test('an offline restore requires a recent admission for the same Firebase accou
   for(const error of [{status:401},{status:403,code:'AGE_REQUIRED'},{code:'ACCOUNT_SUSPENDED'},{code:'auth/user-token-expired'}]){
     assert.equal(recoverableAdmission(error,saved,saved.uid,now),false);
   }
+});
+
+test('cold launch silently restores only the saved Google and Firebase identities',async()=>{
+  const record={uid:'firebase-user',googleUid:'google-user'};
+  let exchanged=0,rejected=null;
+  const options={
+    canStart:()=>true,
+    getGoogleAccount:async()=>({user:{id:'google-user'},idToken:'test-token'}),
+    signIn:async token=>{assert.equal(token,'test-token');exchanged++;return {uid:'firebase-user'};},
+    rejectAccount:async account=>{rejected=account.uid;},
+  };
+  assert.equal(await restoreSavedGoogleAccount(record,options),true);
+  assert.equal(await restoreSavedGoogleAccount({uid:record.uid},options),false);
+  assert.equal(await restoreSavedGoogleAccount(record,{...options,getGoogleAccount:async()=>null}),false);
+  assert.equal(await restoreSavedGoogleAccount(record,{...options,getGoogleAccount:async()=>({user:{id:'other-google'},idToken:'test-token'})}),false);
+  assert.equal(exchanged,1);
+  assert.equal(await restoreSavedGoogleAccount(record,{...options,signIn:async()=>({uid:'other-firebase'})}),false);
+  assert.equal(rejected,'other-firebase');
+});
+
+test('silent recovery stops when Firebase has already restored a session',async()=>{
+  let canStart=true;
+  const result=await restoreSavedGoogleAccount({uid:'firebase-user',googleUid:'google-user'},{
+    canStart:()=>canStart,
+    getGoogleAccount:async()=>{canStart=false;return {user:{id:'google-user'},idToken:'test-token'};},
+    signIn:async()=>assert.fail('An existing Firebase account must not be replaced'),
+  });
+  assert.equal(result,false);
 });

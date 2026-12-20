@@ -1,4 +1,4 @@
-import {canRetryAdmission,definitivelyInvalidAccount,recoverableAdmission,verifyWithRecovery} from './android-admission-retry.mjs';
+import {canRetryAdmission,definitivelyInvalidAccount,recoverableAdmission,restoreSavedGoogleAccount,verifyWithRecovery} from './android-admission-retry.mjs';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
 import {roomChatRows,roomGiftLabel} from './room-gift-presentation.mjs';
@@ -2047,6 +2047,14 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
 
 const accountLanguageFile = FileSystem.documentDirectory + 'clipi-language.txt';
 const playAdmissionFile = FileSystem.documentDirectory + 'clipi-play-admission.json';
+
+function readPlayAdmission(){
+  return FileSystem.readAsStringAsync(playAdmissionFile).then(JSON.parse).catch(()=>null);
+}
+
+function clearPlayAdmission(){
+  return FileSystem.deleteAsync(playAdmissionFile,{idempotent:true}).catch(error=>console.warn('Could not clear Play admission',error.code));
+}
 const programTopics={social:'دردشة',games:'ألعاب',music:'موسيقى',help:'مساعدة',other:'أخرى'};
 function ProgramButton({label,onPress,selected=false,disabled=false}){
   return <TouchableOpacity accessibilityRole="button" accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress}
@@ -2385,8 +2393,15 @@ export default function App(){
       if(!isCurrent())return false;
       if(confirmed){
         provisionalAdmission.current=null;
-        if(PLAY_STORE_TEST)await FileSystem.writeAsStringAsync(playAdmissionFile,
-          JSON.stringify({uid:account.uid,verifiedAt:Date.now()})).catch(error=>console.warn('Could not save Play admission',error.code));
+        if(PLAY_STORE_TEST){
+          const tokenResult=await account.getIdTokenResult().catch(()=>null);
+          if(!isCurrent())return false;
+          const googleUid=tokenResult?.signInProvider==='google.com'
+            ?account.providerData?.find(provider=>provider.providerId==='google.com')?.uid
+            :undefined;
+          await FileSystem.writeAsStringAsync(playAdmissionFile,
+            JSON.stringify({uid:account.uid,verifiedAt:Date.now(),googleUid})).catch(error=>console.warn('Could not save Play admission',error.code));
+        }
         return isCurrent();
       }
       closeProvisionalAccount(account.uid);
@@ -2399,12 +2414,13 @@ export default function App(){
           closeProvisionalAccount(account.uid);
           pendingProfileSetup.current=null;
           setAdmissionRecovery(null);
+          if(PLAY_STORE_TEST)await clearPlayAdmission();
+          if(!isCurrent())return false;
           await auth().signOut().catch(()=>{});
-          go('login');
+          if(!auth().currentUser)go('login');
         }else{
           if(PLAY_STORE_TEST&&(restore||provisionalAdmission.current===account.uid)){
-            const record=await FileSystem.readAsStringAsync(playAdmissionFile)
-              .then(JSON.parse).catch(()=>null);
+            const record=await readPlayAdmission();
             if(!isCurrent())return false;
             if(recoverableAdmission(error,record,account.uid)){
               openAdmittedAccount(account);
@@ -2665,12 +2681,55 @@ export default function App(){
 
   useEffect(()=>{
     let active=true;
+    let initialAuthEvent=true;
+    let restoringGoogle=false;
     let unsub;
     try{unsub=auth().onAuthStateChanged(async u=>{
-      if(!active||u?.uid!==auth().currentUser?.uid)return;
+      if(!active||restoringGoogle||u?.uid!==auth().currentUser?.uid)return;
+      const restoreAtLaunch=initialAuthEvent;
+      initialAuthEvent=false;
+      let restoredGoogle=false;
+      if(restoreAtLaunch&&!u&&PLAY_STORE_TEST&&GOOGLE_WEB_CLIENT_ID){
+        restoringGoogle=true;
+        let unexpectedUid=null;
+        try{
+          const record=await readPlayAdmission();
+          restoredGoogle=await restoreSavedGoogleAccount(record,{
+            canStart:()=>active&&!auth().currentUser,
+            getGoogleAccount:async()=>{
+              GoogleSignin.configure({webClientId:GOOGLE_WEB_CLIENT_ID});
+              const result=await GoogleSignin.signInSilently();
+              return result.type==='success'?result.data:null;
+            },
+            signIn:async token=>{
+              const credential=auth.GoogleAuthProvider.credential(token);
+              return (await auth().signInWithCredential(credential)).user;
+            },
+            rejectAccount:async account=>{
+              unexpectedUid=account.uid;
+              if(auth().currentUser?.uid===account.uid){
+                await clearPlayAdmission();
+                if(auth().currentUser?.uid===account.uid)await auth().signOut();
+              }
+            },
+          });
+        }catch(error){
+          console.warn('Google session recovery failed',error.code);
+        }finally{restoringGoogle=false;}
+        if(!active)return;
+        u=auth().currentUser;
+        if(u&&u.uid===unexpectedUid){
+          go('login');
+          return;
+        }
+      }
       // Local demo data must never leak between Firebase accounts on the same device.
       if(currentSessionUidRef.current!==u?.uid){
         itinerary.current={entries:[],index:-1,session:0};
+        if(PLAY_STORE_TEST&&!u&&currentSessionUidRef.current){
+          await clearPlayAdmission();
+          if(!active||auth().currentUser)return;
+        }
         currentSessionUidRef.current=u?.uid;
         provisionalAdmission.current=null;
         if(admittedUid.current!==u?.uid){
@@ -2700,7 +2759,7 @@ export default function App(){
         if(profileSetupRef.current||admittedUid.current===u.uid)return;
         const pending=pendingProfileSetup.current;
         if(!await confirmAccountAdmission(u,pending?.uid===u.uid?pending.birthDate:null,
-          ()=>active&&!profileSetupRef.current&&admittedUid.current!==u.uid,true))return;
+          ()=>active&&!profileSetupRef.current&&admittedUid.current!==u.uid,!restoredGoogle))return;
         if(!active||auth().currentUser?.uid!==u.uid)return;
       }
       if(!u){setUser(null);setAdmissionRecovery(null);}
@@ -2962,7 +3021,7 @@ export default function App(){
   function googleLogin(){return socialLogin('Google');}
   function facebookLogin(){return socialLogin('Facebook');}
   async function logout(){
-    try{await unregisterSocialNotifications();await auth().signOut();try{await GoogleSignin.signOut()}catch(_e){}if(FACEBOOK_CONFIGURED){try{require('react-native-fbsdk-next').LoginManager.logOut()}catch(_e){}}setOwnerDemo(false);setOwnerGranted(false);setBalance({welcome:WELCOME,purchased:0,owner:0});setPayoutDrafts([]);setSupportLog([]);setReceived(0);setSpent(0);go('login')}
+    try{await unregisterSocialNotifications();if(PLAY_STORE_TEST)await clearPlayAdmission();await auth().signOut();try{await GoogleSignin.signOut()}catch(_e){}if(FACEBOOK_CONFIGURED){try{require('react-native-fbsdk-next').LoginManager.logOut()}catch(_e){}}setOwnerDemo(false);setOwnerGranted(false);setBalance({welcome:WELCOME,purchased:0,owner:0});setPayoutDrafts([]);setSupportLog([]);setReceived(0);setSpent(0);go('login')}
     catch(e){Alert.alert(appText('تعذر الخروج'),uiError(e))}
   }
   function toggleOwnerDemo(){
