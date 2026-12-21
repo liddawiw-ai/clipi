@@ -4,6 +4,7 @@ import EntranceRibbon from './EntranceRibbon';
 import {boostEntranceVideo,unlockEffectsAudio} from './effect-audio.mjs';
 import {ui} from './interface-language.mjs';
 import {paintEntranceMatte} from './entrance-matte.mjs';
+import {createLuminanceKeyRenderer,videoSafetyTimeoutMs} from './chroma-key-video.mjs';
 
 export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,ribbon,avatar,host,gift,onEnd,onFailure,previewPlayer,retry=false}){
  const video=useRef(null),canvas=useRef(null);
@@ -14,6 +15,7 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
  const [usePortrait]=useState(()=>fullScreen&&Boolean(scene.portraitFilm)&&window.matchMedia('(max-aspect-ratio: 4/3)').matches);
  const source=usePortrait?scene.portraitFilm:scene.film;
  const matte=Boolean(scene.recording&&!fullScreenFilm);
+ const keyBlack=inRoom&&!matte;
  const startupLimit=scene.startupMs??(inRoom?1800:4800);
  const retryStalls=Boolean(scene.backupVideo);
  const [playing,setPlaying]=useState(false),[locked,setLocked]=useState(false);
@@ -32,7 +34,10 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
   const hide=()=>{if(document.hidden)finish(true);};
   const onPlaying=()=>{
    clearTimeout(stall);stall=undefined;
-   if(!deadline)deadline=setTimeout(()=>finish(true),scene.duration+5200);
+   if(!deadline){
+    const durationMs=Number.isFinite(element.duration)&&element.duration>0?element.duration*1000:scene.duration;
+    deadline=setTimeout(()=>finish(true),videoSafetyTimeoutMs(durationMs,scene.duration||25000));
+   }
   };
   const onWaiting=()=>{
    if(retryStalls&&deadline&&!stall)stall=setTimeout(()=>finish(false),startupLimit);
@@ -54,6 +59,21 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
   if(!matte||!canvas.current)return;
   return paintEntranceMatte(video.current,canvas.current,()=>finish(false));
  },[source,matte]);
+ useEffect(()=>{
+  if(!keyBlack||!canvas.current)return;
+  const element=video.current;
+  const renderer=createLuminanceKeyRenderer(canvas.current,{
+   onError:()=>callbacks.current.onFailure?.()
+  });
+  if(!renderer)return;
+  renderer.animate(element);
+  const clear=()=>renderer.stop();
+  element.addEventListener('ended',clear);
+  return ()=>{
+   element.removeEventListener('ended',clear);
+   renderer.stop();
+  };
+ },[source,keyBlack]);
  async function begin(){
   const element=video.current;
   if(!element||document.hidden){finish(true);return;}
@@ -82,11 +102,13 @@ export default function EntranceFilm({scene,ride,inRoom=false,muted=false,name,r
  const entrance=<div className={'clipi-entry-stage'+(roomMatte?' clipi-entry-fullscreen clipi-entry-gift-matte':ambient?' clipi-entry-fullscreen clipi-entry-ambient-room':fullScreen?' clipi-entry-fullscreen':inRoom?' clipi-entry-in-room':previewPlayer?' clipi-entry-preview':'')}
   data-ride={ride} data-playing={playing||undefined} style={{'--entry-duration':scene.duration+'ms'}}>
   {ambient&&playing&&<div className="clipi-entry-ambient-glow" style={{backgroundImage:'url('+ambient+')'}} aria-hidden="true"/>}
-  <video ref={video} src={source} className={'clipi-entry-film'+(scene.fitAspect?' clipi-entry-film-fit':'')+(!matte&&playing?' is-playing':'')}
+  <video ref={video} crossOrigin="anonymous" src={source} className={(keyBlack||matte?'clipi-entry-video-source':'clipi-entry-film')+(scene.fitAspect?' clipi-entry-film-fit':'')+(!matte&&playing?' is-playing':'')}
    style={scene.fitAspect?{'--entry-film-aspect':scene.fitAspect}:undefined}
-   playsInline preload="auto" disablePictureInPicture aria-hidden="true"
+   playsInline preload="auto" disablePictureInPicture aria-hidden="true" loop={false}
    onPlaying={()=>setPlaying(true)} onEnded={()=>finish(true)} onError={()=>finish(false)}/>
-  {matte&&<canvas ref={canvas} className="clipi-entry-film clipi-entry-matte is-playing" aria-hidden="true"/>}
+  {(matte||keyBlack)&&<canvas ref={canvas}
+   className={'clipi-entry-film'+(scene.fitAspect?' clipi-entry-film-fit':'')+(matte?' clipi-entry-matte is-playing':' clipi-entry-black-key'+(playing?' is-playing':''))}
+   style={scene.fitAspect?{'--entry-film-aspect':scene.fitAspect}:undefined} aria-hidden="true"/>}
   {name&&(!scene.showRibbonOnPlayback||playing)&&<EntranceRibbon gift={gift} name={name} sku={ribbon} avatar={avatar} role={host?'صاحب الغرفة':null}/>}
   {locked&&playing&&!muted&&<button className="clipi-entry-enable" type="button" onClick={enable}>{ui('تشغيل الصوت')}</button>}
  </div>;

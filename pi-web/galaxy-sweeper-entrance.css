@@ -11,6 +11,8 @@
   display: block;
   inline-size: auto;
   block-size: auto;
+  object-fit: contain;
+  object-position: center;
   max-inline-size: min(61%, 320px);
   max-block-size: min(42%, 320px);
   opacity: 0;
