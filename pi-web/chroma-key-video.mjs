@@ -19,7 +19,9 @@ void main(){
 }`;
 
 export function createLuminanceKeyRenderer(canvas,{maxDimension=1200,onError=()=>{}}={}){
-  const gl=canvas.getContext('webgl',{alpha:true,antialias:false,premultipliedAlpha:true});
+  const gl=canvas.getContext('webgl',{
+    alpha:true,antialias:false,premultipliedAlpha:true,preserveDrawingBuffer:true,
+  });
   if(!gl){onError(new Error('WebGL is unavailable'));return null;}
   const scratch=document.createElement('canvas');
   const context=scratch.getContext('2d');
@@ -84,7 +86,8 @@ export function createLuminanceKeyRenderer(canvas,{maxDimension=1200,onError=()=
     const targetWidth=Math.max(1,Math.round(width*scale));
     const targetHeight=Math.max(1,Math.round(sourceHeight*scale));
     try{
-      if(canvas.width!==targetWidth||canvas.height!==targetHeight){
+      if(canvas.width!==targetWidth||canvas.height!==targetHeight||
+         scratch.width!==targetWidth||scratch.height!==targetHeight){
         canvas.width=targetWidth;canvas.height=targetHeight;
         scratch.width=targetWidth;scratch.height=targetHeight;
         gl.viewport(0,0,targetWidth,targetHeight);

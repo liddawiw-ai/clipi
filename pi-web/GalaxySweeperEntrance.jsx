@@ -5,12 +5,14 @@ import {createLuminanceKeyRenderer,videoSafetyTimeoutMs} from './chroma-key-vide
 export const galaxySweeperId='276d8637-a061-4a16-93cf-7dd037ac6c5d';
 
 const duration=7200;
+const playbackRate=1.24;
 
 export default function GalaxySweeperEntrance({media,muted,onDone}){
   const canvasRef=useRef(null),videoRef=useRef(null),soundRef=useRef(null),done=useRef(onDone);
   done.current=onDone;
   useEffect(()=>{
     const canvas=canvasRef.current,video=videoRef.current;
+    const sound=soundRef.current;
     let active=true,raf=0,lastTime=-1,started=false,showingImage=false,animationTimer;
     let poster,renderer,loadingTimer;
     const finish=()=>{
@@ -21,10 +23,12 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
       clearTimeout(animationTimer);
       renderer?.stop();
       video?.pause();
+      sound?.pause();
       done.current();
     };
     renderer=createLuminanceKeyRenderer(canvas,{maxDimension:600,onError:finish});
     if(!renderer){finish();return;}
+    delete canvas.dataset.ready;
     loadingTimer=setTimeout(showPoster,4000);
     const startAnimation=(durationMs=duration)=>{
       if(started)return;
@@ -33,10 +37,10 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
       canvas.dataset.ready='true';
       canvas.style.animationDuration=durationMs+'ms';
       animationTimer=setTimeout(finish,videoSafetyTimeoutMs(durationMs,duration));
-      if(soundRef.current&&!soundRef.current.muted)void soundRef.current.play().catch(()=>{});
+      if(sound&&!sound.muted)void sound.play().catch(()=>{});
     };
     function draw(source,crop){
-      renderer.draw(source,{cropTop:crop,cropBottom:crop});
+      return renderer.draw(source,{cropTop:crop,cropBottom:crop});
     }
     function showPoster(){
       if(!active||showingImage)return;
@@ -47,8 +51,8 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
       poster.crossOrigin='anonymous';
       poster.onload=()=>{
         if(!active)return;
-        draw(poster,0);
-        startAnimation(duration);
+        if(draw(poster,0))startAnimation(duration);
+        else finish();
       };
       poster.onerror=finish;
       poster.src=media.image;
@@ -57,24 +61,22 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
       if(!active||showingImage)return;
       if(!video.paused&&video.readyState>=2&&video.videoWidth&&video.currentTime-lastTime>=1/30){
         lastTime=video.currentTime;
-        draw(video,.10);
+        if(draw(video,.10))startAnimation(
+          Number.isFinite(video.duration)&&video.duration>0?video.duration*1000/playbackRate:duration
+        );
       }
-      raf=requestAnimationFrame(render);
+      if(active)raf=requestAnimationFrame(render);
     }
     function play(){
-      video.playbackRate=1.24;
+      video.playbackRate=playbackRate;
       void video.play().catch(async()=>{
         if(!active)return;
         video.muted=true;
         try{await video.play();}catch{showPoster();}
       });
     }
-    const onPlaying=()=>startAnimation(
-      Number.isFinite(video.duration)&&video.duration>0?video.duration*1000:duration
-    );
     if(video){
       video.addEventListener('canplay',play,{once:true});
-      video.addEventListener('playing',onPlaying);
       video.addEventListener('ended',finish);
       video.addEventListener('error',showPoster);
       if(video.readyState>=2)play();
@@ -86,12 +88,11 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
       clearTimeout(loadingTimer);
       clearTimeout(animationTimer);
       video?.removeEventListener('canplay',play);
-      video?.removeEventListener('playing',onPlaying);
       video?.removeEventListener('ended',finish);
       video?.removeEventListener('error',showPoster);
       video?.pause();
       renderer.stop();
-      soundRef.current?.pause();
+      sound?.pause();
       if(poster){poster.onload=null;poster.onerror=null;}
     };
   },[media.video,media.image,media.audio]);
