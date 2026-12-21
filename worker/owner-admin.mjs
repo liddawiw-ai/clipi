@@ -369,13 +369,13 @@ function appearance(row){
   return {image,video,audio,nameAr,nameEn};
 }
 
-export async function ownerCosmeticLooks(q,uids,scope){
+export async function ownerCosmeticLooks(q,uids,scope,configuredOwner){
   if(!uids.length)return new Map();
   const rows=await q(`SELECT e.uid,e.kind,a.document FROM owner_cosmetic_equipped e
     JOIN owner_admin_current a ON a.section=e.kind AND a.id=e.item
     WHERE ${liveCosmetic} AND e.scope=? AND e.uid IN (SELECT value FROM json_each(?))
-    AND EXISTS(SELECT 1 FROM owner_cosmetic_entitlement o WHERE o.uid=e.uid AND o.scope=e.scope
-      AND o.kind=e.kind AND o.item=e.item AND ${ownedCosmetic})`,scope,scope,JSON.stringify(uids)).all();
+    AND (${appOwnerSql('e.uid')} OR EXISTS(SELECT 1 FROM owner_cosmetic_entitlement o WHERE o.uid=e.uid AND o.scope=e.scope
+      AND o.kind=e.kind AND o.item=e.item AND ${ownedCosmetic}))`,scope,scope,JSON.stringify(uids),configuredOwner??null).all();
   const result=new Map();
   for(const row of rows.results){
     if(!result.has(row.uid))result.set(row.uid,{});
@@ -384,9 +384,10 @@ export async function ownerCosmeticLooks(q,uids,scope){
   return result;
 }
 
-export async function ownerCosmetics(q,uid,input,mobile,json){
+export async function ownerCosmetics(q,uid,input,mobile,json,configuredOwner){
   const scope=mobile?'phone':'pi';
   if(input.op==='managedCosmetics'){
+    const owner=await isAppOwner(q,uid,configuredOwner);
     const {results}=await q(`SELECT a.id,a.section,a.document,
       ${mobile?'NULL':`(SELECT payment FROM premium_order p WHERE p.uid=? AND p.sku='managed:'||a.section||':'||a.id
         AND p.network='Pi Network' AND p.closed=0 AND p.granted IS NULL)`} AS pendingPayment,
@@ -394,8 +395,8 @@ export async function ownerCosmetics(q,uid,input,mobile,json){
       EXISTS(SELECT 1 FROM owner_cosmetic_equipped e WHERE e.uid=? AND e.scope=? AND e.kind=a.section AND e.item=a.id) AS equipped
       FROM owner_admin_current a WHERE a.section IN ('frames','entrances') AND ${liveCosmetic}
       ORDER BY a.position,a.id LIMIT 150`,...(mobile?[]:[uid]),uid,scope,uid,scope,scope).all();
-    return json({items:results.map(row=>({id:row.id,section:row.section,owned:!!row.owned,
-      equipped:!!row.owned&&!!row.equipped,pendingPayment:row.pendingPayment,fields:JSON.parse(row.document)}))});
+    return json({items:results.map(row=>({id:row.id,section:row.section,owned:!!row.owned,canUse:owner||!!row.owned,
+      equipped:(owner||!!row.owned)&&!!row.equipped,pendingPayment:row.pendingPayment,fields:JSON.parse(row.document)}))});
   }
   const {id,section,nonce,price}=input;
   if(!['frames','entrances'].includes(section)||typeof id!=='string'||!uuid.test(id))return json({error:'العنصر غير متاح'},400);
@@ -406,11 +407,12 @@ export async function ownerCosmetics(q,uid,input,mobile,json){
     }
     const result=await q(`INSERT INTO owner_cosmetic_equipped(uid,scope,kind,item)
       SELECT ?,?,a.section,a.id FROM owner_admin_current a WHERE ${liveCosmetic} AND a.section=? AND a.id=?
-      AND EXISTS(SELECT 1 FROM owner_cosmetic_entitlement o WHERE o.uid=? AND o.scope=? AND o.kind=a.section AND o.item=a.id
-      AND ${ownedCosmetic}) ON CONFLICT(uid,scope,kind) DO UPDATE SET item=excluded.item`,
-      uid,scope,scope,section,id,uid,scope).run();
+      AND (${appOwnerSql('?')} OR EXISTS(SELECT 1 FROM owner_cosmetic_entitlement o WHERE o.uid=? AND o.scope=? AND o.kind=a.section AND o.item=a.id
+      AND ${ownedCosmetic})) ON CONFLICT(uid,scope,kind) DO UPDATE SET item=excluded.item`,
+      uid,scope,scope,section,id,uid,configuredOwner??null,uid,uid,scope).run();
     return result.meta.changes?json({ok:true}):json({error:'اشترِ العنصر أولًا أو جدد مدته'},409);
   }
+  if(await isAppOwner(q,uid,configuredOwner))return json({error:'يمكن للمالك استخدام العنصر مباشرة'},409);
   if(typeof nonce!=='string'||!uuid.test(nonce)||!Number.isSafeInteger(price)||price<1)return json({error:'أعد تحميل السعر'},422);
   await q(`INSERT INTO owner_cosmetic_order(nonce,uid,scope,kind,item,cost,created,expires)
     SELECT ?,?,?,a.section,a.id,?,unixepoch(),CASE json_extract(a.document,'$.term')

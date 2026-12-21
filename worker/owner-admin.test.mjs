@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {ownerAdmin,ownerManagedGiftCost,ownerManagedGifts,ownerPublicContent,queueOwnerNotices} from './owner-admin.mjs';
 import {customGiftEventSql,customGiftTile} from './custom-gifts.mjs';
 import {roomStore} from './room-controls.mjs';
-import {parseOwnerPiPrice} from '../pi-web/owner-admin-catalog.mjs';
+import {ownerEntranceGroup,parseOwnerPiPrice} from '../pi-web/owner-admin-catalog.mjs';
 import {premiumAccount} from './premium.mjs';
 import {deliverSocialPush} from './social-push.mjs';
 
@@ -156,6 +156,41 @@ test('managed Pi items use their independent Pi quote and grant scoped access wi
   q('UPDATE premium_order_expiry SET expires=unixepoch()-1 WHERE order_id=?',order.id).run();
   assert.equal((await list()).body.items[0].owned,false);
   assert.equal((await ownerCosmeticLooks(q,[uid],'pi')).size,0);
+});
+
+test('an owner can equip a published entrance with its cover without buying it',async t=>{
+  const {q,act}=await fixture(t);
+  const {ownerCosmetics,ownerCosmeticLooks}=await import('./owner-admin.mjs');
+  const asset=(kind,mime)=>{
+    const id=crypto.randomUUID();
+    q('INSERT INTO owner_admin_asset VALUES(?,?,?,?,?)',id,kind,mime,owner,Date.now()).run();
+    return '/owner-media/'+id;
+  };
+  const image=asset('image','image/png'),video=asset('video','video/mp4');
+  const entrance=selection('entrances',{nameAr:'مركبة فضائية',nameEn:'Spaceship',image,video,
+    entranceGroup:'rides',term:'permanent',piMicros:1_000_000},{platform:'pi'});
+  assert.equal((await act({op:'ownerAdminSave',...entrance,fields:{...entrance.fields,image:video}})).status,422);
+  const saved=await act({op:'ownerAdminSave',...entrance});
+  assert.equal(saved.status,201);
+  assert.equal(saved.body.item.fields.image,image);
+  assert.equal(ownerEntranceGroup(saved.body.item.fields),'rides');
+  assert.equal(ownerEntranceGroup({nameEn:'Fighter jet'}),'rides');
+  assert.equal(ownerEntranceGroup({nameEn:'Rocket',entranceGroup:'entrances'}),'entrances');
+  const list=uid=>ownerCosmetics(q,uid,{op:'managedCosmetics'},false,json,owner);
+  const equip=(uid,mobile=false)=>ownerCosmetics(q,uid,{op:'managedCosmeticEquip',id:entrance.id,section:'entrances'},mobile,json,owner);
+  assert.equal((await list(owner)).body.items[0].canUse,true);
+  assert.equal((await list(owner)).body.items[0].owned,false);
+  assert.equal((await list('pi:viewer')).body.items[0].canUse,false);
+  assert.equal((await equip('pi:viewer')).status,409);
+  assert.equal((await equip(owner,true)).status,409);
+  assert.equal((await equip(owner)).status,200);
+  assert.equal((await list(owner)).body.items[0].equipped,true);
+  assert.equal((await ownerCosmeticLooks(q,[owner],'pi',owner)).get(owner).managedEntrance.video,video);
+  assert.equal((await ownerCosmeticLooks(q,[owner],'pi','pi:replacement')).size,0);
+  assert.equal(q('SELECT COUNT(*) AS total FROM premium_order').first().total,0);
+  assert.equal(q('SELECT COUNT(*) AS total FROM owner_cosmetic_order').first().total,0);
+  assert.equal((await act({op:'ownerAdminSave',...entrance,revision:1,enabled:false})).status,200);
+  assert.equal((await ownerCosmeticLooks(q,[owner],'pi',owner)).size,0);
 });
 
 test('owner can remove an agent without losing stock or movement history and archived cases keep their evidence',async t=>{

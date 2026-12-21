@@ -7,6 +7,11 @@ const titles=[text('nameAr','الاسم بالعربي'),text('nameEn','الاس
 const price=integer('diamonds','السعر بالألماس',1,1_000_000);
 const piPrice=integer('piMicros','السعر بالباي (Buy)',1,1_000_000_000);
 export const pricedCosmetics=new Set(['frames','entrances']);
+export function ownerEntranceGroup(fields){
+  if(fields.entranceGroup)return fields.entranceGroup;
+  return /سيار[ةه]|سيارات|طائر[ةه]|طائرات|مقاتل[ةه]|صاروخ|صواريخ|سفين[ةه]|سفن|ركوب|\b(?:cars?|aircraft|airplanes?|planes?|jets?|fighters?|rockets?|spaceships?|spacecraft|ships?)\b/i
+    .test([fields.nameAr,fields.nameEn].join(' '))?'rides':'entrances';
+}
 export const managedCosmeticSku=(section,id)=>'managed:'+section+':'+id;
 export function parseManagedCosmeticSku(sku){
   if(typeof sku!=='string')return null;
@@ -30,7 +35,8 @@ export const ownerSections={
     size,integer('seconds','مدة العرض بالثواني',1,20)]},
   frames:{label:'الإطارات',fields:[...titles,media('image','صورة الإطار','image',true),media('video','الحركة الصامتة','video'),
     piPrice,price,term,integer('level','المستوى',1,1000)]},
-  entrances:{label:'الدخوليات',fields:[...titles,media('video','فيديو الدخولية','video',true),media('audio','الصوت','audio'),piPrice,price,term]},
+  entrances:{label:'الدخوليات',fields:[...titles,{...select('entranceGroup','قسم الدخولية',{entrances:'الدخوليات',rides:'ركوب'}),optional:true},
+    media('image','صورة الدخولية','image'),media('video','فيديو الدخولية','video',true),media('audio','الصوت','audio'),piPrice,price,term]},
   packs:{label:'باقات الماس',fields:[...titles,integer('diamonds','عدد الماس',1,1000000),integer('bonus','الماس الإضافي',0,1000000),
     {...integer('usdCents','السعر بالسنتات الأمريكية',1,100000),optional:true},
     {...integer('piMicros','السعر بأجزاء المليون من Pi',1,1000000000),optional:true}]},

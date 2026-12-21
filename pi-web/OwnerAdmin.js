@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Image,Modal,Platform,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
-import {draftSections,mediaKinds,ownerPriceFieldVisible,ownerSections,parseOwnerPiPrice,pricedCosmetics} from './owner-admin-catalog.mjs';
+import {draftSections,mediaKinds,ownerEntranceGroup,ownerPriceFieldVisible,ownerSections,parseOwnerPiPrice,pricedCosmetics} from './owner-admin-catalog.mjs';
 import {displayPi} from './premium-catalog.mjs';
 import {createOwnerId,pickOwnerFile,PreviewClip,uploadOwnerFile} from './OwnerAdminMedia';
 
@@ -62,6 +62,7 @@ function ItemPreview({section,data,source,duration,t}){
       </Button>
       {section==='frames'&&<Button onPress={choosePortrait}>{t('اختيار صورة شخصية للمعاينة')}</Button>}
     </View>
+    {section==='entrances'&&image&&<Image accessibilityLabel={t('صورة الدخولية')} source={{uri:image}} style={{width:112,height:72,borderRadius:8}}/>}
     {playing&&<View accessibilityLabel={previewName} style={section==='frames'?styles.frameStage:styles.stage}>
       {section==='frames'&&(portrait?<Image source={{uri:portrait}} style={styles.portrait}/>:<Text style={styles.avatar}>👤</Text>)}
       <PreviewClip key={key} video={video} image={image} audio={section==='frames'?null:audio}
@@ -75,7 +76,8 @@ function Editor({section,item,t,credentials,endpoint,onCancel,onSave}){
   const config=ownerSections[section];
   const hasPiPrice=pricedCosmetics.has(section);
   const [form,setForm]=useState(()=>({...item,fields:{...item.fields,
-    ...(hasPiPrice?{piMicros:item.fields.piMicros?displayPi(item.fields.piMicros):''}:{})}}));
+    ...(hasPiPrice?{piMicros:item.fields.piMicros?displayPi(item.fields.piMicros):''}:{}),
+    ...(section==='entrances'?{entranceGroup:ownerEntranceGroup(item.fields)}:{})}}));
   const [files,setFiles]=useState({});
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);

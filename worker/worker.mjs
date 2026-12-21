@@ -329,7 +329,7 @@ export default {
       }
       if(ownerCosmeticOps.includes(input?.op)){
         if(env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);
-        return ownerCosmetics(qAccount,uid,input,mobile,json);
+        return ownerCosmetics(qAccount,uid,input,mobile,json,env.CLIPI_OWNER_UID);
       }
       if(marketMedia){
         if(!piNumbers)return json({error:'سجّل الدخول بحساب Pi'},403);
@@ -490,7 +490,7 @@ export default {
             NULLIF((SELECT avatar FROM gift_avatar WHERE uid=?),'')) AS avatar,
             EXISTS(SELECT 1 FROM pi_profile_photo WHERE uid=?) AS avatarManaged`,owner,owner,owner).first(),
           isOwnerVerifiedAccount(q,owner),
-          ownerCosmeticLooks(q,[owner],mobile?'phone':'pi')
+          ownerCosmeticLooks(q,[owner],mobile?'phone':'pi',env.CLIPI_OWNER_UID)
         ]);
         return json({...await result.json(),premium:{...premium,...looks.get(owner)},verifiedAccount,avatar:portrait?.avatar??'',...(portrait?.avatarManaged?{avatarManaged:true}:{})});
       }

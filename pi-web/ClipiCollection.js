@@ -1,10 +1,9 @@
 import {ui as appText} from './interface-language.mjs';
-import {entranceNames,entranceOverrides,equippedEntrance} from './entranceStyles.mjs';
 import {theme} from './ClipiTheme';
 import React,{useRef,useState} from 'react';
 import {View,Text,TextInput,TouchableOpacity,StyleSheet} from 'react-native';
 
-export default function ClipiCollection({copy,goods,identity,inventory,equipped,onBuy,onEquip,onEntranceStyle,onNumber,error,initialTab='frame'}){
+export default function ClipiCollection({copy,goods,identity,inventory,equipped,onBuy,onEquip,onNumber,error,initialTab='frame'}){
   const [tab,select]=useState(initialTab);
   const [confirm,setConfirm]=useState(null);
   const [customNumber,setCustomNumber]=useState(''),[quoting,setQuoting]=useState(false);
@@ -18,24 +17,16 @@ export default function ClipiCollection({copy,goods,identity,inventory,equipped,
       if(offer?.number===customNumber&&version===currentQuote.current)setConfirm({...offer,custom:true});
     }finally{setQuoting(false);}
   }
-  const tabs=['frame','ride','numbers','owned'];
+  const tabs=['frame','numbers','owned'];
   const numbers=tab==='numbers';
   const items=numbers?(identity?.offers||[]).map(o=>({key:o.number,icon:'#',name:o.number,detail:o.cost+' 💎',days:o.days,action:copy.buy,press:()=>o.days?setConfirm(o):onNumber('buy',o.number)})):
     goods.filter(g=>tab==='owned'?inventory.includes(g[1]):g[3]===tab).map(g=>{
       const owned=inventory.includes(g[1]),active=equipped[g[3]]===g[1];
-      return {key:g[1],icon:g[0],name:appText(g[1])+(g[3]==='ride'?' · '+appText(entranceNames[equippedEntrance({ride:g[1]})]):''),detail:g[2]+' 💎',action:owned?(active?copy.remove:copy.equip):copy.buy,press:()=>owned?onEquip(g):onBuy(g)};
+      return {key:g[1],icon:g[0],name:appText(g[1]),detail:g[2]+' 💎',action:owned?(active?copy.remove:copy.equip):copy.buy,press:()=>owned?onEquip(g):onBuy(g)};
     });
   if(numbers||tab==='owned')for(const n of identity?.owned||[])items.push({key:'id-'+n,icon:'#',name:n,detail:identity.expiries?.[n]?copy.translate('ينتهي في')+' '+new Date(identity.expiries[n]*1000).toLocaleString():copy.numbers,action:identity.number===n?'✓':copy.equip,press:()=>onNumber('equip',n)});
   return <View><View style={s.strip}><Text style={s.title}>{appText(copy.store)}</Text>{numbers&&<Text style={s.light}>{copy.translate('ألماس Pi')} · {identity?.balance??'…'}</Text>}</View>
     <View style={s.tabs}>{tabs.map(k=><TouchableOpacity key={k} accessibilityRole="tab" accessibilityState={{selected:k===tab}} onPress={()=>{currentQuote.current++;select(k);setConfirm(null)}} style={[s.tab,k===tab&&s.selected]}><Text style={[s.label,k===tab&&s.light]}>{appText(copy[k])}</Text></TouchableOpacity>)}</View>
-    {tab==='ride'&&!!equipped.ride&&<View><Text style={s.label}>{copy.translate('شكل دخولك')}</Text><View style={s.tabs}>
-      {entranceOverrides.filter(id=>!id||id!==equippedEntrance({ride:equipped.ride})).map(id=>{
-        const chosen=(equipped.entryStyle||0)===id;
-        const label=id?entranceNames[id]:entranceNames[equippedEntrance({ride:equipped.ride})];
-        return <TouchableOpacity key={id} accessibilityRole="button" accessibilityState={{selected:chosen}} onPress={()=>onEntranceStyle(id)} style={[s.tab,chosen&&s.selected]}>
-          <Text style={s.label}>{copy.translate(label)}</Text></TouchableOpacity>;
-      })}
-    </View></View>}
     {numbers&&<View style={s.custom}>
       <Text style={s.label}>{copy.translate('أنشئ رقمًا مميزًا')}</Text>
       <TextInput style={s.input} accessibilityLabel={copy.translate('الرقم المميز')} value={customNumber} keyboardType="number-pad"

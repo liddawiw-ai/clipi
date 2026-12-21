@@ -197,6 +197,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
     const managed=parseManagedCosmeticSku(sku);
     if(managed){
       if(!piOwnerAccess)return json({error:'غير مصرح'},403);
+      if(await isAppOwner(q,uid,env.CLIPI_OWNER_UID))return json({error:'يمكن للمالك استخدام العنصر مباشرة'},409);
       const {section,id:item}=managed;
       const price=input.price;
       if(!Number.isSafeInteger(price)||price<1)return json({error:'أعد تحميل السعر'},422);

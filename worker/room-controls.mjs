@@ -315,8 +315,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     }
     const look=await premiumAppearance(q,user,env.CLIPI_OWNER_UID,!mobile&&env.PI_GIFTS_NETWORK==='mainnet');
     const legacyRide=[0,3,4,6].includes(input.ride)?input.ride:0;
-    const managed=await ownerCosmeticLooks(q,[user],walletScope(mobile));
-    const ride=managed.get(user)?.managedEntrance?3:premiumItems[look.entrance]?.ride??shopNewPremium[look.entrance]?.ride??recordedEntrances[look.entrance]?.ride??legacyRide;
+    const managed=await ownerCosmeticLooks(q,[user],walletScope(mobile),env.CLIPI_OWNER_UID);
+    const ride=managed.get(user)?.managedEntrance?3:!mobile&&legacyRide?legacyRide:premiumItems[look.entrance]?.ride??shopNewPremium[look.entrance]?.ride??recordedEntrances[look.entrance]?.ride??legacyRide;
     const entered=await q(`INSERT INTO room_member(room,uid,visit,name,frame,ride,joined,seen,seat)
       SELECT ?,?,?,?,?,?,?,?,CASE WHEN ? AND (
         EXISTS(SELECT 1 FROM room_lock WHERE room=? AND slot=0) OR
@@ -763,7 +763,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(frame)person.premiumFrame=frame;
   }
   if(env.PI_GIFTS_NETWORK==='mainnet'&&people.results.length){
-    const looks=await ownerCosmeticLooks(q,people.results.map(person=>person.uid),walletScope(mobile));
+    const looks=await ownerCosmeticLooks(q,people.results.map(person=>person.uid),walletScope(mobile),env.CLIPI_OWNER_UID);
     for(const person of people.results)Object.assign(person,looks.get(person.uid));
   }
   const me=people.results.find(person=>person.uid===user);

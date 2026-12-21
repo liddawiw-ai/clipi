@@ -1,4 +1,4 @@
-import ManagedCosmetics from './ManagedCosmetics';
+import {equippedEntrance} from './entranceStyles.mjs';
 import {OwnerHomeContent,OwnerMaintenance,useOwnerPublicContent} from './OwnerPublicContent';
 import OwnerConsole from './OwnerConsole';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
@@ -2445,19 +2445,27 @@ export default function App(){
     </View>)}
   </>,()=>go('earnings'));
 
+  const rideStoreProps={
+    request:mediaRequest,
+    legacyRides:GOODS.filter(g=>g[3]==='ride').map(g=>({good:g,ride:equippedEntrance({ride:g[1]}),
+      owned:inventory.includes(g[1]),equipped:equipped.ride===g[1]})),
+    onLegacyRide(g,ownerAccess){
+      if(!ownerAccess&&!inventory.includes(g[1]))return buyGood(g);
+      setEquipped(v=>({...v,entryStyle:0,ride:v.ride===g[1]?'':g[1]}));
+    },
+    onClearLegacyRide:()=>setEquipped(v=>v.ride?{...v,ride:'',entryStyle:0}:v),
+    onLookChange:()=>setFollowRevision(value=>value+1),
+  };
   if(page==='inventory')return <HubScreen title={ui('الحقيبة')} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
-    <ManagedCosmetics request={mediaRequest} uid={user.uid} locale={locale} t={ui} avatar={avatar} ownedOnly
-      onChange={()=>setFollowRevision(value=>value+1)}/>
-    <ClipiStore key={user.uid+'|inventory'} uid={user.uid} name={name} avatar={avatar} ownedOnly/>
+    <ClipiStore key={user.uid+'|inventory'} uid={user.uid} name={name} avatar={avatar} {...rideStoreProps} ownedOnly/>
   </HubScreen>;
   if(['store','royalPreviews','premiumNumbers'].includes(page))return <HubScreen title={ui(({royalPreviews:'مؤثرات الدخول',premiumNumbers:'أرقام مميزة'})[page]||'متجر كليبي')} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
-    <ManagedCosmetics request={mediaRequest} uid={user.uid} locale={locale} t={ui} avatar={avatar} onChange={()=>setFollowRevision(value=>value+1)}/>
-    <ClipiStore key={user.uid+'|'+page} uid={user.uid} name={name} avatar={avatar}
+    <ClipiStore key={user.uid+'|'+page} uid={user.uid} name={name} avatar={avatar} {...rideStoreProps}
       initialTab={page==='royalPreviews'?'entrances':page==='premiumNumbers'?'other':'frames'} other={<>
     <HubRows items={[{label:ui('خدمات كليبي'),onPress:()=>openPremium('')}]}/>
-    <ClipiCollection initialTab={page==='premiumNumbers'?'numbers':'frame'} copy={{store:ui("المتجر"),frame:ui("إطارات"),ride:ui("مؤثرات الدخول"),numbers:ui("أرقام مميزة"),owned:ui("مقتنياتي"),buy:ui("شراء"),equip:ui("تفعيل"),remove:ui("إزالة"),retry:ui("إعادة تحميل الأرقام"),translate:ui}}
-      goods={GOODS} identity={visibleNumber} inventory={inventory} equipped={equipped} error={numberError}
-      onEntranceStyle={entryStyle=>setEquipped(v=>({...v,entryStyle}))} onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,...(g[3]==='ride'?{entryStyle:0}:{}),[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
+    <ClipiCollection initialTab={page==='premiumNumbers'?'numbers':'frame'} copy={{store:ui("المتجر"),frame:ui("إطارات"),numbers:ui("أرقام مميزة"),owned:ui("مقتنياتي"),buy:ui("شراء"),equip:ui("تفعيل"),remove:ui("إزالة"),retry:ui("إعادة تحميل الأرقام"),translate:ui}}
+      goods={GOODS.filter(g=>g[3]!=='ride')} identity={visibleNumber} inventory={inventory} equipped={equipped} error={numberError}
+      onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
     </>}/>
   </HubScreen>;
   if(page==='ownerConsole'&&supervision?.manage===true)return <HubScreen title={ui('لوحة تحكم المالك')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
@@ -2505,7 +2513,7 @@ export default function App(){
   </HubScreen>;
   if(page==='vipBenefits')return <HubScreen title={ui('VIP')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}/>;
   if(page==='premiumServices'&&premiumView.service==='collection')return <HubScreen title={ui('متجر كليبي')} action={{label:menu.back,onPress:backFromPremium}} dock={nav()}>
-    <ClipiStore key={user.uid} uid={user.uid} name={name} avatar={avatar} other={<PremiumServices service="" onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}/>}/>
+    <ClipiStore key={user.uid} uid={user.uid} name={name} avatar={avatar} {...rideStoreProps} other={<PremiumServices service="" onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}/>}/>
   </HubScreen>;
   if(page==='premiumServices')return <HubScreen key={premiumView.service} title={ui('خدمات كليبي')} action={{label:menu.back,onPress:backFromPremium}} dock={nav()}>
     <PremiumServices service={premiumView.service} onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}
