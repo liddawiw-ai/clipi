@@ -1,6 +1,7 @@
 import React,{useEffect,useRef} from 'react';
 import './galaxy-sweeper-entrance.css';
-import {createLuminanceKeyRenderer,videoSafetyTimeoutMs} from './chroma-key-video.mjs';
+import {videoSafetyTimeoutMs} from './chroma-key-video.mjs';
+import {removeGalaxySweeperMatte} from './galaxy-sweeper-matte.mjs';
 
 export const galaxySweeperId='276d8637-a061-4a16-93cf-7dd037ac6c5d';
 
@@ -12,22 +13,21 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
   done.current=onDone;
   useEffect(()=>{
     const canvas=canvasRef.current,video=videoRef.current;
+    const output=canvas.getContext('2d',{willReadFrequently:true});
     const sound=soundRef.current;
     let active=true,raf=0,lastTime=-1,started=false,showingImage=false,animationTimer;
-    let poster,renderer,loadingTimer;
+    let poster,loadingTimer;
     const finish=()=>{
       if(!active)return;
       active=false;
       cancelAnimationFrame(raf);
       clearTimeout(loadingTimer);
       clearTimeout(animationTimer);
-      renderer?.stop();
       video?.pause();
       sound?.pause();
       done.current();
     };
-    renderer=createLuminanceKeyRenderer(canvas,{maxDimension:600,onError:finish});
-    if(!renderer){finish();return;}
+    if(!output){finish();return;}
     delete canvas.dataset.ready;
     loadingTimer=setTimeout(showPoster,4000);
     const startAnimation=(durationMs=duration)=>{
@@ -40,7 +40,29 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
       if(sound&&!sound.muted)void sound.play().catch(()=>{});
     };
     function draw(source,crop){
-      return renderer.draw(source,{cropTop:crop,cropBottom:crop});
+      const width=source.videoWidth||source.naturalWidth;
+      const height=source.videoHeight||source.naturalHeight;
+      if(!width||!height)return false;
+      const top=Math.round(height*crop);
+      const visibleHeight=Math.max(1,height-2*top);
+      const scale=Math.min(1,480/Math.max(width,visibleHeight));
+      const frameWidth=Math.max(1,Math.round(width*scale));
+      const frameHeight=Math.max(1,Math.round(visibleHeight*scale));
+      if(canvas.width!==frameWidth||canvas.height!==frameHeight){
+        canvas.width=frameWidth;
+        canvas.height=frameHeight;
+      }
+      try{
+        output.clearRect(0,0,frameWidth,frameHeight);
+        output.drawImage(source,0,top,width,visibleHeight,0,0,frameWidth,frameHeight);
+        const frame=output.getImageData(0,0,frameWidth,frameHeight);
+        removeGalaxySweeperMatte(frame.data);
+        output.putImageData(frame,0,0);
+        return true;
+      }catch{
+        output.clearRect(0,0,frameWidth,frameHeight);
+        return false;
+      }
     }
     function showPoster(){
       if(!active||showingImage)return;
@@ -61,7 +83,8 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
       if(!active||showingImage)return;
       if(!video.paused&&video.readyState>=2&&video.videoWidth&&video.currentTime-lastTime>=1/30){
         lastTime=video.currentTime;
-        if(draw(video,.10))startAnimation(
+        if(!draw(video,.10)){showPoster();return;}
+        startAnimation(
           Number.isFinite(video.duration)&&video.duration>0?video.duration*1000/playbackRate:duration
         );
       }
@@ -91,14 +114,13 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
       video?.removeEventListener('ended',finish);
       video?.removeEventListener('error',showPoster);
       video?.pause();
-      renderer.stop();
       sound?.pause();
       if(poster){poster.onload=null;poster.onerror=null;}
     };
   },[media.video,media.image,media.audio]);
   return <div className="clipi-galaxy-entrance" aria-hidden="true">
     <canvas ref={canvasRef} className="clipi-galaxy-ship" data-testid="galaxy-sweeper-canvas"/>
-    {media.video&&<video ref={videoRef} crossOrigin="anonymous" src={media.video} preload="auto" muted={muted||Boolean(media.audio)} playsInline loop={false} className="clipi-galaxy-video"/>}
+    {media.video&&<video ref={videoRef} crossOrigin="anonymous" src={media.video} preload="auto" muted={muted||Boolean(media.audio)} playsInline loop={false} className="clipi-galaxy-video" style={{opacity:0}}/>}
     {media.audio&&<audio ref={soundRef} src={media.audio} preload="auto" muted={muted}/>}
   </div>;
 }

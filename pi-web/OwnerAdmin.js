@@ -3,6 +3,7 @@ import {Image,Modal,Platform,Pressable,StyleSheet,Text,TextInput,View} from 'rea
 import {draftSections,mediaKinds,ownerEntranceGroup,ownerPriceFieldVisible,ownerSections,parseOwnerPiPrice,pricedCosmetics} from './owner-admin-catalog.mjs';
 import {displayPi} from './premium-catalog.mjs';
 import {createOwnerId,pickOwnerFile,PreviewClip,uploadOwnerFile} from './OwnerAdminMedia';
+import GalaxySweeperEntrance,{galaxySweeperId} from './GalaxySweeperEntrance';
 
 const nav=[
   ['gifts','الهدايا'],['frames','الإطارات'],['entrances','الدخوليات'],['packs','باقات الماس'],
@@ -38,7 +39,7 @@ function initialItem(section){
   return {id:createOwnerId(),revision:0,position:0,platform:'both',enabled:false,fields};
 }
 
-function ItemPreview({section,data,source,duration,t}){
+function ItemPreview({id,section,data,source,duration,t}){
   const [playing,setPlaying]=useState(false);
   const [key,setKey]=useState(0);
   const video=source('video'),image=source('image'),audio=source('audio');
@@ -55,18 +56,20 @@ function ItemPreview({section,data,source,duration,t}){
   useEffect(()=>()=>portraitRef.current?.release?.(),[]);
   if(!['gifts','frames','entrances','banners'].includes(section))return null;
   const previewName=data.nameAr||data.nameEn;
+  const galaxyPreview=section==='entrances'&&id===galaxySweeperId;
   return <View style={styles.group}>
     <View style={styles.row}>
       <Button onPress={()=>{setPlaying(true);setKey(value=>value+1);}} disabled={!video&&!image&&!audio}>
-        {t(section==='entrances'?'معاينة ملء الشاشة':'معاينة قبل الحفظ')}
+        {t(section==='entrances'&&!galaxyPreview?'معاينة ملء الشاشة':'معاينة قبل الحفظ')}
       </Button>
       {section==='frames'&&<Button onPress={choosePortrait}>{t('اختيار صورة شخصية للمعاينة')}</Button>}
     </View>
     {section==='entrances'&&image&&<Image accessibilityLabel={t('صورة الدخولية')} source={{uri:image}} style={{width:112,height:72,borderRadius:8}}/>}
-    {playing&&<View accessibilityLabel={previewName} style={section==='frames'?styles.frameStage:styles.stage}>
+    {playing&&<View accessibilityLabel={previewName} style={galaxyPreview?styles.galaxyStage:section==='frames'?styles.frameStage:styles.stage}>
       {section==='frames'&&(portrait?<Image source={{uri:portrait}} style={styles.portrait}/>:<Text style={styles.avatar}>👤</Text>)}
-      <PreviewClip key={key} video={video} image={image} audio={section==='frames'?null:audio}
-        loop={section==='frames'} seconds={duration} full={section==='entrances'} onDone={finish}/>
+      {galaxyPreview?<GalaxySweeperEntrance key={key} media={{video,image,audio}} onDone={finish}/>:
+        <PreviewClip key={key} video={video} image={image} audio={section==='frames'?null:audio}
+          loop={section==='frames'} seconds={duration} full={section==='entrances'} onDone={finish}/>}
       <View style={styles.previewClose}><Button onPress={finish}>{t('إغلاق المعاينة')}</Button></View>
     </View>}
   </View>;
@@ -167,7 +170,7 @@ function Editor({section,item,t,credentials,endpoint,onCancel,onSave}){
     {!draftSections.has(section)&&(section!=='packs'||form.platform==='pi')&&<Button active={form.enabled} disabled={busy} onPress={()=>flag('enabled',!form.enabled)}>
       {t(section==='settings'?(form.enabled?'الصيانة مفعّلة':'الصيانة متوقفة'):(form.enabled?'مفعّل':'غير مفعّل'))}
     </Button>}
-    <ItemPreview section={section} data={form.fields} source={source} duration={Number(form.fields.seconds)||20} t={t}/>
+    <ItemPreview id={form.id} section={section} data={form.fields} source={source} duration={Number(form.fields.seconds)||20} t={t}/>
     {!!error&&<Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
     {confirmed&&<Text accessibilityRole="alert" style={styles.error}>{t(form.fields.recipient?'تأكيد إرسال الإشعار إلى الحساب المحدد':'تأكيد إرسال الإشعار إلى جميع مستخدمي النسخة المحددة')}</Text>}
     <View style={styles.row}>
@@ -420,6 +423,7 @@ const styles=StyleSheet.create({
   active:{backgroundColor:'#006d69'},danger:{backgroundColor:'#8e3442'},disabled:{opacity:0.6},buttonText:{color:'#fff',fontWeight:'700'},
   input:{color:'#14243a',backgroundColor:'#f5faff',borderRadius:8,padding:11,minHeight:45,textAlign:'auto'},
   stage:{height:350,position:'relative',alignItems:'center',justifyContent:'center',backgroundColor:'#050b17'},
+  galaxyStage:{height:350,position:'relative',overflow:'hidden'},
   frameStage:{height:245,width:245,alignSelf:'center',position:'relative',alignItems:'center',justifyContent:'center',backgroundColor:'#152947'},
   portrait:{width:120,height:120,borderRadius:60},avatar:{fontSize:72},previewClose:{position:'absolute',top:6,right:6,zIndex:8},
 });

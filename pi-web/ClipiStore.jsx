@@ -5,6 +5,7 @@ import {limitedOffer,premiumItems} from './premium-catalog.mjs';
 import RoyalFrame from './RoyalFrame';
 import {recordedEntrances,recordedEntranceByRide,recordedEntranceMediaPath} from '../worker/android-entrance-catalog.mjs';
 import EntranceStage from './EntranceStage';
+import GalaxySweeperEntrance,{galaxySweeperId} from './GalaxySweeperEntrance';
 import {entranceCinema} from './entrance-cinema.mjs';
 import {entranceAsset,entranceScenes} from './entrance-scenes.mjs';
 import {unlockEffectsAudio} from './effect-audio.mjs';
@@ -156,6 +157,7 @@ export default function ClipiStore({uid,name,avatar,other,request,initialTab='fr
  const customCards=managed.items?.filter(item=>(!ownedOnly||item.canUse)&&
   (item.section==='frames'?'frames':ownerEntranceGroup(item.fields))===tab)??[];
  const customItem=managed.items?.find(item=>item.id===custom);
+ const galaxyPreview=customItem?.id===galaxySweeperId;
  const rides=tab==='rides'?legacyRides.filter(item=>!ownedOnly||item.owned||state?.ownerAccess):[];
  const selectedSlot=selected&&premiumItems[selected.sku]?.slot;
  const equipped=selected&&Object.values(state?.appearance||{}).includes(selected.sku)&&
@@ -225,7 +227,8 @@ export default function ClipiStore({uid,name,avatar,other,request,initialTab='fr
    <div className="clipi-shop-preview">
     {customItem.section==='frames'?<ManagedFrame frame={customItem.fields}><span className="clipi-shop-frame">
      {avatar?.startsWith('data:image/')?<img src={avatar} alt=""/>:avatar||'👤'}
-    </span></ManagedFrame>:customPlaying?<PreviewClip video={cosmeticMedia(customItem.fields.video)} audio={cosmeticMedia(customItem.fields.audio)}
+    </span></ManagedFrame>:galaxyPreview?(customPlaying&&<GalaxySweeperEntrance media={customItem.fields}
+     onDone={()=>setCustomPlaying(false)}/>):customPlaying?<PreviewClip video={cosmeticMedia(customItem.fields.video)} audio={cosmeticMedia(customItem.fields.audio)}
      seconds={20} onDone={()=>setCustomPlaying(false)}/>:customItem.fields.image?
      <img src={cosmeticMedia(customItem.fields.image)} alt=""/>:
      <video src={cosmeticMedia(customItem.fields.video)+'#t=0.1'} muted playsInline preload="metadata" aria-hidden="true"/>}
