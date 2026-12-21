@@ -1,5 +1,5 @@
 {
-  "cli":{"version":">=16.0.1"},
+  "cli":{"version":">=16.0.1","appVersionSource":"remote"},
   "build":{
     "development":{"developmentClient":true,"distribution":"internal"},
     "preview":{"distribution":"internal","android":{"buildType":"apk","channel":"preview"}},
@@ -35,7 +35,7 @@
       "android":{"buildType":"apk","credentialsSource":"remote"},
       "env":{"CLIPI_DISTRIBUTION":"internal"}
     },
-    "production":{"android":{"buildType":"app-bundle","channel":"production"}}
+    "production":{"android":{"buildType":"app-bundle","channel":"production","credentialsSource":"remote","autoIncrement":true}}
   },
   "submit":{"production":{"android":{"track":"internal"}}}
 }
