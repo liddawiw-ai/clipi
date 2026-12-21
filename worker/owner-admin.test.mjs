@@ -4,6 +4,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {ownerAdmin,ownerManagedGiftCost,ownerManagedGifts,ownerPublicContent,queueOwnerNotices} from './owner-admin.mjs';
 import {customGiftEventSql,customGiftTile} from './custom-gifts.mjs';
 import {roomStore} from './room-controls.mjs';
+import {parseOwnerPiPrice} from '../pi-web/owner-admin-catalog.mjs';
+import {premiumAccount} from './premium.mjs';
 import {deliverSocialPush} from './social-push.mjs';
 
 const owner='pi:owner';
@@ -99,7 +101,7 @@ test('frame and entrance purchases use the selected wallet, honor the quoted pri
   const {ownerCosmetics,ownerCosmeticLooks}=await import('./owner-admin.mjs');
   const asset=crypto.randomUUID();
   q('INSERT INTO owner_admin_asset VALUES(?,?,?,?,?)',asset,'image','image/png',owner,Date.now()).run();
-  const frame=selection('frames',{nameAr:'الإطار',nameEn:'Frame',image:'/owner-media/'+asset,diamonds:30,term:'week',level:1});
+  const frame=selection('frames',{nameAr:'الإطار',nameEn:'Frame',image:'/owner-media/'+asset,diamonds:30,piMicros:1_250_000,term:'week',level:1});
   assert.equal((await act({op:'ownerAdminSave',...frame})).status,201);
   const buy=(mobile,price=30,nonce=crypto.randomUUID())=>ownerCosmetics(q,'viewer',{op:'managedCosmeticBuy',id:frame.id,section:'frames',price,nonce},mobile,json);
   q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)','store:first','viewer',32,'first').run();
@@ -116,6 +118,44 @@ test('frame and entrance purchases use the selected wallet, honor the quoted pri
   q('UPDATE owner_cosmetic_order SET expires=unixepoch()-1').run();
   assert.equal((await ownerCosmeticLooks(q,['viewer'],'phone')).size,0);
   assert.equal(q('SELECT count(*) AS n FROM owner_cosmetic_order').first().n,1);
+});
+
+test('managed Pi items use their independent Pi quote and grant scoped access with the selected term',async t=>{
+  const {q,act}=await fixture(t);
+  const {ownerCosmetics,ownerCosmeticLooks}=await import('./owner-admin.mjs');
+  const asset=crypto.randomUUID();
+  const uid='pi:buyer';
+  const env={PI_GIFTS_NETWORK:'mainnet',PI_NETWORK_API_KEY:'test'};
+  q('INSERT INTO owner_admin_asset VALUES(?,?,?,?,?)',asset,'image','image/png',owner,Date.now()).run();
+  const frame=selection('frames',{nameAr:'إطار',nameEn:'Frame',image:'/owner-media/'+asset,
+    diamonds:30,piMicros:parseOwnerPiPrice('1.250005'),term:'month',level:1});
+  assert.equal(frame.fields.piMicros,1_250_005);
+  assert.ok(Number.isNaN(parseOwnerPiPrice('1.0000001')));
+  assert.equal((await act({op:'ownerAdminSave',...frame,fields:{...frame.fields,piMicros:undefined}})).status,422);
+  assert.equal((await act({op:'ownerAdminSave',...frame})).status,201);
+  const sku='managed:frames:'+frame.id;
+  const quote=(price,mobile=false)=>premiumAccount(q,uid,{op:'premiumQuote',sku,price},env,json,true,mobile);
+  assert.equal((await quote(30)).status,409);
+  assert.equal((await quote(frame.fields.piMicros,true)).status,403);
+  const order=(await quote(frame.fields.piMicros)).body;
+  assert.equal(order.price,1_250_005);
+  assert.equal((await quote(order.price)).body.id,order.id);
+  const list=(mobile=false)=>ownerCosmetics(q,uid,{op:'managedCosmetics'},mobile,json);
+  assert.equal((await list()).body.items[0].owned,false);
+  const equip=(mobile=false)=>ownerCosmetics(q,uid,{op:'managedCosmeticEquip',id:frame.id,section:'frames'},mobile,json);
+  assert.equal((await equip()).status,409);
+  q("UPDATE premium_order SET payment='confirmed',granted=unixepoch() WHERE id=?",order.id).run();
+  const receipt=q('SELECT granted FROM premium_order WHERE id=?',order.id).first();
+  assert.equal(q('SELECT expires FROM premium_order_expiry WHERE order_id=?',order.id).first().expires,receipt.granted+2592000);
+  assert.equal((await list()).body.items[0].owned,true);
+  assert.equal((await list(true)).body.items[0].owned,false);
+  assert.equal((await quote(order.price)).status,409);
+  assert.equal((await equip()).status,200);
+  assert.equal((await equip(true)).status,409);
+  assert.equal((await ownerCosmeticLooks(q,[uid],'pi')).get(uid).managedFrame.nameEn,'Frame');
+  q('UPDATE premium_order_expiry SET expires=unixepoch()-1 WHERE order_id=?',order.id).run();
+  assert.equal((await list()).body.items[0].owned,false);
+  assert.equal((await ownerCosmeticLooks(q,[uid],'pi')).size,0);
 });
 
 test('owner can remove an agent without losing stock or movement history and archived cases keep their evidence',async t=>{

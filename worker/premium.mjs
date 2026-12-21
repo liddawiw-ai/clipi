@@ -4,6 +4,7 @@ import {formerShopBundleId,isRetiredShopFrame,shopItems,shopNewPremium,shopBundl
 import {recordedEntrances} from './android-entrance-catalog.mjs';
 import {serviceCatalog,premiumItems as sharedPremiumItems,premiumItemDays,limitedOffer,formerLimitedOfferId} from '../pi-web/premium-catalog.mjs';
 import {appOwnerSql,isAppOwner} from './app-owners.mjs';
+import {parseManagedCosmeticSku} from '../pi-web/owner-admin-catalog.mjs';
 import {linkedPi,linkStore} from './pi-account-link.mjs';
 import {profileByPublicNumber} from './pi-number-store.mjs';
 
@@ -41,7 +42,7 @@ export const premiumSchema=[
 ];
 const activeSql=`granted IS NOT NULL AND (sku<>'vip' OR granted+${week}>unixepoch())
   AND NOT EXISTS(SELECT 1 FROM premium_order_expiry e WHERE e.order_id=premium_order.id AND e.expires<=unixepoch())`;
-function validSku(sku){return sku==='vip'||sku===limitedOffer.id||sku===shopBundle.id||sku===formerShopBundleId||sku===formerLimitedOfferId||Object.hasOwn(premiumItems,sku)}
+function validSku(sku){return sku==='vip'||sku===limitedOffer.id||sku===shopBundle.id||sku===formerShopBundleId||sku===formerLimitedOfferId||Object.hasOwn(premiumItems,sku)||!!parseManagedCosmeticSku(sku)}
 function canUse(sku,access,ownerAccess){
   if(isRetiredCarEntrance(premiumItems[sku]?.ride))return false;
   return ownerAccess||access.has(sku)||shopBundleIncludes(shopBundle.id,sku)&&access.has(shopBundle.id)||
@@ -193,6 +194,29 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
   if(op==='premiumQuote'){
     if(mobile)return json({error:'غير مصرح'},403);
     if(!validSku(sku)||isRetiredShopFrame(sku)||sku===formerShopBundleId||sku===formerLimitedOfferId||isRetiredCarEntrance(premiumItems[sku]?.ride)||premiumItems[sku]?.limitedOnly)return json({error:'طلب غير صالح'},400);
+    const managed=parseManagedCosmeticSku(sku);
+    if(managed){
+      if(!piOwnerAccess)return json({error:'غير مصرح'},403);
+      const {section,id:item}=managed;
+      const price=input.price;
+      if(!Number.isSafeInteger(price)||price<1)return json({error:'أعد تحميل السعر'},422);
+      await q(`UPDATE premium_order SET closed=1 WHERE uid=? AND sku=? AND network=? AND granted IS NULL
+        AND payment IS NULL AND (price<>? OR created<unixepoch()-900)`,uid,sku,net,price).run();
+      await q(`INSERT OR IGNORE INTO premium_order(id,uid,sku,network,price,created)
+        SELECT ?,?,?,?,?,unixepoch() FROM owner_admin_current a
+        WHERE a.section=? AND a.id=? AND a.platform IN ('pi','both') AND a.enabled=1 AND a.archived=0
+          AND json_extract(a.document,'$.piMicros')=?
+          AND NOT EXISTS(SELECT 1 FROM owner_cosmetic_entitlement o WHERE o.uid=? AND o.scope='pi'
+            AND o.kind=a.section AND o.item=a.id AND (o.expires IS NULL OR o.expires>unixepoch()))`,
+        crypto.randomUUID(),uid,sku,net,price,section,item,price,uid).run();
+      const order=await q(`SELECT p.id,p.price,p.payment FROM premium_order p
+        JOIN owner_admin_current a ON a.section=? AND a.id=?
+        WHERE p.uid=? AND p.sku=? AND p.network=? AND p.granted IS NULL AND p.closed=0
+          AND (p.payment IS NOT NULL OR (p.price=? AND a.enabled=1 AND a.archived=0
+            AND a.platform IN ('pi','both') AND json_extract(a.document,'$.piMicros')=?))`,
+        section,item,uid,sku,net,price,price).first();
+      return order?json(order):json({error:'تغيّر السعر أو العنصر غير متاح. حدّث العرض.'},409);
+    }
     const price=await priceFor(sku);
     if(!price||price!==input.price)return json({error:'تغيّر السعر. حدّث العرض.'},409);
     const id=crypto.randomUUID();
@@ -226,6 +250,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
     const order=await q('SELECT * FROM premium_order WHERE id=? AND uid=? AND network=?',m.order,uid,net).first();
     if(!order||order.sku!==m.sku||order.price/1000000!==p.amount||!validSku(order.sku)||!p.status)
       return json({error:'الدفعة لا تطابق الطلب'},403);
+    if(parseManagedCosmeticSku(order.sku)&&!piOwnerAccess)return json({error:'غير مصرح'},403);
     if(isCancelled(p)){
       if(!hasNoTransaction(p))return json({error:'الدفعة بانتظار التأكيد'},409);
       await q('UPDATE premium_order SET closed=1 WHERE id=? AND payment=? AND granted IS NULL',order.id,paymentId).run();

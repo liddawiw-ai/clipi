@@ -2446,10 +2446,12 @@ export default function App(){
   </>,()=>go('earnings'));
 
   if(page==='inventory')return <HubScreen title={ui('الحقيبة')} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
+    <ManagedCosmetics request={mediaRequest} uid={user.uid} locale={locale} t={ui} avatar={avatar} ownedOnly
+      onChange={()=>setFollowRevision(value=>value+1)}/>
     <ClipiStore key={user.uid+'|inventory'} uid={user.uid} name={name} avatar={avatar} ownedOnly/>
   </HubScreen>;
   if(['store','royalPreviews','premiumNumbers'].includes(page))return <HubScreen title={ui(({royalPreviews:'مؤثرات الدخول',premiumNumbers:'أرقام مميزة'})[page]||'متجر كليبي')} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
-    <ManagedCosmetics request={mediaRequest} locale={locale} t={ui} avatar={avatar} onChange={()=>setFollowRevision(value=>value+1)}/>
+    <ManagedCosmetics request={mediaRequest} uid={user.uid} locale={locale} t={ui} avatar={avatar} onChange={()=>setFollowRevision(value=>value+1)}/>
     <ClipiStore key={user.uid+'|'+page} uid={user.uid} name={name} avatar={avatar}
       initialTab={page==='royalPreviews'?'entrances':page==='premiumNumbers'?'other':'frames'} other={<>
     <HubRows items={[{label:ui('خدمات كليبي'),onPress:()=>openPremium('')}]}/>

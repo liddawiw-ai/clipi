@@ -1,6 +1,9 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Platform,Pressable,StyleSheet,Text,View} from 'react-native';
 import {createOwnerId,PreviewClip} from './OwnerAdminMedia';
+import {managedCosmeticSku} from './owner-admin-catalog.mjs';
+import {displayPi} from './premium-catalog.mjs';
+import {purchasePremium} from './premium-payment';
 
 export function cosmeticMedia(path){
   if(!path)return null;
@@ -24,7 +27,7 @@ function Action({children,onPress,disabled}){
   </Pressable>;
 }
 
-export default function ManagedCosmetics({request,locale,t,avatar,onChange,ownedOnly=false}){
+export default function ManagedCosmetics({request,uid,locale,t,avatar,onChange,ownedOnly=false}){
   const [items,setItems]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [active,setActive]=useState(null),[confirm,setConfirm]=useState(null);
   const pending=useRef(false);
@@ -43,27 +46,36 @@ export default function ManagedCosmetics({request,locale,t,avatar,onChange,owned
   const visible=items?.filter(item=>!ownedOnly||item.owned);
   if(!visible?.length&&!error)return null;
   const name=item=>locale==='ar'?item.fields.nameAr:item.fields.nameEn;
-  async function mutate(item,op,fields){
+  async function updateItem(action){
     if(pending.current)return;
     pending.current=true;setBusy(true);setError('');
     try{
-      await call(op,{id:item.id,section:item.section,...fields});
+      await action();
       setConfirm(null);
       setItems((await call('managedCosmetics')).items);
       onChange?.();
     }catch(e){setError(e.message);}
     finally{pending.current=false;setBusy(false);}
   }
+  function buyPi(item){
+    return updateItem(()=>purchasePremium({uid,sku:managedCosmeticSku(item.section,item.id),
+      price:item.fields.piMicros,memo:'Clipi · '+name(item),pendingId:item.pendingPayment,notify:setError}));
+  }
+  function mutate(item,op,fields){
+    return updateItem(()=>call(op,{id:item.id,section:item.section,...fields}));
+  }
   return <View style={styles.list}>
     <Text accessibilityRole="header" style={styles.title}>{t('الإطارات والدخوليات الجديدة')}</Text>
     {!!error&&<Text accessibilityRole="alert" style={styles.body}>{error}</Text>}
     {visible.map(item=><View key={item.id} style={styles.item}>
       <Text style={styles.title}>{name(item)}</Text>
-      <Text style={styles.body}>{item.fields.diamonds} 💎 · {t({week:'7 أيام',month:'30 يوم',permanent:'دائم'}[item.fields.term])}</Text>
+      <Text style={styles.body}>{item.fields.piMicros?displayPi(item.fields.piMicros)+' Pi':item.fields.diamonds+' 💎'} · {t({week:'7 أيام',month:'30 يوم',permanent:'دائم'}[item.fields.term])}</Text>
       <View style={styles.row}>
         <Action onPress={()=>setActive(active===item.id?null:item.id)}>{t(active===item.id?'إغلاق المعاينة':'معاينة')}</Action>
         {item.owned?<Action disabled={busy} onPress={()=>mutate(item,'managedCosmeticEquip',{equip:!item.equipped})}>
           {t(item.equipped?'إلغاء الاستخدام':'استخدام')}
+        </Action>:item.fields.piMicros||item.pendingPayment?<Action disabled={busy} onPress={()=>buyPi(item)}>
+          {t(item.pendingPayment?'متابعة الدفع':'شراء بالباي')}
         </Action>:<Action disabled={busy} onPress={()=>setConfirm({id:item.id,price:item.fields.diamonds,nonce:createOwnerId()})}>
           {t('شراء بالماس')}
         </Action>}

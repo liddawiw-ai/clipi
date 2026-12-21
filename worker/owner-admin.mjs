@@ -50,6 +50,26 @@ export const ownerAdminSchema=[
     nonce TEXT PRIMARY KEY, uid TEXT NOT NULL, scope TEXT NOT NULL, kind TEXT NOT NULL, item TEXT NOT NULL,
     cost INTEGER NOT NULL, created INTEGER NOT NULL, expires INTEGER)`,
   'CREATE INDEX IF NOT EXISTS owner_cosmetic_inventory ON owner_cosmetic_order(uid,scope,kind,item,expires)',
+  `CREATE TABLE IF NOT EXISTS owner_cosmetic_pi_term(
+    order_id TEXT PRIMARY KEY, kind TEXT NOT NULL, item TEXT NOT NULL, seconds INTEGER NOT NULL)`,
+  `CREATE TRIGGER IF NOT EXISTS owner_cosmetic_pi_save_term AFTER INSERT ON premium_order
+    WHEN NEW.sku GLOB 'managed:*'
+    BEGIN INSERT INTO owner_cosmetic_pi_term(order_id,kind,item,seconds)
+      SELECT NEW.id,section,id,CASE json_extract(document,'$.term')
+        WHEN 'week' THEN 604800 WHEN 'month' THEN 2592000 ELSE 0 END
+      FROM owner_admin_current WHERE 'managed:'||section||':'||id=NEW.sku;
+    END`,
+  `CREATE TRIGGER IF NOT EXISTS owner_cosmetic_pi_expiry AFTER UPDATE OF granted ON premium_order
+    WHEN OLD.granted IS NULL AND NEW.granted IS NOT NULL AND NEW.sku GLOB 'managed:*'
+    BEGIN INSERT OR IGNORE INTO premium_order_expiry(order_id,expires)
+      SELECT NEW.id,NEW.granted+seconds FROM owner_cosmetic_pi_term WHERE order_id=NEW.id AND seconds>0;
+    END`,
+  `CREATE VIEW IF NOT EXISTS owner_cosmetic_entitlement AS
+    SELECT uid,scope,kind,item,expires FROM owner_cosmetic_order
+    UNION ALL SELECT p.uid,'pi',t.kind,t.item,e.expires FROM premium_order p
+    JOIN owner_cosmetic_pi_term t ON t.order_id=p.id
+    LEFT JOIN premium_order_expiry e ON e.order_id=p.id
+    WHERE p.granted IS NOT NULL AND p.closed=0 AND p.network='Pi Network'`,
   `CREATE TABLE IF NOT EXISTS owner_cosmetic_equipped(
     uid TEXT NOT NULL, scope TEXT NOT NULL, kind TEXT NOT NULL, item TEXT NOT NULL, PRIMARY KEY(uid,scope,kind))`,
   `CREATE TRIGGER IF NOT EXISTS owner_cosmetic_debit AFTER INSERT ON owner_cosmetic_order BEGIN
@@ -354,7 +374,7 @@ export async function ownerCosmeticLooks(q,uids,scope){
   const rows=await q(`SELECT e.uid,e.kind,a.document FROM owner_cosmetic_equipped e
     JOIN owner_admin_current a ON a.section=e.kind AND a.id=e.item
     WHERE ${liveCosmetic} AND e.scope=? AND e.uid IN (SELECT value FROM json_each(?))
-    AND EXISTS(SELECT 1 FROM owner_cosmetic_order o WHERE o.uid=e.uid AND o.scope=e.scope
+    AND EXISTS(SELECT 1 FROM owner_cosmetic_entitlement o WHERE o.uid=e.uid AND o.scope=e.scope
       AND o.kind=e.kind AND o.item=e.item AND ${ownedCosmetic})`,scope,scope,JSON.stringify(uids)).all();
   const result=new Map();
   for(const row of rows.results){
@@ -368,11 +388,14 @@ export async function ownerCosmetics(q,uid,input,mobile,json){
   const scope=mobile?'phone':'pi';
   if(input.op==='managedCosmetics'){
     const {results}=await q(`SELECT a.id,a.section,a.document,
-      EXISTS(SELECT 1 FROM owner_cosmetic_order o WHERE o.uid=? AND o.scope=? AND o.kind=a.section AND o.item=a.id AND ${ownedCosmetic}) AS owned,
+      ${mobile?'NULL':`(SELECT payment FROM premium_order p WHERE p.uid=? AND p.sku='managed:'||a.section||':'||a.id
+        AND p.network='Pi Network' AND p.closed=0 AND p.granted IS NULL)`} AS pendingPayment,
+      EXISTS(SELECT 1 FROM owner_cosmetic_entitlement o WHERE o.uid=? AND o.scope=? AND o.kind=a.section AND o.item=a.id AND ${ownedCosmetic}) AS owned,
       EXISTS(SELECT 1 FROM owner_cosmetic_equipped e WHERE e.uid=? AND e.scope=? AND e.kind=a.section AND e.item=a.id) AS equipped
       FROM owner_admin_current a WHERE a.section IN ('frames','entrances') AND ${liveCosmetic}
-      ORDER BY a.position,a.id LIMIT 150`,uid,scope,uid,scope,scope).all();
-    return json({items:results.map(row=>({id:row.id,section:row.section,owned:!!row.owned,equipped:!!row.owned&&!!row.equipped,fields:JSON.parse(row.document)}))});
+      ORDER BY a.position,a.id LIMIT 150`,...(mobile?[]:[uid]),uid,scope,uid,scope,scope).all();
+    return json({items:results.map(row=>({id:row.id,section:row.section,owned:!!row.owned,
+      equipped:!!row.owned&&!!row.equipped,pendingPayment:row.pendingPayment,fields:JSON.parse(row.document)}))});
   }
   const {id,section,nonce,price}=input;
   if(!['frames','entrances'].includes(section)||typeof id!=='string'||!uuid.test(id))return json({error:'العنصر غير متاح'},400);
@@ -383,7 +406,7 @@ export async function ownerCosmetics(q,uid,input,mobile,json){
     }
     const result=await q(`INSERT INTO owner_cosmetic_equipped(uid,scope,kind,item)
       SELECT ?,?,a.section,a.id FROM owner_admin_current a WHERE ${liveCosmetic} AND a.section=? AND a.id=?
-      AND EXISTS(SELECT 1 FROM owner_cosmetic_order o WHERE o.uid=? AND o.scope=? AND o.kind=a.section AND o.item=a.id
+      AND EXISTS(SELECT 1 FROM owner_cosmetic_entitlement o WHERE o.uid=? AND o.scope=? AND o.kind=a.section AND o.item=a.id
       AND ${ownedCosmetic}) ON CONFLICT(uid,scope,kind) DO UPDATE SET item=excluded.item`,
       uid,scope,scope,section,id,uid,scope).run();
     return result.meta.changes?json({ok:true}):json({error:'اشترِ العنصر أولًا أو جدد مدته'},409);
@@ -394,7 +417,8 @@ export async function ownerCosmetics(q,uid,input,mobile,json){
       WHEN 'week' THEN unixepoch()+604800 WHEN 'month' THEN unixepoch()+2592000 ELSE NULL END
     FROM owner_admin_current a WHERE ${liveCosmetic} AND a.section=? AND a.id=?
       AND json_extract(a.document,'$.diamonds')=? AND (${diamondBalance(mobile)})>=?
-      AND NOT EXISTS(SELECT 1 FROM owner_cosmetic_order o WHERE o.uid=? AND o.scope=? AND o.kind=a.section AND o.item=a.id AND ${ownedCosmetic})
+      ${mobile?'':"AND json_extract(a.document,'$.piMicros') IS NULL"}
+      AND NOT EXISTS(SELECT 1 FROM owner_cosmetic_entitlement o WHERE o.uid=? AND o.scope=? AND o.kind=a.section AND o.item=a.id AND ${ownedCosmetic})
     ON CONFLICT(nonce) DO NOTHING`,nonce,uid,scope,price,scope,section,id,price,uid,uid,price,uid,scope).run();
   const receipt=await q('SELECT uid,scope,kind,item,cost,expires FROM owner_cosmetic_order WHERE nonce=?',nonce).first();
   return receipt?.uid===uid&&receipt.scope===scope&&receipt.kind===section&&receipt.item===id&&receipt.cost===price

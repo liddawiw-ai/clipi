@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Image,Modal,Platform,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
-import {draftSections,mediaKinds,ownerSections} from './owner-admin-catalog.mjs';
+import {draftSections,mediaKinds,ownerPriceFieldVisible,ownerSections,parseOwnerPiPrice,pricedCosmetics} from './owner-admin-catalog.mjs';
+import {displayPi} from './premium-catalog.mjs';
 import {createOwnerId,pickOwnerFile,PreviewClip,uploadOwnerFile} from './OwnerAdminMedia';
 
 const nav=[
@@ -9,7 +10,7 @@ const nav=[
   ['games','الألعاب'],['banners','البنرات والإعلانات'],['notifications','الإشعارات'],
   ['reportsInbox','البلاغات'],['settings','إعدادات التطبيق'],['reports','التقارير'],['audit','سجل التعديلات'],
 ];
-const targets={both:'النسختان',pi:'Pi Browser',phone:'أندرويد'};
+const targets={both:'النسختان',pi:'Pi Browser',phone:'الهاتف / Google Play'};
 const metricLabels={gift:'الهدايا المدفوعة',diamonds:'الماس المباع',hostUnits:'أرباح المضيفين بالنقاط',
   agencyUnits:'أرباح الوكالات بالنقاط',cosmetic:'الإطارات والدخوليات وخدمات المتجر'};
 const digits=value=>String(value).replace(/[٠-٩۰-۹]/g,x=>String(x.charCodeAt(0)&15));
@@ -26,10 +27,10 @@ function Button({children,onPress,disabled,active,danger}){
     <Text style={styles.buttonText}>{children}</Text>
   </Pressable>;
 }
-function Field({label,value,onChange,numeric=false}){
+function Field({label,value,onChange,numeric=false,decimal=false}){
   return <View style={styles.group}><Text style={styles.label}>{label}</Text>
     <TextInput accessibilityLabel={label} style={styles.input} value={String(value??'')} onChangeText={onChange}
-      placeholderTextColor="#61728a" keyboardType={numeric?'numeric':'default'}/></View>;
+      placeholderTextColor="#61728a" keyboardType={decimal?'decimal-pad':numeric?'numeric':'default'}/></View>;
 }
 function initialItem(section){
   const fields=Object.fromEntries(ownerSections[section].fields.map(field=>[field.key,
@@ -72,7 +73,9 @@ function ItemPreview({section,data,source,duration,t}){
 
 function Editor({section,item,t,credentials,endpoint,onCancel,onSave}){
   const config=ownerSections[section];
-  const [form,setForm]=useState(()=>({...item,fields:{...item.fields}}));
+  const hasPiPrice=pricedCosmetics.has(section);
+  const [form,setForm]=useState(()=>({...item,fields:{...item.fields,
+    ...(hasPiPrice?{piMicros:item.fields.piMicros?displayPi(item.fields.piMicros):''}:{})}}));
   const [files,setFiles]=useState({});
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -85,6 +88,9 @@ function Editor({section,item,t,credentials,endpoint,onCancel,onSave}){
     setForm(previous=>({...previous,[key]:value,
       ...(section==='packs'&&key==='platform'&&value!=='pi'?{enabled:false}:{})}));
   };
+  const fieldsForPlatform=config.fields.filter(f=>ownerPriceFieldVisible(section,form.platform,f.key));
+  const platformPicker=<View style={styles.row}>{Object.entries(targets).map(([id,label])=><Button key={id} active={form.platform===id}
+    disabled={busy} onPress={()=>flag('platform',id)}>{t(label)}</Button>)}</View>;
   const source=key=>files[key]?.uri||(form.fields[key]?endpoint+form.fields[key]:null);
 
   async function choose(f){
@@ -105,8 +111,12 @@ function Editor({section,item,t,credentials,endpoint,onCancel,onSave}){
     lock.current=true;setBusy(true);setError('');
     try{
       const fields={...form.fields};
-      for(const f of config.fields){
-        if(f.type==='integer'&&fields[f.key]!=='')fields[f.key]=Number(digits(fields[f.key]));
+      for(const f of fieldsForPlatform){
+        if(hasPiPrice&&f.key==='piMicros'){
+          fields.piMicros=parseOwnerPiPrice(digits(String(fields.piMicros??'')).replace(/[,٫]/g,'.'));
+          if(!Number.isSafeInteger(fields.piMicros)||fields.piMicros<1||fields.piMicros>1_000_000_000)
+            throw Error(t('أدخل سعرًا بالباي من 0.000001 إلى 1000'));
+        }else if(f.type==='integer'&&fields[f.key]!=='')fields[f.key]=Number(digits(fields[f.key]));
         if(f.type==='date'&&typeof fields[f.key]==='string'){
           fields[f.key]=decodeDate(fields[f.key]);
           if(Number.isNaN(fields[f.key]))throw Error(t('اكتب التاريخ والوقت بالصيغة الموضحة'));
@@ -123,7 +133,8 @@ function Editor({section,item,t,credentials,endpoint,onCancel,onSave}){
   }
   return <View style={styles.card}>
     <Text accessibilityRole="header" style={styles.title}>{t(item.revision?'تعديل العنصر':'إضافة عنصر')}</Text>
-    {config.fields.map(f=>{
+    {hasPiPrice&&platformPicker}
+    {fieldsForPlatform.map(f=>{
       if(mediaKinds.has(f.type))return <View style={styles.row} key={f.key}>
         <Button disabled={busy} onPress={()=>choose(f)}>{t(f.label)}{source(f.key)?' ✓':''}</Button>
         {source(f.key)&&!f.required&&<Button disabled={busy} onPress={()=>{
@@ -146,12 +157,11 @@ function Editor({section,item,t,credentials,endpoint,onCancel,onSave}){
         </View>;
       }
       return <Field key={f.key} label={t(f.label)+(f.type==='date'?' · YYYY-MM-DD HH:MM UTC':'')}
-        numeric={f.type==='integer'} value={f.type==='date'&&typeof form.fields[f.key]==='number'?dateValue(form.fields[f.key]):form.fields[f.key]}
+        numeric={f.type==='integer'} decimal={hasPiPrice&&f.key==='piMicros'} value={f.type==='date'&&typeof form.fields[f.key]==='number'?dateValue(form.fields[f.key]):form.fields[f.key]}
         onChange={value=>field(f.key,value)}/>;
     })}
     <Field label={t('ترتيب الظهور')} value={form.position} numeric onChange={value=>flag('position',value)}/>
-    <View style={styles.row}>{Object.entries(targets).map(([id,label])=><Button key={id} active={form.platform===id}
-      disabled={busy} onPress={()=>flag('platform',id)}>{t(label)}</Button>)}</View>
+    {!hasPiPrice&&platformPicker}
     {!draftSections.has(section)&&(section!=='packs'||form.platform==='pi')&&<Button active={form.enabled} disabled={busy} onPress={()=>flag('enabled',!form.enabled)}>
       {t(section==='settings'?(form.enabled?'الصيانة مفعّلة':'الصيانة متوقفة'):(form.enabled?'مفعّل':'غير مفعّل'))}
     </Button>}

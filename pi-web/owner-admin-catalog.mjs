@@ -4,7 +4,23 @@ const select=(key,label,choices)=>({key,label,type:'select',choices});
 const media=(key,label,type,required=false)=>({key,label,type,required});
 const date=(key,label,required=false)=>({key,label,type:'date',required});
 const titles=[text('nameAr','الاسم بالعربي'),text('nameEn','الاسم بالإنجليزي')];
-const price=integer('diamonds','السعر بالماس',1,1000000);
+const price=integer('diamonds','السعر بالألماس',1,1_000_000);
+const piPrice=integer('piMicros','السعر بالباي (Buy)',1,1_000_000_000);
+export const pricedCosmetics=new Set(['frames','entrances']);
+export const managedCosmeticSku=(section,id)=>'managed:'+section+':'+id;
+export function parseManagedCosmeticSku(sku){
+  if(typeof sku!=='string')return null;
+  const [prefix,section,id,...rest]=sku.split(':');
+  return prefix==='managed'&&pricedCosmetics.has(section)&&uuid.test(id??'')&&!rest.length?{section,id}:null;
+}
+export function ownerPriceFieldVisible(section,platform,key){
+  if(!pricedCosmetics.has(section))return true;
+  return !(key==='piMicros'&&platform==='phone'||key==='diamonds'&&platform==='pi');
+}
+export function parseOwnerPiPrice(value){
+  const match=/^(\d+)(?:\.(\d{1,6}))?$/.exec(value.trim());
+  return match?Number(match[1])*1_000_000+Number((match[2]??'').padEnd(6,'0')):NaN;
+}
 const term=select('term','مدة الاستخدام',{week:'7 أيام',month:'30 يوم',permanent:'دائم'});
 const size=select('size','حجم العرض',{mic:'عند المايك',medium:'متوسط',large:'كبير',full:'ملء الشاشة'});
 const rates=[integer('hostShare','نسبة المضيف',0,100),integer('agencyShare','نسبة الوكالة',0,100),integer('appShare','نسبة التطبيق',0,100)];
@@ -13,8 +29,8 @@ export const ownerSections={
     media('audio','الصوت','audio'),price,select('category','التصنيف',{small:'صغيرة',luck:'حظ',luxury:'فاخرة',full:'ملء الشاشة'}),
     size,integer('seconds','مدة العرض بالثواني',1,20)]},
   frames:{label:'الإطارات',fields:[...titles,media('image','صورة الإطار','image',true),media('video','الحركة الصامتة','video'),
-    price,term,integer('level','المستوى',1,1000)]},
-  entrances:{label:'الدخوليات',fields:[...titles,media('video','فيديو الدخولية','video',true),media('audio','الصوت','audio'),price,term]},
+    piPrice,price,term,integer('level','المستوى',1,1000)]},
+  entrances:{label:'الدخوليات',fields:[...titles,media('video','فيديو الدخولية','video',true),media('audio','الصوت','audio'),piPrice,price,term]},
   packs:{label:'باقات الماس',fields:[...titles,integer('diamonds','عدد الماس',1,1000000),integer('bonus','الماس الإضافي',0,1000000),
     {...integer('usdCents','السعر بالسنتات الأمريكية',1,100000),optional:true},
     {...integer('piMicros','السعر بأجزاء المليون من Pi',1,1000000000),optional:true}]},
@@ -44,6 +60,7 @@ export function validateOwnerFields(section,input,platform){
   if(!fields||!input||typeof input!=='object'||Array.isArray(input))return null;
   const result={};
   for(const {key,type,min,max,choices,optional,required} of fields){
+    if(!ownerPriceFieldVisible(section,platform,key))continue;
     const value=input[key];
     if(value==null||value===''){
       if(!optional&&type!=='date'&&!mediaKinds.has(type)||required)return null;
