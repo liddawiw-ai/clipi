@@ -250,7 +250,8 @@ function RoomMicrophones({room,people=[],participants=[],lockedSlots=[],allMicsL
     const person=seats.get(slot);
     const main=slot===0;
     const locked=lockedSlots.includes(slot)||allMicsLocked;
-    const micName=main?ui('المايك الرئيسي'):ui('المايك')+' '+slot;
+    const micName=main?ui('المايك الرئيسي'):ui('المايك');
+    const caption=person?.name||(main?micName:'');
     const live=participants.find(p=>p.identity===person?.uid);
     const press=showMenu=>onSeat({slot,person,anchor:seatRefs.current[slot],micName,showMenu,
       toggleMic,micOn});
@@ -259,7 +260,7 @@ function RoomMicrophones({room,people=[],participants=[],lockedSlots=[],allMicsL
       style={compact?{alignItems:'center',minWidth:48,maxWidth:70,flexShrink:0}:main?S.hostSeat:S.seatItem} disabled={!onSeat} onPress={()=>press(false)} onLongPress={()=>press(true)}>
       <MicFace compact={compact} main={main} person={person} host={!!person&&person.uid===room.ownerUid}
         locked={locked} approvalOnly={micFree===false} speaking={!!live?.isMicrophoneEnabled&&!person?.muted}/>
-      <Text numberOfLines={1} style={[!compact&&main?S.hostSeatName:S.tiny,S.micCaption,compact&&{fontSize:10}]}>{person?.name||(main?micName:slot)}</Text>
+      <Text numberOfLines={1} style={[!compact&&main?S.hostSeatName:S.tiny,S.micCaption,compact&&{fontSize:10},!caption&&{opacity:0}]}>{caption||'\u00A0'}</Text>
     </TouchableOpacity>;
   }
   if(gameSeats){
