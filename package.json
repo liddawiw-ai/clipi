@@ -65,7 +65,8 @@
     "react-native-fbsdk-next": "^13.4.1",
     "react-native-google-mobile-ads": "15.8.3",
     "react-native-purchases": "9.6.2",
-    "react-native-safe-area-context": "~5.4.0"
+    "react-native-safe-area-context": "~5.4.0",
+    "react-native-webview": "13.13.5"
   },
   "devDependencies": {
     "@babel/parser": "^7.26.10",
