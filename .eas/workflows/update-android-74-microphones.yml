@@ -1,0 +1,33 @@
+name: Publish Clipi Android 74 microphone design
+on:
+  workflow_dispatch: {}
+jobs:
+  update_android_74_mics:
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+      EAS_BUILD_PROFILE: playAuth74
+    params:
+      platform: android
+      channel: production
+      message: "Android 74: remove microphone numbering and restyle empty seats"
+      upload_sentry_sourcemaps: false
+    hooks:
+      before_update:
+        - name: Verify the released Android runtime and authentication configuration
+          run: |
+            node <<'JS'
+            const assert = require('node:assert/strict');
+            const {expo} = require('./app.config.js');
+            assert.equal(expo.extra.eas.projectId, '8b7b92e2-ebd2-48a4-a617-16b83bc83449');
+            assert.equal(expo.updates.requestHeaders['expo-channel-name'], 'production');
+            assert.equal(expo.android.package, 'com.walid.clipi');
+            assert.equal(expo.android.runtimeVersion.policy, 'nativeVersion');
+            assert.equal(expo.android.versionCode, 74);
+            assert.equal(expo.version, '1.1.0');
+            assert.equal(expo.extra.playStore, true);
+            assert.equal(expo.extra.facebookConfigured, true);
+            JS
+        - name: Run Android release checks
+          run: npm run test:ci
