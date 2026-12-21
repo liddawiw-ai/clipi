@@ -34,7 +34,12 @@ export function unlockEffectsAudio(){
   if(!Audio)return;
   try{
     if(context?.state==='running')return;
-    context??=new Audio();
+    if(!context){
+      context=new Audio();
+      context.addEventListener('statechange',()=>{
+        if(context.state==='running')window.dispatchEvent(new Event('clipi-effects-ready'));
+      });
+    }
     const pulse=context.createBufferSource();
     pulse.buffer=context.createBuffer(1,1,context.sampleRate);
     pulse.connect(context.destination);pulse.onended=()=>pulse.disconnect();pulse.start();

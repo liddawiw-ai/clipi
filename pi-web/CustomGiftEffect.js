@@ -1,10 +1,14 @@
-import React,{useEffect,useRef} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {createLuminanceKeyRenderer,videoSafetyTimeoutMs} from './chroma-key-video.mjs';
+import GiftAudio from './GiftAudio';
 
 export default function CustomGiftEffect({gift,endpoint,muted,onDone}){
   const {path,mime,audio,size,seconds}=gift[7];
   const movie=mime==='video/mp4';
   const done=useRef(onDone),ended=useRef(false),videoRef=useRef(null),canvasRef=useRef(null),rendererRef=useRef(null);
+  const [startedAt,setStartedAt]=useState(()=>movie?null:performance.now());
+  const [embeddedFallback,setEmbeddedFallback]=useState(false);
+  const [separateFallback,setSeparateFallback]=useState(false);
   done.current=onDone;
   const source=endpoint+path;
   function finish(){
@@ -18,16 +22,17 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone}){
   const safety=useRef(null);
   useEffect(()=>{
     if(!movie){
-      const timer=setTimeout(finish,3500);
+      const timer=setTimeout(finish,seconds?seconds*1000:3500);
       return ()=>clearTimeout(timer);
     }
     const video=videoRef.current,canvas=canvasRef.current;
-    const renderer=createLuminanceKeyRenderer(canvas,{onError:finish});
-    if(!renderer){finish();return;}
+    // A drawing failure must never stop the media element or its audio.
+    const renderer=createLuminanceKeyRenderer(canvas);
     rendererRef.current=renderer;
     const fallbackDuration=seconds?seconds*1000:25000;
     safety.current=setTimeout(finish,videoSafetyTimeoutMs(fallbackDuration));
     const started=()=>{
+      setStartedAt(performance.now()-video.currentTime*1000);
       const duration=Number.isFinite(video.duration)&&video.duration>0?video.duration*1000:undefined;
       clearTimeout(safety.current);
       safety.current=setTimeout(finish,videoSafetyTimeoutMs(duration,fallbackDuration));
@@ -37,24 +42,45 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone}){
     video.addEventListener('playing',started);
     video.addEventListener('ended',ended);
     video.addEventListener('error',finish);
-    renderer.animate(video);
+    renderer?.animate(video);
     return ()=>{
       clearTimeout(safety.current);
       video.removeEventListener('playing',started);
       video.removeEventListener('ended',ended);
       video.removeEventListener('error',finish);
-      renderer.stop();
+      renderer?.stop();
       if(rendererRef.current===renderer)rendererRef.current=null;
     };
   },[movie,seconds,source]);
+  async function playVideo(event){
+    const video=event.currentTarget;
+    if(ended.current||!video.paused)return;
+    try{await video.play();}
+    catch(error){
+      if(ended.current||videoRef.current!==video||error.name==='AbortError')return;
+      if(error.name!=='NotAllowedError'||video.muted){finish();return;}
+      video.muted=true;
+      setEmbeddedFallback(true);
+      try{await video.play();}catch{finish();}
+    }
+  }
+  function playSeparateAudio(event){
+    const player=event.currentTarget;
+    if(!player.paused)return;
+    void player.play().catch(error=>{
+      if(error.name==='NotAllowedError')setSeparateFallback(true);
+    });
+  }
+  const sound=separateFallback?endpoint+audio:embeddedFallback?source:null;
   const art={width:'100%',height:'100%',objectFit:'contain'};
   return <div aria-hidden="true" style={{position:'absolute',inset:size==='mic'?'28% 38% 50%':size==='medium'?'24% 18%':size==='large'?'10% 8%':size==='full'||gift[4]==='فاخر'?0:'29% 19%',zIndex:95,pointerEvents:'none',
     display:'grid',placeItems:'center'}}>
-    {movie?<><canvas ref={canvasRef} style={art}/><video ref={videoRef} crossOrigin="anonymous" src={source} autoPlay muted={muted||Boolean(audio)} playsInline preload="auto" loop={false}
+    {movie?<><canvas ref={canvasRef} style={art}/><video ref={videoRef} crossOrigin="anonymous" src={source} muted={muted||Boolean(audio)||embeddedFallback} playsInline preload="auto" loop={false}
       style={{position:'absolute',width:1,height:1,opacity:0,pointerEvents:'none'}}
-      onCanPlay={event=>{const video=event.currentTarget;video.play().catch(()=>{if(!video.muted){video.muted=true;video.play().catch(finish);}else finish();});}}/></>:
+      onCanPlay={playVideo}/></>:
       <img alt="" src={endpoint+path} style={art} onError={finish}/>}
 
-    {audio&&!muted&&<audio src={endpoint+audio} autoPlay/>}
+    {!muted&&startedAt!==null&&(sound?<GiftAudio source={sound} startedAt={startedAt} volume={1}/>:
+      audio&&<audio src={endpoint+audio} onCanPlay={playSeparateAudio}/>) }
   </div>;
 }
