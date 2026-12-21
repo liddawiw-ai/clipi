@@ -407,7 +407,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(op==='micPortraits'){
     const uids=input.uids;
-    if(type!=='audio'||!Array.isArray(uids)||!uids.length||uids.length>9||
+    if(!['audio','video'].includes(type)||!Array.isArray(uids)||!uids.length||uids.length>9||
       uids.some(uid=>typeof uid!=='string'||!uid||uid.length>128))return json({error:'طلب غير صالح'},400);
     const {results}=await q(`SELECT m.uid,COALESCE(NULLIF(a.avatar,''),p.avatar,'') AS avatar
       FROM room_member m LEFT JOIN gift_avatar a ON a.uid=m.uid LEFT JOIN short_profile p ON p.uid=m.uid

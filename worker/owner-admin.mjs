@@ -371,7 +371,7 @@ function appearance(row){
 
 export async function ownerCosmeticLooks(q,uids,scope,configuredOwner){
   if(!uids.length)return new Map();
-  const rows=await q(`SELECT e.uid,e.kind,a.document FROM owner_cosmetic_equipped e
+  const rows=await q(`SELECT e.uid,e.kind,e.item,a.document FROM owner_cosmetic_equipped e
     JOIN owner_admin_current a ON a.section=e.kind AND a.id=e.item
     WHERE ${liveCosmetic} AND e.scope=? AND e.uid IN (SELECT value FROM json_each(?))
     AND (${appOwnerSql('e.uid')} OR EXISTS(SELECT 1 FROM owner_cosmetic_entitlement o WHERE o.uid=e.uid AND o.scope=e.scope
@@ -379,7 +379,10 @@ export async function ownerCosmeticLooks(q,uids,scope,configuredOwner){
   const result=new Map();
   for(const row of rows.results){
     if(!result.has(row.uid))result.set(row.uid,{});
-    result.get(row.uid)[row.kind==='frames'?'managedFrame':'managedEntrance']=appearance(row);
+    const media=appearance(row);
+    const looks=result.get(row.uid);
+    if(row.kind==='frames')looks.managedFrame=media;
+    else looks.managedEntrance={...media,id:row.item};
   }
   return result;
 }

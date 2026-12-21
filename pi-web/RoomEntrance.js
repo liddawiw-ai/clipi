@@ -1,6 +1,8 @@
 import {isRetiredCarEntrance} from './entranceStyles.mjs';
 import React,{useCallback,useEffect,useState} from 'react';
 import EntranceStage from './EntranceStage';
+import CustomGiftEffect from './CustomGiftEffect';
+import GalaxySweeperEntrance,{galaxySweeperId} from './GalaxySweeperEntrance';
 
 export function useRoomEntrances(minimized,blocked){
   const [queue,setQueue]=useState([]);
@@ -17,6 +19,11 @@ export function useRoomEntrances(minimized,blocked){
   return {current:queue[0],add,finish};
 }
 
-export function RoomEntrance({person,host,muted,onDone,gift}){
+export function RoomEntrance({person,host,muted,onDone,gift,endpoint}){
+  const media=person.managedEntrance;
+  if(media?.id===galaxySweeperId)return <GalaxySweeperEntrance media={media} muted={muted} onDone={()=>onDone(person)}/>;
+  if(media)return <CustomGiftEffect gift={[null,null,null,null,'فاخر',null,null,{
+    path:media.video,mime:'video/mp4',audio:media.audio,size:'full',seconds:20,
+  }]} endpoint={endpoint} muted={muted} onDone={()=>onDone(person)}/>;
   return <EntranceStage inRoom gift={gift} ride={Number(person.ride)} name={person.name} ribbon={person.ribbon} avatar={person.ribbonAvatar} host={host} muted={muted} onDone={()=>onDone(person)}/>;
 }
