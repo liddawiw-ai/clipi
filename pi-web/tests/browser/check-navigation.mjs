@@ -121,6 +121,20 @@ async function checkRoomOpening(browser,bundle){
       const stage=page.getByTestId('room-opening-stage');
       await stage.waitFor();
       assert.equal(await stage.locator('[data-testid^="room-mic-"]').count(),type==='audio'?9:0);
+      if(type==='audio'){
+        for(let slot=0;slot<9;slot++){
+          const seat=stage.getByTestId('room-mic-'+slot);
+          const plus=seat.getByText('+',{exact:true});
+          await plus.waitFor();
+          assert.doesNotMatch(await seat.innerText(),/[0-9٠-٩]/);
+          const centered=await plus.evaluate(glyph=>{
+            const mark=glyph.getBoundingClientRect(),circle=glyph.parentElement.getBoundingClientRect();
+            return Math.abs(mark.x+mark.width/2-(circle.x+circle.width/2))<1&&
+              Math.abs(mark.y+mark.height/2-(circle.y+circle.height/2))<1;
+          });
+          assert.ok(centered,'The plus must be centered in the microphone circle');
+        }
+      }
       assert.doesNotMatch(await stage.innerText(),/connecting|ready to connect/i);
       await stage.getByRole('button',{name:'Back'}).click();
       await stage.waitFor({state:'hidden'});
