@@ -1,0 +1,304 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {advanceRace,formatTime,medalFor,newRace,packReplay,STEP,TRACKS,unpackReplay} from './moon-rally.mjs';
+import {drawRally} from './moon-rally-scene.mjs';
+import './clipi-moon-rally.css';
+
+const SAVE_KEY='clipi.moonRally.records.v1';
+const medals={gold:'ذهبية',silver:'فضية',bronze:'برونزية'};
+const events={cut:'طريق مختصر',jump:'قفزة!',boost:'تم شحن التيربو',hit:'اصطدام'};
+const shortcuts={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',
+  ArrowDown:'brake',s:'brake',Space:'boost',ShiftLeft:'boost',ShiftRight:'boost'};
+const emptyHUD={time:0,distance:0,speed:0,boost:.58,flash:'',countdown:3,splits:0};
+const readHUD=(race,countdown)=>({time:race.time,distance:race.distance,speed:race.speed,
+  boost:race.boost,flash:race.time<race.flashUntil?race.flash:'',countdown:Math.ceil(countdown),splits:race.splits.length});
+
+function readRecords(){
+  try{
+    const data=JSON.parse(localStorage.getItem(SAVE_KEY)||'[]');
+    return TRACKS.map((_,i)=>{
+      const replay=unpackReplay(data?.[i]);
+      return replay?.trackId===i?replay:null;
+    });
+  }catch{return TRACKS.map(()=>null);}
+}
+
+function readChallenge(text){
+  const value=text.trim();
+  if(value.length>2600)return null;
+  try{return unpackReplay(new URLSearchParams(new URL(value).hash.slice(1)).get('rally'));}
+  catch{return unpackReplay(value);}
+}
+
+function challengeLink(code){
+  const url=new URL('/',location.origin);
+  url.searchParams.set('open','games');
+  url.hash=new URLSearchParams({rally:code}).toString();
+  return url.href;
+}
+
+function cue(context,kind){
+  if(context?.state!=='running')return;
+  const settings={start:[546,.23],jump:[630,.16],boost:[860,.18],cut:[720,.15],hit:[118,.21],finish:[940,.36]}[kind];
+  if(!settings)return;
+  const [pitch,length]=settings,at=context.currentTime;
+  const oscillator=context.createOscillator(),gain=context.createGain();
+  oscillator.type=kind==='hit'?'triangle':'sine';
+  oscillator.frequency.setValueAtTime(pitch,at);
+  oscillator.frequency.exponentialRampToValueAtTime(pitch*(kind==='hit'?.53:1.35),at+length);
+  gain.gain.setValueAtTime(.055,at);gain.gain.exponentialRampToValueAtTime(.0001,at+length);
+  oscillator.connect(gain);gain.connect(context.destination);
+  oscillator.start(at);oscillator.stop(at+length);
+}
+
+export default function ClipiMoonRally({onExit,initialChallenge}){
+  const [friend,setFriend]=useState(()=>unpackReplay(initialChallenge));
+  const [trackId,setTrackId]=useState(()=>unpackReplay(initialChallenge)?.trackId??0);
+  const [records,setRecords]=useState(readRecords),[useGhost,setUseGhost]=useState(true);
+  const [screen,setScreen]=useState('garage'),[hud,setHUD]=useState(emptyHUD),[result,setResult]=useState(null);
+  const [importText,setImportText]=useState(''),[details,setDetails]=useState(Boolean(initialChallenge&&!friend));
+  const [feedback,setFeedback]=useState(initialChallenge&&!friend?'رابط التحدّي غير صالح.':'');
+  const [sharedLink,setSharedLink]=useState(''),[sound,setSound]=useState(false);
+  const canvas=useRef(null),raceRef=useRef(null),ghostRef=useRef(null),countdown=useRef(3);
+  const inputs=useRef(new Map()),audioRef=useRef(null),feedbackBox=useRef(null);
+  const track=TRACKS[trackId],best=records[trackId];
+  const opponent=friend?.trackId===trackId?friend:useGhost?best:null;
+
+  useEffect(()=>()=>{void audioRef.current?.close().catch(()=>{});},[]);
+
+  function toggleSound(){
+    const next=!sound;
+    setSound(next);
+    if(!next){void audioRef.current?.suspend().catch(()=>{});return;}
+    try{
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      if(!Audio){setSound(false);return;}
+      audioRef.current??=new Audio();
+      void audioRef.current.resume().catch(()=>setSound(false));
+    }catch{setSound(false);}
+  }
+
+  function start(){
+    inputs.current.clear();
+    raceRef.current=newRace(trackId);ghostRef.current=opponent;
+    countdown.current=3;setHUD(emptyHUD);setResult(null);setSharedLink('');setFeedback('');
+    if(sound)void audioRef.current?.resume().catch(()=>{});
+    setScreen('race');
+  }
+
+  function finish(race){
+    inputs.current.clear();
+    const replay=unpackReplay(packReplay(race));
+    const improved=Boolean(replay&&(!best||replay.time<best.time));
+    if(improved){
+      const updated=records.map((record,index)=>index===trackId?replay:record);
+      setRecords(updated);
+      try{localStorage.setItem(SAVE_KEY,JSON.stringify(updated.map(record=>record?.code||null)));}
+      catch{setFeedback('تعذّر حفظ الرقم على هذا الجهاز. تقدر تحفظه كرابط تحدّي.');}
+    }
+    setHUD(readHUD(race,0));
+    setResult({time:race.time,medal:race.finished?medalFor(track,race.time):'',improved,replay,
+      timedOut:race.timedOut,opponent:ghostRef.current,splitTimes:race.splits.slice(),
+      cuts:race.cuts,jumps:race.jumps,incidents:race.incidents});
+    setScreen('result');
+  }
+
+  useEffect(()=>{
+    const node=canvas.current;
+    if(!node||!raceRef.current)return;
+    const ctx=node.getContext('2d',{alpha:false});
+    if(!ctx)return;
+    let width=0,height=0,frame=0,last=null,carry=0,lastHud=0;
+    const race=raceRef.current;
+    const paint=(input={})=>{if(width>0&&height>0)drawRally(ctx,width,height,track,race,ghostRef.current,input);};
+    const resize=()=>{
+      const rect=node.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,1.75);
+      width=rect.width;height=rect.height;
+      node.width=Math.round(width*dpr);node.height=Math.round(height*dpr);
+      ctx.setTransform(dpr,0,0,dpr,0,0);paint();
+    };
+    const resizeObserver=new ResizeObserver(resize);
+    resizeObserver.observe(node);resize();
+    if(screen!=='race')return ()=>resizeObserver.disconnect();
+
+    function pause(){
+      inputs.current.clear();setScreen('paused');
+    }
+    function visibility(){if(document.hidden)pause();}
+    function keyDown(event){
+      if(event.code==='KeyP'||event.code==='Escape'){event.preventDefault();pause();return;}
+      const action=shortcuts[event.code]||shortcuts[event.key.toLowerCase()];
+      if(action){event.preventDefault();inputs.current.set(event.code,action);}
+    }
+    function keyUp(event){inputs.current.delete(event.code);}
+    function tick(now){
+      if(last!==null)carry+=Math.min(.12,(now-last)/1000);
+      last=now;
+      const pressed=new Set(inputs.current.values());
+      const input={steer:Number(pressed.has('right'))-Number(pressed.has('left')),
+        brake:pressed.has('brake'),boost:pressed.has('boost')};
+      while(carry>=STEP){
+        if(countdown.current>0){
+          countdown.current=Math.max(0,countdown.current-STEP);
+          if(countdown.current===0&&sound)cue(audioRef.current,'start');
+        }else{
+          const flashed=race.flashUntil;
+          advanceRace(race,input);
+          if(sound&&race.flashUntil!==flashed)cue(audioRef.current,race.flash);
+          if(race.finished||race.timedOut){
+            if(sound&&race.finished)cue(audioRef.current,'finish');
+            paint(input);finish(race);return;
+          }
+        }
+        carry-=STEP;
+      }
+      if(now-lastHud>95){setHUD(readHUD(race,countdown.current));lastHud=now;}
+      paint(input);
+      frame=requestAnimationFrame(tick);
+    }
+    window.addEventListener('keydown',keyDown);window.addEventListener('keyup',keyUp);
+    window.addEventListener('blur',pause);document.addEventListener('visibilitychange',visibility);
+    frame=requestAnimationFrame(tick);
+    return ()=>{
+      cancelAnimationFrame(frame);resizeObserver.disconnect();
+      window.removeEventListener('keydown',keyDown);window.removeEventListener('keyup',keyUp);
+      window.removeEventListener('blur',pause);document.removeEventListener('visibilitychange',visibility);
+    };
+  },[screen,sound,trackId]);
+
+  function selectTrack(index){
+    setTrackId(index);setSharedLink('');setFeedback('');
+  }
+  function importReplay(){
+    const replay=readChallenge(importText);
+    if(!replay){setFeedback('الرابط أو رمز التحدّي غير صالح.');return;}
+    setFriend(replay);setTrackId(replay.trackId);setImportText('');setFeedback('تسجيل صاحبك جاهز للسباق.');
+  }
+  async function shareRace(replay){
+    if(!replay)return;
+    const url=challengeLink(replay.code);
+    setSharedLink(url);setFeedback('');
+    try{
+      await navigator.clipboard.writeText(url);setFeedback('تم نسخ رابط التحدّي.');
+    }catch{
+      setFeedback('انسخ رابط التحدّي من الحقل.');
+      requestAnimationFrame(()=>feedbackBox.current?.select());
+    }
+  }
+  const shareFields=<>
+    {feedback&&<p className="rally-feedback" role="status">{feedback}</p>}
+    {sharedLink&&<label className="rally-label">رابط التحدّي
+      <input dir="ltr" readOnly ref={feedbackBox} value={sharedLink} onFocus={event=>event.target.select()}/>
+    </label>}
+  </>;
+  const pointer=(key)=>({
+    onPointerDown(event){
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      inputs.current.set(event.pointerId,key);
+    },
+    onLostPointerCapture:event=>inputs.current.delete(event.pointerId),
+    onPointerUp:event=>inputs.current.delete(event.pointerId),
+    onPointerCancel:event=>inputs.current.delete(event.pointerId),
+  });
+
+  if(screen==='garage')return <main className="moon-rally rally-garage" dir="rtl">
+    <div className="rally-menu">
+      <header className="rally-hero">
+        <button type="button" className="rally-subtle" onClick={onExit}>‹ قسم الألعاب</button>
+        <div className="rally-hero-copy">
+          <p>سباق ضد الساعة</p>
+          <h1>رالي وادي القمر</h1>
+          <span>اختَر حلبة، سجّل أفضل وقت، وتحدّى أصحابك.</span>
+        </div>
+      </header>
+      <div className="rally-menu-body">
+        <section className="rally-track-list" aria-label="الحلبات">
+          {TRACKS.map((item,i)=><button type="button" className="rally-track" key={item.en} aria-pressed={i===trackId}
+            style={{'--rally-track-color':item.sky[1]}} onClick={()=>selectTrack(i)}>
+            <strong>{item.name}</strong><span>{item.terrain}</span>
+            <span className="rally-record">{records[i]?<bdi>{formatTime(records[i].time)}</bdi>:'سجّل وقتك الأول'}</span>
+          </button>)}
+        </section>
+        <div className="rally-targets" aria-label="الأوقات المستهدفة">
+          {track.medals.map((time,i)=><span key={time}>{['ذهبية','فضية','برونزية'][i]} <bdi>{formatTime(time).slice(0,-4)}</bdi></span>)}
+        </div>
+        {friend?.trackId===trackId?<div className="rally-option"><span>تحدّي صديق · <bdi>{formatTime(friend.time)}</bdi></span>
+          <button type="button" className="rally-subtle" onClick={()=>{setFriend(null);setFeedback('');}}>إزالة التحدّي</button></div>:
+          best&&<label className="rally-option"><input type="checkbox" checked={useGhost} onChange={event=>setUseGhost(event.target.checked)}/> سابق تسجيل أفضل جولاتي</label>}
+        <div className="rally-actions">
+          <button type="button" className="rally-primary" onClick={start}>{friend?.trackId===trackId?'ابدأ التحدّي':'ابدأ السباق'}</button>
+          <button type="button" className="rally-subtle" onClick={()=>setDetails(v=>!v)} aria-expanded={details}>استيراد تحدّي</button>
+          {best&&<button type="button" className="rally-subtle" onClick={()=>void shareRace(best)}>شارك أفضل وقت</button>}
+          <button type="button" className="rally-subtle" onClick={toggleSound}>{sound?'كتم صوت اللعبة':'تشغيل صوت اللعبة'}</button>
+        </div>
+        {details&&<form className="rally-import" onSubmit={event=>{event.preventDefault();importReplay();}}>
+          <label className="rally-label">رابط أو رمز التحدّي
+            <input dir="ltr" value={importText} maxLength={2600} onChange={event=>setImportText(event.target.value)}/>
+          </label>
+          <button type="submit" className="rally-subtle" disabled={!importText.trim()}>تحميل التحدّي</button>
+        </form>}
+        {shareFields}
+        <p className="rally-help">السيارة تتسارع تلقائيًا. وجّهها بالأسهم، واستخدم الفرامل والتيربو. المنحدرات للقفز، والشرائط الزرقاء تشحن التيربو.</p>
+      </div>
+    </div>
+  </main>;
+
+  const progress=Math.min(1,hud.distance/track.length);
+  return <main className="moon-rally rally-race" dir="rtl">
+    <canvas ref={canvas} aria-label="مضمار رالي وادي القمر"/>
+    <div className="rally-hud">
+      <div className="rally-hud-head">
+        <div><strong>{track.name}</strong><span>القطاع {Math.min(3,hud.splits+1)} / 3</span></div>
+        <div className="rally-timer"><bdi>{formatTime(hud.time)}</bdi>
+          {ghostRef.current&&<span>التحدّي <bdi>{formatTime(ghostRef.current.time)}</bdi></span>}
+        </div>
+        <button type="button" className="rally-subtle" onClick={()=>{inputs.current.clear();setScreen('paused');}}
+          disabled={screen!=='race'} aria-label="إيقاف مؤقت">Ⅱ</button>
+      </div>
+      <div className="rally-meter" role="progressbar" aria-label="تقدّم السباق" aria-valuenow={Math.round(progress*100)}>
+        <i style={{width:progress*100+'%'}}/>
+      </div>
+    </div>
+    {screen==='race'&&hud.countdown>0&&<div className="rally-countdown" aria-live="polite">{hud.countdown}</div>}
+    {screen==='race'&&hud.flash&&<div className="rally-event" role="status">{events[hud.flash]}</div>}
+    {screen==='race'&&<div className="rally-controls" dir="ltr">
+      <div className="rally-control-row">
+        <button type="button" aria-label="يسار" {...pointer('left')}>‹</button>
+        <button type="button" aria-label="يمين" {...pointer('right')}>›</button>
+      </div>
+      <div className="rally-dash" dir="rtl"><strong><bdi>{Math.round(hud.speed*3.6)}</bdi></strong><span>كم/س</span>
+        <div className="rally-meter" role="progressbar" aria-label="شحن التيربو" aria-valuenow={Math.round(hud.boost*100)}>
+          <i style={{width:hud.boost*100+'%'}}/>
+        </div>
+      </div>
+      <div className="rally-control-row">
+        <button type="button" {...pointer('brake')}>فرامل</button>
+        <button type="button" className="rally-nitro" {...pointer('boost')}>تيربو</button>
+      </div>
+    </div>}
+    {screen!=='race'&&<div className="rally-overlay">
+      <section className="rally-dialog">
+        {screen==='paused'?<>
+          <h1>السباق متوقف</h1>
+          <button type="button" className="rally-primary" onClick={()=>setScreen('race')}>استئناف</button>
+          <button type="button" className="rally-subtle" onClick={start}>إعادة السباق</button>
+          <button type="button" className="rally-subtle" onClick={()=>setScreen('garage')}>اختيار حلبة</button>
+        </>:<>
+          <h1>{result.timedOut?'انتهى الوقت':'خط النهاية'}</h1>
+          <div className="rally-final-time"><bdi>{formatTime(result.time)}</bdi></div>
+          <p>{result.medal?'ميدالية '+medals[result.medal]:result.timedOut?'جرّب مسارًا أنظف ووفر التيربو للخطوط المستقيمة.':'أكملت السباق'}{result.improved?' · رقم شخصي جديد':''}</p>
+          {result.opponent&&!result.timedOut&&<p>{result.time<result.opponent.time?'سبقت التسجيل':result.time===result.opponent.time?'تعادل مع التسجيل':'التسجيل سبقك'}</p>}
+          <div className="rally-targets"><span>طرق مختصرة {result.cuts}</span><span>قفزات {result.jumps}</span><span>اصطدامات {result.incidents}</span></div>
+          {result.splitTimes.length>0&&<div className="rally-targets">
+            {result.splitTimes.map((time,i)=><span key={i}>قطاع {i+1} <bdi>{formatTime(time-(result.splitTimes[i-1]||0))}</bdi></span>)}
+            {!result.timedOut&&result.splitTimes.length===2&&<span>قطاع 3 <bdi>{formatTime(result.time-result.splitTimes[1])}</bdi></span>}
+          </div>}
+          <button type="button" className="rally-primary" onClick={start}>سباق آخر</button>
+          {result.replay&&<button type="button" className="rally-subtle" onClick={()=>void shareRace(result.replay)}>شارك تحدّي هذه الجولة</button>}
+          <button type="button" className="rally-subtle" onClick={()=>{setScreen('garage');setSharedLink('');setFeedback('');}}>الحلبات</button>
+          {shareFields}
+        </>}
+      </section>
+    </div>}
+  </main>;
+}

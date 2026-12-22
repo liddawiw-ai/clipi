@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {advanceRace,bendAt,formatTime,ghostAt,MAX_TIME,medalFor,newRace,packReplay,STEP,TRACKS,unpackReplay} from '../moon-rally.mjs';
+
+function raceCourse(trackId,useCuts){
+  const track=TRACKS[trackId],race=newRace(trackId);
+  while(!race.finished&&!race.timedOut){
+    const cut=track.cuts.find(c=>race.distance>=c.start-6&&race.distance<=c.end-5);
+    const rock=track.rocks.find(r=>r.at>=race.distance&&r.at-race.distance<50);
+    const target=!useCuts?0:cut?1.48*cut.side:rock?-rock.lane*.85:0;
+    const bend=(bendAt(track,race.distance+2)-bendAt(track,race.distance))/2;
+    const steer=Math.max(-1,Math.min(1,(target-race.lane)*4+bend*race.speed*.026));
+    advanceRace(race,{steer,boost:useCuts&&race.speed>31&&race.boost>.23});
+  }
+  return race;
+}
+
+for(const [index,track] of TRACKS.entries()){
+  test(track.en+' rewards steering, jumps and shortcuts and allows gold',()=>{
+    const clean=raceCourse(index,false),fast=raceCourse(index,true);
+    assert.equal(clean.finished,true);
+    assert.equal(fast.finished,true);
+    assert.ok(fast.time<clean.time-1);
+    assert.equal(fast.distance,track.length);
+    assert.equal(fast.splits.length,2);
+    assert.ok(fast.splits[0]<fast.splits[1]&&fast.splits[1]<fast.time);
+    assert.equal(fast.cuts,track.cuts.length);
+    assert.ok(fast.jumps>=track.cuts.length);
+    assert.equal(medalFor(track,fast.time),'gold');
+    assert.equal(medalFor(track,clean.time),'silver');
+  });
+}
+
+test('shared replay reconstructs a timed ghost for the correct course',()=>{
+  const race=raceCourse(2,true),token=packReplay(race),replay=unpackReplay(token);
+  assert.equal(replay.trackId,2);
+  assert.ok(token.length<2250);
+  assert.ok(Math.abs(replay.time-race.time)<=.001);
+  assert.equal(ghostAt(replay,0).distance,0);
+  assert.ok(ghostAt(replay,34).distance>ghostAt(replay,20).distance);
+  assert.equal(ghostAt(replay,replay.time+4).distance,TRACKS[2].length);
+  assert.equal(unpackReplay(token.slice(0,-2)),null);
+  assert.equal(unpackReplay('a'.repeat(2251)),null);
+  assert.equal(formatTime(59.9999),'1:00.000');
+});
+
+test('night race stops at the time limit and cannot be shared as completed',()=>{
+  const race=newRace(2);
+  race.time=MAX_TIME-STEP/2;
+  advanceRace(race,{steer:1,brake:true});
+  assert.equal(race.timedOut,true);
+  assert.equal(race.finished,false);
+  assert.equal(race.time,MAX_TIME);
+  assert.equal(packReplay(race),'');
+});
+
+test('obstacles slow the car on the ground and a ramp lets it clear nearby obstacles',()=>{
+  const race=newRace(0);
+  race.speed=35;race.distance=389.7;race.lane=.4;
+  advanceRace(race,{steer:0});
+  assert.equal(race.incidents,1);
+  assert.ok(race.speed<21);
+  race.speed=35;race.distance=1124.8;race.lane=-.45;
+  for(let i=0;i<50;i++)advanceRace(race,{steer:0});
+  assert.equal(race.jumps,1);
+  assert.equal(race.incidents,1);
+});

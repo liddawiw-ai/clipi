@@ -1,7 +1,9 @@
 import React,{Suspense,useState} from 'react';
 import './clipi-games.css';
+import moonRallyArt from './assets/arena/moon-rally.jpg';
 
 const skyGuardian=React.lazy(()=>import('./ClipiSkyGuardian'));
+const moonRally=React.lazy(()=>import('./ClipiMoonRally'));
 const games=[
   {
     id:'sky-guardian',
@@ -12,15 +14,35 @@ const games=[
     recommended:true,
     Component:skyGuardian,
   },
+  {
+    id:'moon-rally',
+    name:'رالي وادي القمر',
+    englishName:'Moon Valley Rally',
+    description:'ثلاث حلبات، طرق مختصرة وقفزات، وسباق ضد تسجيل أصحابك',
+    image:moonRallyArt,
+    Component:moonRally,
+  },
 ];
 
 export default function ClipiGames({userName,onBack}){
-  const [selected,setSelected]=useState(null);
+  const [initialChallenge,setInitialChallenge]=useState(()=>new URLSearchParams(location.hash.slice(1)).get('rally'));
+  const [selected,setSelected]=useState(()=>initialChallenge?'moon-rally':null);
   const game=games.find(item=>item.id===selected);
+  function exitGame(){
+    if(initialChallenge){
+      const url=new URL(location.href);
+      const hash=new URLSearchParams(url.hash.slice(1));
+      hash.delete('rally');
+      url.hash=hash.toString();
+      history.replaceState(history.state,'',url);
+      setInitialChallenge(null);
+    }
+    setSelected(null);
+  }
   if(game){
     const Game=game.Component;
     return <Suspense fallback={<main className="clipi-games-loading" dir="rtl">جارٍ تحميل اللعبة…</main>}>
-      <Game userName={userName} onExit={()=>setSelected(null)}/>
+      <Game userName={userName} initialChallenge={game.id==='moon-rally'?initialChallenge:null} onExit={exitGame}/>
     </Suspense>;
   }
   return <main className="clipi-games" dir="rtl">
