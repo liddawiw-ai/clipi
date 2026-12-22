@@ -248,12 +248,12 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
     <canvas ref={canvas} aria-label="مضمار رالي وادي القمر"/>
     <div className="rally-hud">
       <div className="rally-hud-head">
-        <div><strong>{track.name}</strong><span>القطاع {Math.min(3,hud.splits+1)} / 3</span></div>
+        <div><strong>{track.name}</strong><span>القطاع <bdi>{Math.min(3,hud.splits+1)} / 3</bdi></span></div>
         <div className="rally-timer"><bdi>{formatTime(hud.time)}</bdi>
           {ghostRef.current&&<span>التحدّي <bdi>{formatTime(ghostRef.current.time)}</bdi></span>}
         </div>
         <button type="button" className="rally-subtle" onClick={()=>{inputs.current.clear();setScreen('paused');}}
-          disabled={screen!=='race'} aria-label="إيقاف مؤقت">Ⅱ</button>
+          disabled={screen!=='race'} aria-label="إيقاف مؤقت"><i className="rally-pause-symbol" aria-hidden="true"/></button>
       </div>
       <div className="rally-meter" role="progressbar" aria-label="تقدّم السباق" aria-valuenow={Math.round(progress*100)}>
         <i style={{width:progress*100+'%'}}/>

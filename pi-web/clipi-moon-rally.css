@@ -59,6 +59,7 @@
 .rally-timer>bdi{font-size:clamp(19px,5.6vw,35px);line-height:1.1;color:#ffdc9a}
 .rally-hud-head span{font-size:11px;color:#ffe7dc}
 .rally-hud-head button{pointer-events:auto;padding:3px 11px;min-height:36px}
+.rally-pause-symbol{display:block;width:10px;height:13px;border-inline:3px solid currentColor}
 .rally-meter{height:5px;margin:5px auto;background:#252035;border-radius:8px;overflow:hidden}
 .rally-meter i{height:100%;display:block;background:#71dbcc;border-radius:8px}
 .rally-countdown,.rally-event{
@@ -80,9 +81,9 @@
 .rally-control-row:first-child button{font-size:clamp(27px,9vw,45px);line-height:1}
 .rally-control-row .rally-nitro{color:#183133;background:#8ee2d1;border-color:#d7fff2}
 .rally-control-row button:active{transform:scale(.94);background:#63495d;color:white}
-.rally-dash{min-width:clamp(53px,15vw,82px);padding:4px;text-align:center;border-radius:9px;background:#211c309e}
+.rally-dash{min-width:clamp(57px,17vw,86px);padding:4px;text-align:center;border-radius:9px;background:#211c309e}
 .rally-dash strong{font-size:clamp(19px,6vw,31px);color:#fce2ae}
-.rally-dash span{font-size:10px;margin-inline-start:3px}
+.rally-dash span{display:block;font-size:10px;line-height:1}
 .rally-overlay{position:absolute;inset:0;z-index:2;display:grid;place-items:center;padding:12px;overflow:auto;touch-action:pan-y;background:#1710229c}
 .rally-dialog{
   display:grid;gap:8px;width:min(100%,410px);max-height:100%;overflow:auto;touch-action:pan-y;padding:18px;
