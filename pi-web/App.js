@@ -1,4 +1,3 @@
-import {equippedEntrance} from './entranceStyles.mjs';
 import {OwnerHomeContent,OwnerMaintenance,useOwnerPublicContent} from './OwnerPublicContent';
 import OwnerConsole from './OwnerConsole';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
@@ -90,7 +89,6 @@ const SHOW_UNRELEASED_DEMOS=__DEV__;
 const roomGiftsWithLuckPreview=[...roomVideoGifts,...roomLuckGifts];
 // Decorative luck previews only: no paid stakes, prizes, points, wallet changes or cash value.
 
-const GOODS=[['👑','👑 إطار فاخر',0,'frame'],['✈️','دخول بطائرة',0,'ride'],['🖼️','إطار فضي',250,'frame'],['💜','إطار بنفسجي',1200,'frame'],['👑','إطار أسطوري',5000,'frame'],['🚀','دخول بصاروخ',9000,'ride']];
 const COUNTRIES=[['🇯🇴 الأردن','+962'],['🇸🇦 السعودية','+966'],['🇦🇪 الإمارات','+971'],['🇵🇸 فلسطين','+970'],['🇪🇬 مصر','+20'],['🇱🇧 لبنان','+961'],['🇸🇾 سوريا','+963'],['🇮🇶 العراق','+964']];
 const AVATARS=['👤','😎','👩','👨','🧑','👸','🤴','🦁','🐼','🦊','🌸','⭐'];
 // Pricing preview: USD 1 = 1,000 diamonds; PI USD-equivalent 1 = 1,200 diamonds.
@@ -1632,10 +1630,8 @@ export default function App(){
   const profileSetupRef=useRef(false);
   const currentSessionUidRef=useRef(undefined);
   // جميع هذه الأرصدة عرض محلي فقط، لا تُمنح فعليًا لكل حساب على Firebase.
-  const [wallet,setWallet]=useState({welcome:WELCOME,purchased:0,owner:0});
-  const walletRef=useRef({welcome:WELCOME,purchased:0,owner:0});
+  const [wallet,setBalance]=useState({welcome:WELCOME,purchased:0,owner:0});
   const ownerDemo=false;
-  const [inventory,setInventory]=useState(["👑 إطار فاخر","دخول بطائرة"]);
   const [equipped,setEquipped]=useState({frame:'👑 إطار فاخر'});
   const [spent,setSpent]=useState(0),[received,setReceived]=useState(0),[supportLog,setSupportLog]=useState([]);
   const [payoutCountry,setPayoutCountry]=useState('JO');
@@ -1801,7 +1797,6 @@ export default function App(){
     Alert.alert(appText('مسودة فقط'),appText('تم تجهيز معاينة طلب السحب، ولم يتم إرسال طلب أو تحويل أي مبلغ. الرصيد القابل للسحب حاليًا صفر.'));
   }
 
-  const setBalance=w=>{walletRef.current=w;setWallet(w)};
 
   useEffect(()=>{
     if(!GOOGLE_WEB_CLIENT_ID)return;
@@ -1828,7 +1823,6 @@ export default function App(){
         photoRevision.current++;setEmojiDraft(null);setAvatar('');
         setBalance({welcome:WELCOME,purchased:0,owner:0});
 
-        setInventory(["👑 إطار فاخر","دخول بطائرة"]);
         setEquipped({frame:'👑 إطار فاخر'});
         setSpent(0);setReceived(0);setSupportLog([]);
         setPayoutDrafts([]);setPayoutAccount('');setPayoutHolder('');
@@ -2048,19 +2042,6 @@ export default function App(){
     catch(e){Alert.alert(ui("تعذر الخروج"),uiError(e))}
   }
 
-  function spend(cost){
-    if(!Number.isSafeInteger(cost)||cost<=0)return null;
-    const old=walletRef.current;const next={...old};let remain=cost;
-    if(![next.welcome,next.purchased,next.owner].every(n=>Number.isSafeInteger(n)&&n>=0))return null;
-    if(next.welcome+next.purchased+(ownerDemo?next.owner:0)<cost)return null;
-    if(ownerDemo){const n=Math.min(remain,next.owner);next.owner-=n;remain-=n}
-    const n=Math.min(remain,next.welcome);next.welcome-=n;remain-=n;
-    const m=Math.min(remain,next.purchased);next.purchased-=m;remain-=m;
-    if(remain!==0)return null;
-    setBalance(next);
-    return {owner:old.owner-next.owner,welcome:old.welcome-next.welcome,purchased:old.purchased-next.purchased};
-  }
-
   async function createRoom(kind,title,previous=null,event=null){
     if(creatingRoom.current)return;
     if(!user?.uid)return Alert.alert(ui("الحساب"),ui("سجّل الدخول أولًا"));
@@ -2238,7 +2219,6 @@ export default function App(){
         catch(e){Alert.alert(ui("تعذر الإغلاق"),uiError(e))}
       }}]);
   }
-  function buyGood(g){if(inventory.includes(g[1]))return Alert.alert(ui("مملوكة"));if(!spend(g[2]))return Alert.alert(ui("رصيد غير كافٍ"));setInventory(v=>[...v,g[1]])}
   function purchase(pack){
     const usd=pack/DIAMONDS_PER_USD;
     if(paymentMethod==='usd')Alert.alert(ui("معاينة شراء"),fmt(pack)+ui(' ماسة بسعر $')+usd+ui('. الدفع الحقيقي غير مربوط.'));
@@ -2494,28 +2474,23 @@ export default function App(){
     </View>)}
   </>,()=>go('earnings'));
 
-  const rideStoreProps={
+  const cosmeticStoreProps={
     request:mediaRequest,
-    legacyRides:GOODS.filter(g=>g[3]==='ride').map(g=>({good:g,ride:equippedEntrance({ride:g[1]}),
-      owned:inventory.includes(g[1]),equipped:equipped.ride===g[1]})),
-    onLegacyRide(g,ownerAccess){
-      if(!ownerAccess&&!inventory.includes(g[1]))return buyGood(g);
-      setEquipped(v=>({...v,entryStyle:0,ride:v.ride===g[1]?'':g[1]}));
-    },
     onClearLegacyRide:()=>setEquipped(v=>v.ride?{...v,ride:'',entryStyle:0}:v),
     onLookChange:()=>setFollowRevision(value=>value+1),
   };
-  if(page==='inventory')return <HubScreen title={ui('الحقيبة')} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
-    <ClipiStore key={user.uid+'|inventory'} uid={user.uid} name={name} avatar={avatar} {...rideStoreProps} ownedOnly/>
+  if(page==='inventory')return <HubScreen title={ui('مقتنياتي')} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
+    <Text accessibilityLiveRegion="polite" style={S.muted}>{ui('ما عندك مقتنيات في هذا القسم بعد.')}</Text>
   </HubScreen>;
-  if(['store','royalPreviews','premiumNumbers'].includes(page))return <HubScreen title={ui(({royalPreviews:'مؤثرات الدخول',premiumNumbers:'أرقام مميزة'})[page]||'متجر كليبي')} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
-    <ClipiStore key={user.uid+'|'+page} uid={user.uid} name={name} avatar={avatar} {...rideStoreProps}
-      initialTab={page==='royalPreviews'?'entrances':page==='premiumNumbers'?'other':'frames'} other={<>
-    <HubRows items={[{label:ui('خدمات كليبي'),onPress:()=>openPremium('')}]}/>
-    <ClipiCollection initialTab={page==='premiumNumbers'?'numbers':'frame'} copy={{store:ui("المتجر"),frame:ui("إطارات"),numbers:ui("أرقام مميزة"),owned:ui("مقتنياتي"),buy:ui("شراء"),equip:ui("تفعيل"),remove:ui("إزالة"),retry:ui("إعادة تحميل الأرقام"),translate:ui}}
-      goods={GOODS.filter(g=>g[3]!=='ride')} identity={visibleNumber} inventory={inventory} equipped={equipped} error={numberError}
-      onNumber={numberAction} onBuy={buyGood} onEquip={g=>setEquipped(v=>({...v,[g[3]]:v[g[3]]===g[1]?'':g[1]}))}/>
-    </>}/>
+  if(page==='premiumNumbers')return <HubScreen title={ui('أرقام مميزة')} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
+    <ClipiCollection copy={{store:ui("أرقام مميزة"),numbers:ui("أرقام مميزة"),owned:ui("مقتنياتي"),buy:ui("شراء"),equip:ui("تفعيل"),retry:ui("إعادة تحميل الأرقام"),translate:ui}}
+      identity={visibleNumber} error={numberError} onNumber={numberAction}/>
+  </HubScreen>;
+  if(page==='store'||page==='royalPreviews')return <HubScreen title={ui(page==='royalPreviews'?'مؤثرات الدخول':'متجر كليبي')} action={{label:ui("رجوع"),onPress:()=>go('profile')}} dock={nav()}>
+    <ClipiStore key={user.uid+'|'+page} uid={user.uid} name={name} avatar={avatar} {...cosmeticStoreProps}
+      initialTab={page==='royalPreviews'?'entrances':'frames'} other={<HubRows items={[
+        {label:ui('خدمات كليبي'),onPress:()=>openPremium('')},{label:ui('أرقام مميزة'),onPress:()=>go('premiumNumbers')},
+      ]}/>}/>
   </HubScreen>;
   if(page==='ownerConsole'&&supervision?.manage===true)return <HubScreen title={ui('لوحة تحكم المالك')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
     <OwnerConsole key={user.uid} request={mediaRequest} endpoint={MEDIA_ENDPOINT} credentials={async()=>{
@@ -2562,7 +2537,7 @@ export default function App(){
   </HubScreen>;
   if(page==='vipBenefits')return <HubScreen title={ui('VIP')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}/>;
   if(page==='premiumServices'&&premiumView.service==='collection')return <HubScreen title={ui('متجر كليبي')} action={{label:menu.back,onPress:backFromPremium}} dock={nav()}>
-    <ClipiStore key={user.uid} uid={user.uid} name={name} avatar={avatar} {...rideStoreProps} other={<PremiumServices service="" onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}/>}/>
+    <ClipiStore key={user.uid} uid={user.uid} name={name} avatar={avatar} {...cosmeticStoreProps} other={<PremiumServices service="" onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}/>}/>
   </HubScreen>;
   if(page==='premiumServices')return <HubScreen key={premiumView.service} title={ui('خدمات كليبي')} action={{label:menu.back,onPress:backFromPremium}} dock={nav()}>
     <PremiumServices service={premiumView.service} onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}

@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {flushSync} from 'react-dom';
-import {animatedShopFramePath,isAnimatedShopFrame,shopArtwork,shopBundle,shopItems,shopByCategory,shopFrameInventory,shopOwns,shopTabs,shopNewPremium} from './shop-catalog.mjs';
+import {animatedShopFramePath,isAnimatedShopFrame,shopArtwork,shopBundle,shopItems,shopByCategory,shopOwns,shopTabs,shopNewPremium} from './shop-catalog.mjs';
 import {limitedOffer,premiumItems} from './premium-catalog.mjs';
 import RoyalFrame from './RoyalFrame';
 import {recordedEntrances,recordedEntranceByRide,recordedEntranceMediaPath} from '../worker/android-entrance-catalog.mjs';
@@ -23,8 +23,7 @@ const artFor=(sku,art)=>{
  return entranceCinema(ride)?.poster??(art?shopArtwork(art):scene?entranceAsset(scene.image):recorded?recordedEntranceMediaPath(recorded.id+'-still.webp'):null);
 };
 
-export default function ClipiStore({uid,name,avatar,other,request,initialTab='frames',ownedOnly=false,
- legacyRides=[],onLegacyRide,onClearLegacyRide,onLookChange}){
+export default function ClipiStore({uid,name,avatar,other,request,initialTab='frames',onClearLegacyRide,onLookChange}){
  const managed=useManagedCosmetics(request,uid);
  const [custom,setCustom]=useState(null);
  const [customPlaying,setCustomPlaying]=useState(false);
@@ -50,11 +49,10 @@ export default function ClipiStore({uid,name,avatar,other,request,initialTab='fr
  useEffect(()=>{
   const current=dialog.current;
   if(current&&!current.open)current.showModal();
- },[selected?.sku,custom?.id]);
+ },[selected?.sku,custom]);
  const priceFor=item=>state?.prices?.[item.sku]??item.pi;
  const pending=sku=>state?.pending?.find(item=>item.sku===sku)?.payment;
  const entitled=sku=>shopOwns(state,sku,premiumItems,limitedOffer);
- const owns=sku=>shopOwns({...state,ownerAccess:false},sku,premiumItems,limitedOffer);
  const paymentLabel=sku=>ui(pending(sku)?'التحقق من الدفعة السابقة':'الدفع بمحفظة Pi');
  function buy(sku,label,price){
   void run(()=>purchasePremium({uid,sku,price,memo:'Clipi · '+ui(label),pendingId:pending(sku),
@@ -95,13 +93,6 @@ export default function ClipiStore({uid,name,avatar,other,request,initialTab='fr
    return 'تم تحديث المظهر';
   });
  }
- function useLegacy(item){
-  void run(async()=>{
-   const current=activeCustom('entrances');
-   if((item.owned||state?.ownerAccess)&&!item.equipped&&current){await managed.equip(current,false);await managed.refresh();}
-   onLegacyRide?.(item.good,state?.ownerAccess);
-  });
- }
  function managedCard(item){
   const label=managedName(item);
   const image=cosmeticMedia(item.fields.image),video=cosmeticMedia(item.fields.video);
@@ -113,15 +104,12 @@ export default function ClipiStore({uid,name,avatar,other,request,initialTab='fr
     {item.section==='entrances'&&<span aria-hidden="true" className="clipi-shop-play">▶</span>}
    </button>
    <strong>{label}</strong>
-   {!ownedOnly&&!item.canUse&&<bdi className="clipi-shop-price">{managedPrice(item)}</bdi>}
+   <bdi className="clipi-shop-price">{amount(item.fields.piMicros)}</bdi>
    <button type="button" className="clipi-shop-action" disabled={busy} onClick={()=>{
     if(item.canUse)applyCustom(item);
     else {setNotice('');setCustomPlaying(false);setCustom(item.id);}
    }}>{ui(item.canUse?(item.equipped?'إلغاء الاستخدام':'استخدام'):item.pendingPayment?'التحقق من الدفعة السابقة':'شراء')}</button>
   </article>;
- }
- function managedPrice(item){
-  return item.fields.piMicros?amount(item.fields.piMicros):item.fields.diamonds+' 💎';
  }
  function customBuy(item){
   void run(async()=>{
@@ -138,9 +126,9 @@ export default function ClipiStore({uid,name,avatar,other,request,initialTab='fr
     {visual(sku,art)}
     {!inBundle&&['entrances','rides'].includes(item.category)&&<span aria-hidden="true" className="clipi-shop-play">▶</span>}
    </button>
-   <strong>{item.category!=='ribbons'||inBundle?ui(label):null}</strong>
+   <strong>{ui(label)}</strong>
+   <bdi className="clipi-shop-price">{amount(priceFor(item))}</bdi>
    {!inBundle&&<>
-    {!ownedOnly&&!accessible&&<bdi className="clipi-shop-price">{amount(priceFor(item))}</bdi>}
     {accessible?<button type="button" className="clipi-shop-action" disabled={busy} onClick={()=>useStandard(sku)}>
      {ui('استخدام')}
     </button>:<button type="button" className="clipi-shop-action" disabled={busy||!state?.enabled}
@@ -150,38 +138,25 @@ export default function ClipiStore({uid,name,avatar,other,request,initialTab='fr
    </>}
   </article>;
  }
- const cards=(ownedOnly&&tab==='frames'?shopFrameInventory(premiumItems):shopByCategory(tab))
-  .filter(item=>!ownedOnly||owns(item.sku))
-  .sort((a,b)=>priceFor(a)-priceFor(b));
- const tabs=ownedOnly?shopTabs.filter(([key])=>['frames','rides','entrances','ribbons'].includes(key)):shopTabs;
- const customCards=managed.items?.filter(item=>(!ownedOnly||item.canUse)&&
+ const cards=shopByCategory(tab).sort((a,b)=>priceFor(a)-priceFor(b));
+ const customCards=managed.items?.filter(item=>Number.isSafeInteger(item.fields.piMicros)&&item.fields.piMicros>0&&
   (item.section==='frames'?'frames':ownerEntranceGroup(item.fields))===tab)??[];
  const customItem=managed.items?.find(item=>item.id===custom);
  const galaxyPreview=customItem?.id===galaxySweeperId;
- const rides=tab==='rides'?legacyRides.filter(item=>!ownedOnly||item.owned||state?.ownerAccess):[];
  const selectedSlot=selected&&premiumItems[selected.sku]?.slot;
  const equipped=selected&&Object.values(state?.appearance||{}).includes(selected.sku)&&
   !(selectedSlot==='frame'?activeCustom('frames'):selectedSlot==='entrance'&&
-    (activeCustom('entrances')||legacyRides.some(item=>item.equipped)));
+    activeCustom('entrances'));
  return <section className="clipi-shop" dir="rtl">
-  <nav className="clipi-shop-tabs" aria-label={ui(ownedOnly?'الحقيبة':'متجر كليبي')}>
-   {tabs.map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);setNotice('')}}>{ui(label)}</button>)}
+  <nav className="clipi-shop-tabs" aria-label={ui('متجر كليبي')}>
+   {shopTabs.map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);setNotice('')}}>{ui(label)}</button>)}
   </nav>
   <h2>{ui(shopTabs.find(([key])=>key===tab)[1])}</h2>
-  {!ownedOnly&&state?.enabled===false&&tab!=='other'&&<p role="status">{ui('الدفع غير متاح حالياً.')}</p>}
-  {ownedOnly&&state&&managed.items&&!cards.length&&!customCards.length&&!rides.length&&<p role="status">{ui('ما عندك مقتنيات في هذا القسم بعد.')}</p>}
+  {state?.enabled===false&&tab!=='other'&&<p role="status">{ui('الدفع غير متاح حالياً.')}</p>}
   {!selected&&!customItem&&notice&&<p role="status">{ui(notice)}</p>}
   {tab==='other'?other:<>
    <div className={'clipi-shop-grid '+(tab==='ribbons'?'ribbons':'')}>
     {tab==='bundle'?shopBundle.items.map(([sku,label,art])=>card({...shopItems[sku],label,art},true)):cards.map(i=>card(i))}
-    {rides.map(item=><article className="clipi-shop-card entrances" key={item.good[1]}>
-     <div className="clipi-shop-art"><img src={entranceAsset(entranceScenes[item.ride].image)} alt="" loading="lazy"/></div>
-     <strong>{ui(item.good[1])}</strong>
-     {!item.owned&&!state?.ownerAccess&&<bdi>{item.good[2]} 💎</bdi>}
-     <button type="button" className="clipi-shop-action" disabled={busy} onClick={()=>useLegacy(item)}>
-      {ui(item.equipped?'إلغاء الاستخدام':item.owned||state?.ownerAccess?'استخدام':'شراء')}
-     </button>
-    </article>)}
     {customCards.map(managedCard)}
    </div>
    {tab==='bundle'&&<div className="clipi-shop-bundle">
@@ -200,13 +175,14 @@ export default function ClipiStore({uid,name,avatar,other,request,initialTab='fr
       onDone={()=>play(false)}/>:selected.category==='frames'?<RoyalFrame id={selected.sku} className="royal-frame-preview">{avatar?.startsWith('data:image/')?<img src={avatar} alt=""/>:avatar||'👤'}</RoyalFrame>:visual(selected.sku,selected.art)}
    </div>
    {(rideFor(selected.sku)||selected.category==='ribbons')&&!playing&&<button onClick={()=>startPreview(()=>play(true))}>{ui('تشغيل المؤثر')}</button>}
-   {!ownedOnly&&!entitled(selected.sku)&&<button type="button" disabled={busy||!state?.enabled} onClick={()=>buy(selected.sku,selected.label,priceFor(selected))}>
-    {paymentLabel(selected.sku)} · <bdi>{amount(priceFor(selected))}</bdi>
+   <bdi className="clipi-shop-price">{amount(priceFor(selected))}</bdi>
+   {!entitled(selected.sku)&&<button type="button" disabled={busy||!state?.enabled} onClick={()=>buy(selected.sku,selected.label,priceFor(selected))}>
+    {paymentLabel(selected.sku)}
    </button>}
    {entitled(selected.sku)&&<button type="button" disabled={busy} onClick={()=>useStandard(selected.sku,Boolean(equipped))}>
     {ui(equipped?'إزالة من مظهري':'استخدام')}
    </button>}
-   {!ownedOnly&&state?.owner&&<form onSubmit={e=>{
+   {state?.owner&&<form onSubmit={e=>{
     e.preventDefault();
     void run(async()=>{
      const price=Math.round(Number(draft.replace(',','.'))*1e6);
@@ -234,10 +210,11 @@ export default function ClipiStore({uid,name,avatar,other,request,initialTab='fr
      <video src={cosmeticMedia(customItem.fields.video)+'#t=0.1'} muted playsInline preload="metadata" aria-hidden="true"/>}
    </div>
    {customItem.section==='entrances'&&!customPlaying&&<button type="button" onClick={()=>setCustomPlaying(true)}>{ui('تشغيل المؤثر')}</button>}
+   <bdi className="clipi-shop-price">{amount(customItem.fields.piMicros)}</bdi>
    {customItem.canUse?<button type="button" disabled={busy} onClick={()=>applyCustom(customItem)}>
     {ui(customItem.equipped?'إلغاء الاستخدام':'استخدام')}
    </button>:<button type="button" disabled={busy} onClick={()=>customBuy(customItem)}>
-    {ui(customItem.pendingPayment?'التحقق من الدفعة السابقة':'تأكيد الشراء')} · <bdi>{managedPrice(customItem)}</bdi>
+    {ui(customItem.pendingPayment?'التحقق من الدفعة السابقة':'تأكيد الشراء')}
    </button>}
    {notice&&<p role="status">{ui(notice)}</p>}
    <button type="button" disabled={busy} onClick={()=>setCustom(null)}>{ui('إغلاق')}</button>
