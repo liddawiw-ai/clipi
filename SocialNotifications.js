@@ -1,5 +1,5 @@
-import {useEffect,useRef} from 'react';
-import {AppState,Platform} from 'react-native';
+import {useEffect,useRef,useState} from 'react';
+import {AppState,Linking,Platform} from 'react-native';
 import Constants from 'expo-constants';
 
 const channel='clipi-social';
@@ -24,52 +24,73 @@ export function useSocialNotifications({uid,locale,request,onOpen}){
   const open=useRef(onOpen);
   const registration=useRef(null);
   const closing=useRef(false);
+  const activate=useRef(null);
+  const [status,setStatus]=useState('checking');
   open.current=onOpen;
 
   useEffect(()=>{
     if(!uid)return;
     const api=getNotifications();
     const projectId=Constants.easConfig?.projectId??Constants.expoConfig?.extra?.eas?.projectId;
-    if(!api||!projectId)return;
+    if(!api||!projectId){setStatus('unavailable');return;}
     closing.current=false;
+    setStatus('checking');
     let mounted=true;
     let busy=false;
-    let refreshNeeded=false;
+    let pendingOptions=null;
+    let asked=false;
     let refreshedAt=0;
-    async function register(force=false){
+    async function register({force=false,interactive=false,devicePushToken}={}){
       if(!mounted||closing.current)return;
-      if(busy){refreshNeeded=refreshNeeded||force;return;}
-      if(!force&&Date.now()-refreshedAt<15*60*1000)return;
+      if(busy){
+        if(force||interactive)pendingOptions={force:true,interactive:interactive||pendingOptions?.interactive,
+          devicePushToken:devicePushToken??pendingOptions?.devicePushToken};
+        return;
+      }
       busy=true;
       try{
         await api.setNotificationChannelAsync(channel,{
-          name:'Clipi',importance:api.AndroidImportance.DEFAULT,
+          name:'Clipi',importance:api.AndroidImportance.HIGH,
         });
-        const current=await api.getPermissionsAsync();
-        if(!current.granted&&current.status==='undetermined'&&current.canAskAgain&&mounted&&!closing.current)
-          await api.requestPermissionsAsync();
-        const permission=await api.getPermissionsAsync();
+        let permission=await api.getPermissionsAsync();
+        if(!permission.granted&&permission.canAskAgain&&mounted&&!closing.current&&
+          (interactive||(!asked&&permission.status==='undetermined'))){
+          asked=true;
+          permission=await api.requestPermissionsAsync();
+        }
+        const configuredChannel=permission.granted?await api.getNotificationChannelAsync(channel):null;
         if(!mounted||closing.current)return;
-        if(!permission.granted){
+        const channelDisabled=configuredChannel?.importance===api.AndroidImportance.NONE;
+        if(!permission.granted||channelDisabled){
+          setStatus('permission');
           const previous=registration.current;
           if(previous?.uid===uid){
             await request('/account-number',{op:'pushUnregister',token:previous.token});
             if(registration.current===previous)registration.current=null;
           }
+          if(interactive&&(!permission.canAskAgain||channelDisabled))await Linking.openSettings();
           return;
         }
-        const {data:token}=await api.getExpoPushTokenAsync({projectId});
+        if(!force&&registration.current?.uid===uid&&Date.now()-refreshedAt<15*60*1000)return;
+        setStatus('checking');
+        const {data:token}=await api.getExpoPushTokenAsync({projectId,...(devicePushToken?{devicePushToken}:{})});
+        if(!mounted||closing.current)return;
+        const previous=registration.current;
+        await request('/account-number',{op:'pushRegister',token,locale});
         if(!mounted||closing.current)return;
         registration.current={uid,token};
-        await request('/account-number',{op:'pushRegister',token,locale});
         refreshedAt=Date.now();
+        setStatus('registered');
+        if(previous?.uid===uid&&previous.token!==token)
+          await request('/account-number',{op:'pushUnregister',token:previous.token}).catch(()=>{});
       }catch{
-        // Retry the next time the app returns to the foreground.
+        if(mounted&&!closing.current)setStatus('failed');
       }finally{
         busy=false;
-        if(refreshNeeded){refreshNeeded=false;void register(true);}
+        if(pendingOptions){const options=pendingOptions;pendingOptions=null;void register(options);}
       }
     }
+    activate.current=()=>register({force:true,interactive:true});
     let handled;
     function handle(response){
       const notification=response?.notification;
@@ -80,19 +101,20 @@ export function useSocialNotifications({uid,locale,request,onOpen}){
       void api.clearLastNotificationResponseAsync().catch(()=>{});
     }
     const tapped=api.addNotificationResponseReceivedListener(handle);
-    const refreshed=api.addPushTokenListener(()=>{void register(true);});
+    const refreshed=api.addPushTokenListener(devicePushToken=>{void register({force:true,devicePushToken});});
     const foreground=AppState.addEventListener('change',state=>{if(state==='active')void register();});
     void api.getLastNotificationResponseAsync().then(handle).catch(()=>{});
-    void register(true);
+    void register({force:true});
     return ()=>{
       mounted=false;
+      activate.current=null;
       tapped.remove();
       refreshed.remove();
       foreground.remove();
     };
   },[uid,locale,request]);
 
-  return async function unregister(){
+  async function unregister(){
     closing.current=true;
     const previous=registration.current;
     if(previous?.uid===uid){
@@ -104,5 +126,6 @@ export function useSocialNotifications({uid,locale,request,onOpen}){
       if(registration.current===previous)registration.current=null;
     }
     await getNotifications()?.dismissAllNotificationsAsync().catch(()=>{});
-  };
+  }
+  return {status,activate:()=>activate.current?.(),unregister};
 }

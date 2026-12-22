@@ -2204,7 +2204,7 @@ export default function App(){
     return ()=>sub.remove();
   },[]);
   const [user,setUser]=useState(null);
-  const unregisterSocialNotifications=useSocialNotifications({
+  const {status:notificationStatus,activate:activateNotifications,unregister:unregisterSocialNotifications}=useSocialNotifications({
     uid:user?.uid,locale,request:mediaRequest,onOpen:({kind,target})=>{
       if(typeof target!=='string'||!/^[A-Za-z0-9_:-]{1,128}$/.test(target))return;
       if(kind==='audioLive'||kind==='videoLive')void visitLiveRoom(target);
@@ -3526,6 +3526,20 @@ export default function App(){
     title={appText(page==='profilePrivacy'?'إعدادات الخصوصية':'إعدادات الرسائل')}
     action={{label:menu.back,onPress:back}} dock={nav()}>
     {page==='profileMessageSettings'&&<HubRows items={[{label:appText('الرسائل'),onPress:()=>go('inbox')}]}/>}
+    {page==='profileMessageSettings'&&Platform.OS==='android'&&<View style={S.card}>
+      <Text style={S.title}>{locale==='ar'?'إشعارات الهاتف':'Phone notifications'}</Text>
+      <Text style={S.muted}>{(locale==='ar'?{
+        checking:'جارٍ التحقق من الإشعارات…',registered:'تم تسجيل هذا الهاتف للإشعارات.',
+        permission:'اسمح بإشعارات كليبي من إعدادات الهاتف.',failed:'تعذّر تسجيل الإشعارات. حاول مرة ثانية.',
+        unavailable:'خدمة الإشعارات غير متاحة في هذه النسخة.',
+      }:{
+        checking:'Checking notifications…',registered:'This phone is registered for notifications.',
+        permission:'Allow Clipi notifications in your phone settings.',failed:'Could not register for notifications. Try again.',
+        unavailable:'Notifications are unavailable in this build.',
+      })[notificationStatus]}</Text>
+      {notificationStatus!=='unavailable'&&<Small title={locale==='ar'?'تفعيل الإشعارات أو إعادة المحاولة':'Enable notifications or retry'}
+        onPress={activateNotifications}/>}
+    </View>}
     <View style={S.card}>
       <Text style={S.title}>{appText('الحسابات المحظورة')} · {blockedUsers.length}</Text>
       {!blockedUsers.length&&<Text style={S.muted}>{appText('لا توجد حسابات محظورة')}</Text>}
