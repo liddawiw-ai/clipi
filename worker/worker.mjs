@@ -1,7 +1,7 @@
 import {isOwnerClosedRoom,isOwnerVerifiedAccount,ownerAdmin,ownerAdminOperations,ownerCosmetics,ownerCosmeticOps,ownerCosmeticLooks,ownerManagedGifts,ownerMediaRead,ownerMediaUpload,ownerPublicContent,ownerPiPacks} from './owner-admin.mjs';
 import {ownerAssetPath} from '../pi-web/owner-admin-catalog.mjs';
 import {customGiftCatalog,customGiftPath,dreamShipGiftPath,manageCustomGift,publishCustomGift,serveCustomGift} from './custom-gifts.mjs';
-import {enqueueLivePush,registerSocialPush} from './social-push.mjs';
+import {enqueueLivePush,piNotificationSettings,registerSocialPush} from './social-push.mjs';
 import {marketplace} from './marketplace.mjs';
 import {marketFilePath,marketFileRequest} from './market-files.mjs';
 import {serveEntranceFilm} from './entrance-film.mjs';
@@ -432,6 +432,8 @@ export default {
         return directMessages(qAccount,uid,input,json);
       if(['pushRegister','pushUnregister'].includes(input?.op))
         return mobile?registerSocialPush(qAccount,uid,input,json):json({error:'الإشعارات متاحة في تطبيق الهاتف'},403);
+      if(['piNotificationStatus','piNotificationEnable','piNotificationDisable'].includes(input?.op))
+        return piNumbers?piNotificationSettings(qAccount,uid,input,env,json):json({error:'سجّل الدخول بحساب Pi'},403);
       if(input?.op==='musicList'&&env.PI_GIFTS_NETWORK==='mainnet')return musicList(qAccount,uid,env,json);
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA);
       if(phoneTrialDiceOperations.includes(input?.op)){

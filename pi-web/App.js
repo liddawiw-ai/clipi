@@ -72,7 +72,7 @@ import {copyRoomInvitation,roomInvitationId,roomInvitationUrl,shareRoomInvitatio
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {View,Text,TextInput,TouchableOpacity,ScrollView,StyleSheet,Animated,Keyboard,KeyboardAvoidingView,Platform,StatusBar,useWindowDimensions,Easing,Share,Modal} from 'react-native';
 import PiAccountGuide from './PiAccountGuide';
-import {auth,firestore,piLogin,Alert} from './services';
+import {auth,firestore,piLogin,piSdk,Alert} from './services';
 import EarningsWalletScreen from './EarningsWalletScreen';
 import * as runtime from './media';
 const GOOGLE_WEB_CLIENT_ID='',FACEBOOK_CONFIGURED=false;
@@ -1472,6 +1472,45 @@ function UpcomingRooms({events,uid,locale,onRemind,onStart,onCancel}){
     </View>)}</View>;
 }
 
+function PiNotificationSettings({locale}){
+  const [enabled,setEnabled]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+  const arabic=locale==='ar';
+  useEffect(()=>{
+    let active=true;
+    mediaRequest('/account-number',{op:'piNotificationStatus'})
+      .then(result=>{if(active)setEnabled(result.enabled===true);})
+      .catch(()=>{if(active)setError(true);});
+    return ()=>{active=false;};
+  },[]);
+
+  async function change(){
+    if(busy)return;
+    setBusy(true);setError(false);
+    try{
+      const input={op:enabled?'piNotificationDisable':'piNotificationEnable',locale};
+      if(!enabled){
+        const session=await piSdk().authenticate(['username','in_app_notifications'],()=>{});
+        input.accessToken=session.accessToken;
+      }
+      const result=await mediaRequest('/account-number',input);
+      setEnabled(result.enabled===true);
+    }catch{
+      setError(true);
+    }finally{
+      setBusy(false);
+    }
+  }
+  return <View style={S.card}>
+    <Text style={S.title}>{arabic?'إشعارات Pi':'Pi notifications'}</Text>
+    <Text style={S.muted}>{arabic?'تظهر تنبيهات كليبي في مركز الإشعارات داخل تطبيق Pi.':
+      'Clipi alerts appear in the Notification Center in the Pi app.'}</Text>
+    {error&&<Text accessibilityLiveRegion="polite" style={S.muted}>{arabic?'تعذّر تحديث الإشعارات. تأكّد من الإذن في Pi وحاول مجددًا.':
+      'Could not update notifications. Check the permission in Pi and try again.'}</Text>}
+    {(enabled!==null||error)&&<Btn disabled={busy} onPress={change} title={busy?(arabic?'جارٍ التحقق…':'Checking…'):
+      enabled?(arabic?'إيقاف إشعارات Pi':'Turn off Pi notifications'):(arabic?'تفعيل إشعارات Pi':'Enable Pi notifications')}/>}
+  </View>;
+}
+
 export default function App(){
   useEffect(()=>keepScreenAwake(document,navigator.wakeLock),[]);
   const [locale,setLocale]=useState(()=>readLocale(()=>window.localStorage)||'en');
@@ -2295,6 +2334,17 @@ export default function App(){
     </div>;
   }
   const ownerContent=useOwnerPublicContent(mediaRequest,user?.uid);
+  useEffect(()=>{
+    if(!user?.uid||page==='loading'||page==='login'||registrationAge.form)return;
+    const url=new URL(location.href);
+    const kind=url.searchParams.get('notice'),target=url.searchParams.get('target');
+    if(!['message','follow','audioLive','videoLive'].includes(kind)||!target||!/^[A-Za-z0-9_:-]{1,128}$/.test(target))return;
+    url.searchParams.delete('notice');url.searchParams.delete('target');
+    window.history.replaceState(window.history.state,'',url);
+    if(kind==='message')openMessages({uid:target});
+    else if(kind==='follow')openListedPerson({uid:target});
+    else void visitLiveRoom(target);
+  },[user?.uid,page,registrationAge.form]);
   function renderPage(){
     if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error}/>;
   if(registrationAge.form)return registrationAge.form;
@@ -2558,6 +2608,7 @@ export default function App(){
       {label:ui('سياسة الخصوصية'),onPress:()=>setPolicy('privacy')},
     ]}/></>}
     {page==='profileMessageSettings'&&<HubRows items={[{label:ui('الرسائل'),onPress:()=>openMessages()}]}/>}
+    {page==='profileMessageSettings'&&user.uid.startsWith('pi:')&&<PiNotificationSettings key={user.uid} locale={locale}/>}
     {['profilePrivacy','profileMessageSettings'].includes(page)&&<View style={S.card}>
       <Text style={S.title}>{ui('الحسابات المحظورة')} · {blockedUsers.length}</Text>
       {!blockedUsers.length&&<Text style={S.muted}>{ui('لا توجد حسابات محظورة')}</Text>}

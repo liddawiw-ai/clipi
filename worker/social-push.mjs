@@ -69,6 +69,35 @@ export async function registerSocialPush(q,uid,input,json){
   return json({ok:true});
 }
 
+export async function piNotificationSettings(q,uid,input,env,json,send=fetch){
+  const token='pi-notify:'+uid;
+  if(input.op==='piNotificationStatus'){
+    const device=await q('SELECT 1 FROM social_push_device WHERE token=? AND uid=?',token,uid).first();
+    return json({enabled:Boolean(device)});
+  }
+  if(input.op==='piNotificationDisable'){
+    await q('DELETE FROM social_push_device WHERE token=? AND uid=?',token,uid).run();
+    await q('DELETE FROM social_push_delivery WHERE token=? AND sent=0',token).run();
+    return json({enabled:false});
+  }
+  if(!env.PI_NETWORK_API_KEY)return json({error:'خدمة إشعارات Pi غير متاحة حالياً'},503);
+  const accessToken=input.accessToken;
+  if(typeof accessToken!=='string'||!/^[\x21-\x7e]{1,8192}$/.test(accessToken))
+    return json({error:'تعذّر التحقق من إذن الإشعارات'},400);
+  const response=await send('https://api.minepi.com/v2/me',{
+    headers:{Authorization:'Bearer '+accessToken},signal:AbortSignal.timeout(8000),
+  });
+  if(!response.ok)return json({error:'تعذّر التحقق من إذن الإشعارات'},response.status===401?403:502);
+  const identity=await response.json();
+  if('pi:'+identity.uid!==uid||!Array.isArray(identity.credentials?.scopes)||
+    !identity.credentials.scopes.includes('in_app_notifications'))
+    return json({error:'اسمح لكليبي بإرسال الإشعارات من نافذة Pi'},403);
+  await q(`INSERT INTO social_push_device(token,uid,locale,updated) VALUES(?,?,?,unixepoch())
+    ON CONFLICT(token) DO UPDATE SET locale=excluded.locale,updated=excluded.updated`,
+    token,uid,input.locale==='ar'?'ar':'en').run();
+  return json({enabled:true});
+}
+
 export async function enqueueLivePush(q,room,uid,type){
   await q(`INSERT OR IGNORE INTO social_push_delivery(event,token,recipient,actor,kind,target,created)
     SELECT ?,d.token,d.uid,?,?,?,unixepoch()
@@ -98,10 +127,33 @@ async function collectReceipts(q,env,send){
       await q('UPDATE social_push_delivery SET next=unixepoch()+900 WHERE event=? AND token=?',event,token).run();
       return;
     }
-    if(receipt.details?.error==='DeviceNotRegistered')
+    const error=receipt.details?.error;
+    if(['InvalidCredentials','MismatchSenderId'].includes(error))console.warn('Clipi Android push receipt:',error);
+    if(error==='DeviceNotRegistered')
       await q('DELETE FROM social_push_device WHERE token=? AND uid=?',token,recipient).run();
     await q('UPDATE social_push_delivery SET ticket=NULL WHERE event=? AND token=?',event,token).run();
   }));
+}
+
+async function deliverPiPush(q,env,send,rows,payload){
+  if(!rows.length||!env.PI_NETWORK_API_KEY)return;
+  const notifications=rows.map((row,index)=>{
+    const {title,body}=payload[index];
+    const subroute=['video','like','comment'].includes(row.kind)
+      ?'/#short='+encodeURIComponent(row.target)
+      :row.kind==='ownerNotice'?'/':'/?notice='+encodeURIComponent(row.kind)+'&target='+encodeURIComponent(row.target);
+    return {title,body,user_uid:row.recipient.slice(3),subroute};
+  });
+  const response=await send('https://api.minepi.com/v2/in_app_notifications/notify',{
+    method:'POST',headers:{Authorization:'Key '+env.PI_NETWORK_API_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({notifications}),signal:AbortSignal.timeout(8000),
+  });
+  if(!response.ok){console.warn('Clipi Pi push service status:',response.status);return;}
+  const result=await response.json();
+  if(result.success!==true||!Array.isArray(result.delivered_notifications))return;
+  // Pi omits notifications for recipients who disabled delivery or withdrew consent.
+  await Promise.all(rows.map(({event,token})=>
+    q('UPDATE social_push_delivery SET sent=1 WHERE event=? AND token=?',event,token).run()));
 }
 
 export async function deliverSocialPush(q,env,send=fetch){
@@ -141,19 +193,30 @@ export async function deliverSocialPush(q,env,send=fetch){
     const notice=row.kind==='ownerNotice'?noticesById.get(row.target):null;
     const name=byUid.get(row.actor)?.slice(0,64)||(english?'A Clipi user':'مستخدم من كليبي');
     return {
-      to:row.token,channelId:'clipi-social',sound:'default',ttl:3600,
+      to:row.token,channelId:'clipi-social',sound:'default',priority:'high',ttl:3600,
       title:notice?(english?notice.nameEn:notice.nameAr):copy[english?1:0],
       body:notice?(english?notice.bodyEn:notice.bodyAr):name+' '+copy[english?3:2],
       data:{kind:row.kind,target:row.target,recipient:row.recipient},
     };
   });
-  const response=await postToExpo(env,send,'send',payload);
+  const piRows=[],piPayload=[],androidRows=[],androidPayload=[];
+  deliverable.forEach((row,index)=>{
+    if(row.token==='pi-notify:'+row.recipient&&row.recipient.startsWith('pi:')){
+      piRows.push(row);piPayload.push(payload[index]);
+    }else if(expoToken.test(row.token)&&!row.recipient.startsWith('pi:')){
+      androidRows.push(row);androidPayload.push(payload[index]);
+    }
+  });
+  await deliverPiPush(q,env,send,piRows,piPayload).catch(()=>console.warn('Clipi Pi push request failed'));
+  if(!androidRows.length)return;
+  const response=await postToExpo(env,send,'send',androidPayload);
   if(!response.ok){console.warn('Clipi push service status:',response.status);return;}
   const {data}=await response.json();
-  if(!Array.isArray(data)||data.length!==deliverable.length)return;
+  if(!Array.isArray(data)||data.length!==androidRows.length)return;
   await Promise.all(data.map(async(ticket,index)=>{
-    const {event,token,recipient}=deliverable[index];
+    const {event,token,recipient}=androidRows[index];
     const error=ticket?.details?.error;
+    if(['InvalidCredentials','MismatchSenderId'].includes(error))console.warn('Clipi Android push ticket:',error);
     if(error==='DeviceNotRegistered')
       await q('DELETE FROM social_push_device WHERE token=? AND uid=?',token,recipient).run();
     if(ticket?.status==='ok')

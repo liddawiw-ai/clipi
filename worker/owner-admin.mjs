@@ -535,7 +535,8 @@ export async function queueOwnerNotices(q){
     SELECT 'owner-notice:'||n.id,d.token,d.uid,n.actor,'ownerNotice',n.id,json_extract(n.document,'$.sendAt')/1000
     FROM owner_admin_current n JOIN social_push_device d
       ON (NULLIF(json_extract(n.document,'$.recipient'),'') IS NULL OR d.uid=json_extract(n.document,'$.recipient'))
-    WHERE n.section='notifications' AND n.enabled=1 AND n.archived=0 AND n.platform IN ('phone','both')
+    WHERE n.section='notifications' AND n.enabled=1 AND n.archived=0
+      AND (n.platform='both' OR n.platform=CASE WHEN d.uid LIKE 'pi:%' THEN 'pi' ELSE 'phone' END)
       AND json_extract(n.document,'$.sendAt') BETWEEN (unixepoch()-3600)*1000 AND unixepoch()*1000`).run();
 }
 

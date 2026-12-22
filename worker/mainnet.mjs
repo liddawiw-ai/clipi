@@ -13,7 +13,10 @@ export {ClipiWalletRecovery} from './wallet-service.mjs';
 export default {
   async scheduled(controller,env){
     const q=await roomStore(env.PI_GIFTS_DB);
-    await Promise.all([settlePhoneWheel(q,controller.scheduledTime),releaseExpiredAndroidNumbers(q),syncShortStream(q,env.CLIPI_STREAM),queueOwnerNotices(q).then(()=>deliverSocialPush(q,env))]);
+    const notifications=queueOwnerNotices(q)
+      .catch(()=>console.warn('Clipi owner notification queue failed'))
+      .then(()=>deliverSocialPush(q,env));
+    await Promise.all([settlePhoneWheel(q,controller.scheduledTime),releaseExpiredAndroidNumbers(q),syncShortStream(q,env.CLIPI_STREAM),notifications]);
   },
   async fetch(request, env, context) {
     let response;

@@ -3,11 +3,9 @@ import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {communityPath} from './community-path.mjs';
 import {roomStore} from './room-controls.mjs';
-import {deliverSocialPush,enqueueLivePush,registerSocialPush} from './social-push.mjs';
+import {deliverSocialPush,enqueueLivePush,piNotificationSettings,registerSocialPush} from './social-push.mjs';
 
-test('social push targets only the relevant active devices, deduplicates events and removes expired devices',async()=>{
-  for(const op of ['pushRegister','pushUnregister'])
-    assert.equal(communityPath('/account-number',{op}),'/mobile-community/account-number');
+async function store(){
   const sql=new DatabaseSync(':memory:');
   const q=await roomStore({
     prepare(statement){
@@ -19,7 +17,14 @@ test('social push targets only the relevant active devices, deduplicates events 
     },
     batch(statements){for(const statement of statements)statement.bind().run();},
   });
-  const json=(body,status=200)=>({body,status});
+  return {q,sql};
+}
+const json=(body,status=200)=>({body,status});
+
+test('social push targets only the relevant active devices, deduplicates events and removes expired devices',async()=>{
+  for(const op of ['pushRegister','pushUnregister'])
+    assert.equal(communityPath('/account-number',{op}),'/mobile-community/account-number');
+  const {q,sql}=await store();
   const register=(uid,locale)=>registerSocialPush(q,uid,{op:'pushRegister',token:'ExpoPushToken['+uid.padEnd(12,'X')+']',locale},json);
   for(const uid of ['host','follower','friend','blocked','other'])await register(uid,uid==='host'?'ar':'en');
   await q("INSERT INTO short_profile VALUES('host','Clipi Host',''),('friend','Clipi Friend','')").run();
@@ -63,5 +68,36 @@ test('social push targets only the relevant active devices, deduplicates events 
   await deliverSocialPush(q,{},send);
   assert.equal(await q('SELECT token FROM social_push_device WHERE token=?',used.token).first(),undefined);
   assert.equal(sent.length,12);
+  sql.close();
+});
+
+test('Pi requires consent for the same account and delivers without exposing private messages',async()=>{
+  const {q,sql}=await store();
+  const uid='pi:recipient';
+  const env={PI_NETWORK_API_KEY:'test-key'};
+  const settings=(op,send)=>piNotificationSettings(q,uid,{op,accessToken:'consent',locale:'ar'},env,json,send);
+  const verify=(uid,scopes)=>async(url,{headers})=>{
+    assert.equal(url,'https://api.minepi.com/v2/me');
+    assert.equal(headers.Authorization,'Bearer consent');
+    return Response.json({uid,credentials:{scopes}});
+  };
+  assert.equal((await settings('piNotificationEnable',verify('someone-else',['in_app_notifications']))).status,403);
+  assert.equal((await settings('piNotificationEnable',verify('recipient',['username']))).status,403);
+  assert.deepEqual((await settings('piNotificationStatus')).body,{enabled:false});
+  assert.deepEqual((await settings('piNotificationEnable',verify('recipient',['in_app_notifications']))).body,{enabled:true});
+  await q("INSERT INTO direct_message(low,high,sender,nonce,body,created) VALUES('pi:actor','pi:recipient','pi:actor','nonce','private text',unixepoch())").run();
+  const sent=[];
+  await deliverSocialPush(q,env,async(url,request)=>{
+    assert.equal(url,'https://api.minepi.com/v2/in_app_notifications/notify');
+    assert.equal(request.headers.Authorization,'Key test-key');
+    sent.push(...JSON.parse(request.body).notifications);
+    return Response.json({success:true,delivered_notifications:sent},{status:201});
+  });
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].user_uid,'recipient');
+  assert.equal(sent[0].subroute,'/?notice=message&target=pi%3Aactor');
+  assert.equal(sent[0].body.includes('private text'),false);
+  await settings('piNotificationDisable');
+  assert.deepEqual((await settings('piNotificationStatus')).body,{enabled:false});
   sql.close();
 });
