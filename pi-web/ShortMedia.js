@@ -1,5 +1,4 @@
 import React,{useLayoutEffect,useImperativeHandle,useRef,useState} from 'react';
-import {shortVideoDuration} from './short-upload-limits.mjs';
 
 export const shortsLookahead = () => 2;
 export const nonce=()=>crypto.randomUUID();
@@ -165,16 +164,7 @@ export function ShortCaptureInput({facing,inputRef,onFile}){
     onChange={event=>selectShortFile(event,onFile)}/>;
 }
 
-export async function prepareShortFile(file){
-  const duration=await shortVideoDuration(file,true);
-  if(duration===null)throw Error('تعذّرت قراءة الفيديو. اختر ملف MP4 أو MOV صالحًا.');
-  return {file,duration,uri:URL.createObjectURL(file)};
-}
 export const releaseDraft=draft=>URL.revokeObjectURL(draft.uri);
-export async function uploadFile(url,draft,token){
-  const response=await fetch(url,{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'video/mp4'},body:draft.file});
-  if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'تعذّر رفع الفيديو');
-}
 export function shortVideoUrl(endpoint,id) {
   return endpoint.replace(/\/+$/,'')+'/shorts/media/'+encodeURIComponent(id);
 }

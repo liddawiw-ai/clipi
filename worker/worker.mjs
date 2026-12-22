@@ -5,6 +5,7 @@ import {enqueueLivePush,piNotificationSettings,registerSocialPush} from './socia
 import {marketplace} from './marketplace.mjs';
 import {marketFilePath,marketFileRequest} from './market-files.mjs';
 import {serveEntranceFilm} from './entrance-film.mjs';
+import {piShortAccount,piShortPartPath,receivePiShortPart} from './pi-short-transcoding.mjs';
 import {shortStreamPlayback} from './short-stream.mjs';
 import {recordedEntrances,recordedEntrancePath} from './android-entrance-catalog.mjs';
 import {recordedRoomGiftIds} from '../room-video-gifts.mjs';
@@ -246,15 +247,16 @@ export default {
       try{return await shortStreamPlayback(q,env.CLIPI_STREAM,adaptive[1])??json({error:'الفيديو غير متاح'},404);}
       catch{return json({error:'الفيديو غير متاح مؤقتًا'},503);}
     }
+    const piShortPart = request.method === 'PUT' && piShortPartPath.exec(path);
     const shortFile=/^\/shorts\/media\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path);
     if (shortFile && ['GET','HEAD'].includes(request.method)) {
       // A published clip already has a catalog row. Cold playback does not need room migrations.
       const query = (sql,...args) => env.PI_GIFTS_DB.prepare(sql).bind(...args);
       try {
-        return await serveShort(request,env.SHORT_VIDEOS,query,shortFile[1],json,env.CLIP_MEDIA);
+        return await serveShort(request,env.SHORT_VIDEOS,query,shortFile[1],json,env.CLIP_MEDIA,env.PI_SHORTS_PRIVATE);
       } catch (error) {
         if (/no such table: (?:main\.)?visible_short_clips\b/i.test(error.message))
-          return serveShort(request,env.SHORT_VIDEOS,await roomStore(env.PI_GIFTS_DB),shortFile[1],json,env.CLIP_MEDIA);
+          return serveShort(request,env.SHORT_VIDEOS,await roomStore(env.PI_GIFTS_DB),shortFile[1],json,env.CLIP_MEDIA,env.PI_SHORTS_PRIVATE);
         if (/no such table: (?:main\.)?short_clip\b/i.test(error.message))
           return json({error:'الفيديو غير موجود'},404);
         throw error;
@@ -272,11 +274,11 @@ export default {
     const marketDownload=request.method==='GET'?marketFilePath.exec(path):null;
     const marketMedia=marketUpload||marketDownload;
     const registration=path==='/registration/admit'&&request.method==='POST';
-    if(adminMediaUpload||giftUpload||marketMedia||registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music||androidMusic)&&request.method==='PUT')){
+    if(piShortPart||adminMediaUpload||giftUpload||marketMedia||registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music||androidMusic)&&request.method==='PUT')){
       const token=(request.headers.get('Authorization')||'').match(/^Bearer ([^ ]{1,8192})$/)?.[1];
       if(!token)return json({error:'سجل الدخول'},401);
       let input=null;
-      if(!adminMediaUpload&&!giftUpload&&!marketMedia&&!registration&&!(shortFile||music||androidMusic)){
+      if(!piShortPart&&!adminMediaUpload&&!giftUpload&&!marketMedia&&!registration&&!(shortFile||music||androidMusic)){
         try{
           input=JSON.parse(await boundedRequestText(request,1_048_576));
           if(!input||typeof input!=='object'||Array.isArray(input))return json({error:'طلب غير صالح'},400);
@@ -435,6 +437,9 @@ export default {
       if(['piNotificationStatus','piNotificationEnable','piNotificationDisable'].includes(input?.op))
         return piNumbers?piNotificationSettings(qAccount,uid,input,env,json):json({error:'سجّل الدخول بحساب Pi'},403);
       if(input?.op==='musicList'&&env.PI_GIFTS_NETWORK==='mainnet')return musicList(qAccount,uid,env,json);
+      if(piShortPart)return piNumbers ? receivePiShortPart(env,uid,request,piShortPart) : json({error:'غير متاح'},404);
+      if(typeof input?.op==='string'&&input.op.startsWith('shortPi'))
+        return piNumbers ? piShortAccount(qAccount,env,uid,input) : json({error:'غير متاح'},404);
       if(shortFile)return receiveShort(request,env.SHORT_VIDEOS,qAccount,uid,shortFile[1],json,env.CLIP_MEDIA);
       if(phoneTrialDiceOperations.includes(input?.op)){
         if(!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))return json({error:'غير مصرح'},403);
@@ -579,7 +584,7 @@ export default {
       }
       if(typeof input?.op==='string'&&input.op.startsWith('agency'))return agencyAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       if(input?.op==='shortDelete')return deleteShort(qAccount,uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA,{
-        mobile,allowAppOwner:mobile||env.PI_GIFTS_NETWORK==='mainnet',configuredOwnerUid:env.CLIPI_OWNER_UID,
+        mobile,allowAppOwner:mobile||env.PI_GIFTS_NETWORK==='mainnet',configuredOwnerUid:env.CLIPI_OWNER_UID,piBucket:env.PI_SHORTS_PRIVATE,
       });
       if(typeof input?.op==='string'&&input.op.startsWith('short')){
         const adaptive=Boolean(piNumbers&&env.CLIPI_STREAM&&input.adaptive===true);

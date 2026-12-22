@@ -57,7 +57,7 @@ export async function syncShortStream(q,stream,now=Math.floor(Date.now()/1000)){
   // moderation-hidden clips. The original is what old clients keep playing.
   await q(`INSERT OR IGNORE INTO short_stream(clip)
     SELECT id FROM visible_short_clips
-    WHERE object_key NOT LIKE 'photos/%' AND length(id)=36
+    WHERE object_key NOT LIKE 'photos/%' AND object_key NOT LIKE 'pi-display/%' AND length(id)=36
       AND NOT EXISTS(SELECT 1 FROM short_stream WHERE clip=id)
     ORDER BY rowid DESC LIMIT 60`).run();
   const removed=await q(`SELECT clip,video FROM short_stream
