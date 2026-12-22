@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import './clipi-sky-guardian.css';
-import {nextCombo,shotPattern,stageRules,upgradeLevel} from './sky-guardian-rules.mjs';
+import {canClearStage,castleMissLimit,nextCombo,shotPattern,stageProgress,stageRules,upgradeLevel,waveCount} from './sky-guardian-rules.mjs';
 
 const BEST_KEY='clipi.skyGuardian.best.v1';
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -29,18 +29,31 @@ function tone(audio,kind){
 }
 
 function freshGame(stage=1,score=0){
-  const rules=stageRules(stage);
-  return {stage,score,hearts:3,weapon:1,power:1,fireSpeed:1,combo:0,comboAge:9,
+  return {stage,score,rules:stageRules(stage),hearts:3,weapon:1,power:1,fireSpeed:1,combo:0,comboAge:9,
     player:{x:0,targetX:null,y:0},invulnerable:0,shield:0,fireTimer:0,spawnTimer:.3,
-    spawnLeft:rules.enemyCount,enemies:[],shots:[],hostile:[],drops:[],particles:[],
-    boss:null,bossShot:1.2,elapsed:0};
+    wave:0,formation:0,misses:0,enemies:[],shots:[],hostile:[],drops:[],particles:[],
+    boss:null,bossDefeated:false,bossShot:1.2,elapsed:0};
 }
 
-function makeEnemy(stage,width){
-  const types=['bat','fuzz','glitch'],rules=stageRules(stage);
-  return {type:types[Math.floor(Math.random()*types.length)],x:random(26,Math.max(28,width-26)),y:-35,
-    phase:random(0,Math.PI*2),speed:rules.enemySpeed*random(.72,1.25),hp:rules.enemyHealth,
-    radius:random(13,20)};
+function makeEnemy(rules,width,lane,type){
+  const x=clamp(width*lane,26,width-26);
+  const motion={
+    bat:{sway:32,speed:1},
+    fuzz:{sway:9,speed:.86},
+    glitch:{sway:47,speed:1.17},
+  }[type];
+  return {type,x,originX:x,y:-35,sway:motion.sway,phase:random(0,Math.PI*2),
+    speed:rules.enemySpeed*motion.speed,hp:rules.enemyHealth,radius:random(13,20)};
+}
+
+function spawnFormation(state,width,wave){
+  const pattern=state.formation++;
+  const lane=[.5,.26,.74,.38,.62][pattern%5];
+  const type=wave===1?'bat':pattern%2===0?'fuzz':'glitch';
+  state.enemies.push(makeEnemy(state.rules,width,lane,type));
+  if(!state.boss&&wave>1&&pattern%3===2){
+    state.enemies.push(makeEnemy(state.rules,width,lane<.5?.75:.25,'bat'));
+  }
 }
 
 function addBurst(state,x,y,color,count=12){
@@ -198,10 +211,11 @@ function drawScene(ctx,state,width,height,name,time){
 export default function ClipiSkyGuardian({userName,onExit}){
   const canvasRef=useRef(null),stateRef=useRef(freshGame()),audioRef=useRef(null),controls=useRef({left:false,right:false});
   const [phase,setPhase]=useState('menu'),[muted,setMuted]=useState(false);
-  const [hud,setHud]=useState({stage:1,score:0,hearts:3,weapon:1,combo:0,boss:null});
+  const [hud,setHud]=useState({stage:1,score:0,hearts:3,weapon:1,combo:0,boss:null,
+    wave:1,secondsLeft:stageRules(1).waveDuration*waveCount});
   const [best,setBest]=useState(readBest),[landscape,setLandscape]=useState(false);
   const announce=useCallback(s=>setHud({stage:s.stage,score:s.score,hearts:s.hearts,weapon:s.weapon,
-    combo:s.combo,boss:s.boss?{hp:s.boss.hp,max:s.boss.max}:null}),[]);
+    ...stageProgress(s.rules,s.elapsed),combo:s.combo,boss:s.boss?{hp:s.boss.hp,max:s.boss.max}:null}),[]);
 
   const start=useCallback(()=>{
     const s=freshGame(),canvas=canvasRef.current,box=canvas?.getBoundingClientRect();
@@ -271,9 +285,19 @@ export default function ClipiSkyGuardian({userName,onExit}){
     function nextStage(state){tone(audioRef.current,'victory');announce(state);setPhase('stage-clear')}
     function tick(now){
       if(!live||phase!=='playing')return;
-      const dt=last?Math.min(.04,(now-last)/1000):.016;last=now;
-      const s=stateRef.current,player=s.player,rules=stageRules(s.stage);
+      const dt=last?Math.min(.04,(now-last)/1000):0;last=now;
+      const s=stateRef.current,{player,rules}=s;
       s.elapsed+=dt;s.comboAge+=dt;if(s.comboAge>2.8)s.combo=0;
+      const {wave,secondsLeft}=stageProgress(rules,s.elapsed);
+      if(wave!==s.wave){
+        s.wave=wave;s.formation=0;s.spawnTimer=.3;
+        const kind=['spread','heart','shield'][wave-1];
+        s.drops.push({x:width/2,y:Math.max(0,player.y-height*.32),kind,vy:65});
+        if(rules.boss&&wave===waveCount){
+          s.boss={x:width/2,y:height*.24,hp:rules.bossHealth,max:rules.bossHealth,speed:rules.bossSpeed,direction:1};
+          s.bossShot=1;tone(audioRef.current,'boss');
+        }
+      }
       if(s.invulnerable>0)s.invulnerable=Math.max(0,s.invulnerable-dt);
       if(s.shield>0)s.shield=Math.max(0,s.shield-dt);
       if(player.targetX!=null)player.x+=(player.targetX-player.x)*Math.min(1,dt*13);
@@ -285,9 +309,12 @@ export default function ClipiSkyGuardian({userName,onExit}){
         s.fireTimer=Math.max(.16,.44-(s.fireSpeed-1)*.07);
         if(now-shotSoundAt>150){tone(audioRef.current,'fire');shotSoundAt=now;}
       }
-      if(s.spawnLeft>0){
+      if(secondsLeft>0){
         s.spawnTimer-=dt;
-        if(s.spawnTimer<=0){s.enemies.push(makeEnemy(s.stage,width));s.spawnLeft--;s.spawnTimer=Math.max(.38,1.15-s.stage*.035)*random(.72,1.2);}
+        if(s.spawnTimer<=0){
+          spawnFormation(s,width,wave);
+          s.spawnTimer=(rules.spawnInterval-(wave-1)*.45)*(s.boss?1.65:1);
+        }
       }
       for(let i=s.shots.length-1;i>=0;i--){
         const shot=s.shots[i];shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;
@@ -296,8 +323,8 @@ export default function ClipiSkyGuardian({userName,onExit}){
         if(s.boss&&Math.hypot(s.boss.x-shot.x,s.boss.y-shot.y)<57){
           s.boss.hp-=shot.damage;addBurst(s,shot.x,shot.y,'#ffe68f',4);hit=true;
           if(s.boss.hp<=0){
-            addBurst(s,s.boss.x,s.boss.y,'#ffd56d',70);s.score+=100+s.stage*20;s.boss=null;
-            tone(audioRef.current,'victory');nextStage(s);
+            addBurst(s,s.boss.x,s.boss.y,'#ffd56d',70);s.score+=100+s.stage*20;
+            s.boss=null;s.bossDefeated=true;tone(audioRef.current,'burst');
           }else tone(audioRef.current,'hit');
         }else for(let j=s.enemies.length-1;j>=0;j--){
           const enemy=s.enemies[j];
@@ -310,22 +337,27 @@ export default function ClipiSkyGuardian({userName,onExit}){
         if(hit)s.shots.splice(i,1);
       }
       for(let i=s.enemies.length-1;i>=0;i--){
-        const enemy=s.enemies[i];enemy.y+=enemy.speed*dt;enemy.x+=Math.sin(s.elapsed*2+enemy.phase)*32*dt;
+        const enemy=s.enemies[i];enemy.y+=enemy.speed*dt;
+        enemy.x=clamp(enemy.originX+Math.sin(s.elapsed*2+enemy.phase)*enemy.sway,26,width-26);
         if(enemy.y>player.y-16&&Math.abs(enemy.x-player.x)<28){
           s.enemies.splice(i,1);addBurst(s,enemy.x,enemy.y,'#ff9da7',10);damagePlayer(s);
-        }else if(enemy.y>height-42){s.enemies.splice(i,1);addBurst(s,enemy.x,enemy.y,'#e28db6',8);damagePlayer(s);}
-      }
-      if(s.spawnLeft===0&&s.enemies.length===0&&!s.boss&&rules.boss){
-        s.boss={x:width/2,y:height*.2,hp:rules.bossHealth,max:rules.bossHealth,speed:rules.bossSpeed,direction:1};
-        s.bossShot=1;tone(audioRef.current,'boss');
+        }else if(enemy.y>height-42){
+          s.enemies.splice(i,1);addBurst(s,enemy.x,enemy.y,'#e28db6',8);
+          s.misses++;
+          if(s.misses===castleMissLimit){s.misses=0;damagePlayer(s);}
+        }
       }
       if(s.boss){
         s.boss.x+=s.boss.speed*s.boss.direction*dt;
         if(s.boss.x<65||s.boss.x>width-65)s.boss.direction*=-1;
         s.bossShot-=dt;
         if(s.bossShot<=0){
-          const dx=player.x-s.boss.x,dy=player.y-s.boss.y,mag=Math.hypot(dx,dy)||1;
-          s.hostile.push({x:s.boss.x,y:s.boss.y+28,vx:dx/mag*170,vy:dy/mag*170});
+          const aim=Math.atan2(player.x-s.boss.x,player.y-(s.boss.y+28));
+          const offsets=s.boss.hp>s.boss.max/2?[0]:[-.24,0,.24];
+          for(const offset of offsets){
+            const angle=aim+offset;
+            s.hostile.push({x:s.boss.x,y:s.boss.y+28,vx:Math.sin(angle)*170,vy:Math.cos(angle)*170});
+          }
           s.bossShot=Math.max(.48,1.08-s.stage*.035);
         }
       }
@@ -337,7 +369,7 @@ export default function ClipiSkyGuardian({userName,onExit}){
       for(let i=s.drops.length-1;i>=0;i--){
         const drop=s.drops[i];drop.y+=drop.vy*dt;
         if(Math.hypot(drop.x-player.x,drop.y-player.y)<28){
-          if(drop.kind==='heart')s.hearts=Math.min(5,s.hearts+1);
+          if(drop.kind==='heart'&&s.hearts>0)s.hearts=Math.min(5,s.hearts+1);
           if(drop.kind==='shield')s.shield=5;
           if(drop.kind==='power')s.power=Math.min(3,s.power+1);
           if(drop.kind==='speed')s.fireSpeed=Math.min(4,s.fireSpeed+1);
@@ -349,10 +381,10 @@ export default function ClipiSkyGuardian({userName,onExit}){
         const p=s.particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.97;p.vy*=.97;p.life-=dt;
         if(p.life<=0)s.particles.splice(i,1);
       }
-      if(s.hearts>0&&s.spawnLeft===0&&s.enemies.length===0&&!rules.boss&&!s.boss)nextStage(s);
+      if(canClearStage(rules,s)){nextStage(s);return;}
       if(now-hudAt>120){announce(s);hudAt=now;}
       drawScene(ctx,s,width,height,userName,s.elapsed);
-      if(phase==='playing')frame=requestAnimationFrame(tick);
+      if(s.hearts>0)frame=requestAnimationFrame(tick);
     }
     drawScene(ctx,stateRef.current,width,height,userName,stateRef.current.elapsed);
     frame=requestAnimationFrame(tick);
@@ -379,6 +411,7 @@ export default function ClipiSkyGuardian({userName,onExit}){
   const moveStart=direction=>event=>{event.preventDefault();controls.current[direction]=true;stateRef.current.player.targetX=null};
   const moveEnd=direction=>()=>{controls.current[direction]=false};
   const bossPercent=hud.boss?clamp(hud.boss.hp/hud.boss.max*100,0,100):100;
+  const waveTime=`${Math.floor(hud.secondsLeft/60)}:${String(hud.secondsLeft%60).padStart(2,'0')}`;
 
   return <main className="clipi-sky-game" dir="rtl">
     <canvas ref={canvasRef} className="clipi-sky-canvas" aria-label="ساحة لعبة حارس سماء كليبي"
@@ -394,7 +427,12 @@ export default function ClipiSkyGuardian({userName,onExit}){
       <button className="clipi-sky-icon" type="button" onClick={()=>setMuted(value=>!value)} aria-label={muted?'تشغيل الصوت':'كتم الصوت'}>{muted?'◌':'♫'}</button>
       <button className="clipi-sky-exit" type="button" onClick={()=>{setPhase('paused');void audioRef.current?.context.suspend();onExit()}}>خروج</button>
     </header>
-    <div className="clipi-sky-stats"><span>قوة الإطلاق {hud.weapon}/4</span>{hud.combo>1&&<b>COMBO ×{hud.combo}</b>}</div>
+    <div className="clipi-sky-stats">
+      <span>موجة <bdi>{hud.wave}/{waveCount}</bdi></span>
+      {hud.secondsLeft>0||!hud.boss?<bdi aria-label="الوقت المتبقي">{waveTime}</bdi>:<span>اهزم التنين</span>}
+      <span>الإطلاق <bdi>{hud.weapon}/4</bdi></span>
+      {hud.combo>1&&<b><bdi>×{hud.combo}</bdi></b>}
+    </div>
     {hud.boss&&<div className="clipi-sky-boss-health" aria-label={`صحة الزعيم ${Math.ceil(hud.boss.hp)} من ${hud.boss.max}`}>
       <span>تنين التشويش</span><div><i style={{width:`${bossPercent}%`}}/></div>
     </div>}
@@ -407,7 +445,8 @@ export default function ClipiSkyGuardian({userName,onExit}){
     {phase!=='playing'&&<div className="clipi-sky-overlay">
       {phase==='menu'&&<section className="clipi-sky-dialog">
         <p className="clipi-sky-kicker">CLIPI ORIGINAL</p><h1>حارس سماء كليبي</h1>
-        <p>احمِ قصر كليبي من خفافيش الإزعاج ووحوش التشويش، وواجه التنين بعد كل ثلاث مراحل.</p>
+        <p>دافع عن قصر كليبي خلال ثلاث موجات في كل مرحلة. التقط الإمدادات، وواجه التنين في كل مرحلة ثالثة.</p>
+        <p>تخسر قلباً عند الاصطدام أو إذا عبر ثلاثة أعداء دفاعات القصر.</p>
         <p className="clipi-sky-best">أفضل نتيجة محلية: {best.toLocaleString('ar')}</p>
         <button type="button" className="clipi-sky-primary" onClick={start}>ابدأ المغامرة</button>
         <button type="button" className="clipi-sky-secondary" onClick={onExit}>العودة إلى قسم الألعاب</button>
