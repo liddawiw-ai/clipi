@@ -6,3 +6,4 @@ WORKDIR /app
 COPY processor.py .
 USER 65532:65532
 ENTRYPOINT ["python3", "/app/processor.py", "--workdir", "/scratch"]
+CMD ["--once"]

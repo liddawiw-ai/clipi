@@ -162,6 +162,18 @@ async function clearAttempt(bucket, row) {
   await bucket.delete([key, piPosterKey(key)]);
 }
 
+export async function startPiShortEncoder(env) {
+  if (!enabled(env) || !env.PI_SHORTS_ENCODER) return;
+  const db = env.PI_GIFTS_DB;
+  await jobs(db);
+  const pending = await query(db, `SELECT 1 FROM pi_short_job
+    WHERE state='processing' AND lease IS NULL LIMIT 1`).first();
+  if (!pending) return;
+  const response = await env.PI_SHORTS_ENCODER.getByName('pi-video-encoder')
+    .fetch('https://container.internal/start',{method:'POST'});
+  if (!response.ok) throw Error('Pi video encoder did not start');
+}
+
 export async function cleanPiShorts(env) {
   if (!enabled(env)) return;
   const db = env.PI_GIFTS_DB, bucket = env.PI_SHORTS_PRIVATE, time = now();
@@ -212,6 +224,10 @@ export async function piShortProcessor(request, env, path) {
   if (!enabled(env) || !await processorAuthenticated(request, env)) return fail('غير متاح', 404);
   const db = env.PI_GIFTS_DB, bucket = env.PI_SHORTS_PRIVATE, time = now();
   await jobs(db);
+  if (path === 'health' && request.method === 'POST') {
+    await bucket.head('pi-processor-health');
+    return reply({storage:true,encoder:Boolean(env.PI_SHORTS_ENCODER)});
+  }
   if (path === 'claim' && request.method === 'POST') {
     const lease = crypto.randomUUID();
     const claimed = await query(db, `UPDATE pi_short_job SET lease=?,expires=?

@@ -1,4 +1,4 @@
-import {cleanPiShorts,piProcessingPath,piShortProcessor} from './pi-short-transcoding.mjs';
+import {cleanPiShorts,startPiShortEncoder,piProcessingPath,piShortProcessor} from './pi-short-transcoding.mjs';
 import {queueOwnerNotices} from './owner-admin.mjs';
 import {deliverSocialPush} from './social-push.mjs';
 import {syncShortStream} from './short-stream.mjs';
@@ -8,6 +8,7 @@ import {secureResponse} from './http-safety.mjs';
 import {roomStore} from './room-controls.mjs';
 import {settlePhoneWheel} from './phone-wheel.mjs';
 
+export {ClipiPiShortEncoder} from './pi-short-container.mjs';
 export {ClipiVideo} from './worker.mjs';
 export {ClipiWalletRecovery} from './wallet-service.mjs';
 
@@ -17,7 +18,9 @@ export default {
     const notifications=queueOwnerNotices(q)
       .catch(()=>console.warn('Clipi owner notification queue failed'))
       .then(()=>deliverSocialPush(q,env));
-    await Promise.all([settlePhoneWheel(q,controller.scheduledTime),releaseExpiredAndroidNumbers(q),syncShortStream(q,env.CLIPI_STREAM),cleanPiShorts(env),notifications]);
+    await Promise.all([settlePhoneWheel(q,controller.scheduledTime),releaseExpiredAndroidNumbers(q),syncShortStream(q,env.CLIPI_STREAM),cleanPiShorts(env).then(()=>startPiShortEncoder(env)).catch(error=>{
+      console.error('Clipi Pi video scheduler failed', error?.name);
+    }),notifications]);
   },
   async fetch(request, env, context) {
     let response;
