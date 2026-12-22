@@ -39,7 +39,6 @@ import HostCenterReport from './HostCenterReport';
 import {RoomEntrance,useRoomEntrances} from './RoomEntrance';
 import {roomLuckGifts,roomVideoGifts,roomVideoGiftByName} from '../room-video-gifts.mjs';
 import {ShortVideoHome,ShortUpload} from './ShortVideoHome';
-const ClipiGames=React.lazy(()=>import('./ClipiGames'));
 import ProfileShorts from './ProfileShorts';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
@@ -2371,9 +2370,12 @@ export default function App(){
     onOpenLive={id=>{if(id)setInitialShort(id);openBroadcastPage('liveOptions');}}
     onOpenMarket={user.uid.startsWith('pi:')?id=>{if(id)setInitialShort(id);openMarket()}:undefined}/>
     <DailyLoginRewards key={user.uid} request={supportRequest}/></>;
-  if(page==='games')return <React.Suspense fallback={<View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>{ui('جارٍ تحميل قسم الألعاب…')}</Text></View>}>
-    <ClipiGames userName={name||user?.displayName||'ضيف'} onBack={closeGames}/>
-  </React.Suspense>;
+  if(page==='games'||page==='game'||page==='profileGames')return <HubScreen title={menu.games}
+    action={{label:menu.back,onPress:page==='games'?closeGames:()=>go('profile')}} dock={nav()}>
+    {page==='profileGames'&&<HubRows items={[{label:ui('عجلة الفواكه التدريبية'),onPress:()=>go('practiceWheel')}]}/>}
+    <ProfileGames invitation={tableInvite} onDismissInvitation={dismissTableInvite} key={user.uid}
+      uid={user.uid} name={name||user.displayName} request={mediaRequest}/>
+  </HubScreen>;
   if(page==='liveOptions'){
     function openRooms(kind){
       setDiscoveryFilter(kind);setRoomSearch('');go('rooms');
@@ -2566,10 +2568,6 @@ export default function App(){
     <PremiumServices service={premiumView.service} onSelect={service=>setPremiumView({...premiumView,service,viaCatalog:true})}
       uid={user.uid} name={name||user.displayName} avatar={avatar} onExisting={id=>go(id==='equipment'?'profileGames':id==='tickets'?'hostCenter':'store')}/>
   </HubScreen>;
-  if(page==='profileGames')return <HubScreen title={menu.games} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
-    <HubRows items={[{label:ui('عجلة الفواكه التدريبية'),onPress:()=>go('practiceWheel')}]}/>
-    <ProfileGames invitation={tableInvite} onDismissInvitation={dismissTableInvite} key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/>
-  </HubScreen>;
   if(page==='practiceWheel')return <HubScreen title={menu.games} action={{label:menu.back,onPress:()=>go('profileGames')}} dock={nav()}><PracticeWheel/></HubScreen>;
   if(page==='agencies')return <HubScreen title={menu.agencies} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><AgencyScreen key={user.uid} request={mediaRequest}/></HubScreen>;
   if(page==='myAgency')return <HubScreen title={ui('وكالتي')} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}>
@@ -2697,7 +2695,6 @@ export default function App(){
     if(emojiDraft)await saveAccountPhoto(user,emojiDraft,label);
     await mediaRequest('/account-number',{op:'shortProfileSocial',owner:user.uid,profile:{name:label},nameStyle:style});
   }}><Text style={S.label}>{ui("الصورة الرمزية")}</Text><View style={S.giftGrid}>{AVATARS.map(a=><TouchableOpacity key={a} style={S.avatarChoice} onPress={()=>{if(!pickingPhoto.current)setEmojiDraft(a)}}><Text style={{fontSize:29}}>{a}</Text></TouchableOpacity>)}</View></ProfileNameEditor><View style={S.panel}><Text style={S.title}>{ui("🚫 الحسابات المحظورة (")}{blockedUsers.length})</Text>{blockedUsers.length===0?<Text style={S.muted}>{ui("لا توجد حسابات محظورة")}</Text>:blockedUsers.map(uid=><View key={uid} style={{marginBottom:9}}><Text style={S.muted}>{ui("المستخدم: ")}{uid.slice(0,14)}...</Text><Btn title={ui("إلغاء الحظر")} color={theme.sea} onPress={()=>unblockUser(uid)}/></View>)}</View><Text style={S.muted}>{ui("حذف الحساب في هذه النسخة غير شامل للمحادثات والبلاغات القديمة، ويجب تشغيل خدمة حذف بيانات كاملة قبل إطلاق التطبيق للعامة.")}</Text><Btn title={ui("حذف حسابي")} color={theme.peach} onPress={deleteAccount}/><Btn title={ui("تسجيل الخروج")} color={theme.secondary} onPress={logout}/></>,()=>go('accountSettings'));
-  if(page==='games'||page==='game')return <HubScreen title={menu.games} action={{label:menu.back,onPress:()=>go('profile')}} dock={nav()}><ProfileGames key={user.uid} uid={user.uid} name={name||user.displayName} request={mediaRequest}/></HubScreen>;
   return <View style={S.page}><Btn title={ui("الرئيسية")} onPress={()=>go('home')}/></View>;
   }
   if(user&&stoppedUid===user.uid)return <View style={[S.page,{padding:28,justifyContent:'center'}]}>

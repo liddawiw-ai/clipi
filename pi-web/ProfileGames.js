@@ -11,6 +11,7 @@ import {credits} from './vendor/table-notices.mjs';
 import {practiceAction} from './PracticeOpponent.mjs';
 import {Die,PlayingCard,LastCard} from './TableArt';
 import {gameSound,unlockGameAudio,soundEnabled,setGameSound} from './GameAudio';
+import ClipiGames,{arcadeGames} from './ClipiGames';
 
 const practice=new Map();
 const colors={surface:'#101a29',ink:'#f8e8c6',line:'#785d35',green:'#e5bd69'};
@@ -273,8 +274,10 @@ function PoolBadge(){
   return <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><defs><linearGradient id="clipiPoolBlue" x2="0" y2="1"><stop stopColor="#13b9ec"/><stop offset="1" stopColor="#034879"/></linearGradient><radialGradient id="clipiPoolGloss" cx=".28" cy=".2" r=".85"><stop stopColor="#fff" stopOpacity=".85"/><stop offset=".32" stopColor="#fff" stopOpacity="0"/><stop offset="1" stopColor="#000" stopOpacity=".45"/></radialGradient></defs><rect width="64" height="64" rx="12" fill="url(#clipiPoolBlue)"/>{[[19,24,14,'#ffcc29',1],[44,22,14,'#e22532',3],[34,36,18,'#13171e',8]].map(([x,y,r,color,n])=><g key={n}><ellipse cx={x+1} cy={y+r*.8} rx={r} ry={r*.45} fill="#002d47" opacity=".4"/><circle cx={x} cy={y} r={r} fill={color}/><circle cx={x} cy={y} r={r} fill="url(#clipiPoolGloss)"/><circle cx={x} cy={y} r={r*.5} fill="#fff9e5"/><text x={x} y={y+r*.22} textAnchor="middle" fontSize={r*.78} fontWeight="900" fill="#13171e">{n}</text></g>)}<path d="M-3 62 L22 44" stroke="#bc782b" strokeWidth="8" strokeLinecap="round"/><path d="M14 50 L24 42" stroke="#d9b873" strokeWidth="5" strokeLinecap="round"/><path d="M23 43 L26 41" stroke="#a7dded" strokeWidth="4"/></svg>;
 }
 export default function ProfileGames({uid,name,request,invitation,onDismissInvitation}){
-  const [kind,setKind]=useState(invitation?.kind||null);
+  const [challenge,setChallenge]=useState(()=>new URLSearchParams(window.location.hash.slice(1)).get('rally'));
+  const [kind,setKind]=useState(()=>invitation?.kind||(challenge?'moon-rally':null));
   const [waiting,setWaiting]=useState({});
+  const arcade=arcadeGames.find(game=>game.id===kind);
   useEffect(()=>{
     if(kind||!request)return;
     let stopped=false,timer;
@@ -288,19 +291,36 @@ export default function ProfileGames({uid,name,request,invitation,onDismissInvit
     void poll();return()=>{stopped=true;clearTimeout(timer);};
   },[kind,uid,request]);
   function close(){setKind(null);onDismissInvitation?.();}
+  function closeArcade(){
+    if(challenge&&arcade?.id==='moon-rally'){
+      const url=new URL(window.location.href),hash=new URLSearchParams(url.hash.slice(1));
+      hash.delete('rally');url.hash=hash.toString();
+      window.history.replaceState(window.history.state,'',url);
+      setChallenge(null);
+    }
+    setKind(null);
+  }
+  if(arcade)return <Modal visible animationType="none" onRequestClose={closeArcade}>
+    <ClipiGames game={arcade} challenge={challenge} userName={name||appText('ضيف')} onExit={closeArcade}/>
+  </Modal>;
   if(kind)return <Modal visible animationType="fade" onRequestClose={close}><View style={{flex:1,backgroundColor:colors.surface,padding:4}}>
     <Table key={uid+kind} kind={kind} uid={uid} name={name} request={request} invitedCode={invitation?.kind===kind?invitation.code:''} onBack={close}/>
   </View></Modal>;
-  const covers={jackaroo:require('./assets/tables37/jackaroo-walnut.jpg')};
+  const entries=[
+    ...Object.entries(games).map(([id,label],index)=>({id,label,color:['#203c34','#3a2920','#123d3d'][index]})),
+    ...arcadeGames,
+  ];
   return <View testID="game-folder" style={{gap:12,backgroundColor:'#101a29',padding:12,borderRadius:22}}>
-    <View style={{flexDirection:'row',justifyContent:'space-around',alignItems:'flex-start',gap:8}}>
-      {Object.entries(games).map(([key,label],i)=><Pressable key={key} accessibilityRole="button" accessibilityLabel={appText(label)} onPress={()=>setKind(key)} style={{flex:1,minWidth:0,alignItems:'center',gap:6,paddingVertical:6}}>
-        <View accessible={false} style={{width:64,height:64,overflow:'hidden',borderRadius:15,borderWidth:1,borderColor:'#a78c60',backgroundColor:['#203c34','#3a2920','#123d3d'][i],alignItems:'center',justifyContent:'center'}}>
-          {key==='ludo'?<View style={{width:58,height:58}}><LudoBadge/></View>:covers[key]?<Image source={covers[key]} resizeMode="cover" style={{width:64,height:64}}/>:<PoolBadge/>}
+    <div className="clipi-game-icons">
+      {entries.map(({id,label,color,image})=><Pressable key={id} accessibilityRole="button" accessibilityLabel={appText(label)} onPress={()=>setKind(id)} style={{minWidth:0,alignItems:'center',gap:6,paddingVertical:6}}>
+        <View accessible={false} style={{width:64,height:64,overflow:'hidden',borderRadius:15,borderWidth:1,borderColor:'#a78c60',backgroundColor:color||colors.surface,alignItems:'center',justifyContent:'center'}}>
+          {id==='ludo'?<View style={{width:58,height:58}}><LudoBadge/></View>:
+            id==='pool'?<PoolBadge/>:<Image source={image?{uri:image}:require('./assets/tables37/jackaroo-walnut.jpg')} resizeMode="cover" style={{width:64,height:64}}/>}
         </View>
         <Text numberOfLines={2} style={{fontSize:13,color:'#fff4dc',fontWeight:'700',textAlign:'center'}}>{appText(label)}</Text>
-        {waiting[key]>0&&<Text style={{fontSize:12,color:'#f5d481',textAlign:'center'}}>{appText('بانتظار اللعب')} · {waiting[key]}</Text>}
+        {image&&<span className="clipi-game-new" lang="en" dir="ltr">NEW</span>}
+        {waiting[id]>0&&<Text style={{fontSize:12,color:'#f5d481',textAlign:'center'}}>{appText('بانتظار اللعب')} · {waiting[id]}</Text>}
       </Pressable>)}
-    </View>
+    </div>
   </View>;
 }
