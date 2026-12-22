@@ -30,6 +30,7 @@
 .rally-track strong{font-size:clamp(12px,3.7vw,18px)}
 .rally-track span{font-size:clamp(10px,2.65vw,13px);color:#ecd7d4}
 .rally-track .rally-record{color:#a5ece2;margin-top:4px}
+.rally-car-list h2{font-size:15px;margin:0 0 6px;color:#ffe0ad}
 .rally-targets{display:flex;flex-wrap:wrap;gap:7px}
 .rally-targets span{border:1px solid #f4dbc52a;border-radius:999px;background:#ffffff0a;padding:4px 9px;font-size:12px}
 .rally-targets bdi{color:#ffe1a8}
@@ -58,6 +59,8 @@
 .rally-timer>bdi,.rally-final-time,.rally-dash strong{font-variant-numeric:tabular-nums;font-weight:800}
 .rally-timer>bdi{font-size:clamp(19px,5.6vw,35px);line-height:1.1;color:#ffdc9a}
 .rally-hud-head span{font-size:11px;color:#ffe7dc}
+.rally-timer .rally-ahead{color:#a8f2df}
+.rally-timer .rally-behind{color:#ffb2a3}
 .rally-hud-head button{pointer-events:auto;padding:3px 11px;min-height:36px}
 .rally-pause-symbol{display:block;width:10px;height:13px;border-inline:3px solid currentColor}
 .rally-meter{height:5px;margin:5px auto;background:#252035;border-radius:8px;overflow:hidden}

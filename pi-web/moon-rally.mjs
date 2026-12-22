@@ -2,6 +2,14 @@ const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 export const STEP=1/60;
 export const MAX_TIME=240;
 export const SAMPLE_TIME=.6;
+export const CARS=[
+  {name:'الصقر',description:'توازن بين السرعة والثبات',speed:38,boostSpeed:53,acceleration:8.5,steering:1,dirt:18,
+    color:'#257a75',highlight:'#3ab3a8',trim:'#f2b45b'},
+  {name:'البرق',description:'أسرع على الخطوط المستقيمة',speed:41,boostSpeed:55,acceleration:7.8,steering:.83,dirt:15,
+    color:'#a34342',highlight:'#e27356',trim:'#f6d28d'},
+  {name:'الوعل',description:'تحكّم أقوى على الرمل والمنعطفات',speed:37,boostSpeed:51,acceleration:9.7,steering:1.15,dirt:23,
+    color:'#4e508e',highlight:'#8b8be0',trim:'#a9e8db'},
+];
 export const TRACKS=[
   {
     name:'وادي القمر',en:'Moon Valley',terrain:'منعطفات واسعة · أرض رملية',
@@ -43,8 +51,9 @@ export function cutAt(track,z){
   return track.cuts.find(cut=>z>=cut.start&&z<=cut.end);
 }
 
-export function newRace(trackId){
-  return {trackId,time:0,distance:0,lane:0,speed:0,boost:.58,height:0,jump:0,nextSample:SAMPLE_TIME,
+export function newRace(trackId,carId=0){
+  return {trackId,carId,time:0,distance:0,lane:0,speed:0,boost:.58,height:0,jump:0,nextSample:SAMPLE_TIME,
+    driftTime:0,drift:0,cleanDrifts:0,
     samples:[{distance:0,lane:0,height:0}],cuts:0,jumps:0,incidents:0,usedCuts:new Set(),
     finished:false,timedOut:false,flash:'',flashUntil:0,splits:[]};
 }
@@ -56,7 +65,7 @@ function flash(race,kind){
 
 export function advanceRace(race,input,dt=STEP){
   if(race.finished||race.timedOut)return;
-  const track=TRACKS[race.trackId];
+  const track=TRACKS[race.trackId],car=CARS[race.carId];
   const first=race.distance,previousTime=race.time;
   dt=Math.min(dt,MAX_TIME-race.time);
   race.time+=dt;
@@ -65,11 +74,20 @@ export function advanceRace(race,input,dt=STEP){
   const offroad=Math.abs(race.lane)>1.04&&!shortcut&&race.height===0;
   const boosted=input.boost&&!input.brake&&race.boost>.008;
   const bend=(bendAt(track,first+2)-bendAt(track,first))/2;
-  const limit=input.brake?15:offroad?18:boosted?53:shortcut?45:38;
-  const acceleration=race.speed>limit?(input.brake?33:18):boosted?16:8.5;
+  const drift=input.brake&&!offroad&&race.height===0&&race.speed>22&&Math.abs(input.steer)>.45;
+  const limit=drift?27:input.brake?15:offroad?car.dirt:boosted?car.boostSpeed:shortcut?car.speed+7:car.speed;
+  const acceleration=race.speed>limit?(drift?13:input.brake?33:18):boosted?16:car.acceleration;
   race.speed+=clamp(limit-race.speed,-acceleration*dt,acceleration*dt);
   race.boost=clamp(race.boost+dt*(boosted?-.32:offroad?.006:.026),0,1);
-  race.lane=clamp(race.lane+dt*(input.steer*(.62+Math.min(1,race.speed/33)*1.72)*(race.height>0?.72:1)-bend*race.speed*.047),-1.78,1.78);
+  race.drift=drift?Math.sign(input.steer):0;
+  race.lane=clamp(race.lane+dt*(input.steer*(.62+Math.min(1,race.speed/33)*1.72)*car.steering*
+    (drift?1.34:race.height>0?.72:1)-bend*race.speed*(drift?.030:.047)),-1.78,1.78);
+  if(drift){
+    race.driftTime+=dt;
+    if(race.driftTime-dt<.45&&race.driftTime>=.45&&Math.abs(race.lane)<1.02){
+      race.boost=Math.min(1,race.boost+.19);race.cleanDrifts++;flash(race,'drift');
+    }
+  }else race.driftTime=0;
   if(shortcut&&!race.usedCuts.has(cut.start)){
     race.usedCuts.add(cut.start);race.cuts++;flash(race,'cut');
   }
@@ -112,13 +130,14 @@ export function formatTime(seconds){
   return Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0');
 }
 
-const HEADER=6;
+const LEGACY_HEADER=6;
+const HEADER=7;
 const MAX_CODE=2250;
 export function packReplay(race){
   if(!race.finished)return '';
   const track=TRACKS[race.trackId];
   const data=new Uint8Array(HEADER+race.samples.length*4),view=new DataView(data.buffer);
-  data[0]=1;data[1]=race.trackId;view.setUint32(2,Math.round(race.time*1000));
+  data[0]=2;data[1]=race.trackId;view.setUint32(2,Math.round(race.time*1000));data[6]=race.carId;
   race.samples.forEach((point,index)=>{
     const offset=HEADER+index*4;
     view.setUint16(offset,Math.round(point.distance/track.length*65535));
@@ -132,23 +151,41 @@ export function unpackReplay(input){
   if(typeof input!=='string'||input.length>MAX_CODE||!/^[\w-]+$/.test(input))return null;
   try{
     const data=Uint8Array.from(atob(input.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
-    if(data.length<HEADER+8||(data.length-HEADER)%4||data[0]!==1)return null;
+    const header=data[0]===1?LEGACY_HEADER:data[0]===2?HEADER:0;
+    if(!header||data.length<header+8||(data.length-header)%4)return null;
     const trackId=data[1],track=TRACKS[trackId];
-    if(!track)return null;
+    const carId=header===HEADER?data[6]:0;
+    if(!track||!CARS[carId])return null;
     const view=new DataView(data.buffer),time=view.getUint32(2)/1000;
-    const count=(data.length-HEADER)/4;
+    const count=(data.length-header)/4;
     if(time<track.length/55||time>MAX_TIME||Math.abs(count-(Math.ceil(time/SAMPLE_TIME)+1))>1)return null;
     const samples=[];
     let previous=0;
-    for(let offset=HEADER;offset<data.length;offset+=4){
+    for(let offset=header;offset<data.length;offset+=4){
       const position=view.getUint16(offset),lane=(data[offset+2]-128)/70,height=data[offset+3]/75;
       if(position<previous||Math.abs(lane)>1.81||height>3.2)return null;
       previous=position;
       samples.push({distance:position/65535*track.length,lane,height});
     }
     if(samples[0].distance!==0||previous!==65535)return null;
-    return {trackId,time,samples,code:input};
+    return {trackId,carId,time,samples,code:input};
   }catch{return null;}
+}
+
+export function gapToReplay(replay,distance,time){
+  if(!replay||distance<15)return null;
+  const {samples}=replay,last=samples.length-1;
+  if(distance>=samples[last].distance)return time-replay.time;
+  let low=0,high=last;
+  while(high-low>1){
+    const mid=(low+high)>>1;
+    if(samples[mid].distance<distance)low=mid;
+    else high=mid;
+  }
+  const previous=samples[low].distance,next=samples[high].distance;
+  const progress=clamp((distance-previous)/Math.max(.001,next-previous),0,1);
+  const end=high===last?replay.time:high*SAMPLE_TIME;
+  return time-(low*SAMPLE_TIME+progress*(end-low*SAMPLE_TIME));
 }
 
 export function ghostAt(replay,time){

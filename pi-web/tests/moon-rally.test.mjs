@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceRace,bendAt,formatTime,ghostAt,MAX_TIME,medalFor,newRace,packReplay,STEP,TRACKS,unpackReplay} from '../moon-rally.mjs';
+import {advanceRace,bendAt,formatTime,gapToReplay,ghostAt,MAX_TIME,medalFor,newRace,packReplay,STEP,TRACKS,unpackReplay} from '../moon-rally.mjs';
 
 function raceCourse(trackId,useCuts){
   const track=TRACKS[trackId],race=newRace(trackId);
@@ -42,6 +42,51 @@ test('shared replay reconstructs a timed ghost for the correct course',()=>{
   assert.equal(unpackReplay(token.slice(0,-2)),null);
   assert.equal(unpackReplay('a'.repeat(2251)),null);
   assert.equal(formatTime(59.9999),'1:00.000');
+});
+
+test('vehicle tuning changes straight-line and dirt performance',()=>{
+  function measure(lane){
+    return [0,1,2].map(carId=>{
+      const race=newRace(0,carId);race.speed=32;race.lane=lane;
+      for(let i=0;i<160;i++){
+        const track=TRACKS[0],bend=(bendAt(track,race.distance+2)-bendAt(track,race.distance))/2;
+        advanceRace(race,{steer:Math.max(-1,Math.min(1,(lane-race.lane)*5+bend*race.speed*.028))});
+      }
+      return race.speed;
+    });
+  }
+  const road=measure(0),dirt=measure(1.6);
+  assert.ok(road[1]>road[0]&&road[0]>road[2]);
+  assert.ok(dirt[2]>dirt[0]&&dirt[0]>dirt[1]);
+});
+
+test('braking and steering award one boost charge per controlled drift',()=>{
+  const race=newRace(0);
+  race.speed=32;race.boost=.25;race.lane=-.65;
+  for(let i=0;i<33;i++)advanceRace(race,{steer:1,brake:true});
+  assert.equal(race.cleanDrifts,1);
+  assert.ok(race.boost>.43);
+  for(let i=0;i<15;i++)advanceRace(race,{steer:1,brake:true});
+  assert.equal(race.cleanDrifts,1);
+  advanceRace(race,{steer:0,brake:false});
+  assert.equal(race.drift,0);
+});
+
+test('new challenge codes save the vehicle and old ones still load',()=>{
+  const race=raceCourse(0,true);
+  race.carId=2;
+  const code=packReplay(race);
+  const replay=unpackReplay(code);
+  assert.equal(replay.carId,2);
+  const bytes=Buffer.from(code,'base64url');
+  const legacy=Buffer.concat([bytes.subarray(0,6),bytes.subarray(7)]);
+  legacy[0]=1;
+  const old=unpackReplay(legacy.toString('base64url'));
+  assert.equal(old.carId,0);
+  assert.deepEqual(old.samples,replay.samples);
+  const checkpoint=ghostAt(replay,30).distance;
+  assert.ok(Math.abs(gapToReplay(replay,checkpoint,29)+1)<.01);
+  assert.ok(Math.abs(gapToReplay(replay,checkpoint,31)-1)<.01);
 });
 
 test('night race stops at the time limit and cannot be shared as completed',()=>{

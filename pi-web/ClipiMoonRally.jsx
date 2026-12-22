@@ -1,16 +1,18 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {advanceRace,formatTime,medalFor,newRace,packReplay,STEP,TRACKS,unpackReplay} from './moon-rally.mjs';
+import {advanceRace,CARS,formatTime,gapToReplay,medalFor,newRace,packReplay,STEP,TRACKS,unpackReplay} from './moon-rally.mjs';
 import {drawRally} from './moon-rally-scene.mjs';
 import './clipi-moon-rally.css';
 
 const SAVE_KEY='clipi.moonRally.records.v1';
+const CAR_KEY='clipi.moonRally.car.v1';
 const medals={gold:'ذهبية',silver:'فضية',bronze:'برونزية'};
-const events={cut:'طريق مختصر',jump:'قفزة!',boost:'تم شحن التيربو',hit:'اصطدام'};
+const events={cut:'طريق مختصر',jump:'قفزة!',boost:'تم شحن التيربو',hit:'اصطدام',drift:'انزلاق مضبوط · شحن التيربو'};
 const shortcuts={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',
   ArrowDown:'brake',s:'brake',Space:'boost',ShiftLeft:'boost',ShiftRight:'boost'};
-const emptyHUD={time:0,distance:0,speed:0,boost:.58,flash:'',countdown:3,splits:0};
-const readHUD=(race,countdown)=>({time:race.time,distance:race.distance,speed:race.speed,
-  boost:race.boost,flash:race.time<race.flashUntil?race.flash:'',countdown:Math.ceil(countdown),splits:race.splits.length});
+const emptyHUD={time:0,distance:0,speed:0,boost:.58,flash:'',countdown:3,splits:0,gap:null};
+const readHUD=(race,countdown,replay)=>({time:race.time,distance:race.distance,speed:race.speed,
+  boost:race.boost,flash:race.time<race.flashUntil?race.flash:'',countdown:Math.ceil(countdown),splits:race.splits.length,
+  gap:gapToReplay(replay,race.distance,race.time)});
 
 function readRecords(){
   try{
@@ -38,7 +40,7 @@ function challengeLink(code){
 
 function cue(context,kind){
   if(context?.state!=='running')return;
-  const settings={start:[546,.23],jump:[630,.16],boost:[860,.18],cut:[720,.15],hit:[118,.21],finish:[940,.36]}[kind];
+  const settings={start:[546,.23],jump:[630,.16],boost:[860,.18],cut:[720,.15],hit:[118,.21],finish:[940,.36],drift:[775,.22]}[kind];
   if(!settings)return;
   const [pitch,length]=settings,at=context.currentTime;
   const oscillator=context.createOscillator(),gain=context.createGain();
@@ -53,6 +55,12 @@ function cue(context,kind){
 export default function ClipiMoonRally({onExit,initialChallenge}){
   const [friend,setFriend]=useState(()=>unpackReplay(initialChallenge));
   const [trackId,setTrackId]=useState(()=>unpackReplay(initialChallenge)?.trackId??0);
+  const [carId,setCarId]=useState(()=>{
+    try{
+      const saved=Number(localStorage.getItem(CAR_KEY));
+      return CARS[saved]?saved:0;
+    }catch{return 0;}
+  });
   const [records,setRecords]=useState(readRecords),[useGhost,setUseGhost]=useState(true);
   const [screen,setScreen]=useState('garage'),[hud,setHUD]=useState(emptyHUD),[result,setResult]=useState(null);
   const [importText,setImportText]=useState(''),[details,setDetails]=useState(Boolean(initialChallenge&&!friend));
@@ -79,7 +87,7 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
 
   function start(){
     inputs.current.clear();
-    raceRef.current=newRace(trackId);ghostRef.current=opponent;
+    raceRef.current=newRace(trackId,carId);ghostRef.current=opponent;
     countdown.current=3;setHUD(emptyHUD);setResult(null);setSharedLink('');setFeedback('');
     if(sound)void audioRef.current?.resume().catch(()=>{});
     setScreen('race');
@@ -95,10 +103,10 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
       try{localStorage.setItem(SAVE_KEY,JSON.stringify(updated.map(record=>record?.code||null)));}
       catch{setFeedback('تعذّر حفظ الرقم على هذا الجهاز. تقدر تحفظه كرابط تحدّي.');}
     }
-    setHUD(readHUD(race,0));
+    setHUD(readHUD(race,0,ghostRef.current));
     setResult({time:race.time,medal:race.finished?medalFor(track,race.time):'',improved,replay,
       timedOut:race.timedOut,opponent:ghostRef.current,splitTimes:race.splits.slice(),
-      cuts:race.cuts,jumps:race.jumps,incidents:race.incidents});
+      cuts:race.cuts,jumps:race.jumps,incidents:race.incidents,cleanDrifts:race.cleanDrifts});
     setScreen('result');
   }
 
@@ -151,7 +159,7 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
         }
         carry-=STEP;
       }
-      if(now-lastHud>95){setHUD(readHUD(race,countdown.current));lastHud=now;}
+      if(now-lastHud>95){setHUD(readHUD(race,countdown.current,ghostRef.current));lastHud=now;}
       paint(input);
       frame=requestAnimationFrame(tick);
     }
@@ -167,6 +175,10 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
 
   function selectTrack(index){
     setTrackId(index);setSharedLink('');setFeedback('');
+  }
+  function selectCar(index){
+    setCarId(index);
+    try{localStorage.setItem(CAR_KEY,String(index));}catch{}
   }
   function importReplay(){
     const replay=readChallenge(importText);
@@ -222,7 +234,16 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
         <div className="rally-targets" aria-label="الأوقات المستهدفة">
           {track.medals.map((time,i)=><span key={time}>{['ذهبية','فضية','برونزية'][i]} <bdi>{formatTime(time).slice(0,-4)}</bdi></span>)}
         </div>
-        {friend?.trackId===trackId?<div className="rally-option"><span>تحدّي صديق · <bdi>{formatTime(friend.time)}</bdi></span>
+        <section className="rally-car-list" aria-labelledby="rally-garage-title">
+          <h2 id="rally-garage-title">اختَر سيارتك</h2>
+          <div className="rally-track-list">
+            {CARS.map((car,i)=><button type="button" className="rally-track" key={car.name} aria-pressed={i===carId}
+              style={{'--rally-track-color':car.highlight}} onClick={()=>selectCar(i)}>
+              <strong>{car.name}</strong><span>{car.description}</span>
+            </button>)}
+          </div>
+        </section>
+        {friend?.trackId===trackId?<div className="rally-option"><span>تحدّي صديق · {CARS[friend.carId].name} · <bdi>{formatTime(friend.time)}</bdi></span>
           <button type="button" className="rally-subtle" onClick={()=>{setFriend(null);setFeedback('');}}>إزالة التحدّي</button></div>:
           best&&<label className="rally-option"><input type="checkbox" checked={useGhost} onChange={event=>setUseGhost(event.target.checked)}/> سابق تسجيل أفضل جولاتي</label>}
         <div className="rally-actions">
@@ -238,7 +259,7 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
           <button type="submit" className="rally-subtle" disabled={!importText.trim()}>تحميل التحدّي</button>
         </form>}
         {shareFields}
-        <p className="rally-help">السيارة تتسارع تلقائيًا. وجّهها بالأسهم، واستخدم الفرامل والتيربو. المنحدرات للقفز، والشرائط الزرقاء تشحن التيربو.</p>
+        <p className="rally-help">السيارة تتسارع تلقائيًا. اضغط الفرامل مع أحد السهمين للانزلاق. الانزلاق المضبوط والشرائط الزرقاء يشحنان التيربو، والمنحدرات للقفز.</p>
       </div>
     </div>
   </main>;
@@ -250,7 +271,10 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
       <div className="rally-hud-head">
         <div><strong>{track.name}</strong><span>القطاع <bdi>{Math.min(3,hud.splits+1)} / 3</bdi></span></div>
         <div className="rally-timer"><bdi>{formatTime(hud.time)}</bdi>
-          {ghostRef.current&&<span>التحدّي <bdi>{formatTime(ghostRef.current.time)}</bdi></span>}
+          {ghostRef.current&&<span className={hud.gap!==null&&Math.abs(hud.gap)>=.05?(hud.gap<0?'rally-ahead':'rally-behind'):undefined}>
+            {hud.gap===null?<>وقت التحدّي <bdi>{formatTime(ghostRef.current.time)}</bdi></>:
+              Math.abs(hud.gap)<.05?'متعادل':<>{hud.gap<0?'متقدّم':'متأخّر'} <bdi>{Math.abs(hud.gap).toFixed(1)}</bdi> ث</>}
+          </span>}
         </div>
         <button type="button" className="rally-subtle" onClick={()=>{inputs.current.clear();setScreen('paused');}}
           disabled={screen!=='race'} aria-label="إيقاف مؤقت"><i className="rally-pause-symbol" aria-hidden="true"/></button>
@@ -288,7 +312,8 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
           <div className="rally-final-time"><bdi>{formatTime(result.time)}</bdi></div>
           <p>{result.medal?'ميدالية '+medals[result.medal]:result.timedOut?'جرّب مسارًا أنظف ووفر التيربو للخطوط المستقيمة.':'أكملت السباق'}{result.improved?' · رقم شخصي جديد':''}</p>
           {result.opponent&&!result.timedOut&&<p>{result.time<result.opponent.time?'سبقت التسجيل':result.time===result.opponent.time?'تعادل مع التسجيل':'التسجيل سبقك'}</p>}
-          <div className="rally-targets"><span>طرق مختصرة {result.cuts}</span><span>قفزات {result.jumps}</span><span>اصطدامات {result.incidents}</span></div>
+          <div className="rally-targets"><span>طرق مختصرة {result.cuts}</span><span>قفزات {result.jumps}</span>
+            <span>انزلاقات مضبوطة {result.cleanDrifts}</span><span>اصطدامات {result.incidents}</span></div>
           {result.splitTimes.length>0&&<div className="rally-targets">
             {result.splitTimes.map((time,i)=><span key={i}>قطاع {i+1} <bdi>{formatTime(time-(result.splitTimes[i-1]||0))}</bdi></span>)}
             {!result.timedOut&&result.splitTimes.length===2&&<span>قطاع 3 <bdi>{formatTime(result.time-result.splitTimes[1])}</bdi></span>}

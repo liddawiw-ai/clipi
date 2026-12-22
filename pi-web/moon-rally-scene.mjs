@@ -1,4 +1,4 @@
-import {bendAt,cutAt,ghostAt,hillAt} from './moon-rally.mjs';
+import {bendAt,CARS,cutAt,ghostAt,hillAt} from './moon-rally.mjs';
 
 function poly(ctx,color,...points){
   ctx.fillStyle=color;ctx.beginPath();
@@ -38,7 +38,7 @@ function sky(ctx,w,h,track,rotation){
     [w*.84+shift,horizon*.47],[w,horizon*.53],[w,horizon]);
 }
 
-function car(ctx,x,y,width,steer,ghost,height,brake,boost){
+function car(ctx,x,y,width,steer,ghost,height,brake,boost,paint){
   if(width<2)return;
   ctx.save();ctx.translate(x,y);ctx.scale(width/92,width/92);
   ctx.globalAlpha=ghost?.58:1;
@@ -47,10 +47,10 @@ function car(ctx,x,y,width,steer,ghost,height,brake,boost){
   ctx.translate(0,-height*12);
   ctx.rotate(steer*.06);
   ctx.fillStyle='#1e1a25';ctx.fillRect(-45,-21,15,30);ctx.fillRect(30,-21,15,30);
-  poly(ctx,ghost?'#74eafa':'#257a75',[-45,0],[-46,-23],[-36,-31],[-28,-43],[26,-43],[36,-31],[46,-23],[44,0]);
-  poly(ctx,ghost?'#b8f8fb':'#3ab3a8',[-45,-22],[-31,-29],[-24,-36],[24,-36],[31,-29],[45,-22],[29,-14],[-29,-14]);
+  poly(ctx,ghost?'#74eafa':paint.color,[-45,0],[-46,-23],[-36,-31],[-28,-43],[26,-43],[36,-31],[46,-23],[44,0]);
+  poly(ctx,ghost?'#b8f8fb':paint.highlight,[-45,-22],[-31,-29],[-24,-36],[24,-36],[31,-29],[45,-22],[29,-14],[-29,-14]);
   poly(ctx,ghost?'#336b92':'#183843',[-27,-29],[-21,-37],[21,-37],[27,-29]);
-  ctx.fillStyle=ghost?'#d2fbff':'#f2b45b';ctx.fillRect(-39,-9,78,9);ctx.fillRect(-5,-42,10,13);
+  ctx.fillStyle=ghost?'#d2fbff':paint.trim;ctx.fillRect(-39,-9,78,9);ctx.fillRect(-5,-42,10,13);
   ctx.fillStyle=brake?'#fff3be':'#ff6355';ctx.fillRect(-40,-18,19,7);ctx.fillRect(21,-18,19,7);
   ctx.fillStyle='#242335';ctx.fillRect(-18,-13,36,7);ctx.fillStyle='#d6e7d9';ctx.fillRect(-8,-12,16,4);
   if(boost){poly(ctx,'#9df2ef',[-23,3],[-12,3],[-17,18]);poly(ctx,'#ffd37a',[12,3],[23,3],[17,18]);}
@@ -148,11 +148,12 @@ export function drawRally(ctx,w,h,track,race,replay,input={}){
       ctx.fillStyle=track.night?'#ada0cc55':'#f8c18c69';
       for(let i=0;i<8;i++){
         const t=(race.time*2+i*.17)%1;
-        const x=row.x+(i%2?-1:1)*(row.w*.14+t*27),y=row.y+9+t*33;
-        ctx.beginPath();ctx.arc(x,y,(1+t*6)*Math.min(1,row.w/90),0,Math.PI*2);ctx.fill();
+        const x=row.x+(i%2?-1:1)*(row.w*.14+t*27)-race.drift*t*35,y=row.y+9+t*33;
+        ctx.beginPath();ctx.arc(x,y,(1+t*(race.drift?10:6))*Math.min(1,row.w/90),0,Math.PI*2);ctx.fill();
       }
     }
-    car(ctx,row.x,row.y,row.w*.53,input.steer||0,false,race.height,input.brake,input.boost&&race.boost>.01);
+    car(ctx,row.x,row.y,row.w*.53,(input.steer||0)+race.drift*1.55,false,race.height,input.brake,
+      input.boost&&race.boost>.01,CARS[race.carId]);
   }});
   objects.sort((a,b)=>b.z-a.z).forEach(item=>item.draw());
 }
