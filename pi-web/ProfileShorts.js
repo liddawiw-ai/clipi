@@ -5,7 +5,7 @@ import {ShortVideoHome} from './ShortVideoHome';
 import {shortsLookahead, startProfileVideo} from './ShortMedia';
 
 
-function ClipTile({source, label, onOpen, previews, suspended, warm}) {
+function ClipTile({source, poster, label, onOpen, previews, suspended, warm}) {
   const tile = useRef(null), host = useRef(null);
   const [visible, setVisible] = useState(false);
   const [image, setImage] = useState('');
@@ -18,7 +18,7 @@ function ClipTile({source, label, onOpen, previews, suspended, warm}) {
   }, []);
 
   useEffect(() => {
-    if (!visible || suspended || (!warm && captured.current)) return;
+    if (!visible || suspended || (poster && !warm) || (!warm && captured.current)) return;
     const video = document.createElement('video');
     video.defaultMuted = video.muted = true;
     video.playsInline = true;
@@ -30,7 +30,7 @@ function ClipTile({source, label, onOpen, previews, suspended, warm}) {
         video.currentTime=Math.min(.1,video.duration/2);
     }
     function capture() {
-      if (pool.get(source)!==video || captured.current || video.seeking || video.readyState<2 || !video.videoWidth) return;
+      if (poster || pool.get(source)!==video || captured.current || video.seeking || video.readyState<2 || !video.videoWidth) return;
       const canvas = document.createElement('canvas');
       canvas.width=228; canvas.height=342;
       const context=canvas.getContext('2d');
@@ -57,11 +57,12 @@ function ClipTile({source, label, onOpen, previews, suspended, warm}) {
         video.pause();video.removeAttribute('src');video.load();video.remove();
       }
     };
-  }, [visible, source, previews, suspended, warm]);
+  }, [visible, source, poster, previews, suspended, warm]);
 
-  return <button ref={tile} type="button" className="clipi-profile-tile" aria-label={label} onClick={()=>onOpen(image)}>
-    <span ref={host} aria-hidden="true" style={image?{display:'none'}:undefined}/>
-    {image && <img alt="" src={image} decoding="async"/>}
+  const cover=poster || image;
+  return <button ref={tile} type="button" className="clipi-profile-tile" aria-label={label} onClick={()=>onOpen(cover)}>
+    <span ref={host} aria-hidden="true" style={cover?{display:'none'}:undefined}/>
+    {cover && <img alt="" src={cover} loading="lazy" decoding="async"/>}
   </button>;
 }
 
@@ -69,6 +70,8 @@ export default function ProfileShorts({playerProps,request, endpoint, authorUid,
   const [clips,setClips] = useState([]), [cursor,setCursor] = useState(null);
   const [canDelete,setCanDelete] = useState(false), [loading,setLoading] = useState(true);
   const [error,setError] = useState(''), [selected,setSelected] = useState(null);
+  const [uploads,setUploads] = useState([]), [retrying,setRetrying] = useState('');
+  const [uploadError,setUploadError] = useState('');
   const previews = useRef(new Map());
   const ahead = shortsLookahead();
   const life = useRef(0), loadingPage = useRef(null), more = useRef(null);
@@ -94,6 +97,34 @@ export default function ProfileShorts({playerProps,request, endpoint, authorUid,
     load(null);
     return () => {life.current++;};
   },[load]);
+  useEffect(() => {
+    if (authorUid) return;
+    let active=true, timer, pending=[];
+    const controller=new AbortController();
+    async function refresh() {
+      try {
+        const {items=[]}=await request('/account-number',{op:'shortPiStatus'},controller.signal);
+        if (!active) return;
+        setUploads(items);
+        if (items.some(item=>item.state==='ready' && pending.includes(item.id))) load(null);
+        pending=items.filter(item=>item.state==='processing'||item.state==='failed').map(item=>item.id);
+      } catch (error) {
+        if (!active) return;
+      } finally {
+        if (active) timer=setTimeout(refresh,10000);
+      }
+    }
+    refresh();
+    return ()=>{active=false;clearTimeout(timer);controller.abort();};
+  },[authorUid,request,load]);
+  async function retry(id) {
+    setRetrying(id);setUploadError('');
+    try {
+      await request('/account-number',{op:'shortPiRetry',id});
+      setUploads(current=>current.map(item=>item.id===id?{...item,state:'processing'}:item));
+    } catch (error) {setUploadError(error.message || translate('تعذّرت إعادة محاولة التحويل'));}
+    finally {setRetrying('');}
+  }
   useEffect(() => {
     if (!more.current || !window.IntersectionObserver || loading || error || cursor == null) return;
     const observer = new IntersectionObserver(([entry])=>{if(entry.isIntersecting) load(cursor);},
@@ -129,8 +160,16 @@ export default function ProfileShorts({playerProps,request, endpoint, authorUid,
   }
   return <section className="clipi-profile-gallery">
     <h2>{translate(authorUid?'الفيديوهات':'فيديوهاتي')}</h2>
+    {!authorUid && uploads.length>0 && <ul aria-label={translate('حالة رفع الفيديو')} aria-live="polite">
+      {uploads.map(({id,title,state,canRetry})=><li key={id}>
+        <bdi>{title || translate('فيديو')}</bdi>{' · '}
+        {translate({processing:'جارٍ تحويل الفيديو…',ready:'الفيديو جاهز للعرض',failed:'تعذّر تحويل الفيديو'}[state])}
+        {state==='failed' && canRetry && <button type="button" disabled={!!retrying} onClick={()=>retry(id)}>{translate('إعادة محاولة التحويل')}</button>}
+      </li>)}
+    </ul>}
+    {!authorUid && uploadError && <p role="alert">{uploadError}</p>}
     <div className={'clipi-profile-grid'+(!authorUid?' clipi-profile-grid-own':'')}>{clips.map((clip,index)=><ClipTile key={clip.id}
-      previews={previews} warm={index < (ahead===2 ? 3 : 1)} suspended={!!selected} source={source(clip)} label={translate('تشغيل الفيديو')+' '+(clip.title||index+1)} onOpen={poster=>open(index,poster)}/>)}</div>
+      poster={clip.poster} previews={previews} warm={index < (ahead===2 ? 3 : 1)} suspended={!!selected} source={source(clip)} label={translate('تشغيل الفيديو')+' '+(clip.title||index+1)} onOpen={poster=>open(index,poster)}/>)}</div>
     {loading && <p role="status">{translate('جارٍ تحميل الفيديوهات…')}</p>}
     {!loading && !!error && <><p role="alert">{appText(error)}</p><button type="button" onClick={()=>load(cursor)}>{translate('إعادة المحاولة')}</button></>}
     {!loading && !error && !clips.length && <p>{translate('لا توجد فيديوهات منشورة بعد')}</p>}

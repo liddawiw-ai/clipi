@@ -15,6 +15,9 @@ CLIPI_APP_CHECK_PROJECT_NUMBER = "108915209910"
 CLIPI_ANDROID_APP_CHECK_ID = "1:108915209910:android:2826e33aea61dd223fd817"
 PI_GIFTS_NETWORK = "mainnet"
 CLIPI_WEB_ENTRY = "room"
+PI_SHORTS_ORIGIN = "https://clipi-mainnet.liddawiw.workers.dev"
+# Leave space for the encoded MP4 and temporary files on the 20 GB encoder disk.
+PI_SHORTS_MAX_BYTES = "8589934592"
 
 [build]
 command = "npm ci --prefix pi-web --no-audit --no-fund && cd pi-web && node build.mjs"
@@ -44,6 +47,25 @@ new_sqlite_classes = ["ClipiVideo"]
 [[migrations]]
 tag = "clipi-wallet-recovery-v1"
 new_sqlite_classes = ["ClipiWalletRecovery"]
+
+[[r2_buckets]]
+binding = "PI_SHORTS_PRIVATE"
+bucket_name = "clipi-pi-short-processing"
+
+[[containers]]
+class_name = "ClipiPiShortEncoder"
+scheduling_policy = "durable_object"
+
+[containers.images.base]
+dockerfile = "./deploy/pi-video-processor/Dockerfile"
+
+[[durable_objects.bindings]]
+name = "PI_SHORTS_ENCODER"
+class_name = "ClipiPiShortEncoder"
+
+[[migrations]]
+tag = "clipi-pi-encoder-v1"
+new_sqlite_classes = ["ClipiPiShortEncoder"]
 
 [[ratelimits]]
 name = "WALLET_WRITE_RATE"

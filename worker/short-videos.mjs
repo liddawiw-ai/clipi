@@ -1,3 +1,4 @@
+import {piDisplayPrefix,piPosterKey} from './pi-short-transcoding.mjs';
 import {managedGiftEligibility} from './owner-admin.mjs';
 import {shortStreamSchema} from './short-stream.mjs';
 import {profileByPublicNumber,profileDisplayNumber} from './pi-number-store.mjs';
@@ -89,6 +90,9 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
   const stream=mobile||adaptive
     ? "EXISTS(SELECT 1 FROM short_stream WHERE clip=visible_short_clips.id AND state='ready') AS streamReady,"
     : '';
+  const poster=piNumbers
+    ? "CASE WHEN object_key LIKE 'pi-display/%' THEN '/shorts/media/' || id || '?poster=1' END AS poster,"
+    : '';
   const photos=input.includePhotos===true
     ? '(SELECT count FROM short_album WHERE clip=visible_short_clips.id) AS photoCount,'
     : '';
@@ -128,7 +132,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     if (typeof owner !== 'string' || !owner || owner.length > 128 ||
         !Number.isSafeInteger(before) || before < 1) return json({error:'طلب غير صالح'},400);
     const {results} = await q(
-      `SELECT ${photos}${stream} rowid AS cursor,id,title FROM visible_short_clips WHERE owner=? AND object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<? ORDER BY rowid DESC LIMIT 31`,
+      `SELECT ${photos}${stream}${poster} rowid AS cursor,id,title FROM visible_short_clips WHERE owner=? AND object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<? ORDER BY rowid DESC LIMIT 31`,
       owner,before
     ).all();
     const clips = results.slice(0,30);
@@ -136,7 +140,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
   }
   if (op === 'shortList') {
     const before = Number(input.before) || Number.MAX_SAFE_INTEGER;
-    const rows = await q(`SELECT ${photos}${stream} rowid AS cursor,id,title,owner FROM visible_short_clips
+    const rows = await q(`SELECT ${photos}${stream}${poster} rowid AS cursor,id,title,owner FROM visible_short_clips
       WHERE object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<?
         AND NOT EXISTS(SELECT 1 FROM short_hidden WHERE viewer=? AND clip=visible_short_clips.id)
       ORDER BY rowid DESC LIMIT 30`, before,uid).all();
@@ -147,7 +151,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     if (exclude !== '' && (typeof exclude !== 'string' || !publishedId.test(exclude)))
       return json({error:'طلب غير صالح'},400);
     const row = await q(`SELECT * FROM (
-      SELECT ${photos}${stream} rowid AS cursor,id,title,owner FROM visible_short_clips
+      SELECT ${photos}${stream}${poster} rowid AS cursor,id,title,owner FROM visible_short_clips
       WHERE object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND id<>?
         AND NOT EXISTS(SELECT 1 FROM short_hidden WHERE viewer=? AND clip=visible_short_clips.id)
       ORDER BY rowid DESC LIMIT 30
@@ -155,7 +159,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     return json({clip:row ? {...row,canDelete:row.owner === uid} : null});
   }
   if (op === 'shortLookup') {
-    const row = publishedId.test(clip) && await q(`SELECT ${photos}${stream} id,title,owner FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL ${mediaFilter}`,clip).first();
+    const row = publishedId.test(clip) && await q(`SELECT ${photos}${stream}${poster} id,title,owner FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL ${mediaFilter}`,clip).first();
     return json({clip: row ? {...row,canDelete:row.owner === uid} : null});
   }
   if (op === 'shortPrepare') {
@@ -226,7 +230,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
   return json({error:'طلب غير صالح'},400);
 }
 
-export async function deleteShort(q, uid, id, json, bucket, videos, {mobile=false, allowAppOwner=mobile, configuredOwnerUid}={}) {
+export async function deleteShort(q, uid, id, json, bucket, videos, {mobile=false, allowAppOwner=mobile, configuredOwnerUid,piBucket}={}) {
   if (typeof id !== 'string' || !publishedId.test(id)) return json({error:'لا يمكن حذف هذا الفيديو'},403);
   const row = await q('SELECT owner,object_key FROM short_clip WHERE id=?',id).first();
   if (!row) return json({deleted:true});
@@ -237,6 +241,9 @@ export async function deleteShort(q, uid, id, json, bucket, videos, {mobile=fals
     if(row.object_key.startsWith('photos/')){
       const album=await q('SELECT count FROM short_album WHERE clip=?',id).first();
       if(album)await removeAlbum(videos,bucket,row.object_key,album.count);
+    }else if (row.object_key.startsWith(piDisplayPrefix)) {
+      if (!piBucket) return json({error:'التخزين غير متاح'},503);
+      await piBucket.delete([row.object_key,piPosterKey(row.object_key)]);
     }else if (row.object_key.startsWith('cloud/')) {
       if (!videos) return json({error:'التخزين غير متاح'},503);
       if (id===compatibleClipId) {
@@ -301,10 +308,21 @@ export async function receiveShort(request, bucket, q, uid, id, json, videos) {
   return json({id});
 }
 
-export async function serveShort(request, bucket, q, id, json, videos) {
-  if (!bucket && !videos) return json({error:'التخزين غير متاح'},503);
+export async function serveShort(request, bucket, q, id, json, videos, piBucket) {
+  if (!bucket && !videos && !piBucket) return json({error:'التخزين غير متاح'},503);
   const row=await q('SELECT object_key FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL',id).first();
   if (!row) return json({error:'الفيديو غير موجود'},404);
+  if (row.object_key.startsWith(piDisplayPrefix)) {
+    if (!piBucket) return json({error:'التخزين غير متاح'},503);
+    if (new URL(request.url).searchParams.get('poster') === '1') {
+      const key = piPosterKey(row.object_key);
+      const image = await (request.method === 'HEAD' ? piBucket.head(key) : piBucket.get(key));
+      return image ? new Response(image.body ?? null, {headers:{
+        'Content-Type':'image/jpeg','Content-Length':String(image.size),'Cache-Control':'private, no-store'
+      }}) : json({error:'الصورة غير متاحة'},404);
+    }
+    bucket = piBucket;
+  }
   if(row.object_key.startsWith('photos/')){
     const index=new URL(request.url).searchParams.get('photo')??'0';
     if(!/^[0-9]$/.test(index))return json({error:'الصورة غير متاحة'},404);

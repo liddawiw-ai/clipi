@@ -1,7 +1,8 @@
+import {queuePiVideo} from './PiShortUpload';
 import {MarketShortcut} from './Marketplace';
 import {cameraFilterPresets} from './camera-filter-presets.mjs';
 import {MusicLibrary} from './MusicLibrary';
-import {checkShortVideo,isQuickTimeShort,maxShortBytes,maxShortSeconds,shortVideoDuration} from './short-upload-limits.mjs';
+import {checkShortVideo,shortVideoDuration} from './short-upload-limits.mjs';
 import ShortTrimEditor from './ShortTrimEditor';
 import PhotoSlideshow,{PhotoPicker} from './PhotoSlideshow';
 import OfficialFollow from './OfficialFollow';
@@ -19,7 +20,7 @@ import ShortCommentsSheet,{ShortAvatar} from './ShortCommentsSheet';
 import VideoTapSurface from './VideoTapSurface';
 import ShortSeekBar from './ShortSeekBar';
 import DeleteVideoDialog from './DeleteVideoDialog';
-import {Player,shortsLookahead,shareShort,shortVideoUrl,shortStreamUrl,copyShortLink,saveShort,nonce,prepareShortFile,ShortFilePicker,uploadFile,releaseDraft} from './ShortMedia';
+import {Player,shortsLookahead,shareShort,shortVideoUrl,shortStreamUrl,copyShortLink,saveShort,nonce,ShortFilePicker,releaseDraft} from './ShortMedia';
 import {RoomGiftSheet} from './RoomControls';
 
 import {FeedAction,FeedIcon,FeedSheet} from './FeedControls';
@@ -212,7 +213,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
         <span aria-live="polite">{photoIndex+1} / {item.photoCount}</span>
         <button type="button" aria-label={translate('الصورة التالية')} disabled={photoIndex===item.photoCount-1} onClick={()=>setPhotoIndex(i=>Math.min(item.photoCount-1,i+1))}>›</button>
       </div>}
-      </div>:<Player source={playbackSource} adaptive={usingStream} initialVideo={initialVideo} preload={preload}
+      </div>:<Player source={playbackSource} adaptive={usingStream} initialVideo={initialVideo} preload={preload} poster={item.poster}
       onPlayingChange={value=>{setPlaying(value);if(value)setPlaybackBlocked(false);}} onBufferingChange={setBuffering}
       onPlaybackError={()=>{setPlaying(false);if(usingStream)setStreamFailed(true);else setPlaybackBlocked(true);}}
       fit={showing?'contain':'cover'} onPlayBlocked={()=>{setPlaying(false);setPlaybackBlocked(true);}} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>}
@@ -397,7 +398,6 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   const [trimOpen,setTrimOpen]=useState(false),[mediaInfo,setMediaInfo]=useState(null);
   const [trimChanged,setTrimChanged]=useState(false);
   const [posting,setPosting]=useState(false),[tool,setTool]=useState(null);
-  const [reading,setReading]=useState(false);
   const [muted,setMuted]=useState(true),[overlay,setOverlay]=useState(''),[studio,setStudio]=useState(true);
   const playerRef=useRef(null),lookExport=useRef(null);
   const [look,setLook]=useState(naturalLook),[filters]=useState(supportedLookCanvas),videoFilters=useVideoLookSupport();
@@ -424,7 +424,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       if(!current){if(value?.draft)releaseDraft(value.draft);return;}
       if(value){
         cached.current=value.draft;setDraft(value.draft);setPosting(!!value.job);setTrimOpen(!value.job);setTitle(value.title||'');setCues(value.cues||[]);setOverlay(value.overlay||'');
-        setLook(cameraFilterPresets.some(({id})=>id===value.look?.id)?value.look:{...naturalLook,light:value.look?.light||0});job.current=value.job||null;setAccepted(!!value.accepted);setRetryUpload(!!value.attempted);
+        setLook(cameraFilterPresets.some(({id})=>id===value.look?.id)?value.look:{...naturalLook,light:value.look?.light||0});job.current=value.job?.id&&Array.isArray(value.job.parts)?value.job:null;setAccepted(!!value.accepted);setRetryUpload(!!value.attempted);
         setNotice(appText('تم استرجاع مسودتك'));setStudio(false);
       }
     }).catch(()=>{if(current)setNotice(appText('تعذّرت قراءة المسودة المحلية'))}).finally(()=>{if(current)setRestoring(false)});
@@ -433,11 +433,6 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   async function persist(attempted,source=job.current&&cached.current||draft,filter=job.current?naturalLook:look){
     const media=await saveShortDraft(uid,source,{title,cues,overlay,accepted,job:job.current,attempted,look:filter});
     cached.current=media;
-  }
-  async function rememberUpload(attempted,media,filter){
-    // A retry in this screen can reuse the file even when the browser rejects disk storage.
-    cached.current=media;
-    await persist(attempted,media,filter).catch(()=>{});
   }
   async function keepDraft(){
     if(lock.current||!draft||!uid)return;
@@ -456,12 +451,11 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     finally{lock.current=false;if(alive.current)setBusy(false)}
   }
   function acceptMedia(file,openTrim){if(!alive.current){releaseDraft(file);return;}cached.current=null;setRetryUpload(false);job.current=null;setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setTrimChanged(false);setPosting(false);setTool(null);setTrimOpen(openTrim);setDraft(file);setNotice('');setStudio(false);}
-  async function choose(file){
+  function choose(file){
     if(lock.current)return;
-    lock.current=true;setBusy(true);setReading(true);setNotice(appText('جارٍ قراءة الفيديو…'));
-    try{photoOrVideo(await prepareShortFile(file));}
-    catch(e){if(alive.current)setNotice(uiError(e,'تعذّرت قراءة الفيديو. اختر ملف MP4 أو MOV صالحًا.'));}
-    finally{lock.current=false;if(alive.current){setBusy(false);setReading(false);}}
+    if(!file?.size){setNotice(appText('اختر فيديو صالحًا'));return;}
+    photoOrVideo({file,uri:URL.createObjectURL(file)},naturalLook,false);
+    setPosting(true);
   }
   const [photos,setPhotos]=useState(null),[musicOpen,setMusicOpen]=useState(false),[music,setMusic]=useState(null);
   const sourceFile=useRef(null);
@@ -490,23 +484,19 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     setMixedDraft(sourceFile.current);sourceFile.current=null;setMusic(null);
   }
   const duration=draft&&mediaInfo?.uri===draft.uri?mediaInfo.duration:null;
-  const needsConversion=!!draft&&isQuickTimeShort(draft.file);
-  const needsTrim=!!draft&&(duration>maxShortSeconds||draft.file.size>maxShortBytes);
   const pendingTrim=trimOpen&&trimChanged;
   const consentRequirement='وافق على شروط النشر لتتمكن من نشر الفيديو.';
   const publishRequirement=!uid?'انتهت جلسة الدخول'
-    :!duration?(mediaInfo?.uri===draft?.uri?'تعذّرت قراءة مدة الفيديو. اختر ملف MP4 صالحًا.':'جارٍ قراءة الفيديو…')
     :!accepted?consentRequirement
     :pendingTrim?'طبّق القص لحفظ التحديد أو أغلق أدوات القص لنشر الفيديو كاملاً.'
-    :needsTrim?'قص الفيديو قبل النشر ليلتزم بالمدة والحجم المسموحين.'
     :'';
   function closeTrim(){
     setTrimOpen(false);
     setTrimChanged(false);
   }
-  async function applyTrim(start,end,preparing=false){
+  async function applyTrim(start,end){
     if(lock.current||!draft||job.current)return;
-    lock.current=true;setBusy(true);setNotice(preparing?appText('جارٍ تجهيز فيديو الآيفون للنشر…'):'');
+    lock.current=true;setBusy(true);setNotice('');
     try{
       const {trimShortVideo}=await import('/clipi-short-trim.js');
       const original=sourceFile.current||draft.file;
@@ -526,8 +516,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       setCues(old=>old.filter(cue=>cue.at>=result.start&&cue.at<result.end)
         .map(cue=>({...cue,at:Math.round((cue.at-result.start)*10)/10})));
       setMixedDraft(file);setEditingCues(false);closeTrim();
-      setNotice(appText(preparing?'الفيديو جاهز. اضغط «نشر الفيديو».'
-        :result.start-start>0.25?'تم القص من أقرب بداية قابلة للتشغيل داخل التحديد.':'تم قص الفيديو'));
+      setNotice(appText(result.start-start>0.25?'تم القص من أقرب بداية قابلة للتشغيل داخل التحديد.':'تم قص الفيديو'));
     }catch(error){if(alive.current)setNotice(uiError(error,'تعذّر قص الفيديو'));}
     finally{lock.current=false;if(alive.current)setBusy(false);}
   }
@@ -536,7 +525,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     if(lock.current||!draft)return;
     if(publishRequirement){
       if(publishRequirement===consentRequirement)consentInput.current?.focus();
-      else if(pendingTrim||needsTrim){
+      else if(pendingTrim){
         setNotice('');
         setPosting(false);setTool(null);setTrimOpen(true);
         requestAnimationFrame(()=>trimPanel.current?.scrollIntoView({block:'nearest'}));
@@ -545,18 +534,11 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       setNotice(appText(publishRequirement));
       return;
     }
-    if(needsConversion){
-      await applyTrim(0,duration,true);
-      return;
-    }
     lock.current=true;setBusy(true);setNotice('');closeTrim();
     let failure='تعذّر تجهيز الفيديو للنشر. حاول مجددًا.';
     try{
       let media=job.current&&cached.current||draft;
-      const problem=await checkShortVideo(media.file);
-      if(problem)throw Error(problem.error);
       if(!job.current&&changedLook(look)){
-        await rememberUpload(false,draft,look);
         setNotice(appText('جارٍ حفظ الفلتر على الفيديو…'));
         const controller=new AbortController();
         lookExport.current=controller;
@@ -564,17 +546,18 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
         const detector=faceLook(look.id)?await getFaceDetector(look.id):null;
         const file=await exportShortLook(draft.file,look,controller.signal,detector);
         if(!alive.current)return;
-        media={file};
+        media={file,uri:draft.uri};
       }
-      await rememberUpload(true,media,naturalLook);
-      const token=await getToken();
-      if(!job.current)job.current=(await request('/account-number',{op:'shortPrepare',title,cues,overlay,profile:await shortProfile(viewer)})).id;
-      await rememberUpload(true,media,naturalLook);
+      cached.current=media;
+      if(!job.current)job.current={id:crypto.randomUUID(),parts:[]};
       failure='تعذّر رفع الفيديو';
       if(alive.current)setNotice(appText('جارٍ رفع الفيديو…'));
-      await uploadFile(endpoint+'/shorts/media/'+job.current,media,token);
+      await queuePiVideo({endpoint,request,getToken,file:media.file,job:job.current,title,cues,overlay,
+        profile:await shortProfile(viewer),onProgress:(sent,total)=>{
+          if(alive.current)setNotice(appText('جارٍ رفع الفيديو…')+' '+Math.floor(100*sent/total)+'%');
+        }});
       await clearShortDraft(uid).catch(()=>{});
-      if(alive.current)onDone(job.current);
+      if(alive.current)onDone(null);
     }catch(e){if(alive.current){setRetryUpload(true);setNotice(uiError(e,failure));}}
     finally{lookExport.current=null;lock.current=false;if(alive.current)setBusy(false);}
   }
@@ -597,7 +580,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     if(alive.current)onDone(album.id);
   }
   if(photos)return <PhotoSlideshow files={photos} initialLook={photoLook} onPick={choosePhotos} onBack={()=>setPhotos(null)} onPublish={publishPhotoAlbum}/>;
-  if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onPhotos={choosePhotos} onClose={onClose} {...{reading,notice}}/>;
+  if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onPhotos={choosePhotos} onClose={onClose} notice={notice}/>;
   function openTool(next){
     if(pendingTrim){
       setNotice(appText('طبّق القص لحفظ التحديد أو أغلق أدوات القص لنشر الفيديو كاملاً.'));
@@ -609,9 +592,9 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     else setTool(current=>current===next?null:next);
   }
   function continueToPost(){
-    if(pendingTrim||needsTrim){
+    if(pendingTrim){
       setTool(null);setTrimOpen(true);
-      setNotice(appText(needsTrim?'قص الفيديو قبل النشر ليلتزم بالمدة والحجم المسموحين.':'طبّق القص لحفظ التحديد أو أغلق أدوات القص لنشر الفيديو كاملاً.'));
+      setNotice(appText('طبّق القص لحفظ التحديد أو أغلق أدوات القص لنشر الفيديو كاملاً.'));
       return;
     }
     closeTrim();setTool(null);setEditingCues(false);setPosting(true);setNotice('');
@@ -632,7 +615,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       {!!overlay&&<div dir="auto" className="clipi-video-overlay">{overlay}</div>}
       <div className="clipi-upload-audio"><SoundControl {...{playerRef,muted,setMuted}} iconOnly/></div>
       {!posting&&<><button type="button" className="clipi-video-sound" aria-label={appText(music?'تعديل الأغنية':'إضافة أغنية')}
-        disabled={busy||!!job.current||needsTrim||!duration} onClick={()=>openTool('music')}>
+        disabled={busy||!!job.current||!duration} onClick={()=>openTool('music')}>
         <span aria-hidden="true">♫</span><bdi>{musicLabel}</bdi>
       </button>
       {duration>0&&trimOpen&&<div className="clipi-video-trim-dock" ref={trimPanel}>
@@ -669,7 +652,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       <label className="clipi-video-title">{appText('عنوان الفيديو')}
         <input value={title} maxLength={100} disabled={busy||!!job.current} onChange={event=>setTitle(event.target.value)} placeholder={appText('عنوان الفيديو')}/>
       </label>
-      <p>{appText("MP4 · حتى ٣ دقائق و٥٠ ميغابايت")}</p>
+      <p>{appText('بعد الرفع، تابع حالة الفيديو من «فيديوهاتي».')}</p>
       <View style={{flexDirection:'row-reverse',justifyContent:'space-around'}}><Button label={appText("شروط الخدمة")} onPress={()=>setPolicy('terms')}/><Button label={appText("سياسة الخصوصية")} onPress={()=>setPolicy('privacy')}/></View>
       <label className="clipi-publish-consent" dir="auto">
         <input type="checkbox" ref={consentInput} checked={accepted} disabled={busy} onChange={event=>{
@@ -679,7 +662,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
         {appText('أوافق على شروط نشر المقطع وإتاحة مشاركته وتنزيله')}
       </label>
       <button className="clipi-publish-button" type="button" disabled={busy} onClick={publish}>
-        {appText(busy&&!reading&&!trimOpen?'جارٍ النشر…':retryUpload?'إعادة رفع الفيديو':'نشر الفيديو')}
+        {appText(busy&&!trimOpen?'جارٍ النشر…':retryUpload?'إعادة رفع الفيديو':'نشر الفيديو')}
       </button>
       <Button label={appText('حفظ المسودة')} disabled={busy} onPress={keepDraft}/>
     </div>}

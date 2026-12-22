@@ -49,4 +49,23 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4 deploy --config wrangler.mainnet.toml
+        shell: bash
+        run: |
+          set -euo pipefail
+          wrangler=(npx --yes wrangler@4.177.0)
+          secrets="$("${wrangler[@]}" secret list --config wrangler.mainnet.toml --format json)"
+          if jq -e 'any(.[]; .name == "PI_SHORTS_PROCESSOR_TOKEN")' <<< "$secrets" > /dev/null; then
+            "${wrangler[@]}" deploy --config wrangler.mainnet.toml
+          else
+            processor_token="$(openssl rand -hex 32)"
+            echo "::add-mask::$processor_token"
+            umask 077
+            secret_file="$(mktemp)"
+            trap 'rm -f "$secret_file"' EXIT
+            printf 'PI_SHORTS_PROCESSOR_TOKEN=%s\n' "$processor_token" > "$secret_file"
+            "${wrangler[@]}" deploy --config wrangler.mainnet.toml --secrets-file "$secret_file"
+            curl --silent --show-error --fail --retry 3 --max-time 30 \
+              --request POST --header "Authorization: Bearer $processor_token" \
+              https://clipi-mainnet.liddawiw.workers.dev/internal/pi-short-processing/health \
+              | jq -e '.storage and .encoder'
+          fi

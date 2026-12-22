@@ -2369,7 +2369,7 @@ export default function App(){
   }
   if(page==='reportShort')return <HelpCenter key={user.uid+'report'+initialShort} request={supportRequest} newId={()=>crypto.randomUUID()} initialKind={reportComment?'comment':'video'} reportedComment={reportComment} initialSubject={reportComment?initialShort:MEDIA_ENDPOINT+'/#short='+initialShort} onBack={()=>go('home')}/>;
   if(page==='uploadShort')return <ShortUpload viewer={{uid:user?.uid,name:name||user?.displayName||'مستخدم كليبي',avatar}} key={user?.uid} endpoint={MEDIA_ENDPOINT} request={mediaRequest} getToken={()=>auth().currentUser.getIdToken()}
-    onClose={()=>go('home')} onDone={id=>{setInitialShort(id);go('home');}}/>;
+    onClose={()=>go('home')} onDone={id=>{if(id){setInitialShort(id);go('home');}else go('myVideos');}}/>;
   const hostField=<View>
     {(page==='create'?roomType:discoveryFilter)==='video'&&page!=='previousRooms'&&
       <Text style={{color:theme.ink,fontWeight:'700'}}>{locale==='ar'?liveCameraRule.ar:liveCameraRule.en}</Text>}
