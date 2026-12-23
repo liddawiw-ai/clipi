@@ -1,3 +1,4 @@
+import {ui} from './interface-language.mjs';
 import {bendAt,CARS,cutAt,ghostAt,hillAt} from './moon-rally.mjs';
 
 function poly(ctx,color,...points){
@@ -150,8 +151,8 @@ export function drawRally(ctx,w,h,track,race,replay,input={},rivals=[]){
       if(row.w>30){
         ctx.save();ctx.font='600 '+Math.max(10,Math.min(14,row.w*.14))+'px system-ui';
         ctx.textAlign='center';ctx.fillStyle='#fff4d5';ctx.strokeStyle='#19162a';
-        ctx.lineWidth=3;ctx.strokeText(rival.name,row.x,row.y-row.w*.29-8);
-        ctx.fillText(rival.name,row.x,row.y-row.w*.29-8);ctx.restore();
+        ctx.lineWidth=3;ctx.strokeText(ui(rival.name),row.x,row.y-row.w*.29-8);
+        ctx.fillText(ui(rival.name),row.x,row.y-row.w*.29-8);ctx.restore();
       }
     }});
   }

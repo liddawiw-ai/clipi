@@ -1,3 +1,4 @@
+import {gameActions} from './interface-extra-copy.mjs';
 import {english,videoActions,roomActions} from './interface-copy.mjs';
 import {copyId,languageNames,sources} from './interface-keys.mjs';
 
@@ -18,6 +19,7 @@ function register(table){
 }
 register(videoActions);
 register(roomActions);
+register(gameActions);
 for(const [ar,en] of Object.entries(english))if(!aliases.has(en))aliases.set(en,ar);
 
 let locale='ar',endpoint='',cache=null,revision=0;

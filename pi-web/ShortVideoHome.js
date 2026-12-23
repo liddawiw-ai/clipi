@@ -1,3 +1,4 @@
+import {ui as localizeRaw} from './interface-language.mjs';
 import {queuePiVideo} from './PiShortUpload';
 import {MarketShortcut} from './Marketplace';
 import {cameraFilterPresets} from './camera-filter-presets.mjs';
@@ -25,7 +26,7 @@ import {RoomGiftSheet} from './RoomControls';
 
 import {FeedAction,FeedIcon,FeedSheet} from './FeedControls';
 const copy={title:'صندوق الهدايا',close:'إغلاق',balance:'الماس المشترى',wallet:'المحفظة',shop:'شراء الماس',send:'إرسال'};
-const gamesButtonLabel='🎮 العب';
+const gamesButtonLabel=()=> '🎮 '+appText('العب');
 
 function Button({label,onPress,children,disabled=false,selected}){
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled,selected}} disabled={disabled} onPress={onPress} style={s.button}>
@@ -379,7 +380,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     {fromProfile ? !viewMode && <Pressable accessibilityRole="button" accessibilityLabel={translate('رجوع')}
       onPress={profileFeed.onClose} style={s.back}><Text style={s.backIcon}>‹</Text></Pressable> : (
       <div className="clipi-feed-header" style={viewMode?{visibility:'hidden'}:undefined}>
-    {onOpenGames&&<button type="button" className="clipi-games-shortcut" onClick={onOpenGames}>{gamesButtonLabel}</button>}
+    {onOpenGames&&<button type="button" className="clipi-games-shortcut" onClick={onOpenGames}>{gamesButtonLabel()}</button>}
       {onOpenMarket&&<MarketShortcut overMedia onClick={()=>onOpenMarket(items[active]?.id)}/>}
       <button type="button" onClick={()=>onOpenLive(items[active]?.id)} className="clipi-feed-live">
         <FeedIcon name="live" size={21}/>{goLiveLabel}
@@ -631,7 +632,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     {tool==='filters'&&!posting&&<div className="clipi-video-options"><LookStrip value={look} onChange={setLook} disabled={busy||!!job.current}/></div>}
     {(tool==='files'||!draft)&&<div className="clipi-video-options">
       <ShortFilePicker label={draft?appText('اختيار فيديو آخر'):appText('اختيار فيديو من الجهاز')} disabled={busy||restoring} onFile={choose}/>
-      {draft?.file?.name==='clipi-photos.mp4'&&<PhotoPicker label="اختيار صور أخرى" disabled={busy} onPick={choosePhotos}/>}
+      {draft?.file?.name==='clipi-photos.mp4'&&<PhotoPicker label={localizeRaw("اختيار صور أخرى")} disabled={busy} onPick={choosePhotos}/>}
       <Button label={appText('رجوع للكاميرا')} disabled={busy||restoring} onPress={()=>{setNotice('');setTool(null);setStudio(true);}}/>
       {draft&&<Button label={appText('حذف المسودة')} disabled={busy} onPress={discard}/>}
     </div>}

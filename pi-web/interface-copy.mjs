@@ -1,7 +1,9 @@
+import {extraEnglish} from './interface-extra-copy.mjs';
 import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  ...extraEnglish,
   "ابحث في سوق كليبي": "Search Clipi Market",
   "ابحث عن منتج أو بائع": "Find a product or seller",
   "اكتشف سوق كليبي": "Explore Clipi Market",

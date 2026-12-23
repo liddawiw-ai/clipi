@@ -10,7 +10,7 @@ import {entranceCinema} from './entrance-cinema.mjs';
 import {entranceAsset,entranceScenes} from './entrance-scenes.mjs';
 import {unlockEffectsAudio} from './effect-audio.mjs';
 import {premiumRequest,purchasePremium} from './premium-payment';
-import {ui,uiError,interfaceLocale} from './interface-language.mjs';
+import {isRTL,ui,uiError,interfaceLocale} from './interface-language.mjs';
 import {cosmeticMedia,ManagedFrame,useManagedCosmetics} from './ManagedCosmetics';
 import {PreviewClip} from './OwnerAdminMedia';
 import {ownerEntranceGroup} from './owner-admin-catalog.mjs';
@@ -147,7 +147,7 @@ export default function ClipiStore({uid,name,avatar,other,request,initialTab='fr
  const equipped=selected&&Object.values(state?.appearance||{}).includes(selected.sku)&&
   !(selectedSlot==='frame'?activeCustom('frames'):selectedSlot==='entrance'&&
     activeCustom('entrances'));
- return <section className="clipi-shop" dir="rtl">
+ return <section className="clipi-shop" dir={isRTL()?'rtl':'ltr'}>
   <nav className="clipi-shop-tabs" aria-label={ui('متجر كليبي')}>
    {shopTabs.map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>{setTab(key);setNotice('')}}>{ui(label)}</button>)}
   </nav>

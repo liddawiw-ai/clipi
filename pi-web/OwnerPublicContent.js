@@ -1,3 +1,4 @@
+import {ui as localizeRaw} from './interface-language.mjs';
 import React,{useEffect,useState} from 'react';
 import {AppState,Image,Linking,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 
@@ -29,8 +30,8 @@ export function useOwnerPublicContent(request,uid){
 export function OwnerMaintenance({content,locale}){
   if(!content)return null;
   return <View accessibilityViewIsModal style={styles.maintenance}>
-    <Text accessibilityRole="header" style={styles.title}>{locale==='ar'?'كليبي تحت الصيانة':'Clipi maintenance'}</Text>
-    <Text style={styles.notice}>{locale==='ar'?content.messageAr||'سنعود قريبًا.':content.messageEn||'We will be back shortly.'}</Text>
+    <Text accessibilityRole="header" style={styles.title}>{localizeRaw('كليبي تحت الصيانة')}</Text>
+    <Text style={styles.notice}>{(locale==='ar'?content.messageAr:content.messageEn)||localizeRaw('سنعود قريبًا.')}</Text>
   </View>;
 }
 export function OwnerHomeContent({content,endpoint,locale}){
@@ -43,7 +44,7 @@ export function OwnerHomeContent({content,endpoint,locale}){
     {notice&&<View style={styles.noticeRow}>
       <View style={styles.copy}><Text style={styles.title}>{local(notice,'name')}</Text>
         <Text style={styles.notice}>{local(notice,'body')}</Text></View>
-      <Pressable accessibilityRole="button" accessibilityLabel={locale==='ar'?'إغلاق الإشعار':'Dismiss notice'}
+      <Pressable accessibilityRole="button" accessibilityLabel={localizeRaw('إغلاق الإشعار')}
         onPress={()=>setDismissed(state=>[...state,notice.id])}><Text style={styles.close}>×</Text></Pressable>
     </View>}
     {!!content.banners.length&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.slides}>

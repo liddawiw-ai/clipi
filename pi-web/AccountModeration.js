@@ -1,3 +1,4 @@
+import {ui as localizeRaw} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import {Alert} from './services';
@@ -95,10 +96,10 @@ export default function AccountModeration({target,request,newId,onPhotoRemoved})
       <TextInput value={number} keyboardType="number-pad" maxLength={15} style={styles.input}
         accessibilityLabel={'ID'} placeholder={'ID'} placeholderTextColor={theme.secondary}
         editable={!busy} onChangeText={value=>{setNumber(normalizeRoomNumber(value));setData(null);setReason('');setDiamonds('');setDeleteNumber('');setNotice('')}}/>
-      <Action label="البحث عن الحساب" disabled={busy||!/^[0-9]{1,15}$/.test(number)}
+      <Action label={localizeRaw("البحث عن الحساب")} disabled={busy||!/^[0-9]{1,15}$/.test(number)}
         onPress={()=>void run(()=>read({number}))}/>
     </>}
-    {target&&!person&&<Action label="تحديث حالة الحساب" disabled={busy} onPress={()=>void run(()=>read({uid}))}/>}
+    {target&&!person&&<Action label={localizeRaw("تحديث حالة الحساب")} disabled={busy} onPress={()=>void run(()=>read({uid}))}/>}
     {!!person&&<>
       <Text selectable style={styles.label}>{[person.name||target?.name,person.number].filter(Boolean).join(' · ')}</Text>
       <Text style={styles.label}>{ui(data.deleted?'حُذف حساب Pi':data.deletionPending?'الحذف بانتظار الإكمال':person.freezeId?'الحساب مجمّد':person.reportSuspended?'الحساب موقوف بقرار بلاغ':'الحساب نشط')}
@@ -111,7 +112,7 @@ export default function AccountModeration({target,request,newId,onPhotoRemoved})
         <TextInput value={diamonds} keyboardType="number-pad" maxLength={13} style={styles.input}
           accessibilityLabel={ui('كمية ألماس التفاعل')} placeholder={ui('كمية ألماس التفاعل')} editable={!busy}
           onChangeText={value=>setDiamonds(normalizeRoomNumber(value))}/>
-        <Action label="منح ألماس التفاعل" disabled={busy||!Number.isSafeInteger(Number(diamonds)*100)||Number(diamonds)<1}
+        <Action label={localizeRaw("منح ألماس التفاعل")} disabled={busy||!Number.isSafeInteger(Number(diamonds)*100)||Number(diamonds)<1}
           onPress={()=>ownerAction('piOwnerGrantDiamonds',{diamonds:Number(diamonds)},'تم منح ألماس التفاعل')}/>
       </>}
       {(data.canDeletePi||data.deletionPending)&&<>
@@ -120,17 +121,17 @@ export default function AccountModeration({target,request,newId,onPhotoRemoved})
         <TextInput value={deleteNumber} keyboardType="number-pad" maxLength={15} style={styles.input}
           accessibilityLabel={ui('اكتب ID الحساب لتأكيد الحذف')} placeholder={ui('اكتب ID الحساب لتأكيد الحذف')}
           editable={!busy} onChangeText={value=>setDeleteNumber(normalizeRoomNumber(value))}/>
-        <Action label={data.deletionPending?'استكمال حذف حساب Pi':'حذف حساب Pi'} disabled={busy||deleteNumber!==person.number||!reason.trim()}
+        <Action label={data.deletionPending?localizeRaw('استكمال حذف حساب Pi'):localizeRaw('حذف حساب Pi')} disabled={busy||deleteNumber!==person.number||!reason.trim()}
           onPress={()=>ownerAction('piOwnerDeleteAccount',{confirmNumber:deleteNumber,reason:reason.trim()},'حُذف حساب Pi')}/>
       </>}
-      {data.canRemoveProfilePhoto&&<Action label="إزالة صورة الحساب" disabled={busy} onPress={confirmPhotoRemoval}/>}
+      {data.canRemoveProfilePhoto&&<Action label={localizeRaw("إزالة صورة الحساب")} disabled={busy} onPress={confirmPhotoRemoval}/>}
       {data.canAct&&<>
         <View style={styles.periods}>{periods.map(([value,label])=>
           <Action key={label} label={label} disabled={busy} selected={hours===value} onPress={()=>setHours(value)}/>)}</View>
         <TextInput value={reason} maxLength={400} style={styles.input} editable={!busy} onChangeText={setReason}
           accessibilityLabel={ui('سبب الإجراء')} placeholder={ui('سبب الإجراء')} placeholderTextColor={theme.secondary}/>
-        <Action label="تجميد الحساب" disabled={busy||!reason.trim()} onPress={()=>confirm('accountFreeze')}/>
-        {!!person.freezeId&&<Action label="رفع التجميد" disabled={busy||!reason.trim()} onPress={()=>confirm('accountThaw')}/>}
+        <Action label={localizeRaw("تجميد الحساب")} disabled={busy||!reason.trim()} onPress={()=>confirm('accountFreeze')}/>
+        {!!person.freezeId&&<Action label={localizeRaw("رفع التجميد")} disabled={busy||!reason.trim()} onPress={()=>confirm('accountThaw')}/>}
       </>}
     </>}
     {!!notice&&<Text accessibilityLiveRegion="polite" style={styles.label}>{notice}</Text>}

@@ -1,3 +1,4 @@
+import {ui as localizeRaw} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {ui} from './interface-language.mjs';
 import {exportPhotoAlbum,photoSeconds} from './photo-slideshow';
@@ -73,7 +74,7 @@ export default function PhotoSlideshow({files,initialLook=naturalLook,onPick,onB
   }
   return <section className="clipi-photo-studio">
     <header><button type="button" disabled={busy} onClick={onBack}>{ui('رجوع')}</button><strong>{ui('معاينة الصور')}</strong>
-      <PhotoPicker label="اختيار صور أخرى" disabled={busy} onPick={onPick}/></header>
+      <PhotoPicker label={localizeRaw("اختيار صور أخرى")} disabled={busy} onPick={onPick}/></header>
     {current&&<><div className="clipi-photo-frame" ref={frame}><img ref={image} src={current.url} alt={current.name}/>
       {filters&&<LookPreview key={current.url} source={image} value={current.look} onHairScaleChange={!busy?hairScale=>{
         setPlaying(false);

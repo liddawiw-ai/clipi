@@ -1,3 +1,4 @@
+import {ui as localizeRaw} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {Alert} from './services';
@@ -32,7 +33,7 @@ function BadgeStrip({items,onRemove}){
   return <View style={s.badgeStrip}>{items.map(id=>{
     const [label,icon]=badges[id];
     return <View key={id} style={s.badge}><Text style={s.icon}>{icon}</Text><Note>{t(label)}</Note>
-      {!!onRemove&&<Action label="إزالة من العرض" press={()=>onRemove(id)}/>}
+      {!!onRemove&&<Action label={localizeRaw("إزالة من العرض")} press={()=>onRemove(id)}/>}
     </View>;
   })}</View>;
 }
@@ -53,7 +54,7 @@ function BadgePanel({data,save,busy}){
       const [label,icon]=badges[badge.id];
       return <View key={badge.id} style={[s.badge,!badge.earned&&s.locked]}>
         <Text style={s.icon}>{icon}</Text><Note>{t(label)}</Note>
-        {badge.earned?<Action label={featured.includes(badge.id)?'إزالة من العرض':'عرض في الملف'} press={()=>toggle(badge.id)} disabled={busy}/>:
+        {badge.earned?<Action label={featured.includes(badge.id)?localizeRaw('إزالة من العرض'):localizeRaw('عرض في الملف')} press={()=>toggle(badge.id)} disabled={busy}/>:
           <Note>{t('غير مكتسبة')}</Note>}
       </View>;
     })}</View>
@@ -65,18 +66,18 @@ function FamilyPanel({data,change,busy,rooms,enterRoom,refresh}){
   const family=data.family;
   const memberLimit=data.memberLimit??50;
   if(!family)return <>
-    <Field label="اسم العائلة الجديدة" value={name} change={setName} maxLength={45}/>
-    <Action label="إنشاء عائلة" disabled={busy||name.trim().length<2}
+    <Field label={localizeRaw("اسم العائلة الجديدة")} value={name} change={setName} maxLength={45}/>
+    <Action label={localizeRaw("إنشاء عائلة")} disabled={busy||name.trim().length<2}
       press={()=>{nonce.current??=crypto.randomUUID();void change('familyCreate',{name,nonce:nonce.current});}}/>
     <Heading>{t('العائلات المتاحة')}</Heading>
-    <Action label="تحديث العائلات والطلبات" disabled={busy} press={refresh}/>
+    <Action label={localizeRaw("تحديث العائلات والطلبات")} disabled={busy} press={refresh}/>
     {!data.families.length&&<Note>{t('لا توجد عائلات متاحة حاليًا')}</Note>}
     {data.families.map(item=><View style={s.card} key={item.id}>
       <Heading>{item.name}</Heading><Note>{item.memberCount} / {memberLimit} · {t('الأعضاء')}</Note>
       {item.requestStatus==='pending'?<Note>{t('بانتظار القبول')}</Note>:
         item.requestStatus==='rejected'?<Note>{t('تم رفض طلب الانضمام')}</Note>:
         item.memberCount>=memberLimit?<Note>{t('العائلة ممتلئة')}</Note>:
-        <Action label="طلب الانضمام" disabled={busy} press={()=>change('familyJoin',{id:item.id})}/>}
+        <Action label={localizeRaw("طلب الانضمام")} disabled={busy} press={()=>change('familyJoin',{id:item.id})}/>}
     </View>)}
   </>;
   const familyRooms=rooms.filter(room=>family.members.includes(room.ownerUid)&&(room.type==='video'?'video':'audio')===kind);
@@ -84,14 +85,14 @@ function FamilyPanel({data,change,busy,rooms,enterRoom,refresh}){
     <View style={s.card}><Heading>{family.name}</Heading><Note>{family.memberCount} / {memberLimit} · {t('الأعضاء')}</Note></View>
     {family.canEdit&&<View style={s.card}>
       <Heading>{t('طلبات الانضمام للعائلة')}</Heading>
-      <Action label="تحديث العائلات والطلبات" disabled={busy} press={refresh}/>
+      <Action label={localizeRaw("تحديث العائلات والطلبات")} disabled={busy} press={refresh}/>
       {!family.requests?.length&&<Note>{t('لا توجد طلبات انضمام قيد الانتظار')}</Note>}
       {family.requests?.map(item=><View key={item.id} style={s.request}>
         <Note>{[item.name||t('مستخدم كليبي'),item.number].filter(Boolean).join(' · ')}</Note>
         <View style={s.requestActions}>
-          <Action label="قبول الطلب" disabled={busy||family.memberCount>=memberLimit}
+          <Action label={localizeRaw("قبول الطلب")} disabled={busy||family.memberCount>=memberLimit}
             press={()=>change('familyDecision',{id:item.id,decision:'accepted'})}/>
-          <Action label="رفض الطلب" disabled={busy}
+          <Action label={localizeRaw("رفض الطلب")} disabled={busy}
             press={()=>change('familyDecision',{id:item.id,decision:'rejected'})}/>
         </View>
       </View>)}
@@ -100,8 +101,8 @@ function FamilyPanel({data,change,busy,rooms,enterRoom,refresh}){
     <View style={s.card}><Heading>{t('إعلان العائلة')}</Heading>
       <Note>{family.notice||t('لا يوجد إعلان حاليًا')}</Note>
       {family.canEdit&&<>
-        <Field label="إعلان العائلة" value={notice??family.notice} change={setNotice}/>
-        <Action label="حفظ الإعلان" disabled={busy||notice===null} press={()=>change('familyNotice',{notice})}/>
+        <Field label={localizeRaw("إعلان العائلة")} value={notice??family.notice} change={setNotice}/>
+        <Action label={localizeRaw("حفظ الإعلان")} disabled={busy||notice===null} press={()=>change('familyNotice',{notice})}/>
       </>}
     </View>
     <Note>{t('سجّلوا حضور اليوم')} · {family.checkedIn} / {family.memberCount}</Note>
@@ -109,7 +110,7 @@ function FamilyPanel({data,change,busy,rooms,enterRoom,refresh}){
     <ProfileTabs tabs={[[ 'audio','صوتي'],['video','البث الحي']]} value={kind} onChange={setKind}/>
     {!familyRooms.length&&<Note>{t('لا توجد غرف مفتوحة حاليًا')}</Note>}
     {!!familyRooms.length&&<HubRows items={familyRooms.map(room=>({label:room.name||t('الغرفة'),onPress:()=>enterRoom(room)}))}/>}
-    {!family.canEdit&&<Action label="مغادرة العائلة" disabled={busy} press={()=>change('familyLeave')}/>}
+    {!family.canEdit&&<Action label={localizeRaw("مغادرة العائلة")} disabled={busy} press={()=>change('familyLeave')}/>}
   </>;
 }
 function ProfileDetails({data,save,busy,edit,isOwn,openFamily,openBadges,openInventory,onMoments}){
@@ -121,10 +122,10 @@ function ProfileDetails({data,save,busy,edit,isOwn,openFamily,openBadges,openInv
     {tab==='about'?<View style={s.card}>
       <Heading>{t('نبذة شخصية')}</Heading><Note>{data.bio||t('لا توجد نبذة بعد')}</Note>
       {isOwn&&<>
-        <Field label="نبذة شخصية" value={bio??data.bio} change={setBio}/>
-        <Action label="حفظ النبذة" disabled={busy||bio===null} press={()=>save('bio',{bio})}/>
-        <Action label="تعديل الملف الشخصي" press={edit}/>
-        <Action label="عائلتي" press={openFamily}/>
+        <Field label={localizeRaw("نبذة شخصية")} value={bio??data.bio} change={setBio}/>
+        <Action label={localizeRaw("حفظ النبذة")} disabled={busy||bio===null} press={()=>save('bio',{bio})}/>
+        <Action label={localizeRaw("تعديل الملف الشخصي")} press={edit}/>
+        <Action label={localizeRaw("عائلتي")} press={openFamily}/>
       </>}
     </View>:<View style={s.card}>
       <Heading>{t('الشارات المعروضة')}</Heading><BadgeStrip items={featured}/>
@@ -134,7 +135,7 @@ function ProfileDetails({data,save,busy,edit,isOwn,openFamily,openBadges,openInv
       {!!data.games.length&&<><Heading>{t('إحصاءات الألعاب')}</Heading>{data.games.map(game=><Note key={game.kind}>
         {t(({ludo:'لودو',pool:'البلياردو',jackaroo:'جاكارو'})[game.kind]??game.kind)} · {game.wins} / {game.played} · {(game.wins/game.played).toLocaleString(interfaceLocale(),{style:'percent',maximumFractionDigits:1})}
       </Note>)}</>}
-      {isOwn&&<><Action label="شاراتي" press={openBadges}/><Action label="مقتنياتي" press={openInventory}/></>}
+      {isOwn&&<><Action label={localizeRaw("شاراتي")} press={openBadges}/><Action label={localizeRaw("مقتنياتي")} press={openInventory}/></>}
     </View>}
   </>;
 }
@@ -165,13 +166,13 @@ export default function ProfileCommunity({page,request,uid,owner,isOwn=true,room
   if(page==='profileShowcase')return Array.isArray(data?.featured)&&data.featured.length
     ? <BadgeStrip items={data.featured.filter(id=>badges[id])}/> : null;
   return <View style={s.body}>
-    {!!error&&<><Note>{error}</Note><Action label="إعادة المحاولة" press={()=>refresh(value=>value+1)}/></>}
+    {!!error&&<><Note>{error}</Note><Action label={localizeRaw("إعادة المحاولة")} press={()=>refresh(value=>value+1)}/></>}
     {!data&&!error&&<Note>{t('جارٍ التحميل…')}</Note>}
     {data&&page==='profileBadges'&&<BadgePanel data={data} busy={busy} save={values=>change('badges',values)}/>}
     {data&&page==='profileDaily'&&<View style={s.card}>
       <Heading>{t('تسجيل الحضور اليومي')}</Heading>
       <Note>{data.day} · {t('الأيام المسجّلة')} {data.total}</Note>
-      <Action label={data.claimed?'تم تسجيل اليوم':'سجّل حضور اليوم'} disabled={busy||data.claimed} press={()=>change('checkin')}/>
+      <Action label={data.claimed?localizeRaw('تم تسجيل اليوم'):localizeRaw('سجّل حضور اليوم')} disabled={busy||data.claimed} press={()=>change('checkin')}/>
     </View>}
     {data&&page==='profileGifts'&&<View style={s.card}><Heading>{t('ألماس الهدايا المستلم')}</Heading>
       <Text style={s.icon}>{data.gifts.toLocaleString(interfaceLocale())} ◆</Text><BadgeStrip items={data.badges.filter(item=>item.group==='gift'&&item.earned).map(item=>item.id)}/>

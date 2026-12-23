@@ -1,3 +1,4 @@
+import {ui as localizeRaw} from './interface-language.mjs';
 import React,{useEffect} from 'react';
 import {createPortal} from 'react-dom';
 
@@ -42,7 +43,7 @@ export function PreviewClip({video,image,audio,loop,seconds,full,onDone}){
   const content=<>{video?<video src={video} muted={loop||Boolean(audio)} loop={loop} autoPlay playsInline style={style}
     onEnded={loop?undefined:onDone}/>:image&&<img src={image} alt="" style={style}/>}
     {audio&&<audio src={audio} autoPlay/>}</>;
-  return full?createPortal(<div role="dialog" aria-modal="true" aria-label="معاينة الدخولية" style={{position:'fixed',inset:0,zIndex:10000,background:'#050b17'}}>
-    {content}<button type="button" onClick={onDone} style={{position:'absolute',top:16,right:16}}>إغلاق</button>
+  return full?createPortal(<div role="dialog" aria-modal="true" aria-label={localizeRaw("معاينة الدخولية")} style={{position:'fixed',inset:0,zIndex:10000,background:'#050b17'}}>
+    {content}<button type="button" onClick={onDone} style={{position:'absolute',top:16,right:16}}>{localizeRaw("إغلاق")}</button>
   </div>,document.body):content;
 }

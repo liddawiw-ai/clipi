@@ -1,0 +1,43 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {configureInterface,setInterfaceLanguage,ui,interfaceRevision} from '../interface-language.mjs';
+import {copyId,languageNames,sources} from '../interface-keys.mjs';
+import {extraEnglish,gameActions} from '../interface-extra-copy.mjs';
+test('all 30 supported locales immediately translate the four main game buttons',()=>{
+  assert.equal(Object.keys(languageNames).length,30);
+  for(const lang of Object.keys(languageNames)){
+    setInterfaceLanguage(lang);
+    for(const [i,key] of ['العب','العب عالميًا','العب مع صديق','العب مرة أخرى'].entries()){
+      assert.equal(ui(key),gameActions[lang]['action'+i],lang+' '+key);
+    }
+  }
+});
+test('new app labels switch to English and back, and are whitelisted for remote translation',()=>{
+  setInterfaceLanguage('en');
+  for(const key of Object.keys(extraEnglish)){
+    assert.ok(sources.has(copyId(key)),key);
+    assert.ok(ui(key)!==key,key);
+  }
+  assert.equal(ui('حارس سماء كليبي'),'Clipi Sky Guardian');
+  assert.equal(ui('رالي وادي القمر'),'Moon Valley Rally');
+  assert.equal(ui('لوحة تحكم المالك'),'Owner dashboard');
+  assert.equal(ui('العب'),'Play');
+  assert.equal(ui('هذه رسالة كتبها أحد المستخدمين'), 'هذه رسالة كتبها أحد المستخدمين');
+  setInterfaceLanguage('ar');assert.equal(ui('رالي وادي القمر'),'رالي وادي القمر');
+});
+test('missing non-English pack is requested and changes the visible label when returned',async()=>{
+  const original=global.fetch;
+  const key='رالي وادي القمر',id=copyId(key);
+  global.fetch=async url=>{
+    assert.match(url,new RegExp('/interface-copy/fr/'+id));
+    return {ok:true,json:async()=>({[id]:'Rallye de la vallée lunaire'})};
+  };
+  try{
+    configureInterface('https://local-fixture.test','fr',{read:()=>null,write:()=>{}});
+    const initial=interfaceRevision();
+    assert.equal(ui(key),'Moon Valley Rally');
+    await new Promise(r=>setTimeout(r,30));
+    assert.ok(interfaceRevision()>initial);
+    assert.equal(ui(key),'Rallye de la vallée lunaire');
+  }finally{global.fetch=original;setInterfaceLanguage('en');}
+});

@@ -1,3 +1,4 @@
+import {ui,isRTL} from './interface-language.mjs';
 import React from 'react';
 
 const accountSetup='https://developers.minepi.com/docs/build-first-app/Register';
@@ -28,9 +29,8 @@ const copy={
 };
 
 export default function PiAccountGuide({locale,inPiBrowser}){
-  const arabic=locale==='ar';
-  const text=arabic?copy.ar:copy.en;
-  return <details lang={arabic?'ar':'en'} dir={arabic?'rtl':'ltr'} style={styles.guide}>
+  const text=Object.fromEntries(Object.entries(copy.ar).map(([key,value])=>[key,ui(value)]));
+  return <details lang={locale} dir={isRTL()?'rtl':'ltr'} style={styles.guide}>
     <summary style={styles.summary}>{text.title}</summary>
     <ol style={styles.steps}>
       <li>{text.register} <a style={styles.link} href={accountSetup} target="_blank" rel="noopener noreferrer">{text.registerLink}</a></li>

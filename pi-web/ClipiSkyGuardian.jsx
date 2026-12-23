@@ -1,3 +1,4 @@
+import {ui as localizeRaw,isRTL,interfaceLocale} from './interface-language.mjs';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import './clipi-sky-guardian.css';
 import {canClearStage,castleMissLimit,nextCombo,shotPattern,stageProgress,stageRules,upgradeLevel,waveCount} from './sky-guardian-rules.mjs';
@@ -132,7 +133,7 @@ function drawPlayer(ctx,state,name,time){
   ctx.beginPath();ctx.moveTo(20,1);ctx.quadraticCurveTo(27,-4,25,-9);ctx.stroke();
   ctx.fillStyle='#ffe397';ctx.beginPath();ctx.arc(26,-9,3,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='#fff0bb';ctx.font='11px system-ui';ctx.textAlign='center';ctx.textBaseline='top';
-  ctx.fillText((name||'ضيف').slice(0,20),0,35);ctx.restore();
+  ctx.fillText((name||localizeRaw('ضيف')).slice(0,20),0,35);ctx.restore();
 }
 
 function drawEnemy(ctx,enemy,time){
@@ -413,60 +414,60 @@ export default function ClipiSkyGuardian({userName,onExit}){
   const bossPercent=hud.boss?clamp(hud.boss.hp/hud.boss.max*100,0,100):100;
   const waveTime=`${Math.floor(hud.secondsLeft/60)}:${String(hud.secondsLeft%60).padStart(2,'0')}`;
 
-  return <main className="clipi-sky-game" dir="rtl">
-    <canvas ref={canvasRef} className="clipi-sky-canvas" aria-label="ساحة لعبة حارس سماء كليبي"
+  return <main className="clipi-sky-game" dir={isRTL()?'rtl':'ltr'}>
+    <canvas ref={canvasRef} className="clipi-sky-canvas" aria-label={localizeRaw("ساحة لعبة حارس سماء كليبي")}
       onPointerMove={event=>{
         if(phase!=='playing'||event.buttons===0)return;
         const box=event.currentTarget.getBoundingClientRect();
         stateRef.current.player.targetX=clamp(event.clientX-box.left,24,box.width-24);
       }}/>
     <header className="clipi-sky-hud">
-      <button className="clipi-sky-icon" type="button" onClick={()=>{controls.current={left:false,right:false};setPhase('paused');void audioRef.current?.context.suspend()}} aria-label="إيقاف مؤقت" disabled={phase!=='playing'}>Ⅱ</button>
-      <div className="clipi-sky-score"><span>المرحلة {hud.stage}</span><strong>{hud.score.toLocaleString('ar')}</strong><span>النقاط</span></div>
-      <div className="clipi-sky-hearts" aria-label={`القلوب ${hud.hearts}`}>{'♥'.repeat(hud.hearts)}<span>{'♡'.repeat(Math.max(0,3-hud.hearts))}</span></div>
-      <button className="clipi-sky-icon" type="button" onClick={()=>setMuted(value=>!value)} aria-label={muted?'تشغيل الصوت':'كتم الصوت'}>{muted?'◌':'♫'}</button>
-      <button className="clipi-sky-exit" type="button" onClick={()=>{setPhase('paused');void audioRef.current?.context.suspend();onExit()}}>خروج</button>
+      <button className="clipi-sky-icon" type="button" onClick={()=>{controls.current={left:false,right:false};setPhase('paused');void audioRef.current?.context.suspend()}} aria-label={localizeRaw("إيقاف مؤقت")} disabled={phase!=='playing'}>Ⅱ</button>
+      <div className="clipi-sky-score"><span>{localizeRaw("المرحلة ")}{hud.stage}</span><strong>{hud.score.toLocaleString(interfaceLocale())}</strong><span>{localizeRaw("النقاط")}</span></div>
+      <div className="clipi-sky-hearts" aria-label={localizeRaw('القلوب')+' '+hud.hearts}>{'♥'.repeat(hud.hearts)}<span>{'♡'.repeat(Math.max(0,3-hud.hearts))}</span></div>
+      <button className="clipi-sky-icon" type="button" onClick={()=>setMuted(value=>!value)} aria-label={muted?localizeRaw('تشغيل الصوت'):localizeRaw('كتم الصوت')}>{muted?'◌':'♫'}</button>
+      <button className="clipi-sky-exit" type="button" onClick={()=>{setPhase('paused');void audioRef.current?.context.suspend();onExit()}}>{localizeRaw("خروج")}</button>
     </header>
     <div className="clipi-sky-stats">
-      <span>موجة <bdi>{hud.wave}/{waveCount}</bdi></span>
-      {hud.secondsLeft>0||!hud.boss?<bdi aria-label="الوقت المتبقي">{waveTime}</bdi>:<span>اهزم التنين</span>}
-      <span>الإطلاق <bdi>{hud.weapon}/4</bdi></span>
+      <span>{localizeRaw("موجة ")}<bdi>{hud.wave}/{waveCount}</bdi></span>
+      {hud.secondsLeft>0||!hud.boss?<bdi aria-label={localizeRaw("الوقت المتبقي")}>{waveTime}</bdi>:<span>{localizeRaw("اهزم التنين")}</span>}
+      <span>{localizeRaw("الإطلاق ")}<bdi>{hud.weapon}/4</bdi></span>
       {hud.combo>1&&<b><bdi>×{hud.combo}</bdi></b>}
     </div>
-    {hud.boss&&<div className="clipi-sky-boss-health" aria-label={`صحة الزعيم ${Math.ceil(hud.boss.hp)} من ${hud.boss.max}`}>
-      <span>تنين التشويش</span><div><i style={{width:`${bossPercent}%`}}/></div>
+    {hud.boss&&<div className="clipi-sky-boss-health" aria-label={localizeRaw('صحة الزعيم')+' '+Math.ceil(hud.boss.hp)+' / '+hud.boss.max}>
+      <span>{localizeRaw("تنين التشويش")}</span><div><i style={{width:`${bossPercent}%`}}/></div>
     </div>}
-    <div className="clipi-sky-controls" aria-label="أزرار الحركة">
-      <button type="button" aria-label="التحرك يساراً" onPointerDown={moveStart('left')} onPointerUp={moveEnd('left')} onPointerLeave={moveEnd('left')} onPointerCancel={moveEnd('left')}>‹</button>
-      <p>اسحب للتحرك · الإطلاق تلقائي</p>
-      <button type="button" aria-label="التحرك يميناً" onPointerDown={moveStart('right')} onPointerUp={moveEnd('right')} onPointerLeave={moveEnd('right')} onPointerCancel={moveEnd('right')}>›</button>
+    <div className="clipi-sky-controls" aria-label={localizeRaw("أزرار الحركة")}>
+      <button type="button" aria-label={localizeRaw("التحرك يساراً")} onPointerDown={moveStart('left')} onPointerUp={moveEnd('left')} onPointerLeave={moveEnd('left')} onPointerCancel={moveEnd('left')}>‹</button>
+      <p>{localizeRaw("اسحب للتحرك · الإطلاق تلقائي")}</p>
+      <button type="button" aria-label={localizeRaw("التحرك يميناً")} onPointerDown={moveStart('right')} onPointerUp={moveEnd('right')} onPointerLeave={moveEnd('right')} onPointerCancel={moveEnd('right')}>›</button>
     </div>
-    {landscape&&<div className="clipi-sky-rotate">لأفضل تجربة، أدر الهاتف للوضع العمودي</div>}
+    {landscape&&<div className="clipi-sky-rotate">{localizeRaw("لأفضل تجربة، أدر الهاتف للوضع العمودي")}</div>}
     {phase!=='playing'&&<div className="clipi-sky-overlay">
       {phase==='menu'&&<section className="clipi-sky-dialog">
-        <p className="clipi-sky-kicker">CLIPI ORIGINAL</p><h1>حارس سماء كليبي</h1>
-        <p>دافع عن قصر كليبي خلال ثلاث موجات في كل مرحلة. التقط الإمدادات، وواجه التنين في كل مرحلة ثالثة.</p>
-        <p>تخسر قلباً عند الاصطدام أو إذا عبر ثلاثة أعداء دفاعات القصر.</p>
-        <p className="clipi-sky-best">أفضل نتيجة محلية: {best.toLocaleString('ar')}</p>
-        <button type="button" className="clipi-sky-primary" onClick={start}>ابدأ المغامرة</button>
-        <button type="button" className="clipi-sky-secondary" onClick={onExit}>العودة إلى قسم الألعاب</button>
+        <p className="clipi-sky-kicker">CLIPI ORIGINAL</p><h1>{localizeRaw("حارس سماء كليبي")}</h1>
+        <p>{localizeRaw("دافع عن قصر كليبي خلال ثلاث موجات في كل مرحلة. التقط الإمدادات، وواجه التنين في كل مرحلة ثالثة.")}</p>
+        <p>{localizeRaw("تخسر قلباً عند الاصطدام أو إذا عبر ثلاثة أعداء دفاعات القصر.")}</p>
+        <p className="clipi-sky-best">{localizeRaw("أفضل نتيجة محلية: ")}{best.toLocaleString(interfaceLocale())}</p>
+        <button type="button" className="clipi-sky-primary" onClick={start}>{localizeRaw("ابدأ المغامرة")}</button>
+        <button type="button" className="clipi-sky-secondary" onClick={onExit}>{localizeRaw("العودة إلى قسم الألعاب")}</button>
       </section>}
       {phase==='paused'&&<section className="clipi-sky-dialog">
-        <p className="clipi-sky-kicker">استراحة قصيرة</p><h1>اللعبة متوقفة</h1>
-        <button type="button" className="clipi-sky-primary" onClick={togglePause}>استئناف اللعب</button>
-        <button type="button" className="clipi-sky-secondary" onClick={onExit}>الخروج إلى قسم الألعاب</button>
+        <p className="clipi-sky-kicker">{localizeRaw("استراحة قصيرة")}</p><h1>{localizeRaw("اللعبة متوقفة")}</h1>
+        <button type="button" className="clipi-sky-primary" onClick={togglePause}>{localizeRaw("استئناف اللعب")}</button>
+        <button type="button" className="clipi-sky-secondary" onClick={onExit}>{localizeRaw("الخروج إلى قسم الألعاب")}</button>
       </section>}
       {phase==='stage-clear'&&<section className="clipi-sky-dialog">
-        <p className="clipi-sky-kicker">✨ ✦ ✨</p><h1>أحسنت!</h1>
-        <p>أكملت المرحلة {hud.stage} بنجاح.</p><p className="clipi-sky-best">مجموع النقاط: {hud.score.toLocaleString('ar')}</p>
-        <button type="button" className="clipi-sky-primary" onClick={continueStage}>المرحلة التالية</button>
+        <p className="clipi-sky-kicker">✨ ✦ ✨</p><h1>{localizeRaw("أحسنت!")}</h1>
+        <p>{localizeRaw("أكملت المرحلة ")}{hud.stage}{localizeRaw(" بنجاح.")}</p><p className="clipi-sky-best">{localizeRaw("مجموع النقاط: ")}{hud.score.toLocaleString(interfaceLocale())}</p>
+        <button type="button" className="clipi-sky-primary" onClick={continueStage}>{localizeRaw("المرحلة التالية")}</button>
       </section>}
       {phase==='gameover'&&<section className="clipi-sky-dialog">
-        <p className="clipi-sky-kicker">ستبقى الحكاية</p><h1>انتهت اللعبة</h1>
-        <p>وصلت إلى المرحلة {hud.stage}.</p><p className="clipi-sky-best">مجموع النقاط: {hud.score.toLocaleString('ar')}</p>
-        <p className="clipi-sky-best">أفضل نتيجة محلية: {best.toLocaleString('ar')}</p>
-        <button type="button" className="clipi-sky-primary" onClick={start}>العب مرة أخرى</button>
-        <button type="button" className="clipi-sky-secondary" onClick={onExit}>العودة إلى قسم الألعاب</button>
+        <p className="clipi-sky-kicker">{localizeRaw("ستبقى الحكاية")}</p><h1>{localizeRaw("انتهت اللعبة")}</h1>
+        <p>{localizeRaw("وصلت إلى المرحلة ")}{hud.stage}.</p><p className="clipi-sky-best">{localizeRaw("مجموع النقاط: ")}{hud.score.toLocaleString(interfaceLocale())}</p>
+        <p className="clipi-sky-best">{localizeRaw("أفضل نتيجة محلية: ")}{best.toLocaleString(interfaceLocale())}</p>
+        <button type="button" className="clipi-sky-primary" onClick={start}>{localizeRaw("العب مرة أخرى")}</button>
+        <button type="button" className="clipi-sky-secondary" onClick={onExit}>{localizeRaw("العودة إلى قسم الألعاب")}</button>
       </section>}
     </div>}
   </main>;

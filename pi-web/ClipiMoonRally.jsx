@@ -1,3 +1,4 @@
+import {ui as localizeRaw,isRTL} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {advanceRace,advanceRivals,CARS,formatTime,gapToReplay,medalFor,newRace,newRivals,packReplay,rallyRank,STEP,TRACKS,unpackReplay} from './moon-rally.mjs';
 import {drawRally} from './moon-rally-scene.mjs';
@@ -201,8 +202,8 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
     }
   }
   const shareFields=<>
-    {feedback&&<p className="rally-feedback" role="status">{feedback}</p>}
-    {sharedLink&&<label className="rally-label">رابط التحدّي
+    {feedback&&<p className="rally-feedback" role="status">{localizeRaw(feedback)}</p>}
+    {sharedLink&&<label className="rally-label">{localizeRaw("رابط التحدّي")}
       <input dir="ltr" readOnly ref={feedbackBox} value={sharedLink} onFocus={event=>event.target.select()}/>
     </label>}
   </>;
@@ -217,124 +218,124 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
     onPointerCancel:event=>inputs.current.delete(event.pointerId),
   });
 
-  if(screen==='garage')return <main className="moon-rally rally-garage" dir="rtl">
+  if(screen==='garage')return <main className="moon-rally rally-garage" dir={isRTL()?'rtl':'ltr'}>
     <div className="rally-menu">
       <header className="rally-hero">
-        <button type="button" className="rally-subtle" onClick={onExit}>‹ قسم الألعاب</button>
+        <button type="button" className="rally-subtle" onClick={onExit}>{localizeRaw("‹ قسم الألعاب")}</button>
         <div className="rally-hero-copy">
-          <p>سباق سيارات · تحدّي الأصدقاء</p>
-          <h1>رالي وادي القمر</h1>
-          <span>تجاوز المنافسين أو سجّل أفضل وقت وتحدّى أصحابك.</span>
+          <p>{localizeRaw("سباق سيارات · تحدّي الأصدقاء")}</p>
+          <h1>{localizeRaw("رالي وادي القمر")}</h1>
+          <span>{localizeRaw("تجاوز المنافسين أو سجّل أفضل وقت وتحدّى أصحابك.")}</span>
         </div>
       </header>
       <div className="rally-menu-body">
-        <section className="rally-mode" aria-label="طريقة اللعب">
-          <button type="button" aria-pressed={mode==='race'} onClick={()=>setMode('race')}><strong>سباق 4 سيارات</strong><span>نافس 3 سيارات داخل اللعبة</span></button>
-          <button type="button" aria-pressed={mode==='time'} onClick={()=>setMode('time')}><strong>ضد الساعة</strong><span>اكسر رقمك أو تسجيل صاحبك</span></button>
+        <section className="rally-mode" aria-label={localizeRaw("طريقة اللعب")}>
+          <button type="button" aria-pressed={mode==='race'} onClick={()=>setMode('race')}><strong>{localizeRaw("سباق 4 سيارات")}</strong><span>{localizeRaw("نافس 3 سيارات داخل اللعبة")}</span></button>
+          <button type="button" aria-pressed={mode==='time'} onClick={()=>setMode('time')}><strong>{localizeRaw("ضد الساعة")}</strong><span>{localizeRaw("اكسر رقمك أو تسجيل صاحبك")}</span></button>
         </section>
-        <section className="rally-track-list" aria-label="الحلبات">
+        <section className="rally-track-list" aria-label={localizeRaw("الحلبات")}>
           {TRACKS.map((item,i)=><button type="button" className="rally-track" key={item.en} aria-pressed={i===trackId}
             style={{'--rally-track-color':item.sky[1]}} onClick={()=>selectTrack(i)}>
-            <strong>{item.name}</strong><span>{item.terrain}</span>
-            <span className="rally-record">{records[i]?<bdi>{formatTime(records[i].time)}</bdi>:'سجّل وقتك الأول'}</span>
+            <strong>{localizeRaw(item.name)}</strong><span>{localizeRaw(item.terrain)}</span>
+            <span className="rally-record">{records[i]?<bdi>{formatTime(records[i].time)}</bdi>:localizeRaw('سجّل وقتك الأول')}</span>
           </button>)}
         </section>
-        <div className="rally-targets" aria-label="الأوقات المستهدفة">
-          {track.medals.map((time,i)=><span key={time}>{['ذهبية','فضية','برونزية'][i]} <bdi>{formatTime(time).slice(0,-4)}</bdi></span>)}
+        <div className="rally-targets" aria-label={localizeRaw("الأوقات المستهدفة")}>
+          {track.medals.map((time,i)=><span key={time}>{[localizeRaw('ذهبية'),localizeRaw('فضية'),localizeRaw('برونزية')][i]} <bdi>{formatTime(time).slice(0,-4)}</bdi></span>)}
         </div>
         <section className="rally-car-list" aria-labelledby="rally-garage-title">
-          <h2 id="rally-garage-title">اختَر سيارتك</h2>
+          <h2 id="rally-garage-title">{localizeRaw("اختَر سيارتك")}</h2>
           <div className="rally-track-list">
-            {CARS.map((car,i)=><button type="button" className="rally-track" key={car.name} aria-pressed={i===carId}
+            {CARS.map((car,i)=><button type="button" className="rally-track" key={localizeRaw(car.name)} aria-pressed={i===carId}
               style={{'--rally-track-color':car.highlight}} onClick={()=>selectCar(i)}>
-              <strong>{car.name}</strong><span>{car.description}</span>
+              <strong>{localizeRaw(car.name)}</strong><span>{localizeRaw(car.description)}</span>
             </button>)}
           </div>
         </section>
-        {mode==='time'&&(friend?.trackId===trackId?<div className="rally-option"><span>تحدّي صديق · {CARS[friend.carId].name} · <bdi>{formatTime(friend.time)}</bdi></span>
-          <button type="button" className="rally-subtle" onClick={()=>{setFriend(null);setFeedback('');}}>إزالة التحدّي</button></div>:
-          best&&<label className="rally-option"><input type="checkbox" checked={useGhost} onChange={event=>setUseGhost(event.target.checked)}/> سابق تسجيل أفضل جولاتي</label>)}
+        {mode==='time'&&(friend?.trackId===trackId?<div className="rally-option"><span>{localizeRaw("تحدّي صديق · ")}{localizeRaw(CARS[friend.carId].name)} · <bdi>{formatTime(friend.time)}</bdi></span>
+          <button type="button" className="rally-subtle" onClick={()=>{setFriend(null);setFeedback('');}}>{localizeRaw("إزالة التحدّي")}</button></div>:
+          best&&<label className="rally-option"><input type="checkbox" checked={useGhost} onChange={event=>setUseGhost(event.target.checked)}/>{localizeRaw(" سابق تسجيل أفضل جولاتي")}</label>)}
         <div className="rally-actions">
-          <button type="button" className="rally-primary" onClick={start}>{mode==='race'?'ابدأ سباق السيارات':friend?.trackId===trackId?'ابدأ التحدّي':'ابدأ السباق'}</button>
-          <button type="button" className="rally-subtle" onClick={()=>setDetails(v=>!v)} aria-expanded={details}>استيراد تحدّي</button>
-          {best&&<button type="button" className="rally-subtle" onClick={()=>void shareRace(best)}>شارك أفضل وقت</button>}
-          <button type="button" className="rally-subtle" onClick={toggleSound}>{sound?'كتم صوت اللعبة':'تشغيل صوت اللعبة'}</button>
+          <button type="button" className="rally-primary" onClick={start}>{mode==='race'?localizeRaw('ابدأ سباق السيارات'):friend?.trackId===trackId?localizeRaw('ابدأ التحدّي'):localizeRaw('ابدأ السباق')}</button>
+          <button type="button" className="rally-subtle" onClick={()=>setDetails(v=>!v)} aria-expanded={details}>{localizeRaw("استيراد تحدّي")}</button>
+          {best&&<button type="button" className="rally-subtle" onClick={()=>void shareRace(best)}>{localizeRaw("شارك أفضل وقت")}</button>}
+          <button type="button" className="rally-subtle" onClick={toggleSound}>{sound?localizeRaw('كتم صوت اللعبة'):localizeRaw('تشغيل صوت اللعبة')}</button>
         </div>
         {details&&<form className="rally-import" onSubmit={event=>{event.preventDefault();importReplay();}}>
-          <label className="rally-label">رابط أو رمز التحدّي
+          <label className="rally-label">{localizeRaw("رابط أو رمز التحدّي")}
             <input dir="ltr" value={importText} maxLength={2600} onChange={event=>setImportText(event.target.value)}/>
           </label>
-          <button type="submit" className="rally-subtle" disabled={!importText.trim()}>تحميل التحدّي</button>
+          <button type="submit" className="rally-subtle" disabled={!importText.trim()}>{localizeRaw("تحميل التحدّي")}</button>
         </form>}
         {shareFields}
-        <p className="rally-help">السيارة تتسارع تلقائيًا. اضغط الفرامل مع أحد السهمين للانزلاق. الانزلاق المضبوط والشرائط الزرقاء يشحنان التيربو، والمنحدرات للقفز.</p>
+        <p className="rally-help">{localizeRaw("السيارة تتسارع تلقائيًا. اضغط الفرامل مع أحد السهمين للانزلاق. الانزلاق المضبوط والشرائط الزرقاء يشحنان التيربو، والمنحدرات للقفز.")}</p>
       </div>
     </div>
   </main>;
 
   const progress=Math.min(1,hud.distance/track.length);
-  return <main className="moon-rally rally-race" dir="rtl">
-    <canvas ref={canvas} aria-label="مضمار رالي وادي القمر"/>
+  return <main className="moon-rally rally-race" dir={isRTL()?'rtl':'ltr'}>
+    <canvas ref={canvas} aria-label={localizeRaw("مضمار رالي وادي القمر")}/>
     <div className="rally-hud">
       <div className="rally-hud-head">
-        <div><strong>{track.name}</strong><span>القطاع <bdi>{Math.min(3,hud.splits+1)} / 3</bdi></span></div>
+        <div><strong>{localizeRaw(track.name)}</strong><span>{localizeRaw("القطاع ")}<bdi>{Math.min(3,hud.splits+1)} / 3</bdi></span></div>
         <div className="rally-timer"><bdi>{formatTime(hud.time)}</bdi>
-          {rivalsRef.current.length>0&&<span className="rally-position">المركز <bdi>{hud.position} / 4</bdi></span>}
+          {rivalsRef.current.length>0&&<span className="rally-position">{localizeRaw("المركز ")}<bdi>{hud.position} / 4</bdi></span>}
           {ghostRef.current&&<span className={hud.gap!==null&&Math.abs(hud.gap)>=.05?(hud.gap<0?'rally-ahead':'rally-behind'):undefined}>
-            {hud.gap===null?<>وقت التحدّي <bdi>{formatTime(ghostRef.current.time)}</bdi></>:
-              Math.abs(hud.gap)<.05?'متعادل':<>{hud.gap<0?'متقدّم':'متأخّر'} <bdi>{Math.abs(hud.gap).toFixed(1)}</bdi> ث</>}
+            {hud.gap===null?<>{localizeRaw("وقت التحدّي ")}<bdi>{formatTime(ghostRef.current.time)}</bdi></>:
+              Math.abs(hud.gap)<.05?localizeRaw('متعادل'):<>{hud.gap<0?localizeRaw('متقدّم'):localizeRaw('متأخّر')} <bdi>{Math.abs(hud.gap).toFixed(1)}</bdi>{localizeRaw(" ث")}</>}
           </span>}
         </div>
         <button type="button" className="rally-subtle" onClick={()=>{inputs.current.clear();setScreen('paused');}}
-          disabled={screen!=='race'} aria-label="إيقاف مؤقت"><i className="rally-pause-symbol" aria-hidden="true"/></button>
+          disabled={screen!=='race'} aria-label={localizeRaw("إيقاف مؤقت")}><i className="rally-pause-symbol" aria-hidden="true"/></button>
       </div>
-      <div className="rally-meter" role="progressbar" aria-label="تقدّم السباق" aria-valuenow={Math.round(progress*100)}>
+      <div className="rally-meter" role="progressbar" aria-label={localizeRaw("تقدّم السباق")} aria-valuenow={Math.round(progress*100)}>
         <i style={{width:progress*100+'%'}}/>
       </div>
-      {rivalsRef.current.length>0&&<div className="rally-rivals-rail" dir="ltr" aria-label="تقدّم السيارات المنافسة">
-        {hud.opponentProgress.map((distance,i)=><i key={i} title={rivalsRef.current[i].name} style={{left:Math.min(100,distance/track.length*100)+'%',background:rivalsRef.current[i].paint.highlight}}/>)}
-        <i className="rally-you-dot" title="أنت" style={{left:progress*100+'%'}}/>
+      {rivalsRef.current.length>0&&<div className="rally-rivals-rail" dir="ltr" aria-label={localizeRaw("تقدّم السيارات المنافسة")}>
+        {hud.opponentProgress.map((distance,i)=><i key={i} title={localizeRaw(rivalsRef.current[i].name)} style={{left:Math.min(100,distance/track.length*100)+'%',background:rivalsRef.current[i].paint.highlight}}/>)}
+        <i className="rally-you-dot" title={localizeRaw("أنت")} style={{left:progress*100+'%'}}/>
       </div>}
     </div>
     {screen==='race'&&hud.countdown>0&&<div className="rally-countdown" aria-live="polite">{hud.countdown}</div>}
-    {screen==='race'&&hud.flash&&<div className="rally-event" role="status">{events[hud.flash]}</div>}
+    {screen==='race'&&hud.flash&&<div className="rally-event" role="status">{localizeRaw(events[hud.flash])}</div>}
     {screen==='race'&&<div className="rally-controls" dir="ltr">
       <div className="rally-control-row">
-        <button type="button" aria-label="يسار" {...pointer('left')}>‹</button>
-        <button type="button" aria-label="يمين" {...pointer('right')}>›</button>
+        <button type="button" aria-label={localizeRaw("يسار")} {...pointer('left')}>‹</button>
+        <button type="button" aria-label={localizeRaw("يمين")} {...pointer('right')}>›</button>
       </div>
-      <div className="rally-dash" dir="rtl"><strong><bdi>{Math.round(hud.speed*3.6)}</bdi></strong><span>كم/س</span>
-        <div className="rally-meter" role="progressbar" aria-label="شحن التيربو" aria-valuenow={Math.round(hud.boost*100)}>
+      <div className="rally-dash" dir={isRTL()?'rtl':'ltr'}><strong><bdi>{Math.round(hud.speed*3.6)}</bdi></strong><span>{localizeRaw("كم/س")}</span>
+        <div className="rally-meter" role="progressbar" aria-label={localizeRaw("شحن التيربو")} aria-valuenow={Math.round(hud.boost*100)}>
           <i style={{width:hud.boost*100+'%'}}/>
         </div>
       </div>
       <div className="rally-control-row">
-        <button type="button" {...pointer('brake')}>فرامل</button>
-        <button type="button" className="rally-nitro" {...pointer('boost')}>تيربو</button>
+        <button type="button" {...pointer('brake')}>{localizeRaw("فرامل")}</button>
+        <button type="button" className="rally-nitro" {...pointer('boost')}>{localizeRaw("تيربو")}</button>
       </div>
     </div>}
     {screen!=='race'&&<div className="rally-overlay">
       <section className="rally-dialog">
         {screen==='paused'?<>
-          <h1>السباق متوقف</h1>
-          <button type="button" className="rally-primary" onClick={()=>setScreen('race')}>استئناف</button>
-          <button type="button" className="rally-subtle" onClick={start}>إعادة السباق</button>
-          <button type="button" className="rally-subtle" onClick={()=>setScreen('garage')}>اختيار حلبة</button>
+          <h1>{localizeRaw("السباق متوقف")}</h1>
+          <button type="button" className="rally-primary" onClick={()=>setScreen('race')}>{localizeRaw("استئناف")}</button>
+          <button type="button" className="rally-subtle" onClick={start}>{localizeRaw("إعادة السباق")}</button>
+          <button type="button" className="rally-subtle" onClick={()=>setScreen('garage')}>{localizeRaw("اختيار حلبة")}</button>
         </>:<>
-          <h1>{result.timedOut?'انتهى الوقت':'خط النهاية'}</h1>
+          <h1>{result.timedOut?localizeRaw('انتهى الوقت'):localizeRaw('خط النهاية')}</h1>
           <div className="rally-final-time"><bdi>{formatTime(result.time)}</bdi></div>
-          {result.position!==null&&!result.timedOut&&<p className="rally-finish-position">{result.position===1?'🏁 فزت بالسباق!':'أنهيت السباق'} · المركز <bdi>{result.position} / 4</bdi></p>}
-          <p>{result.medal?'ميدالية '+medals[result.medal]:result.timedOut?'جرّب مسارًا أنظف ووفر التيربو للخطوط المستقيمة.':'أكملت السباق'}{result.improved?' · رقم شخصي جديد':''}</p>
-          {result.opponent&&!result.timedOut&&<p>{result.time<result.opponent.time?'سبقت التسجيل':result.time===result.opponent.time?'تعادل مع التسجيل':'التسجيل سبقك'}</p>}
-          <div className="rally-targets"><span>طرق مختصرة {result.cuts}</span><span>قفزات {result.jumps}</span>
-            <span>انزلاقات مضبوطة {result.cleanDrifts}</span><span>اصطدامات {result.incidents}</span></div>
+          {result.position!==null&&!result.timedOut&&<p className="rally-finish-position">{result.position===1?localizeRaw('🏁 فزت بالسباق!'):localizeRaw('أنهيت السباق')}{localizeRaw(" · المركز ")}<bdi>{result.position} / 4</bdi></p>}
+          <p>{result.medal?localizeRaw('ميدالية '+medals[result.medal]):result.timedOut?localizeRaw('جرّب مسارًا أنظف ووفر التيربو للخطوط المستقيمة.'):localizeRaw('أكملت السباق')}{result.improved?localizeRaw(' · رقم شخصي جديد'):''}</p>
+          {result.opponent&&!result.timedOut&&<p>{result.time<result.opponent.time?localizeRaw('سبقت التسجيل'):result.time===result.opponent.time?localizeRaw('تعادل مع التسجيل'):localizeRaw('التسجيل سبقك')}</p>}
+          <div className="rally-targets"><span>{localizeRaw("طرق مختصرة ")}{result.cuts}</span><span>{localizeRaw("قفزات ")}{result.jumps}</span>
+            <span>{localizeRaw("انزلاقات مضبوطة ")}{result.cleanDrifts}</span><span>{localizeRaw("اصطدامات ")}{result.incidents}</span></div>
           {result.splitTimes.length>0&&<div className="rally-targets">
-            {result.splitTimes.map((time,i)=><span key={i}>قطاع {i+1} <bdi>{formatTime(time-(result.splitTimes[i-1]||0))}</bdi></span>)}
-            {!result.timedOut&&result.splitTimes.length===2&&<span>قطاع 3 <bdi>{formatTime(result.time-result.splitTimes[1])}</bdi></span>}
+            {result.splitTimes.map((time,i)=><span key={i}>{localizeRaw("قطاع ")}{i+1} <bdi>{formatTime(time-(result.splitTimes[i-1]||0))}</bdi></span>)}
+            {!result.timedOut&&result.splitTimes.length===2&&<span>{localizeRaw("قطاع 3 ")}<bdi>{formatTime(result.time-result.splitTimes[1])}</bdi></span>}
           </div>}
-          <button type="button" className="rally-primary" onClick={start}>سباق آخر</button>
-          {result.replay&&<button type="button" className="rally-subtle" onClick={()=>void shareRace(result.replay)}>شارك تحدّي هذه الجولة</button>}
-          <button type="button" className="rally-subtle" onClick={()=>{setScreen('garage');setSharedLink('');setFeedback('');}}>الحلبات</button>
+          <button type="button" className="rally-primary" onClick={start}>{localizeRaw("سباق آخر")}</button>
+          {result.replay&&<button type="button" className="rally-subtle" onClick={()=>void shareRace(result.replay)}>{localizeRaw("شارك تحدّي هذه الجولة")}</button>}
+          <button type="button" className="rally-subtle" onClick={()=>{setScreen('garage');setSharedLink('');setFeedback('');}}>{localizeRaw("الحلبات")}</button>
           {shareFields}
         </>}
       </section>

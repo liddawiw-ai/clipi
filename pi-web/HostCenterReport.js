@@ -1,3 +1,4 @@
+import {ui as localizeRaw} from './interface-language.mjs';
 import React,{useEffect,useState} from 'react';
 import {Pressable,StyleSheet,Text,View} from 'react-native';
 import {HubRows} from './ClipiHub';
@@ -69,10 +70,10 @@ export default function HostCenterReport({section,request}){
   if(!report)return <Text accessibilityLiveRegion="polite" style={[styles.copy,styles.wrapper]}>{t('جارٍ تحميل بيانات البث…')}</Text>;
   if(section==='agency')return <View style={styles.wrapper}>
     {report.agency?<View style={styles.panel}>
-      <Metric label="اسم الوكالة" value={report.agency.name}/>
-      {!!report.agency.area&&<Metric label="الحي أو المنطقة" value={report.agency.area}/>}
-      {!!report.agency.audio&&<Metric label="بيانات الغرف الصوتية" value={report.agency.audio}/>}
-      {!!report.agency.live&&<Metric label="بيانات البث المباشر" value={report.agency.live}/>}
+      <Metric label={localizeRaw("اسم الوكالة")} value={report.agency.name}/>
+      {!!report.agency.area&&<Metric label={localizeRaw("الحي أو المنطقة")} value={report.agency.area}/>}
+      {!!report.agency.audio&&<Metric label={localizeRaw("بيانات الغرف الصوتية")} value={report.agency.audio}/>}
+      {!!report.agency.live&&<Metric label={localizeRaw("بيانات البث المباشر")} value={report.agency.live}/>}
     </View>:<Text style={styles.copy}>{t('ما عندك عضوية وكالة حاليًا')}</Text>}
   </View>;
 
@@ -83,9 +84,9 @@ export default function HostCenterReport({section,request}){
   const days=activity?.days.filter(day=>!daily||day.date===today)??[];
   return <View style={styles.wrapper}>
     <View style={[styles.options,isRTL()&&styles.rtlRow]}>
-      <Option label="اليوم" selected={daily} onPress={()=>{setMonth(currentMonth);setPeriod('today');}}/>
-      <Option label="شهري" selected={period==='month'} onPress={()=>setPeriod('month')}/>
-      <Option label="السجل اليومي" selected={period==='history'} onPress={()=>setPeriod('history')}/>
+      <Option label={localizeRaw("اليوم")} selected={daily} onPress={()=>{setMonth(currentMonth);setPeriod('today');}}/>
+      <Option label={localizeRaw("شهري")} selected={period==='month'} onPress={()=>setPeriod('month')}/>
+      <Option label={localizeRaw("السجل اليومي")} selected={period==='history'} onPress={()=>setPeriod('history')}/>
     </View>
     <Text style={styles.copy}>{daily?today:month} · {report.timeZone}</Text>
     {!daily&&<HubRows items={[
@@ -93,14 +94,14 @@ export default function HostCenterReport({section,request}){
       ...(month<currentMonth?[{label:t('الشهر التالي'),onPress:()=>setMonth(value=>shiftMonth(value,1))}]:[]),
     ]}/>}
     {section==='gifts'?<View style={styles.panel}>
-      <Metric label="ألماس Pi المستلم من الهدايا" value={number(gifts.reduce((sum,item)=>sum+item.diamonds,0))}/>
+      <Metric label={localizeRaw("ألماس Pi المستلم من الهدايا")} value={number(gifts.reduce((sum,item)=>sum+item.diamonds,0))}/>
       <Text style={styles.copy}>{t('هذا إجمالي الهدايا المسجّلة للفترة. يُعرض الاستحقاق المؤكد في محفظة الأرباح.')}</Text>
       {period==='history'&&gifts.map(item=><Metric key={item.date} label={item.date} value={number(item.diamonds)}/>)}
     </View>:<View style={styles.panel}>
-      <Metric label="مدة البث الفعلي" value={duration(daily?(days[0]?.broadcastSeconds??0):activity.broadcastSeconds)}/>
-      <Metric label="الأيام الفعلية" value={number(daily?Number((days[0]?.broadcastSeconds??0)>=report.qualifyingDaySeconds):activity.qualifyingDays)}/>
-      <Metric label="مدة استخدام المايك" value={duration(daily?(days[0]?.micSeconds??0):activity.micSeconds)}/>
-      {section==='video'&&<Metric label="مدة استخدام الكاميرا" value={duration(daily?(days[0]?.cameraSeconds??0):activity.cameraSeconds)}/>}
+      <Metric label={localizeRaw("مدة البث الفعلي")} value={duration(daily?(days[0]?.broadcastSeconds??0):activity.broadcastSeconds)}/>
+      <Metric label={localizeRaw("الأيام الفعلية")} value={number(daily?Number((days[0]?.broadcastSeconds??0)>=report.qualifyingDaySeconds):activity.qualifyingDays)}/>
+      <Metric label={localizeRaw("مدة استخدام المايك")} value={duration(daily?(days[0]?.micSeconds??0):activity.micSeconds)}/>
+      {section==='video'&&<Metric label={localizeRaw("مدة استخدام الكاميرا")} value={duration(daily?(days[0]?.cameraSeconds??0):activity.cameraSeconds)}/>}
       {period==='history'&&days.map(day=><Metric key={day.date} label={day.date}
         value={duration(day.broadcastSeconds)+' · '+t(day.broadcastSeconds>=report.qualifyingDaySeconds?'يوم محتسب':'يوم غير محتسب')}/>)}
       {period==='history'&&!days.length&&<Text style={styles.copy}>{t('ما في نشاط مسجّل لهذا الشهر.')}</Text>}

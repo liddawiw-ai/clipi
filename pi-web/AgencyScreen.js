@@ -1,3 +1,4 @@
+import {ui as localizeRaw} from './interface-language.mjs';
 import {ui as appText} from './interface-language.mjs';
 import {nonce} from './ShortMedia';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -87,7 +88,7 @@ export default function AgencyScreen({request}){
       {(data.pendingRequests||data.myRequest?.status==='pending')&&<Action title={appText('تحديث الطلبات')} disabled={busy} onPress={refresh}/>}
       {(data.canCreate||data.canRequest)&&<Action title={creating?appText('إلغاء'):appText('إنشاء وكالة')} disabled={busy} onPress={()=>{setCreating(!creating);setForm({});}}/>}
       {creating&&(data.canCreate||data.canRequest)&&<><Field label={labels.name} value={form.name||''} onChangeText={v=>update('name',v)}/>
-        {data.canCreate?<Field label="رقم حساب الوكيل (اختياري)" numeric value={form.agentNumber||''} onChangeText={v=>update('agentNumber',v)}/>:
+        {data.canCreate?<Field label={localizeRaw("رقم حساب الوكيل (اختياري)")} numeric value={form.agentNumber||''} onChangeText={v=>update('agentNumber',v)}/>:
           <Text style={s.label}>{appText('يراجع مالك التطبيق طلبك قبل تفعيل الوكالة.')}</Text>}
         <Action title={appText(data.canCreate?'إنشاء الوكالة':'إرسال الطلب')} disabled={busy||!form.name?.trim()||form.name.trim().length>65}
           onPress={()=>data.canCreate?mutate('agencyCreate',form):submitApplication()}/></>}

@@ -1,3 +1,4 @@
+import {ui as localizeRaw} from './interface-language.mjs';
 import {OwnerHomeContent,OwnerMaintenance,useOwnerPublicContent} from './OwnerPublicContent';
 import OwnerConsole from './OwnerConsole';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
@@ -1498,13 +1499,11 @@ function PiNotificationSettings({locale}){
     }
   }
   return <View style={S.card}>
-    <Text style={S.title}>{arabic?'إشعارات Pi':'Pi notifications'}</Text>
-    <Text style={S.muted}>{arabic?'تظهر تنبيهات كليبي في مركز الإشعارات داخل تطبيق Pi.':
-      'Clipi alerts appear in the Notification Center in the Pi app.'}</Text>
-    {error&&<Text accessibilityLiveRegion="polite" style={S.muted}>{arabic?'تعذّر تحديث الإشعارات. تأكّد من الإذن في Pi وحاول مجددًا.':
-      'Could not update notifications. Check the permission in Pi and try again.'}</Text>}
-    {(enabled!==null||error)&&<Btn disabled={busy} onPress={change} title={busy?(arabic?'جارٍ التحقق…':'Checking…'):
-      enabled?(arabic?'إيقاف إشعارات Pi':'Turn off Pi notifications'):(arabic?'تفعيل إشعارات Pi':'Enable Pi notifications')}/>}
+    <Text style={S.title}>{localizeRaw('إشعارات Pi')}</Text>
+    <Text style={S.muted}>{localizeRaw('تظهر تنبيهات كليبي في مركز الإشعارات داخل تطبيق Pi.')}</Text>
+    {error&&<Text accessibilityLiveRegion="polite" style={S.muted}>{localizeRaw('تعذّر تحديث الإشعارات. تأكّد من الإذن في Pi وحاول مجددًا.')}</Text>}
+    {(enabled!==null||error)&&<Btn disabled={busy} onPress={change} title={busy?(localizeRaw('جارٍ التحقق…')):
+      enabled?(localizeRaw('إيقاف إشعارات Pi')):(localizeRaw('تفعيل إشعارات Pi'))}/>}
   </View>;
 }
 
@@ -2335,9 +2334,9 @@ export default function App(){
       <Btn color="#11685b" title={busy?words.wait:words.pi} disabled={busy||(!accepted&&location.pathname!=='/delete-account')} onPress={loginWithPi}/>:
       <>
         <a style={{textAlign:'center',padding:14,borderRadius:18,color:'white',background:'#11685b',fontWeight:700,textDecoration:'none'}} href={(inPiNetFrame?'pi://':'https://')+'clipi5129.pinet.com'+location.pathname+location.search+location.hash} target="_top">
-          {locale==='ar'?'المتابعة عبر Pi Browser':'Continue in Pi Browser'}
+          {localizeRaw('المتابعة عبر Pi Browser')}
         </a>
-        {inPiNetFrame&&<Text style={S.muted}>{locale==='ar'?'إذا احتجت إلى تثبيت Pi Browser، اضغط زر التنزيل أعلى صفحة PiNet.':'To install Pi Browser, use the download button at the top of this PiNet page.'}</Text>}
+        {inPiNetFrame&&<Text style={S.muted}>{localizeRaw('إذا احتجت إلى تثبيت Pi Browser، اضغط زر التنزيل أعلى صفحة PiNet.')}</Text>}
       </>}
     {location.pathname!=='/delete-account'&&<PiAccountGuide locale={locale} inPiBrowser={inPiBrowser}/>}
   </>);
