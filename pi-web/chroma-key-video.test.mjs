@@ -41,3 +41,18 @@ test('Galaxy Sweeper keys green and blue backdrops without keying enclosed detai
     assert.equal(pixels[8*4+3],0);
   }
 });
+
+test('Galaxy Sweeper feathers dim exterior blue engine glow without removing the metal hull',()=>{
+  const rgb=(r,g,b)=>[r,g,b,255], bg=rgb(0,0,0);
+  const glow=rgb(4,18,42), metal=rgb(33,37,41), hot=rgb(18,90,225);
+  const pixels=new Uint8ClampedArray([
+    ...bg,...bg,...bg,...bg,...bg,
+    ...bg,...glow,...metal,...hot,...bg,
+    ...bg,...bg,...bg,...bg,...bg,
+  ]);
+  removeGalaxySweeperMatte(pixels,5,3);
+  assert.equal(pixels[3],0);
+  assert.ok(pixels[(5+1)*4+3]>0&&pixels[(5+1)*4+3]<255);
+  assert.equal(pixels[(5+2)*4+3],255);
+  assert.equal(pixels[(5+3)*4+3],255);
+});

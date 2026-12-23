@@ -22,7 +22,8 @@ export function createGalaxySweeperMatte(){
     const blue=!green&&corners.filter(isBlue).length>=3;
     const isBackground=green?isGreen:blue?isBlue:i=>{
       const o=i*4;
-      return Math.max(pixels[o],pixels[o+1],pixels[o+2])<=12;
+      const r=pixels[o],g=pixels[o+1],b=pixels[o+2],peak=Math.max(r,g,b);
+      return peak<=12||(b>=g+4&&b>=r+7&&b>1.55*r&&b>1.25*g&&peak<72);
     };
     let head=0,tail=0;
     const visit=i=>{
@@ -30,7 +31,18 @@ export function createGalaxySweeperMatte(){
       visited[i]=1;
       if(!isBackground(i))return;
       queue[tail++]=i;
-      pixels[i*4+3]=0;
+      const o=i*4;
+      if(green||blue){pixels[o+3]=0;return;}
+      const peak=Math.max(pixels[o],pixels[o+1],pixels[o+2]);
+      // Feather only dim blue glow connected to the black backdrop.
+      // Solid hull pixels and luminous blue exhaust keep full opacity.
+      const t=Math.max(0,Math.min(1,(peak-12)/60));
+      const alpha=t*t*(3-2*t);
+      pixels[o+3]=Math.round(pixels[o+3]*alpha);
+      if(alpha>0){
+        const boost=Math.min(2.5,1/alpha);
+        for(let c=0;c<3;c++)pixels[o+c]=Math.min(255,pixels[o+c]*boost);
+      }
     };
     for(let x=0;x<width;x++){visit(x);visit(count-width+x);}
     for(let y=1;y<height-1;y++){visit(y*width);visit(y*width+width-1);}
