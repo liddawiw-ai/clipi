@@ -2,35 +2,41 @@
   position: absolute;
   inset: 0;
   z-index: 95;
-  display: grid;
-  place-items: center;
+  overflow: hidden;
   pointer-events: none;
 }
 
 .clipi-galaxy-ship {
+  position: absolute;
+  left: 50%;
+  top: var(--galaxy-center, 50%);
   display: block;
-  inline-size: auto;
+  inline-size: 92%;
   block-size: auto;
-  object-fit: contain;
-  object-position: center;
-  max-inline-size: min(61%, 320px);
-  max-block-size: min(42%, 320px);
+  max-inline-size: none;
+  transform: translate(-50%, -50%);
   opacity: 0;
 }
 
-.clipi-galaxy-ship[data-ready="true"] {
+/* The original film already contains its arrival, transformation and exit.
+   Never animate its entire frame across the screen a second time. */
+.clipi-galaxy-ship[data-ready="true"][data-mode="film"] {
+  opacity: 1;
+}
+
+.clipi-galaxy-ship[data-ready="true"][data-mode="poster"] {
   animation: clipi-galaxy-arrival 7.2s ease-in-out both;
 }
 
 @keyframes clipi-galaxy-arrival {
-  0% { opacity: 0; transform: translateX(-100vw) scale(.28); }
+  0% { opacity: 0; transform: translate(-150%, -50%) scale(.65); }
   10% { opacity: 1; }
-  42%, 76% { opacity: 1; transform: translateX(0) scale(1); }
-  100% { opacity: 0; transform: translateX(0) scale(.93); }
+  42%, 76% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(60%, -50%) scale(.93); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .clipi-galaxy-ship[data-ready="true"] { animation-name: clipi-galaxy-fade; }
+  .clipi-galaxy-ship[data-ready="true"][data-mode="poster"] { animation-name: clipi-galaxy-fade; }
   @keyframes clipi-galaxy-fade {
     0%, 100% { opacity: 0; }
     15%, 76% { opacity: 1; }

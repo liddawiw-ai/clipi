@@ -17,14 +17,27 @@ test('video cleanup safety timeout is duration plus 500 milliseconds',()=>{
   assert.equal(videoSafetyTimeoutMs(undefined,12000),12500);
 });
 
-test('Galaxy Sweeper removes compressed black pixels and retains its foreground',()=>{
+test('Galaxy Sweeper removes exterior black but preserves enclosed dark hull and blue engine',()=>{
+  const rgb=(r,g,b)=>[r,g,b,255], bg=rgb(0,0,0), hull=rgb(60,60,60);
   const pixels=new Uint8ClampedArray([
-    0,0,0,255,
-    17,21,24,255,
-    43,43,43,255,
-    68,46,35,255,
-    8,15,83,200,
+    ...bg,...bg,...bg,...bg,...bg,
+    ...bg,...hull,...hull,...hull,...bg,
+    ...bg,...hull,...bg,...rgb(8,15,83),...bg,
+    ...bg,...hull,...hull,...hull,...bg,
+    ...bg,...bg,...bg,...bg,...bg,
   ]);
-  removeGalaxySweeperMatte(pixels);
-  assert.deepEqual(Array.from(pixels).filter((_,index)=>index%4===3),[0,0,128,255,200]);
+  removeGalaxySweeperMatte(pixels,5,5);
+  assert.deepEqual(Array.from(pixels).filter((_,i)=>i%4===3),[
+    0,0,0,0,0,0,255,255,255,0,0,255,255,255,0,0,255,255,255,0,0,0,0,0,0,
+  ]);
+});
+
+test('Galaxy Sweeper keys green and blue backdrops without keying enclosed detail',()=>{
+  for(const key of [[18,215,4,255],[9,12,210,255]]){
+    const pixels=new Uint8ClampedArray([...key,...key,...key,...key,30,30,30,255,...key,...key,...key,...key]);
+    removeGalaxySweeperMatte(pixels,3,3);
+    assert.equal(pixels[3],0);
+    assert.equal(pixels[4*4+3],255);
+    assert.equal(pixels[8*4+3],0);
+  }
 });

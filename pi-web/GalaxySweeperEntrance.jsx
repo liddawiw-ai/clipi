@@ -1,18 +1,30 @@
 import React,{useEffect,useRef} from 'react';
 import './galaxy-sweeper-entrance.css';
 import {videoSafetyTimeoutMs} from './chroma-key-video.mjs';
-import {removeGalaxySweeperMatte} from './galaxy-sweeper-matte.mjs';
+import {createGalaxySweeperMatte} from './galaxy-sweeper-matte.mjs';
 
 export const galaxySweeperId='276d8637-a061-4a16-93cf-7dd037ac6c5d';
 
 const duration=7200;
-const playbackRate=1.24;
+const playbackRate=1;
 
-export default function GalaxySweeperEntrance({media,muted,onDone}){
+export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false}){
   const canvasRef=useRef(null),videoRef=useRef(null),soundRef=useRef(null),done=useRef(onDone);
   done.current=onDone;
   useEffect(()=>{
     const canvas=canvasRef.current,video=videoRef.current;
+    const removeMatte=createGalaxySweeperMatte();
+    const overlay=canvas.parentElement;
+    const micStage=inRoom?overlay.parentElement?.querySelector('[data-testid="room-mic-stage"]'):null;
+    function position(){
+      if(!micStage)return;
+      const room=overlay.getBoundingClientRect(),stage=micStage.getBoundingClientRect();
+      if(room.height>0&&stage.height>0)overlay.style.setProperty('--galaxy-center',Math.min(room.height*.55,Math.max(room.height*.25,stage.bottom-room.top))+'px');
+    }
+    const observer=micStage&&typeof ResizeObserver!=='undefined'?new ResizeObserver(position):null;
+    observer?.observe(micStage);
+    if(observer)observer.observe(overlay);
+    position();
     const output=canvas.getContext('2d',{willReadFrequently:true});
     const sound=soundRef.current;
     let active=true,raf=0,lastTime=-1,started=false,showingImage=false,animationTimer;
@@ -20,6 +32,7 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
     const finish=()=>{
       if(!active)return;
       active=false;
+      observer?.disconnect();
       cancelAnimationFrame(raf);
       clearTimeout(loadingTimer);
       clearTimeout(animationTimer);
@@ -27,7 +40,7 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
       sound?.pause();
       done.current();
     };
-    if(!output){finish();return;}
+    if(!output){observer?.disconnect();finish();return;}
     delete canvas.dataset.ready;
     loadingTimer=setTimeout(showPoster,4000);
     const startAnimation=(durationMs=duration)=>{
@@ -35,28 +48,28 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
       started=true;
       clearTimeout(loadingTimer);
       canvas.dataset.ready='true';
+      canvas.dataset.mode=showingImage?'poster':'film';
+      position();
       canvas.style.animationDuration=durationMs+'ms';
       animationTimer=setTimeout(finish,videoSafetyTimeoutMs(durationMs,duration));
       if(sound&&!sound.muted)void sound.play().catch(()=>{});
     };
-    function draw(source,crop){
+    function draw(source){
       const width=source.videoWidth||source.naturalWidth;
       const height=source.videoHeight||source.naturalHeight;
       if(!width||!height)return false;
-      const top=Math.round(height*crop);
-      const visibleHeight=Math.max(1,height-2*top);
-      const scale=Math.min(1,480/Math.max(width,visibleHeight));
+      const scale=Math.min(1,960/Math.max(width,height));
       const frameWidth=Math.max(1,Math.round(width*scale));
-      const frameHeight=Math.max(1,Math.round(visibleHeight*scale));
+      const frameHeight=Math.max(1,Math.round(height*scale));
       if(canvas.width!==frameWidth||canvas.height!==frameHeight){
         canvas.width=frameWidth;
         canvas.height=frameHeight;
       }
       try{
         output.clearRect(0,0,frameWidth,frameHeight);
-        output.drawImage(source,0,top,width,visibleHeight,0,0,frameWidth,frameHeight);
+        output.drawImage(source,0,0,frameWidth,frameHeight);
         const frame=output.getImageData(0,0,frameWidth,frameHeight);
-        removeGalaxySweeperMatte(frame.data);
+        removeMatte(frame.data,frameWidth,frameHeight);
         output.putImageData(frame,0,0);
         return true;
       }catch{
@@ -73,7 +86,7 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
       poster.crossOrigin='anonymous';
       poster.onload=()=>{
         if(!active)return;
-        if(draw(poster,0))startAnimation(duration);
+        if(draw(poster))startAnimation(duration);
         else finish();
       };
       poster.onerror=finish;
@@ -83,7 +96,7 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
       if(!active||showingImage)return;
       if(!video.paused&&video.readyState>=2&&video.videoWidth&&video.currentTime-lastTime>=1/30){
         lastTime=video.currentTime;
-        if(!draw(video,.10)){showPoster();return;}
+        if(!draw(video)){showPoster();return;}
         startAnimation(
           Number.isFinite(video.duration)&&video.duration>0?video.duration*1000/playbackRate:duration
         );
@@ -107,6 +120,7 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
     }else showPoster();
     return()=>{
       active=false;
+      observer?.disconnect();
       cancelAnimationFrame(raf);
       clearTimeout(loadingTimer);
       clearTimeout(animationTimer);
@@ -117,8 +131,8 @@ export default function GalaxySweeperEntrance({media,muted,onDone}){
       sound?.pause();
       if(poster){poster.onload=null;poster.onerror=null;}
     };
-  },[media.video,media.image,media.audio]);
-  return <div className="clipi-galaxy-entrance" aria-hidden="true">
+  },[media.video,media.image,media.audio,inRoom]);
+  return <div className="clipi-galaxy-entrance" data-in-room={inRoom?"true":undefined} aria-hidden="true">
     <canvas ref={canvasRef} className="clipi-galaxy-ship" data-testid="galaxy-sweeper-canvas"/>
     {media.video&&<video ref={videoRef} crossOrigin="anonymous" src={media.video} preload="auto" muted={muted||Boolean(media.audio)} playsInline loop={false} className="clipi-galaxy-video" style={{opacity:0}}/>}
     {media.audio&&<audio ref={soundRef} src={media.audio} preload="auto" muted={muted}/>}

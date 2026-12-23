@@ -21,7 +21,7 @@ export function useRoomEntrances(minimized,blocked){
 
 export function RoomEntrance({person,host,muted,onDone,gift,endpoint}){
   const media=person.managedEntrance;
-  if(media?.id===galaxySweeperId)return <GalaxySweeperEntrance media={media} muted={muted} onDone={()=>onDone(person)}/>;
+  if(media?.id===galaxySweeperId)return <GalaxySweeperEntrance inRoom media={media} muted={muted} onDone={()=>onDone(person)}/>;
   if(media)return <CustomGiftEffect gift={[null,null,null,null,'فاخر',null,null,{
     path:media.video,mime:'video/mp4',audio:media.audio,size:'full',seconds:20,
   }]} endpoint={endpoint} muted={muted} onDone={()=>onDone(person)}/>;
