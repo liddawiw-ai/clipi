@@ -1,10 +1,12 @@
 import {ui as localizeRaw,isRTL,interfaceLocale} from './interface-language.mjs';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import './clipi-sky-guardian.css';
-import {canClearStage,castleMissLimit,nextCombo,shotPattern,stageProgress,stageRules,upgradeLevel,waveCount} from './sky-guardian-rules.mjs';
+import {drawCitadel,drawGuardian,drawDrone,drawCapitalShip} from './sky-guardian-scene.mjs';
+import {canClearStage,castleMissLimit,nextCombo,shotPattern,stageProgress,stageRules,upgradeLevel,waveCount,movePlayer,playerBounds,projectileSpeed,fireInterval,circlesOverlap,segmentHits} from './sky-guardian-rules.mjs';
 
 const BEST_KEY='clipi.skyGuardian.best.v1';
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+const blankControls=()=>({left:false,right:false,up:false,down:false});
 const random=(min,max)=>min+Math.random()*(max-min);
 
 function readBest(){
@@ -31,7 +33,7 @@ function tone(audio,kind){
 
 function freshGame(stage=1,score=0){
   return {stage,score,rules:stageRules(stage),hearts:3,weapon:1,power:1,fireSpeed:1,combo:0,comboAge:9,
-    player:{x:0,targetX:null,y:0},invulnerable:0,shield:0,fireTimer:0,spawnTimer:.3,
+    player:{x:0,targetX:null,targetY:null,y:0},invulnerable:0,shield:0,fireTimer:0,spawnTimer:.3,
     wave:0,formation:0,misses:0,enemies:[],shots:[],hostile:[],drops:[],particles:[],
     boss:null,bossDefeated:false,bossShot:1.2,elapsed:0};
 }
@@ -44,13 +46,13 @@ function makeEnemy(rules,width,lane,type){
     glitch:{sway:47,speed:1.17},
   }[type];
   return {type,x,originX:x,y:-35,sway:motion.sway,phase:random(0,Math.PI*2),
-    speed:rules.enemySpeed*motion.speed,hp:rules.enemyHealth,radius:random(13,20)};
+    speed:rules.enemySpeed*motion.speed,hp:rules.enemyHealth,maxHp:rules.enemyHealth,radius:random(15,22)};
 }
 
 function spawnFormation(state,width,wave){
   const pattern=state.formation++;
   const lane=[.5,.26,.74,.38,.62][pattern%5];
-  const type=wave===1?'bat':pattern%2===0?'fuzz':'glitch';
+  const type=wave===1?(pattern%5===4?'glitch':'bat'):pattern%2===0?'fuzz':'glitch';
   state.enemies.push(makeEnemy(state.rules,width,lane,type));
   if(!state.boss&&wave>1&&pattern%3===2){
     state.enemies.push(makeEnemy(state.rules,width,lane<.5?.75:.25,'bat'));
@@ -64,126 +66,8 @@ function addBurst(state,x,y,color,count=12){
   }
 }
 
-function drawCastle(ctx,w,h,time){
-  const sky=ctx.createLinearGradient(0,0,0,h);
-  sky.addColorStop(0,'#17142f');sky.addColorStop(.52,'#39264e');sky.addColorStop(1,'#774266');
-  ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
-  const moonX=w*.79,moonY=h*.14;
-  const halo=ctx.createRadialGradient(moonX,moonY,4,moonX,moonY,h*.28);
-  halo.addColorStop(0,'#f6d89336');halo.addColorStop(1,'#f6d89300');ctx.fillStyle=halo;ctx.fillRect(0,0,w,h*.48);
-  ctx.fillStyle='#ffedbd';ctx.beginPath();ctx.arc(moonX,moonY,Math.min(23,w*.065),0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#27203e';ctx.beginPath();ctx.arc(moonX+10,moonY-7,Math.min(21,w*.061),0,Math.PI*2);ctx.fill();
-  for(let i=0;i<42;i++){
-    const x=(i*83+11)%Math.max(w,1),y=(i*53+29)%(h*.55);
-    ctx.globalAlpha=.35+.55*(.5+.5*Math.sin(time*1.7+i*2));ctx.fillStyle=i%6===0?'#ffe49a':'#fff5dc';
-    ctx.beginPath();ctx.arc(x,y,i%6===0?1.6:1,0,Math.PI*2);ctx.fill();
-  }
-  ctx.globalAlpha=1;
-  for(let i=0;i<3;i++){
-    const x=((time*(8+i*4)+i*w*.42)%(w+180))-90,y=h*(.22+i*.095)+Math.sin(time*.25+i)*7;
-    ctx.fillStyle=`rgba(202,177,226,${.045+i*.012})`;
-    ctx.beginPath();ctx.ellipse(x,y,74+i*12,12+i*2,0,0,Math.PI*2);ctx.fill();
-    ctx.beginPath();ctx.ellipse(x+25,y-7,39,14,0,0,Math.PI*2);ctx.fill();
-  }
-  const base=h*.66,unit=Math.max(1,w/390);
-  ctx.fillStyle='#281e3d';ctx.fillRect(0,base,w,h-base);ctx.fillStyle='#4b3357';
-  [.05,.17,.28,.7,.82,.94].forEach((p,i)=>{
-    const x=w*p,tw=24*unit,th=(i%2?70:96)*unit;
-    ctx.fillRect(x-tw/2,base-th,tw,th);ctx.beginPath();
-    ctx.moveTo(x-tw*.75,base-th);ctx.lineTo(x,base-th-25*unit);ctx.lineTo(x+tw*.75,base-th);ctx.fill();
-  });
-  const centerX=w/2,castleW=Math.min(w*.62,290);
-  ctx.fillStyle='#654564';ctx.fillRect(centerX-castleW/2,base-79*unit,castleW,90*unit);
-  for(let i=0;i<7;i++){
-    const wx=centerX-castleW*.42+i*castleW*.14;
-    ctx.fillStyle='#ffdda05c';ctx.beginPath();ctx.roundRect(wx,base-52*unit,7*unit,15*unit,5*unit);ctx.fill();
-  }
-  ctx.fillStyle='#d3a953';ctx.fillRect(centerX-castleW/2,base-4*unit,castleW,5*unit);
-  const door=ctx.createRadialGradient(centerX,base-5,1,centerX,base-5,castleW*.42);
-  door.addColorStop(0,'#f3c76e68');door.addColorStop(1,'#f3c76e00');
-  ctx.fillStyle=door;ctx.fillRect(centerX-castleW*.45,base-castleW*.34,castleW*.9,castleW*.34);
-  ctx.fillStyle='#3c2b50';ctx.beginPath();ctx.roundRect(centerX-18*unit,base-44*unit,36*unit,46*unit,[18*unit,18*unit,0,0]);ctx.fill();
-  ctx.strokeStyle='#eac66b';ctx.lineWidth=2;ctx.strokeRect(centerX-castleW/2,base-79*unit,castleW,90*unit);
-  const ground=ctx.createLinearGradient(0,base,0,h);ground.addColorStop(0,'#6a465c');ground.addColorStop(1,'#211b32');
-  ctx.fillStyle=ground;ctx.fillRect(0,base,w,h-base);
-  const glow=ctx.createRadialGradient(centerX,h*.83,2,centerX,h*.83,w*.42);
-  glow.addColorStop(0,'#f1bd5950');glow.addColorStop(1,'#f1bd5900');ctx.fillStyle=glow;ctx.fillRect(0,base,w,h-base);
-}
-
-function drawPlayer(ctx,state,name,time){
-  const {x,y}=state.player,blink=state.invulnerable>0&&Math.floor(time*13)%2===0;
-  if(blink)return;
-  ctx.save();ctx.translate(x,y);
-  if(state.invulnerable>0||state.shield>0){
-    ctx.strokeStyle=state.shield>0?'#8fdbffbb':'#f3d37a99';ctx.lineWidth=3;
-    ctx.beginPath();ctx.ellipse(0,5,30,43,0,0,Math.PI*2);ctx.stroke();
-  }
-  ctx.translate(0,Math.sin(time*8)*2);
-  ctx.fillStyle='#241a30aa';ctx.beginPath();ctx.ellipse(0,29,25,6,0,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#533975';ctx.strokeStyle='#ebcc78';ctx.lineWidth=2;
-  ctx.beginPath();ctx.roundRect(-18,1,36,29,10);ctx.fill();ctx.stroke();
-  ctx.fillStyle='#f0cca5';ctx.beginPath();ctx.ellipse(0,-13,15,18,0,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#392949';ctx.beginPath();ctx.arc(0,-18,16,Math.PI,Math.PI*2);
-  ctx.lineTo(17,-9);ctx.quadraticCurveTo(8,-20,-14,-13);ctx.closePath();ctx.fill();
-  ctx.strokeStyle='#e8cc7c';ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,-13,20,Math.PI*1.08,Math.PI*1.92);ctx.stroke();
-  ctx.fillStyle='#765598';ctx.beginPath();ctx.arc(-17,-12,5,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(17,-12,5,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#39284a';ctx.beginPath();ctx.arc(-5,-12,1.4,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(5,-12,1.4,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle='#b35e69';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(0,-5,4,.2,Math.PI-.2);ctx.stroke();
-  const wave=.5+.5*Math.sin(time*18);ctx.strokeStyle=`rgba(255,222,128,${.45+wave*.4})`;ctx.lineWidth=2;
-  ctx.beginPath();ctx.moveTo(20,1);ctx.quadraticCurveTo(27,-4,25,-9);ctx.stroke();
-  ctx.fillStyle='#ffe397';ctx.beginPath();ctx.arc(26,-9,3,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#fff0bb';ctx.font='11px system-ui';ctx.textAlign='center';ctx.textBaseline='top';
-  ctx.fillText((name||localizeRaw('ضيف')).slice(0,20),0,35);ctx.restore();
-}
-
-function drawEnemy(ctx,enemy,time){
-  const wobble=Math.sin(time*5+enemy.phase)*3;
-  ctx.save();ctx.translate(enemy.x,enemy.y+wobble);
-  const glow=ctx.createRadialGradient(0,0,2,0,0,enemy.radius*2.2);
-  glow.addColorStop(0,enemy.type==='bat'?'#ad62d478':'#b16bea68');glow.addColorStop(1,'#9b60d000');
-  ctx.fillStyle=glow;ctx.beginPath();ctx.arc(0,0,enemy.radius*2.2,0,Math.PI*2);ctx.fill();
-  if(enemy.type==='bat'){
-    ctx.fillStyle='#332346';ctx.strokeStyle='#bd91dc';ctx.lineWidth=1.5;
-    ctx.beginPath();ctx.moveTo(-5,2);ctx.quadraticCurveTo(-enemy.radius,-enemy.radius*1.5,-enemy.radius*1.6,-enemy.radius*.6);
-    ctx.quadraticCurveTo(-enemy.radius*1.6,enemy.radius*.6,-4,8);ctx.fill();ctx.stroke();
-    ctx.beginPath();ctx.moveTo(5,2);ctx.quadraticCurveTo(enemy.radius,-enemy.radius*1.5,enemy.radius*1.6,-enemy.radius*.6);
-    ctx.quadraticCurveTo(enemy.radius*1.6,enemy.radius*.6,4,8);ctx.fill();ctx.stroke();
-  }
-  ctx.fillStyle=enemy.type==='glitch'?'#633c7e':enemy.type==='fuzz'?'#805299':'#49305f';
-  ctx.strokeStyle=enemy.type==='glitch'?'#edb8ff':'#caa4e2';ctx.lineWidth=2;ctx.beginPath();
-  if(enemy.type==='glitch'){
-    ctx.moveTo(-enemy.radius,-2);ctx.lineTo(-enemy.radius*.65,-enemy.radius);ctx.lineTo(-2,-enemy.radius*.68);
-    ctx.lineTo(enemy.radius*.35,-enemy.radius*1.05);ctx.lineTo(enemy.radius,-enemy.radius*.35);
-    ctx.lineTo(enemy.radius*.8,enemy.radius*.75);ctx.lineTo(0,enemy.radius);ctx.lineTo(-enemy.radius*.8,enemy.radius*.55);ctx.closePath();
-  }else ctx.ellipse(0,0,enemy.radius*.82,enemy.radius,0,0,Math.PI*2);
-  ctx.fill();ctx.stroke();ctx.fillStyle='#fff1bd';ctx.beginPath();ctx.arc(-5,-2,2.4,0,Math.PI*2);ctx.arc(5,-2,2.4,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#37203f';ctx.beginPath();ctx.arc(-5,-2,1,0,Math.PI*2);ctx.arc(5,-2,1,0,Math.PI*2);ctx.fill();ctx.restore();
-}
-
-function drawBoss(ctx,boss,time){
-  if(!boss)return;
-  ctx.save();ctx.translate(boss.x,boss.y+Math.sin(time*2.4)*7);
-  const scale=clamp(ctx.canvas.clientWidth/390,.78,1.2);ctx.scale(scale,scale);
-  const glow=ctx.createRadialGradient(0,0,10,0,0,115);
-  glow.addColorStop(0,'#9f3f6b90');glow.addColorStop(1,'#a3446800');
-  ctx.fillStyle=glow;ctx.beginPath();ctx.arc(0,0,115,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#412248';ctx.strokeStyle='#de8aa5';ctx.lineWidth=3;
-  ctx.beginPath();ctx.moveTo(-26,-13);ctx.quadraticCurveTo(-85,-85,-103,-31);ctx.quadraticCurveTo(-69,-31,-54,16);ctx.lineTo(-28,17);ctx.fill();ctx.stroke();
-  ctx.beginPath();ctx.moveTo(26,-13);ctx.quadraticCurveTo(85,-85,103,-31);ctx.quadraticCurveTo(69,-31,54,16);ctx.lineTo(28,17);ctx.fill();ctx.stroke();
-  ctx.fillStyle='#64304f';ctx.beginPath();ctx.ellipse(0,7,48,37,0,0,Math.PI*2);ctx.fill();ctx.stroke();
-  ctx.fillStyle='#83405a';ctx.beginPath();ctx.ellipse(0,-24,42,37,0,0,Math.PI*2);ctx.fill();ctx.stroke();
-  ctx.fillStyle='#4c2b50';ctx.beginPath();ctx.moveTo(-25,-47);ctx.lineTo(-36,-76);ctx.lineTo(-7,-54);ctx.fill();
-  ctx.beginPath();ctx.moveTo(25,-47);ctx.lineTo(36,-76);ctx.lineTo(7,-54);ctx.fill();
-  ctx.fillStyle='#ffd985';ctx.beginPath();ctx.ellipse(-15,-27,6,8,0,0,Math.PI*2);ctx.ellipse(15,-27,6,8,0,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#62233e';ctx.beginPath();ctx.arc(-15,-27,2,0,Math.PI*2);ctx.arc(15,-27,2,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#e6a184';ctx.beginPath();ctx.ellipse(0,-3,25,13,0,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#40223e';ctx.beginPath();ctx.arc(-9,-5,2,0,Math.PI*2);ctx.arc(9,-5,2,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle='#f1c26a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-17,5);ctx.lineTo(-11,11);ctx.lineTo(-5,5);
-  ctx.lineTo(1,11);ctx.lineTo(7,5);ctx.lineTo(13,11);ctx.lineTo(19,5);ctx.stroke();ctx.restore();
-}
-
 function drawScene(ctx,state,width,height,name,time){
-  ctx.clearRect(0,0,width,height);drawCastle(ctx,width,height,time);
+  ctx.clearRect(0,0,width,height);drawCitadel(ctx,width,height,time);
   state.drops.forEach(drop=>{
     ctx.save();ctx.translate(drop.x,drop.y);ctx.rotate(time*2);
     ctx.fillStyle=drop.kind==='heart'?'#ff8b9b':drop.kind==='shield'?'#91dcff':'#ffe18a';
@@ -201,16 +85,16 @@ function drawScene(ctx,state,width,height,name,time){
     ctx.fillStyle='#b57bea';ctx.shadowColor='#d187ff';ctx.shadowBlur=13;
     ctx.beginPath();ctx.arc(shot.x,shot.y,6,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
   });
-  state.enemies.forEach(enemy=>drawEnemy(ctx,enemy,time));drawBoss(ctx,state.boss,time);
+  state.enemies.forEach(enemy=>drawDrone(ctx,enemy,time));drawCapitalShip(ctx,state.boss,time);
   state.particles.forEach(p=>{
     ctx.globalAlpha=clamp(p.life/p.max,0,1);ctx.fillStyle=p.color;ctx.shadowColor=p.color;ctx.shadowBlur=8;
     ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();
   });
-  ctx.globalAlpha=1;ctx.shadowBlur=0;drawPlayer(ctx,state,name,time);
+  ctx.globalAlpha=1;ctx.shadowBlur=0;drawGuardian(ctx,state,(name||localizeRaw('ضيف')).slice(0,20),time);
 }
 
 export default function ClipiSkyGuardian({userName,onExit}){
-  const canvasRef=useRef(null),stateRef=useRef(freshGame()),audioRef=useRef(null),controls=useRef({left:false,right:false});
+  const canvasRef=useRef(null),stateRef=useRef(freshGame()),audioRef=useRef(null),controls=useRef(blankControls());
   const [phase,setPhase]=useState('menu'),[muted,setMuted]=useState(false);
   const [hud,setHud]=useState({stage:1,score:0,hearts:3,weapon:1,combo:0,boss:null,
     wave:1,secondsLeft:stageRules(1).waveDuration*waveCount});
@@ -220,8 +104,8 @@ export default function ClipiSkyGuardian({userName,onExit}){
 
   const start=useCallback(()=>{
     const s=freshGame(),canvas=canvasRef.current,box=canvas?.getBoundingClientRect();
-    if(box){s.player.x=box.width/2;s.player.y=box.height-70;}
-    stateRef.current=s;announce(s);setPhase('playing');
+    if(box){s.player.x=box.width/2;s.player.y=playerBounds(box.width,box.height).bottom;}
+    controls.current=blankControls();stateRef.current=s;announce(s);setPhase('playing');
     const AudioContextClass=window.AudioContext||window.webkitAudioContext;
     if(AudioContextClass){
       try{
@@ -234,7 +118,7 @@ export default function ClipiSkyGuardian({userName,onExit}){
 
   const togglePause=useCallback(()=>{
     if(phase==='playing'){
-      controls.current={left:false,right:false};setPhase('paused');void audioRef.current?.context.suspend();
+      controls.current=blankControls();stateRef.current.player.targetX=null;stateRef.current.player.targetY=null;setPhase('paused');void audioRef.current?.context.suspend();
     }else if(phase==='paused'){setPhase('playing');void audioRef.current?.context.resume();}
   },[phase]);
 
@@ -248,22 +132,46 @@ export default function ClipiSkyGuardian({userName,onExit}){
       const rect=node.getBoundingClientRect();width=Math.max(1,rect.width);height=Math.max(1,rect.height);
       dpr=Math.min(window.devicePixelRatio||1,2);node.width=Math.round(width*dpr);node.height=Math.round(height*dpr);
       ctx.setTransform(dpr,0,0,dpr,0,0);const s=stateRef.current;
-      s.player.x=clamp(s.player.x||width/2,24,width-24);s.player.y=height-72;
+      const b=playerBounds(width,height);s.player.x=clamp(s.player.x||width/2,b.left,b.right);s.player.y=clamp(s.player.y||b.bottom,b.top,b.bottom);
     };
     const size=new ResizeObserver(resize);size.observe(node);resize();
+    let dragId=null;
     const setTarget=event=>{
-      if(event.target!==node||phase!=='playing'||event.type==='pointermove'&&event.buttons===0)return;
-      const rect=node.getBoundingClientRect();stateRef.current.player.targetX=clamp(event.clientX-rect.left,24,width-24);
+      if(phase!=='playing')return;
+      if(event.type==='pointerdown'){
+        if(dragId!==null)return;
+        dragId=event.pointerId;
+        try{node.setPointerCapture(event.pointerId)}catch{}
+      }
+      if(event.pointerId!==dragId)return;
+      const rect=node.getBoundingClientRect(),b=playerBounds(width,height),p=stateRef.current.player;
+      controls.current=blankControls();
+      p.targetX=clamp(event.clientX-rect.left,b.left,b.right);
+      p.targetY=clamp(event.clientY-rect.top,b.top,b.bottom);
     };
-    const onVisibility=()=>{
-      if(document.hidden&&phase==='playing'){
-        controls.current={left:false,right:false};setPhase('paused');void audioRef.current?.context.suspend();
+    const releaseDrag=event=>{
+      if(dragId!==event.pointerId)return;
+      dragId=null;
+      if(event.type==='pointercancel'||event.type==='lostpointercapture'){
+        stateRef.current.player.targetX=null;stateRef.current.player.targetY=null;
       }
     };
-    const release=()=>{controls.current={left:false,right:false}};
+    const release=()=>{controls.current=blankControls();stateRef.current.player.targetX=null;stateRef.current.player.targetY=null;dragId=null};
+    const onVisibility=()=>{
+      if(document.hidden&&phase==='playing'){release();setPhase('paused');void audioRef.current?.context.suspend();}
+    };
+    const keyDirections={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',a:'left',d:'right',w:'up',s:'down'};
+    const keyboard=event=>{
+      const direction=keyDirections[event.key];
+      if(!direction||phase!=='playing')return;
+      event.preventDefault();
+      controls.current[direction]=event.type==='keydown';
+      if(event.type==='keydown'){stateRef.current.player.targetX=null;stateRef.current.player.targetY=null;}
+    };
     node.addEventListener('pointerdown',setTarget);node.addEventListener('pointermove',setTarget);
-    document.addEventListener('visibilitychange',onVisibility);window.addEventListener('pointerup',release);
-    window.addEventListener('pointercancel',release);
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])node.addEventListener(type,releaseDrag);
+    document.addEventListener('visibilitychange',onVisibility);window.addEventListener('blur',release);
+    window.addEventListener('keydown',keyboard);window.addEventListener('keyup',keyboard);
     function award(state,enemy){
       state.combo=nextCombo(state.combo,state.comboAge);state.comboAge=0;
       state.score+=10+Math.min(state.combo,20)*2+state.stage;
@@ -301,13 +209,11 @@ export default function ClipiSkyGuardian({userName,onExit}){
       }
       if(s.invulnerable>0)s.invulnerable=Math.max(0,s.invulnerable-dt);
       if(s.shield>0)s.shield=Math.max(0,s.shield-dt);
-      if(player.targetX!=null)player.x+=(player.targetX-player.x)*Math.min(1,dt*13);
-      else if(controls.current.left!==controls.current.right)player.x+=(controls.current.right?1:-1)*260*dt;
-      player.x=clamp(player.x,24,width-24);player.y=height-72;s.fireTimer-=dt;
+      movePlayer(player,controls.current,dt,width,height);s.fireTimer-=dt;
       if(s.fireTimer<=0){
         const count=shotPattern(s.weapon),spread=count.length===1?0:Math.min(30,8+count.length*3);
-        count.forEach(offset=>s.shots.push({x:player.x+offset*spread/30,y:player.y-18,vx:offset*1.1,vy:-520,damage:s.power}));
-        s.fireTimer=Math.max(.16,.44-(s.fireSpeed-1)*.07);
+        count.forEach(offset=>s.shots.push({x:player.x+offset*spread/30,y:player.y-18,vx:offset*1.1,vy:-projectileSpeed,damage:s.power}));
+        s.fireTimer+=fireInterval(s.fireSpeed);
         if(now-shotSoundAt>150){tone(audioRef.current,'fire');shotSoundAt=now;}
       }
       if(secondsLeft>0){
@@ -318,10 +224,10 @@ export default function ClipiSkyGuardian({userName,onExit}){
         }
       }
       for(let i=s.shots.length-1;i>=0;i--){
-        const shot=s.shots[i];shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;
+        const shot=s.shots[i],previousX=shot.x,previousY=shot.y;shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;
         if(shot.y<-20){s.shots.splice(i,1);continue;}
         let hit=false;
-        if(s.boss&&Math.hypot(s.boss.x-shot.x,s.boss.y-shot.y)<57){
+        if(s.boss&&segmentHits(previousX,previousY,shot.x,shot.y,s.boss.x,s.boss.y,57)){
           s.boss.hp-=shot.damage;addBurst(s,shot.x,shot.y,'#ffe68f',4);hit=true;
           if(s.boss.hp<=0){
             addBurst(s,s.boss.x,s.boss.y,'#ffd56d',70);s.score+=100+s.stage*20;
@@ -329,7 +235,7 @@ export default function ClipiSkyGuardian({userName,onExit}){
           }else tone(audioRef.current,'hit');
         }else for(let j=s.enemies.length-1;j>=0;j--){
           const enemy=s.enemies[j];
-          if(Math.hypot(enemy.x-shot.x,enemy.y-shot.y)<enemy.radius+6){
+          if(segmentHits(previousX,previousY,shot.x,shot.y,enemy.x,enemy.y,enemy.radius+6)){
             enemy.hp-=shot.damage;hit=true;addBurst(s,shot.x,shot.y,'#f9d579',5);
             if(enemy.hp<=0){s.enemies.splice(j,1);award(s,enemy)}else tone(audioRef.current,'hit');
             break;
@@ -340,7 +246,7 @@ export default function ClipiSkyGuardian({userName,onExit}){
       for(let i=s.enemies.length-1;i>=0;i--){
         const enemy=s.enemies[i];enemy.y+=enemy.speed*dt;
         enemy.x=clamp(enemy.originX+Math.sin(s.elapsed*2+enemy.phase)*enemy.sway,26,width-26);
-        if(enemy.y>player.y-16&&Math.abs(enemy.x-player.x)<28){
+        if(circlesOverlap(enemy.x,enemy.y,player.x,player.y,enemy.radius+16)){
           s.enemies.splice(i,1);addBurst(s,enemy.x,enemy.y,'#ff9da7',10);damagePlayer(s);
         }else if(enemy.y>height-42){
           s.enemies.splice(i,1);addBurst(s,enemy.x,enemy.y,'#e28db6',8);
@@ -365,7 +271,7 @@ export default function ClipiSkyGuardian({userName,onExit}){
       for(let i=s.hostile.length-1;i>=0;i--){
         const shot=s.hostile[i];shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;
         if(Math.hypot(shot.x-player.x,shot.y-player.y)<24){s.hostile.splice(i,1);damagePlayer(s)}
-        else if(shot.y>height+20||shot.x<-20||shot.x>width+20)s.hostile.splice(i,1);
+        else if(shot.y>height+20||shot.y<-20||shot.x<-20||shot.x>width+20)s.hostile.splice(i,1);
       }
       for(let i=s.drops.length-1;i>=0;i--){
         const drop=s.drops[i];drop.y+=drop.vy*dt;
@@ -392,7 +298,8 @@ export default function ClipiSkyGuardian({userName,onExit}){
     return ()=>{
       live=false;cancelAnimationFrame(frame);size.disconnect();node.removeEventListener('pointerdown',setTarget);
       node.removeEventListener('pointermove',setTarget);document.removeEventListener('visibilitychange',onVisibility);
-      window.removeEventListener('pointerup',release);window.removeEventListener('pointercancel',release);
+      for(const type of ['pointerup','pointercancel','lostpointercapture'])node.removeEventListener(type,releaseDrag);
+      window.removeEventListener('blur',release);window.removeEventListener('keydown',keyboard);window.removeEventListener('keyup',keyboard);release();
     };
   },[phase,best,userName,announce]);
 
@@ -406,23 +313,18 @@ export default function ClipiSkyGuardian({userName,onExit}){
     const old=stateRef.current,next=freshGame(old.stage+1,old.score);
     next.hearts=old.hearts;next.weapon=old.weapon;next.power=old.power;next.fireSpeed=old.fireSpeed;
     const box=canvasRef.current?.getBoundingClientRect();
-    if(box){next.player.x=box.width/2;next.player.y=box.height-72;}
+    if(box){next.player.x=box.width/2;next.player.y=playerBounds(box.width,box.height).bottom;}
     stateRef.current=next;announce(next);setPhase('playing');void audioRef.current?.context.resume();
   }
-  const moveStart=direction=>event=>{event.preventDefault();controls.current[direction]=true;stateRef.current.player.targetX=null};
+  const moveStart=direction=>event=>{if(phase!=='playing')return;event.preventDefault();try{event.currentTarget.setPointerCapture(event.pointerId)}catch{}controls.current[direction]=true;stateRef.current.player.targetX=null;stateRef.current.player.targetY=null;};
   const moveEnd=direction=>()=>{controls.current[direction]=false};
   const bossPercent=hud.boss?clamp(hud.boss.hp/hud.boss.max*100,0,100):100;
   const waveTime=`${Math.floor(hud.secondsLeft/60)}:${String(hud.secondsLeft%60).padStart(2,'0')}`;
 
   return <main className="clipi-sky-game" dir={isRTL()?'rtl':'ltr'}>
-    <canvas ref={canvasRef} className="clipi-sky-canvas" aria-label={localizeRaw("ساحة لعبة حارس سماء كليبي")}
-      onPointerMove={event=>{
-        if(phase!=='playing'||event.buttons===0)return;
-        const box=event.currentTarget.getBoundingClientRect();
-        stateRef.current.player.targetX=clamp(event.clientX-box.left,24,box.width-24);
-      }}/>
+    <canvas ref={canvasRef} className="clipi-sky-canvas" aria-label={localizeRaw("ساحة لعبة حارس سماء كليبي")}/>
     <header className="clipi-sky-hud">
-      <button className="clipi-sky-icon" type="button" onClick={()=>{controls.current={left:false,right:false};setPhase('paused');void audioRef.current?.context.suspend()}} aria-label={localizeRaw("إيقاف مؤقت")} disabled={phase!=='playing'}>Ⅱ</button>
+      <button className="clipi-sky-icon" type="button" onClick={()=>{controls.current=blankControls();stateRef.current.player.targetX=null;stateRef.current.player.targetY=null;setPhase('paused');void audioRef.current?.context.suspend()}} aria-label={localizeRaw("إيقاف مؤقت")} disabled={phase!=='playing'}>Ⅱ</button>
       <div className="clipi-sky-score"><span>{localizeRaw("المرحلة ")}{hud.stage}</span><strong>{hud.score.toLocaleString(interfaceLocale())}</strong><span>{localizeRaw("النقاط")}</span></div>
       <div className="clipi-sky-hearts" aria-label={localizeRaw('القلوب')+' '+hud.hearts}>{'♥'.repeat(hud.hearts)}<span>{'♡'.repeat(Math.max(0,3-hud.hearts))}</span></div>
       <button className="clipi-sky-icon" type="button" onClick={()=>setMuted(value=>!value)} aria-label={muted?localizeRaw('تشغيل الصوت'):localizeRaw('كتم الصوت')}>{muted?'◌':'♫'}</button>
@@ -438,9 +340,10 @@ export default function ClipiSkyGuardian({userName,onExit}){
       <span>{localizeRaw("تنين التشويش")}</span><div><i style={{width:`${bossPercent}%`}}/></div>
     </div>}
     <div className="clipi-sky-controls" aria-label={localizeRaw("أزرار الحركة")}>
-      <button type="button" aria-label={localizeRaw("التحرك يساراً")} onPointerDown={moveStart('left')} onPointerUp={moveEnd('left')} onPointerLeave={moveEnd('left')} onPointerCancel={moveEnd('left')}>‹</button>
-      <p>{localizeRaw("اسحب للتحرك · الإطلاق تلقائي")}</p>
-      <button type="button" aria-label={localizeRaw("التحرك يميناً")} onPointerDown={moveStart('right')} onPointerUp={moveEnd('right')} onPointerLeave={moveEnd('right')} onPointerCancel={moveEnd('right')}>›</button>
+      <div className="clipi-sky-pad">
+        {[['up','أعلى','▲'],['left','التحرك يساراً','◀'],['right','التحرك يميناً','▶'],['down','أسفل','▼']].map(([direction,label,symbol])=><button key={direction} type="button" className={'clipi-sky-'+direction} aria-label={localizeRaw(label)} onPointerDown={moveStart(direction)} onPointerUp={moveEnd(direction)} onPointerCancel={moveEnd(direction)} onLostPointerCapture={moveEnd(direction)}>{symbol}</button>)}
+      </div>
+      <p dir={isRTL()?'rtl':'ltr'}>{localizeRaw("اسحب للتحرك · الإطلاق تلقائي")}<span>↔ ↕</span></p>
     </div>
     {landscape&&<div className="clipi-sky-rotate">{localizeRaw("لأفضل تجربة، أدر الهاتف للوضع العمودي")}</div>}
     {phase!=='playing'&&<div className="clipi-sky-overlay">

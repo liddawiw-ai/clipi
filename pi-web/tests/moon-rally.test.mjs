@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceRace,advanceRivals,newRivals,rallyRank,bendAt,formatTime,gapToReplay,ghostAt,MAX_TIME,medalFor,newRace,packReplay,STEP,TRACKS,unpackReplay} from '../moon-rally.mjs';
+import {advanceRace,advanceRivals,newRivals,rallyRank,bendAt,formatTime,gapToReplay,ghostAt,MAX_TIME,medalFor,newRace,packReplay,STEP,TRACKS,unpackReplay,ROAD_HALF_WIDTH,CARS} from '../moon-rally.mjs';
 
 function raceCourse(trackId,useCuts){
   const track=TRACKS[trackId],race=newRace(trackId);
@@ -137,4 +137,17 @@ test('live position reflects distance and finished rivals, never a fake timer',(
   rivals[0].finished=true;rivals[0].time=50;assert.equal(rallyRank(player,rivals),2);
   player.finished=true;player.time=49.9;assert.equal(rallyRank(player,rivals),1);
   assert.equal(rallyRank(player,[]),1);
+});
+
+test('wide-road upgrade and faster car targets preserve existing lane/replay coordinates',()=>{
+  assert.equal(ROAD_HALF_WIDTH,7.5);
+  assert.deepEqual(CARS.map(c=>c.style),['rally','gt','raid']);
+  assert.ok(CARS.every(c=>c.speed>=41&&c.boostSpeed>=56));
+  const grid=newRivals(0);
+  assert.ok(grid[1].distance>grid[0].distance&&grid[0].lane<-.55&&grid[2].lane>.55);
+  const race=newRace(0,1);
+  for(let i=0;i<60;i++)advanceRace(race,{steer:0,boost:true});
+  assert.ok(race.speed>0);
+  const replay=unpackReplay(packReplay(raceCourse(0,true)));
+  assert.ok(replay.samples.every(s=>Math.abs(s.lane)<=1.81));
 });
