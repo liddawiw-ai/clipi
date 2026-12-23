@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@config-plugins/react-native-webrtc": "12.0.0",
+    "@expo/metro-runtime": "~5.0.5",
     "@livekit/react-native": "2.9.5",
     "@livekit/react-native-expo-plugin": "1.0.1",
     "@livekit/react-native-webrtc": "137.0.2",
@@ -61,11 +62,15 @@
     "livekit-client": "~2.15.4",
     "mediabunny": "1.66.4",
     "react": "19.0.0",
+    "react-dom": "19.0.0",
     "react-native": "0.79.2",
     "react-native-fbsdk-next": "^13.4.1",
     "react-native-google-mobile-ads": "15.8.3",
     "react-native-purchases": "9.6.2",
-    "react-native-safe-area-context": "~5.4.0"
+    "react-native-safe-area-context": "~5.4.0",
+    "react-native-web": "^0.20.0",
+    "react-native-webview": "13.13.5",
+    "three": "0.180.0"
   },
   "devDependencies": {
     "@babel/parser": "^7.26.10",
@@ -73,8 +78,7 @@
     "@firebase/rules-unit-testing": "^4.0.1",
     "@mediapipe/tasks-vision": "0.10.32",
     "esbuild": "0.25.12",
-    "firebase": "^11.6.0",
-    "react-dom": "19.0.0"
+    "firebase": "^11.6.0"
   },
   "overrides": {
     "@grpc/grpc-js": "1.13.6",

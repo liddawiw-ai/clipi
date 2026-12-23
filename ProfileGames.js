@@ -7,6 +7,7 @@ import {AppState,Share,Image,Modal,Pressable,ScrollView,Text,TextInput,View,useW
 import {games,seatsFor,match,move,choices} from './TableRules.mjs';
 import {Board,colorForSeat} from './RaceBoards';
 import BilliardTable from './BilliardTable';
+import ClipiWorldNative from './ClipiWorldNative';
 import {credits} from './vendor/table-notices.mjs';
 import {practiceAction} from './PracticeOpponent.mjs';
 import {Die,PlayingCard,LastCard} from './TableArt';
@@ -285,6 +286,7 @@ export default function ProfileGames({uid,name,request,invitation,onDismissInvit
     void poll();return()=>{stopped=true;clearTimeout(timer);};
   },[kind,uid,request]);
   function close(){setKind(null);onDismissInvitation?.();}
+  if(kind==='clipi-world')return <Modal visible animationType="none" onRequestClose={close}><ClipiWorldNative uid={uid} name={name} onExit={close}/></Modal>;
   if(kind)return <Modal visible animationType="fade" onRequestClose={close}><View style={{flex:1,backgroundColor:colors.surface,padding:4}}>
     <Table key={uid+kind} kind={kind} uid={uid} name={name} request={request} invitedCode={invitation?.kind===kind?invitation.code:''} onBack={close}/>
   </View></Modal>;
@@ -298,6 +300,13 @@ export default function ProfileGames({uid,name,request,invitation,onDismissInvit
         <Text numberOfLines={2} style={{fontSize:13,color:'#fff4dc',fontWeight:'700',textAlign:'center'}}>{appText(label)}</Text>
         {waiting[key]>0&&<Text style={{fontSize:12,color:'#f5d481',textAlign:'center'}}>{appText('بانتظار اللعب')} · {waiting[key]}</Text>}
       </Pressable>)}
+    </View>
+    <View style={{flexDirection:'row',justifyContent:'flex-start',gap:8}}>
+      <Pressable accessibilityRole="button" accessibilityLabel={appText('عالم كليبي')} onPress={()=>setKind('clipi-world')} style={{width:'31%',alignItems:'center',gap:6,paddingVertical:6}}>
+        <View style={{width:64,height:64,borderRadius:15,borderWidth:1,borderColor:'#f4d38c',backgroundColor:'#1e5071',alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:35}}>🏝️</Text></View>
+        <Text numberOfLines={2} style={{fontSize:13,color:'#fff4dc',fontWeight:'700',textAlign:'center'}}>{appText('عالم كليبي')}</Text>
+        <Text style={{fontSize:11,color:'#b4f0df',fontWeight:'800'}}>NEW</Text>
+      </Pressable>
     </View>
   </View>;
 }
