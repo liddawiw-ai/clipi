@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {isGalaxyWingFilm,applyGalaxyWingFilmMatte} from './galaxy-wing-film-matte.mjs';
+
+test('the source-specific masks are used only for the verified 12-second wing film',()=>{
+  assert.ok(isGalaxyWingFilm('https://clipi-mainnet.liddawiw.workers.dev/owner-media/4d230de6-1eae-4fb7-8ad9-e673ef3304ed'));
+  assert.ok(isGalaxyWingFilm('/owner-media/4d230de6-1eae-4fb7-8ad9-e673ef3304ed?cache=1'));
+  assert.equal(isGalaxyWingFilm('/owner-media/db56a427-6eba-4989-942e-a8791ba8bd14'),false);
+  assert.equal(isGalaxyWingFilm(null),false);
+});
+test('black halo disappears and dark steel and blue exhaust remain in the opened-wing scene',()=>{
+  const w=216,h=384,frame=new Uint8ClampedArray(w*h*4);
+  for(let i=3;i<frame.length;i+=4)frame[i]=255;
+  const pixel=(x,y)=>4*(y*w+x);
+  const hue=(x,y,r,g,b)=>frame.set([r,g,b,255],pixel(x,y));
+  hue(40,190,3,13,42); // blue glow outside the protected fuselage
+  hue(135,190,30,33,35); // dark metal in the central body
+  hue(20,190,0,0,255); // vivid blue flame
+  applyGalaxyWingFilmMatte(frame,w,h,8.5);
+  assert.equal(frame[pixel(10,10)+3],0);
+  assert.ok(frame[pixel(40,190)+3]>0&&frame[pixel(40,190)+3]<80);
+  assert.equal(frame[pixel(135,190)+3],255);
+  assert.equal(frame[pixel(20,190)+3],255);
+});
+test('after the ship has exited, the remaining sparks and smoke have no opaque dark backing',()=>{
+  const frame=new Uint8ClampedArray([12,13,15,255,6,17,70,255]);
+  applyGalaxyWingFilmMatte(frame,2,1,11.5);
+  assert.ok(frame[3]<10);
+  assert.ok(frame[7]>40&&frame[7]<100);
+});

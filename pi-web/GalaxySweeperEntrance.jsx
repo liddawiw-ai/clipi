@@ -2,6 +2,7 @@ import React,{useEffect,useRef} from 'react';
 import './galaxy-sweeper-entrance.css';
 import {videoSafetyTimeoutMs} from './chroma-key-video.mjs';
 import {createGalaxySweeperMatte} from './galaxy-sweeper-matte.mjs';
+import {isGalaxyWingFilm,applyGalaxyWingFilmMatte} from './galaxy-wing-film-matte.mjs';
 
 export const galaxySweeperId='276d8637-a061-4a16-93cf-7dd037ac6c5d';
 
@@ -14,6 +15,7 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
   useEffect(()=>{
     const canvas=canvasRef.current,video=videoRef.current;
     const removeMatte=createGalaxySweeperMatte();
+    const wingFilm=isGalaxyWingFilm(media.video);
     const overlay=canvas.parentElement;
     const micStage=inRoom?overlay.parentElement?.querySelector('[data-testid="room-mic-stage"]'):null;
     function position(){
@@ -69,7 +71,8 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
         output.clearRect(0,0,frameWidth,frameHeight);
         output.drawImage(source,0,0,frameWidth,frameHeight);
         const frame=output.getImageData(0,0,frameWidth,frameHeight);
-        removeMatte(frame.data,frameWidth,frameHeight);
+        if(wingFilm&&source===video)applyGalaxyWingFilmMatte(frame.data,frameWidth,frameHeight,video.currentTime);
+        else removeMatte(frame.data,frameWidth,frameHeight);
         output.putImageData(frame,0,0);
         return true;
       }catch{
