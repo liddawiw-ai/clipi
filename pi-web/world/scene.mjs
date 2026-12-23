@@ -3,7 +3,7 @@ import {GEMS,COURSE,OUTFITS,PLOTS,blockTarget,addBlock,removeBlock,collect,loadP
 const palette={sky:0x89d8f1,grass:0x66b876,stone:0xdfd2b8,path:0xe8c18b,teal:0x168d96,navy:0x263853,gold:0xfac35f};
 export function createWorld(host,{initial,save,change,notice,sound}){
  const scene=new T.Scene();scene.background=new T.Color(palette.sky);scene.fog=new T.Fog(palette.sky,86,170);
- const camera=new T.PerspectiveCamera(57,1,.1,220);
+ const camera=new T.PerspectiveCamera(64,1,.1,220);
  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
@@ -28,14 +28,30 @@ export function createWorld(host,{initial,save,change,notice,sound}){
  function sign(text,x,y,z,col='#10324c'){const cv=document.createElement('canvas');cv.width=512;cv.height=128;const c=cv.getContext('2d');c.fillStyle=col;c.fillRect(0,0,512,128);c.strokeStyle='#eac77d';c.lineWidth=9;c.strokeRect(8,8,496,112);c.font='bold 52px system-ui';c.fillStyle='#fff3d6';c.textAlign='center';c.textBaseline='middle';c.fillText(text,256,65);const t=new T.CanvasTexture(cv);t.colorSpace=T.SRGBColorSpace;const mesh=new T.Mesh(new T.PlaneGeometry(5.6,1.4),new T.MeshBasicMaterial({map:t,side:T.DoubleSide}));mesh.position.set(x,y,z);scene.add(mesh);return mesh}
  function building(x,z,w,d,h,col,label){obstacle(x,z,w,d,h,col);box(w+.7,.28,d+.7,x,h+.14,z,0x223c53);box(w*.36,2,.14,x,1,z+d/2+.09,0x263b54);for(let k=-1;k<=1;k++){box(.64,1,.12,x+k*1.38,h*.67,z+d/2+.08,0xa9e7f3);box(.08,1,.15,x+k*1.38,h*.67,z+d/2+.12,0xf5dfad)}sign(label,x,h-0.8,z+d/2+.14)}
  building(-14,4,7,6,5.4,0x177f8c,'OUTFITS');building(14,4,7,6,4.7,0xe99552,'CAFE');building(-13,-12,7,6,5.7,0xb380ca,'STUDIO');building(13,-12,7,6,5.7,0x5d98bd,'ARCADE');
+ // The plaza's skyline provides depth and visible destinations in portrait mode.
+ building(-7,-21,5.5,5.5,8.4,0x36a4b2,'HUB');
+ building(7,-22,6,6,10,0xdc845c,'WORKSHOP');
+ building(-3.5,-34,6,7,12.8,0x7c76bc,'SKY CLUB');
+ building(5,-35,6.5,6,9.5,0x5799ba,'GALLERY');
+ for(const [cx,cz,col] of [[-5,-9,0xf3ab57],[5,-9,0x42bfb0]]){
+   box(2.8,.2,2.5,cx,.1,cz,0xc99f70);
+   for(const x of [-1.15,1.15])for(const z of [-.9,.9])box(.13,2.5,.13,cx+x,1.3,cz+z,0x6d4830);
+   box(3,.4,2.5,cx,2.65,cz,col);for(let i=-2;i<=2;i+=2)box(.35,.12,2.55,cx+i*.52,2.9,cz,0xffedd5);
+   box(2,.65,.65,cx,.8,cz+.5,0xb17744);for(let i=-1;i<=1;i++)ball(.24,cx+i*.5,1.25,cz+.5,i===0?0x59bf95:0xf5cf58);
+ }
  function lamp(x,z){box(.22,3,.22,x,1.5,z,0x273a4d);box(.55,.45,.55,x,3.15,z,0xffeb9f);box(.7,.12,.7,x,3.44,z,0x273a4d)}
  for(const x of [-10,10])for(const z of [-8,5,12])lamp(x,z);
  function tree(x,z,s=1){box(.55*s,2.5*s,.55*s,x,1.25*s,z,0x92673c);cone(2*s,3.9*s,x,3.3*s,z,0x267c4e);cone(1.5*s,3*s,x,4.6*s,z,0x4ab86f);solids.push({x,z,w:.65*s,d:.65*s,h:3*s,walkable:false})}
  let rnd=147;const rand=()=>{rnd=(rnd*1664525+1013904223)>>>0;return rnd/4294967296};
  for(let i=0;i<32;i++){const x=-19-rand()*29,z=-30+rand()*36;if(GEMS.some(g=>Math.hypot(g[1]-x,g[3]-z)<2.5))continue;tree(x,z,.75+rand()*.8)}
  for(let i=0;i<18;i++){const x=-47+rand()*94,z=16+rand()*32;if(Math.abs(x)<14&&z>22)continue;tree(x,z,.8+rand()*.6)}
+ for(const x of [-9,9])for(const z of [-14,15])tree(x,z,.65);
+ for(let i=0;i<10;i++){
+   const x=-64+i*15,z=-70-rand()*18,y=27+rand()*13;
+   for(let k=0;k<3;k++){const cloud=ball(2.8+rand()*1.5,x+k*3.5,y+rand(),z,0xf3fcff);cloud.scale.y*=.58;cloud.castShadow=false;}
+ }
  function arch(x,z,col,label){box(.8,4,.8,x-3,2,z,col);box(.8,4,.8,x+3,2,z,col);box(6.8,.65,.9,x,4,z,col);sign(label,x,4.8,z+.2)}
- arch(-22,-6,0x387954,'CRYSTAL FOREST');arch(23,-6,0xc48453,'SKY TRAIL');arch(0,26,0x327e97,'BUILD ISLAND');
+ arch(0,-17,0x207c92,'CLIPI WORLD');arch(-22,-6,0x387954,'CRYSTAL FOREST');arch(23,-6,0xc48453,'SKY TRAIL');arch(0,26,0x327e97,'BUILD ISLAND');
  // Parkour course, elevated stepping stones and finish crown.
  for(let i=0;i<COURSE.length;i++){const b=COURSE[i],base=Math.max(0,b.h-.55);box(b.w,.55,b.d,b.x,b.h-.275,b.z,i%2?0xf2bd64:0x4aa6cd);box(.45,base,.45,b.x,base/2,b.z,0xa6a59a);solids.push({...b,base,walkable:true});box(b.w+.08,.08,.15,b.x,b.h+.03,b.z-b.d/2,0xfff1b9)}
  sign('FINISH',42,10.5,-34);const trophy=cone(.75,1.5,42,9.4,-34,0xffd249);
@@ -58,7 +74,7 @@ export function createWorld(host,{initial,save,change,notice,sound}){
  const npcs=[[-7,6,0xf4a137],[21,-3,0xbd72f5],[-20,-2,0x28cc94],[0,24,0xd95669]].map(([x,z,col])=>{const a=avatar(col);a.group.position.set(x,0,z);a.group.rotation.y=Math.atan2(-x,-z);scene.add(a.group);return a});
  const crystals=new Map();for(const g of GEMS){const mesh=new T.Mesh(new T.OctahedronGeometry(.43),new T.MeshStandardMaterial({color:0x48e1fd,emissive:0x16a7ed,emissiveIntensity:.75,metalness:.24,roughness:.3}));mesh.position.set(g[1],g[2]+1,g[3]);mesh.visible=!progress.gems.includes(g[0]);scene.add(mesh);crystals.set(g[0],mesh)}
  const p={x:0,y:0,z:9,vy:0,grounded:true,heading:Math.PI};
- let yaw=0,pitch=.42,zoom=8.4,keys={},stick={x:0,y:0},jump=false,run=false,buildingMode=false,paused=false,raf=0,prev=0,elapsed=0,reportAt=0,courseTimer=null,lastSave=0;
+ let yaw=0,pitch=.23,zoom=11.5,keys={},stick={x:0,y:0},jump=false,run=false,buildingMode=false,paused=false,raf=0,prev=0,elapsed=0,reportAt=0,courseTimer=null,lastSave=0;
  let pointer=null;
  function commit(next){if(next===progress)return;progress=next;save(progress);change(progress,progressStats(progress));}
  function emit(msg){notice(msg);sound?.(msg)}
@@ -85,9 +101,9 @@ export function createWorld(host,{initial,save,change,notice,sound}){
   if(courseTimer!==null&&Math.abs(p.x-42)<2.7&&Math.abs(p.z+34)<2.2&&p.y>7.9){const sec=Math.round((elapsed-courseTimer)*100)/100;commit({...progress,course:true,best:progress.best===null?sec:Math.min(sec,progress.best)});courseTimer=null;emit('course')}
   if(courseTimer!==null&&Math.hypot(p.x-32,p.z+20)>26)courseTimer=null;
   const target=buildingMode?blockTarget(p,progress.blocks):null;ghost.visible=!!target;if(target)ghost.position.set(target.x,target.y*2+1,target.z);
-  const height=2.4+zoom*Math.sin(pitch),distance=zoom*Math.cos(pitch);camera.position.lerp(new T.Vector3(p.x+Math.sin(yaw)*distance,p.y+height,p.z+Math.cos(yaw)*distance),.18);camera.lookAt(p.x,p.y+1.35,p.z);renderer.render(scene,camera);
+  const height=2.4+zoom*Math.sin(pitch),distance=zoom*Math.cos(pitch);camera.position.lerp(new T.Vector3(p.x+Math.sin(yaw)*distance,p.y+height,p.z+Math.cos(yaw)*distance),.18);camera.lookAt(p.x-Math.sin(yaw)*2.6,p.y+1.8,p.z-Math.cos(yaw)*2.6);renderer.render(scene,camera);
   if(elapsed-reportAt>.2){reportAt=elapsed;change(progress,progressStats(progress),{x:p.x,z:p.z,building:buildingMode,target,elapsed:courseTimer===null?null:elapsed-courseTimer});}
  }
- playerAvatar.group.position.set(p.x,p.y,p.z);camera.position.set(p.x,p.y+6.5,p.z+8.4);camera.lookAt(p.x,p.y+1.35,p.z);renderer.render(scene,camera);change(progress,progressStats(progress),{x:p.x,z:p.z,building:false,target:null,elapsed:null});raf=requestAnimationFrame(tick);
+ playerAvatar.group.position.set(p.x,p.y,p.z);camera.position.set(p.x,p.y+4.9,p.z+11.5);camera.lookAt(p.x-Math.sin(yaw)*2.6,p.y+1.8,p.z-Math.cos(yaw)*2.6);renderer.render(scene,camera);change(progress,progressStats(progress),{x:p.x,z:p.z,building:false,target:null,elapsed:null});raf=requestAnimationFrame(tick);
  return {input:(x,y)=>{stick={x,y}},jump:()=>{jump=true},run:v=>{run=v},use,zoom:n=>{zoom=clamp(zoom+n,5.8,13)},pause:v=>{paused=v;resetInput()},dispose:()=>{cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',resetInput);scene.traverse(m=>{m.geometry?.dispose();if(m.material){m.material.map?.dispose();m.material.dispose()}});renderer.dispose();renderer.forceContextLoss();renderer.domElement.remove();}};
 }

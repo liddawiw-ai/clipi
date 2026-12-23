@@ -38,7 +38,7 @@ export default function ClipiWorld({userName='Guest',uid='local',edition='pi',on
  return <main className="cw-world" dir={lang==='ar'?'rtl':'ltr'}>
   <div className="cw-scene" ref={stage}/>
   <div className="cw-header"><div className="cw-brand"><b>◆</b><div><strong>{text.title}</strong><small>{zone}</small></div></div><div className="cw-topbuttons">
-   <button aria-label={text.pause} onClick={()=>setPanel('pause')}>Ⅱ</button><button aria-label={text.back} onClick={onExit}>×</button></div></div>
+   <button aria-label={text.pause} onClick={()=>setPanel('pause')}>❚❚</button><button aria-label={text.back} onClick={onExit}>×</button></div></div>
   <div className="cw-stats"><div>⬡ <b>{progress.gems.length}/20</b> <span>{text.gems}</span></div><div>★ <b>{stats.level}</b> <span>{text.level}</span></div><div className="cw-xp"><i style={{width:(stats.xp%100)+'%'}}/></div></div>
   <div className="cw-mini-map" role="img" aria-label={text.map} onClick={()=>setPanel('map')}><i className="cw-mini-forest"/><i className="cw-mini-trail"/><i className="cw-mini-plot"/><b style={{left:mapX+'%',top:mapY+'%'}}/></div>
   <nav className="cw-actions"><button onClick={()=>setPanel('quests')}>⚑<span>{text.quests}</span></button><button onClick={()=>setPanel('wardrobe')}>✦<span>{text.wardrobe}</span></button><button className={hud.building?'selected':''} onClick={()=>game.current?.use('build')}>▧<span>{text.build}</span></button></nav>
