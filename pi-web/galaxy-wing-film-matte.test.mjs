@@ -28,3 +28,16 @@ test('after the ship has exited, the remaining sparks and smoke have no opaque d
   assert.ok(frame[3]<10);
   assert.ok(frame[7]>40&&frame[7]<100);
 });
+test('screen layer cannot darken a bright room, while the ship remains opaque',()=>{
+  const w=216,h=384,frame=new Uint8ClampedArray(w*h*4),glow=new Uint8ClampedArray(frame.length);
+  for(let i=3;i<frame.length;i+=4)frame[i]=255;
+  const p=(x,y)=>4*(y*w+x);
+  frame.set([3,13,42,255],p(40,190));
+  frame.set([30,33,35,255],p(135,190));
+  frame.set([8,8,8,255],p(10,10));
+  applyGalaxyWingFilmMatte(frame,w,h,8.5,glow);
+  assert.equal(frame[p(40,190)+3],0);
+  assert.deepEqual([...glow.slice(p(40,190),p(40,190)+4)],[0,5,34,255]);
+  assert.equal(frame[p(135,190)+3],255);
+  assert.equal(glow[p(10,10)+3],0);
+});

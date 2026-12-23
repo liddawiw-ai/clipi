@@ -49,3 +49,9 @@
   height: 1px;
   opacity: 0;
 }
+
+/* Sibling of the hull overlay: blend only the light against the actual room.
+   Black emits no light; blue exhaust must never darken the microphones. */
+.clipi-galaxy-light {
+  mix-blend-mode: screen;
+}

@@ -286,10 +286,11 @@ function masks(){
   if(out!==all.length)throw new Error('Incomplete Galaxy mask');
   decoded=all;return all;
 }
-export function applyGalaxyWingFilmMatte(pixels,w,h,time){
+export function applyGalaxyWingFilmMatte(pixels,w,h,time,glow){
   if(!w||!h||pixels.length!==w*h*4)return;
   const all=masks(),index=Math.max(0,Math.min(frames-1,Math.floor(time*fps+.001)));
   const start=index*rows*2,xScale=width/w,yScale=height/h;
+  const screened=glow?.length===pixels.length;
   for(let y=0,o=0;y<h;y++){
     const row=Math.min(rows-1,Math.floor(y*yScale/2));
     const i=start+row*2,left=all[i],right=all[i+1];
@@ -304,6 +305,17 @@ export function applyGalaxyWingFilmMatte(pixels,w,h,time){
       let solid=Math.max(0,Math.min(1,(dist-1.0)/1.8));
       if(peak<=8)solid=0;
       else if(peak<30&&inner<3)solid*=Math.max(0,Math.min(1,(peak-8)/22));
+      // Render the exhaust on a separate screen-blended layer. Unlike
+      // ordinary alpha compositing, light on this layer cannot darken the room.
+      if(screened){
+        // Dark, blue-heavy edge pixels are exhaust, not metal.
+        if(b>Math.max(r,g)*1.45&&peak<120&&inner<5)solid*=Math.max(0,Math.min(1,(peak-25)/95));
+        const lightOpacity=pixels[o+3];
+        glow[o]=Math.max(0,r-8);glow[o+1]=Math.max(0,g-8);glow[o+2]=Math.max(0,b-8);
+        glow[o+3]=peak>8?lightOpacity:0;
+        pixels[o+3]=Math.round(lightOpacity*solid);
+        continue;
+      }
       const light=Math.max(0,(peak-8)/247),alpha=Math.max(light,solid);
       pixels[o+3]=Math.round(pixels[o+3]*alpha);
       if(alpha>0&&alpha<1){
