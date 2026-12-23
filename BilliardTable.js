@@ -1,4 +1,4 @@
-import {ui as appText} from './interface-language.mjs';
+import {interfaceLocale,ui as appText} from './interface-language.mjs';
 import React, {memo, useCallback, useEffect, useRef, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
 import {ballRadius, pockets, replayShot, tableHeight, tableWidth} from './PoolRules.mjs';
@@ -278,8 +278,8 @@ export default function BilliardTable({game, me, locked, send,theme,kit,roomBoar
         <Power value={power} setValue={setPower} disabled={!canAim||placing}/>
         <View style={styles.actions}>
           <Control active wide label={appText("اضرب")} disabled={!canAim||placing||pulling||!cue} onPress={()=>send({type:'shot',angle,power})}/>
-          <Control label={appText("تدوير العصا يمينًا درجة واحدة")} disabled={!canAim||placing} onPress={()=>setAngle(a=>a+Math.PI/180)}>↷ ١°</Control>
-          <Control label={appText("تدوير العصا يسارًا درجة واحدة")} disabled={!canAim||placing} onPress={()=>setAngle(a=>a-Math.PI/180)}>١° ↶</Control>
+          <Control label={appText("تدوير العصا يمينًا درجة واحدة")} disabled={!canAim||placing} onPress={()=>setAngle(a=>a+Math.PI/180)}>↷ {(1).toLocaleString(interfaceLocale())}°</Control>
+          <Control label={appText("تدوير العصا يسارًا درجة واحدة")} disabled={!canAim||placing} onPress={()=>setAngle(a=>a-Math.PI/180)}>{(1).toLocaleString(interfaceLocale())}° ↶</Control>
         </View>
         {game.inHand&&<Control label={placing?appText('إلغاء تحريك الكرة البيضاء'):appText('تحريك الكرة البيضاء')} disabled={!canAim} onPress={()=>setPlacing(v=>!v)}/>}
       </>}
