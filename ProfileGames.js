@@ -1,4 +1,4 @@
-import {uiError,ui as appText} from './interface-language.mjs';
+import {interfaceLocale,uiError,ui as appText} from './interface-language.mjs';
 
 import {gameInvitationUrl} from './game-invitations.mjs';
 
@@ -17,7 +17,7 @@ const colors={surface:'#101a29',ink:'#f8e8c6',line:'#785d35',green:'#e5bd69'};
 const styles={panel:{backgroundColor:colors.surface,padding:14,gap:12,borderRadius:22,borderWidth:1,borderColor:'#785d35'},row:{flexDirection:'row-reverse',flexWrap:'wrap',gap:6,alignItems:'center'},heading:{fontSize:20,fontWeight:'800',color:colors.ink,textAlign:'right'},text:{fontSize:15,color:colors.ink,textAlign:'right'},input:{backgroundColor:'#1b2b3f',borderColor:colors.line,borderWidth:1,borderRadius:8,padding:10,textAlign:'center',color:colors.ink}};
 // The game engine sends these labels as fixed move tokens plus card and piece numbers.
 function moveLabel(label){
-  return typeof label==='string'?label.replace(/نتيجة النرد|إنزال حجر|حجر|تمرير/g,part=>appText(part)):label;
+  return typeof label==='string'?label.replace(/نتيجة النرد|إنزال حجر|حجر|تمرير/g,part=>appText(part)).replace(/،/g,interfaceLocale()==='ar'?'،':','):label;
 }
 function Action({children,onPress,disabled,selected}){
   return <Pressable accessibilityRole="button" accessibilityState={{disabled:!!disabled,selected:!!selected}} disabled={disabled} onPress={onPress} style={{minHeight:44,paddingVertical:12,paddingHorizontal:14,borderRadius:12,backgroundColor:selected?colors.green:'#21354a',borderWidth:1,borderColor:colors.line,opacity:disabled?.52:1}}>
@@ -47,7 +47,7 @@ export function Play({g,me,names,send,busy,theme,kits=[],effects=[],fastLudo=fal
   const valid=React.useMemo(()=>myTurn?choices(g):[],[myTurn,g]);
   const eligible=valid.filter(o=>!jack||Number(o.id.split('/')[0])===card);
   const matches=eligible.filter(o=>piece==null||o.id.split('/')[2]===String(piece));
-  const winning=jack?[names[g.winner],names[g.winner+2]].join(' و'):names[g.winner];
+  const winning=jack?[names[g.winner],names[g.winner+2]].join(interfaceLocale()==='ar'?' و':' '+appText('و')+' '):names[g.winner];
   const secured=(seat)=>g.pieces[seat].filter(p=>jack?p>=64:p===56).length;
   const actor=jack&&secured(g.turn)===4?(g.turn+2)%4:g.turn;
   function playOption(id){if(locked)return;setCardIndex(null);setPiece(null);send(jack?{type:'move',id,cardIndex}:{type:'move',id});}
@@ -201,7 +201,7 @@ export function Table({kind,uid,name,request,onBack,invitedCode='',guest=false})
     tick();const timer=setInterval(tick,250);return()=>clearInterval(timer);
   },[local,table?.deadline,table?.serverTime]);
   const game=local||table?.game,me=local?(solo?0:local.turn):table?.me;
-  const names=local?Array.from({length:local.count},(_,i)=>!solo?'لاعب '+(i+1):i===0?'أنت':kind==='jackaroo'&&i===2?'شريكك':'الكمبيوتر '+i):table?.players||[];
+  const names=local?Array.from({length:local.count},(_,i)=>!solo?appText('لاعب')+' '+(i+1):i===0?appText('أنت'):kind==='jackaroo'&&i===2?appText('شريكك'):appText('الكمبيوتر')+' '+i):table?.players||[];
   return <View style={[styles.panel,{flex:1,minHeight:0,padding:6,gap:4},theme&&{borderWidth:3,borderColor:theme.color}]}>
     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:4}}>
       <IconAction symbol="×" label={appText("رجوع للألعاب")} onPress={onBack}/>

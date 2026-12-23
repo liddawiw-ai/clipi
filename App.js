@@ -3527,17 +3527,13 @@ export default function App(){
     action={{label:menu.back,onPress:back}} dock={nav()}>
     {page==='profileMessageSettings'&&<HubRows items={[{label:appText('الرسائل'),onPress:()=>go('inbox')}]}/>}
     {page==='profileMessageSettings'&&Platform.OS==='android'&&<View style={S.card}>
-      <Text style={S.title}>{locale==='ar'?'إشعارات الهاتف':'Phone notifications'}</Text>
-      <Text style={S.muted}>{(locale==='ar'?{
+      <Text style={S.title}>{appText('إشعارات الهاتف')}</Text>
+      <Text style={S.muted}>{appText({
         checking:'جارٍ التحقق من الإشعارات…',registered:'تم تسجيل هذا الهاتف للإشعارات.',
         permission:'اسمح بإشعارات كليبي من إعدادات الهاتف.',failed:'تعذّر تسجيل الإشعارات. حاول مرة ثانية.',
         unavailable:'خدمة الإشعارات غير متاحة في هذه النسخة.',
-      }:{
-        checking:'Checking notifications…',registered:'This phone is registered for notifications.',
-        permission:'Allow Clipi notifications in your phone settings.',failed:'Could not register for notifications. Try again.',
-        unavailable:'Notifications are unavailable in this build.',
-      })[notificationStatus]}</Text>
-      {notificationStatus!=='unavailable'&&<Small title={locale==='ar'?'تفعيل الإشعارات أو إعادة المحاولة':'Enable notifications or retry'}
+      }[notificationStatus])}</Text>
+      {notificationStatus!=='unavailable'&&<Small title={appText('تفعيل الإشعارات أو إعادة المحاولة')}
         onPress={activateNotifications}/>}
     </View>}
     <View style={S.card}>
