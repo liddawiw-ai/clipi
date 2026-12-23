@@ -1,4 +1,4 @@
-import {definitivelyInvalidAccount,verifyWithRecovery} from './android-admission-retry.mjs';
+import {canRetryAdmission,definitivelyInvalidAccount,observePlayAuthSession,recoverableAdmission,verifyWithRecovery} from './android-admission-retry.mjs';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
 import {roomChatRows,roomGiftLabel} from './room-gift-presentation.mjs';
@@ -95,7 +95,11 @@ function loadRoomMediaRuntime(){
 }
 
 const helpRoom=Object.freeze({id:'clipi-admin-help',type:'audio',status:'open',ownerUid:'',name:'غرفة أدمن كليبي',ownerName:'غرفة المساعدة الرسمية'});
-const MEDIA_ENDPOINT=process.env.EXPO_PUBLIC_CLIPI_MEDIA_URL?.trim().replace(/\/+$/,'')||'https://clipi-mainnet.liddawiw.workers.dev';
+const MAINNET_MEDIA_ENDPOINT='https://clipi-mainnet.liddawiw.workers.dev';
+const PLAY_STORE_TEST=Platform.OS==='android'&&Constants.expoConfig?.extra?.playStore===true;
+// The standalone voice Worker does not implement mobile room control or account admission.
+const MEDIA_ENDPOINT=PLAY_STORE_TEST?MAINNET_MEDIA_ENDPOINT:
+  process.env.EXPO_PUBLIC_CLIPI_MEDIA_URL?.trim().replace(/\/+$/,'')||MAINNET_MEDIA_ENDPOINT;
 configureInterface(MEDIA_ENDPOINT,'ar',{
   read:code=>FileSystem.readAsStringAsync(FileSystem.cacheDirectory+'clipi-ui-v1-'+code+'.json'),
   write:(code,data)=>FileSystem.writeAsStringAsync(FileSystem.cacheDirectory+'clipi-ui-v1-'+code+'.json',data)
@@ -108,7 +112,6 @@ const WELCOME=100,OWNER_DEMO=100000000;
 // Hide financial/game/gift simulations in release builds. They remain available for development testing.
 const SHOW_UNRELEASED_DEMOS=__DEV__;
 const DIRECT_ANDROID=Platform.OS==='android'&&Constants.expoConfig?.extra?.internalAndroidApk===true;
-const PLAY_STORE_TEST=Platform.OS==='android'&&Constants.expoConfig?.extra?.playStore===true;
 const nativeAndroidChannel=getAndroidUpdates()?.channel;
 const ANDROID_TRIAL_DIAMONDS=DIRECT_ANDROID||PLAY_STORE_TEST||['production','facebook-direct-63'].includes(nativeAndroidChannel);
 const SHOW_GREEDY_STAR=SHOW_UNRELEASED_DEMOS||ANDROID_TRIAL_DIAMONDS;
@@ -643,14 +646,19 @@ async function mediaRequest(path,body,signal,appCheckToken){
     if(!user||auth().currentUser?.uid!==user.uid)throw new Error(appText('انتهت جلسة الدخول'));
   };
   requireSameAccount();
-  const idToken=await user.getIdToken();
-  requireSameAccount();
-  const response=await fetch(MEDIA_ENDPOINT+communityPath(path,body),{
-    method:'POST',signal,
-    headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json',
-      ...(appCheckToken?{'X-Firebase-AppCheck':appCheckToken}:{})},
-    body:JSON.stringify(body?.op?.startsWith('short')?{...body,includePhotos:true}:body),
-  });
+  async function request(refresh=false){
+    const idToken=await user.getIdToken(refresh);
+    requireSameAccount();
+    if(signal?.aborted)throw Object.assign(Error('Request cancelled'),{name:'AbortError'});
+    return fetch(MEDIA_ENDPOINT+communityPath(path,body),{
+      method:'POST',signal,
+      headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json',
+        ...(appCheckToken?{'X-Firebase-AppCheck':appCheckToken}:{})},
+      body:JSON.stringify(body?.op?.startsWith('short')?{...body,includePhotos:true}:body),
+    });
+  }
+  let response=await request();
+  if(path==='/token'&&response.status===401)response=await request(true);
   const result=await (response.ok?response.json():response.json().catch(()=>({})));
   requireSameAccount();
   if(!response.ok)enforceAccountSuspension(result,user);
@@ -659,13 +667,20 @@ async function mediaRequest(path,body,signal,appCheckToken){
 }
 
 class RoomFailureBoundary extends React.Component {
-  state={failed:false,attempt:0};
-  static getDerivedStateFromError(){return {failed:true}}
+  state={failed:false,attempt:0,details:''};
+  static getDerivedStateFromError(error){
+    const kind=['ReferenceError','TypeError','RangeError'].includes(error?.name)?error.name:'Audio/Video';
+    const message=String(error?.message??'');
+    const identifier=message.match(/^(?:Property |Cannot read property )['"]([\w$]{1,48})['"]/)?.[1]
+      ??message.match(/^([\w$]{1,48}) is (?:not defined|not a function)/)?.[1];
+    return {failed:true,details:identifier?kind+' · '+identifier:kind};
+  }
   componentDidCatch(error){console.warn('Clipi screen rendering failed',error?.message)}
   render(){
     if(this.state.failed){
       const panel=<View style={[S.panel,this.props.dock&&{flex:1}]}><Text style={S.white}>{appText("تعذّر تشغيل ")}{this.props.label}</Text>
-        <Small title={appText("إعادة المحاولة")} onPress={()=>this.setState(({attempt})=>({attempt:attempt+1,failed:false}))}/>
+        {this.props.showDetails&&<Text selectable style={S.tiny}>{this.state.details}</Text>}
+        <Small title={appText("إعادة المحاولة")} onPress={()=>this.setState(({attempt})=>({attempt:attempt+1,failed:false,details:''}))}/>
         {this.props.onExit&&<Small title={appText("رجوع")} onPress={this.props.onExit}/>}</View>;
       return this.props.dock?<View style={{flex:1}}>{panel}{this.props.dock}</View>:panel;
     }
@@ -725,6 +740,12 @@ async function androidVideoPermissions(){
   const result=await PermissionsAndroid.requestMultiple([CAMERA,RECORD_AUDIO]);
   const granted=PermissionsAndroid.RESULTS.GRANTED;
   return {camera:result[CAMERA]===granted,mic:result[RECORD_AUDIO]===granted};
+}
+
+async function androidMicrophonePermission(){
+  const mic=PermissionsAndroid.PERMISSIONS.RECORD_AUDIO;
+  return await PermissionsAndroid.check(mic)||
+    await PermissionsAndroid.request(mic)===PermissionsAndroid.RESULTS.GRANTED;
 }
 
 function BroadcastPreview({startup}){
@@ -788,7 +809,7 @@ function RoomMedia(props){
     <Small title={appText("إعادة الاتصال")} onPress={()=>{setError('');setAttempt(value=>value+1)}}/></View></>;
   return <>
     {props.canPublish&&props.room.startup&&<BroadcastPreview startup={props.room.startup}/>}
-    {runtime?<RoomFailureBoundary label={appText("الصوت والفيديو")}>
+    {runtime?<RoomFailureBoundary label={appText("الصوت والفيديو")} showDetails={PLAY_STORE_TEST}>
       <RoomMediaSession key={String(props.canPublish)+':'+String(props.mediaRevision)} {...props} runtime={runtime}/>
     </RoomFailureBoundary>:seats}
   </>;
@@ -801,7 +822,7 @@ function scheduleAudioSession(action){
   audioSessionTasks=task.catch(()=>{});
   return task;
 }
-function RoomMediaSession({hideVideo,onGiftPacket,room,userId,canPublish,guestMedia,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,micFree,people,initialMedia,speakerMuted,onMediaControls,gameSeats,pkHost}){
+function RoomMediaSession({onGiftPacket,room,userId,canPublish,guestMedia,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,micFree,people,initialMedia,speakerMuted,onMediaControls,gameSeats,pkHost}){
   const {LiveKitRoom,voiceRoomOptions}=runtime;
   const [credentials,setCredentials]=useState(()=>initialMedia?.canPublish===canPublish?initialMedia:null);
   const firstToken=useRef(credentials);
@@ -813,7 +834,13 @@ function RoomMediaSession({hideVideo,onGiftPacket,room,userId,canPublish,guestMe
     if(firstToken.current&&attempt===0){firstToken.current=null;return}
     const controller=new AbortController();
     let active=true;
-    const timeout=setTimeout(()=>controller.abort(),12000);
+    const timeout=setTimeout(()=>{
+      controller.abort();
+      if(active){
+        active=false;
+        setError(appText('انتهت مهلة الاتصال بالبث'));
+      }
+    },12000);
     (async()=>{
       if(auth().currentUser?.uid!==userId)throw new Error(appText('انتهت جلسة الدخول'));
       const result=await mediaRequest('/token',{roomId:room.id,session},controller.signal);
@@ -863,7 +890,7 @@ function RoomMediaSession({hideVideo,onGiftPacket,room,userId,canPublish,guestMe
   </LiveKitRoom>;
 }
 
-function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublish,guestMedia,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,micFree,people,speakerMuted,gameSeats,pkHost}){
+function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublish,guestMedia,audio,blocked,guests,runtime,onSeat,lockedSlots,allMicsLocked,micFree,people,speakerMuted,gameSeats,pkHost}){
   const {useDataChannel,useRoomContext,RoomEvent,VideoTrack,isTrackReference,useConnectionState,useLocalParticipant,useLocalParticipantPermissions,useParticipants,useTracks,ConnectionQuality,ConnectionState,Track}=runtime;
   useDataChannel('clipi.gift',onGiftPacket);
   const voiceRoom=useRoomContext();
@@ -967,9 +994,9 @@ function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublis
       const wantsMic=micAllowed&&(!audio||audioIntent.current!==false)&&(!guestMedia||guestMedia.mic);
       const wantsCamera=!audio&&cameraAllowed&&(!guestMedia||guestMedia.camera);
       let permissions={mic:true,camera:true};
-      if(Platform.OS==='android'&&wantsMic&&wantsCamera){
-        try{permissions=await androidVideoPermissions();}
-        catch{permissions={mic:false,camera:false};}
+      if(Platform.OS==='android'&&wantsMic){
+        try{permissions=wantsCamera?await androidVideoPermissions():{...permissions,mic:await androidMicrophonePermission()};}
+        catch{permissions={mic:false,camera:!wantsCamera};}
       }
       if(!active)return;
       const results=await Promise.allSettled([
@@ -995,6 +1022,8 @@ function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublis
       if(source==='camera')await localParticipant.setCameraEnabled(!isCameraEnabled);
       else{
         const enable=enabled??!isMicrophoneEnabled;
+        if(enable&&Platform.OS==='android'&&!await androidMicrophonePermission())
+          throw Error('Microphone permission denied');
         if(audio&&!enable){audioIntent.current=false;setKeepMicrophone(false);}
         await localParticipant.setMicrophoneEnabled(enable);
         if(audio&&enable){audioIntent.current=true;setKeepMicrophone(true);}
@@ -1074,7 +1103,7 @@ function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublis
   },[onMediaControls,canControl,microphoneReady,isCameraEnabled,busy,cameraBusy,micLocked,cameraLocked]);
   const {RTCView}=loadRoomMediaRuntime();
   return <>
-    {!hideVideo&&cameraProbe&&<View pointerEvents="none" style={mediaStyles.cameraProbe}>
+    {cameraProbe&&<View pointerEvents="none" style={mediaStyles.cameraProbe}>
       <RTCView streamURL={cameraProbe.url} style={StyleSheet.absoluteFill}
         onDimensionsChange={({nativeEvent:{width,height}})=>{
           if(width>0&&height>0&&probeRef.current===cameraProbe)cameraProbe.resolve();
@@ -1082,8 +1111,8 @@ function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublis
     </View>}
     {!audio&&!showingHost&&state!==ConnectionState.Connected&&<Text accessibilityLiveRegion="polite"
       style={[mediaStyles.status,mediaStyles.videoStatus]}>{appText(state===ConnectionState.Reconnecting?'جارٍ إعادة الاتصال بالبث…':'جارٍ الاتصال بالبث…')}</Text>}
-    {!hideVideo&&!audio&&showingHost&&<VideoTrack trackRef={camera} style={StyleSheet.absoluteFillObject}/>}
-    {!hideVideo&&!audio&&!pkHost&&guestCamera&&<View pointerEvents="none" style={mediaStyles.guest}><VideoTrack trackRef={guestCamera} style={StyleSheet.absoluteFillObject}/></View>}
+    {!audio&&showingHost&&<VideoTrack trackRef={camera} style={StyleSheet.absoluteFillObject}/>}
+    {!audio&&!pkHost&&guestCamera&&<View pointerEvents="none" style={mediaStyles.guest}><VideoTrack trackRef={guestCamera} style={StyleSheet.absoluteFillObject}/></View>}
     {audio?<RoomMicrophones {...{room,people,participants,lockedSlots,allMicsLocked,micFree,onSeat,gameSeats}} micOn={microphoneReady} toggleMic={()=>toggle('microphone')}/>:
       state===ConnectionState.Connected&&(!room.startup||!busy)&&(pkHost
         ?!showingHost&&<PkCameraOff name={pkHost.name} avatar={hostBlocked?null:pkHost.avatar}/>
@@ -1167,7 +1196,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const [giftIssue,setGiftIssue]=useState('');
   const [giftOpen,setGiftOpen]=useState(false),[keyboardOn,setKeyboardOn]=useState(false);
   const giftsVisible=giftOpen&&!minimized;
-  const hideRoomVideo=Platform.OS==='android'&&giftsVisible;
   const roomRef=firestore().collection('rooms').doc(room.id);
   const [legacyChat,setLegacyChat]=useState([]);
   const [roomMusicOpen,setRoomMusicOpen]=useState(false);
@@ -1202,7 +1230,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const videoGiftRide=fx?.gift[5];
   function finishGift(){setEffects(queue=>queue.slice(1))}
   const entrance=useRoomEntrances(minimized,blocked);
-  const membership=useRoomSession(room.id,isHost?(room.ownerName||username):username,equipped,entrance.add,reason=>{if(closingByHostRef.current){exitRoomOnce();return;}if(exitHandledRef.current)return;Alert.alert(appText('الغرفة'),uiError(reason));exitRoomOnce()},avatar,isHost?room.initialGame:null,minimized,ANDROID_TRIAL_DIAMONDS,Platform.OS==='android'&&!audio);
+  const membership=useRoomSession(MAINNET_MEDIA_ENDPOINT,room.id,isHost?(room.ownerName||username):username,equipped,entrance.add,reason=>{if(closingByHostRef.current){exitRoomOnce();return;}if(exitHandledRef.current)return;Alert.alert(appText('الغرفة'),uiError(reason));exitRoomOnce()},avatar,isHost?room.initialGame:null,minimized,ANDROID_TRIAL_DIAMONDS,Platform.OS==='android'&&!audio);
   const audioTable=membership.state?.audioTable,roomGame=audioTable?.kind;
   const gameFinished=audioTable?.game?.winner!=null;
   const tableVisible=audio&&!!roomGame&&!minimized&&!keyboardOn;
@@ -1380,7 +1408,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   function selectGiftRecipient(uid){
     if(giftSending.current)return;
     setGiftIssue('');
-    setGiftNotice('');
     setGiftTarget(uid&&(uid!==userId||allowSelfGift)?uid:null);
   }
   function openGifts(uid){
@@ -1800,15 +1827,16 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     </View>;
   }
   const roomMessages=roomChatRows(audio?legacyChat:[],membership.state.chat,giftComments,blocked);
-  return <KeyboardAvoidingView onLayout={e=>setRoomHeight(e.nativeEvent.layout.height)} style={[S.room,{backgroundColor:audio?theme.canvas:theme.ink}]} behavior={Platform.OS==='ios'?'padding':undefined}>
+  const roomContent=<KeyboardAvoidingView onLayout={e=>setRoomHeight(e.nativeEvent.layout.height)} style={[S.room,{backgroundColor:audio?theme.canvas:theme.ink}]} behavior={Platform.OS==='ios'?'padding':undefined}
+    pointerEvents={giftsVisible?'none':'auto'} importantForAccessibility={giftsVisible?'no-hide-descendants':'auto'} accessibilityElementsHidden={giftsVisible}>
     <StatusBar barStyle="dark-content" translucent={Platform.OS==='android'} backgroundColor="transparent"/>
     {audio&&(!roomTheme||officialHelp)&&<GoldFrame stage tone="audioRoom"/>}
     {officialHelp&&<Image accessible={false} pointerEvents="none" source={helpCoverImage} resizeMode="contain" style={{position:'absolute',width:'72%',height:'45%',left:'14%',top:'33%'}}/>}
     {roomTheme&&!officialHelp&&<Image pointerEvents="none" resizeMode="cover" style={[StyleSheet.absoluteFillObject,{width:'100%',height:'100%'}]} source={{uri:MEDIA_ENDPOINT+'/themes/'+(['palace','aurora','dunes'].includes(roomTheme)?roomTheme+'.jpg':encodeURIComponent(room.id)+'/'+roomTheme)}}/>}
     {!audio&&<PkVideoStage split={pkSplit} height={pkVideoHeight}
-      primary={<RoomMedia hideVideo={hideRoomVideo} onGiftPacket={onGiftPacket} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} guestMedia={isHost?null:guestMedia??{mic:true,camera:self?.callMode!=='audio'}} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} mediaRevision={!!self?.muted} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted}
+      primary={<RoomMedia onGiftPacket={onGiftPacket} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} guestMedia={isHost?null:guestMedia??{mic:true,camera:self?.callMode!=='audio'}} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} mediaRevision={!!self?.muted} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted}
         pkHost={pkSplit?{name:displayHostName,avatar:hostPhoto}:null}/>}
-      opponent={pkSplit?<PkOpponent hideVideo={hideRoomVideo} key={pk.id} runtime={loadRoomMediaRuntime()} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted} onVisit={onVisitLive}/>:null}/>}
+      opponent={pkSplit?<PkOpponent key={pk.id} runtime={loadRoomMediaRuntime()} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted} onVisit={onVisitLive}/>:null}/>}
     <Modal visible={!!(report||messageMenu)&&!minimized} transparent animationType="fade"
       onRequestClose={()=>{setReport(null);setMessageMenu(null)}}>
       <View style={S.roomMenuOverlay}><View style={S.roomMenuPanel}>
@@ -1998,6 +2026,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       diamonds={ANDROID_TRIAL_DIAMONDS?undefined:diamonds}
       onBet={ANDROID_TRIAL_DIAMONDS?undefined:onBet}
       onCredit={ANDROID_TRIAL_DIAMONDS?undefined:onCredit} onClose={()=>setGamePanel('picker')}/>}
+  </KeyboardAvoidingView>;
+  return <View style={S.room}>
+    {roomContent}
     <RoomGiftSheet inRoom funding={ANDROID_TRIAL_DIAMONDS?{value:giftSource,onChange:value=>{
         if(giftSending.current)return;
         setGiftSource(value);setGiftIssue('');setGiftTarget(null);
@@ -2011,10 +2042,19 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       onWallet={()=>{setGiftOpen(false);onWallet()}}
       onShop={ANDROID_TRIAL_DIAMONDS?undefined:()=>{setGiftOpen(false);onShop()}}
       onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}/>
-  </KeyboardAvoidingView>;
+  </View>;
 }
 
 const accountLanguageFile = FileSystem.documentDirectory + 'clipi-language.txt';
+const playAdmissionFile = FileSystem.documentDirectory + 'clipi-play-admission.json';
+
+function readPlayAdmission(){
+  return FileSystem.readAsStringAsync(playAdmissionFile).then(JSON.parse).catch(()=>null);
+}
+
+function clearPlayAdmission(){
+  return FileSystem.deleteAsync(playAdmissionFile,{idempotent:true}).catch(error=>console.warn('Could not clear Play admission',error.code));
+}
 const programTopics={social:'دردشة',games:'ألعاب',music:'موسيقى',help:'مساعدة',other:'أخرى'};
 function ProgramButton({label,onPress,selected=false,disabled=false}){
   return <TouchableOpacity accessibilityRole="button" accessibilityState={{selected,disabled}} disabled={disabled} onPress={onPress}
@@ -2300,8 +2340,9 @@ export default function App(){
   const smsBirthDate=useRef(null);
   const pendingProfileSetup=useRef(null);
   const admittedUid=useRef(null);
-  const [admissionRetryUid,setAdmissionRetryUid]=useState(null);
+  const [admissionRecovery,setAdmissionRecovery]=useState(null);
   const admissionRetryBusy=useRef(false);
+  const provisionalAdmission=useRef(null);
   async function admitMobile(account,birthDate){
     const request=new AbortController();
     let timer;
@@ -2325,53 +2366,82 @@ export default function App(){
         })(),
         new Promise((_,reject)=>{
           timer=setTimeout(()=>{
-            request.abort();
             reject(Object.assign(Error('استغرق التحقق من الحساب وقتًا طويلًا. حاول مجددًا.'),{code:'ADMISSION_TIMEOUT'}));
+            request.abort();
           },12_000);
         }),
       ]);
     }finally{clearTimeout(timer);}
   }
-  async function admitWithAgePrompt(account,isActive=()=>true){
+  async function admitWithAgePrompt(account,isActive=()=>true,options){
     const isCurrent=()=>isActive()&&auth().currentUser?.uid===account.uid;
-    try{return await verifyWithRecovery(()=>admitMobile(account),isCurrent);}
+    try{return await verifyWithRecovery(()=>admitMobile(account),isCurrent,options);}
     catch(error){
       if(error.code!=='AGE_REQUIRED'||!isCurrent())throw error;
+      closeProvisionalAccount(account.uid);
       const birthDate=await registrationAge.ask();
       if(!isCurrent()||!birthDate)return false;
       return verifyWithRecovery(()=>admitMobile(account,birthDate),isCurrent);
     }
   }
-  async function confirmAccountAdmission(account,birthDate,isActive=()=>true){
+  async function confirmAccountAdmission(account,birthDate,isActive=()=>true,restore=false){
     const isCurrent=()=>isActive()&&auth().currentUser?.uid===account.uid;
     try{
       const confirmed=birthDate
         ?await verifyWithRecovery(()=>admitMobile(account,birthDate),isCurrent)
-        :await admitWithAgePrompt(account,isActive);
-      if(confirmed||!isCurrent())return confirmed;
-      setAdmissionRetryUid(account.uid);
+        :await admitWithAgePrompt(account,isActive,restore&&PLAY_STORE_TEST?{delays:[0]}:undefined);
+      if(!isCurrent())return false;
+      if(confirmed){
+        provisionalAdmission.current=null;
+        if(PLAY_STORE_TEST)await FileSystem.writeAsStringAsync(playAdmissionFile,
+          JSON.stringify({uid:account.uid,verifiedAt:Date.now()})).catch(error=>console.warn('Could not save Play admission',error.code));
+        return isCurrent();
+      }
+      closeProvisionalAccount(account.uid);
+      setAdmissionRecovery({uid:account.uid,automatic:false});
       setAuthError(appText('أكمل التحقق من الحساب للمتابعة.'));
       return false;
     }catch(error){
       if(isCurrent()){
         if(definitivelyInvalidAccount(error)){
+          closeProvisionalAccount(account.uid);
           pendingProfileSetup.current=null;
-          setAdmissionRetryUid(null);
+          setAdmissionRecovery(null);
+          if(PLAY_STORE_TEST)await clearPlayAdmission();
+          if(!isCurrent())return false;
           await auth().signOut().catch(()=>{});
-          go('login');
+          if(!auth().currentUser)go('login');
         }else{
-          setAdmissionRetryUid(account.uid);
+          if(PLAY_STORE_TEST&&(restore||provisionalAdmission.current===account.uid)){
+            const record=await readPlayAdmission();
+            if(!isCurrent())return false;
+            if(recoverableAdmission(error,record,account.uid)){
+              openAdmittedAccount(account);
+              provisionalAdmission.current=account.uid;
+            }else{
+              closeProvisionalAccount(account.uid);
+            }
+          }
+          setAdmissionRecovery({uid:account.uid,automatic:canRetryAdmission(error)});
         }
         setAuthError(uiError(error,'تعذّر الاتصال للتحقق من حسابك. حاول مجددًا.'));
       }
       return false;
     }
   }
+  function closeProvisionalAccount(uid){
+    if(provisionalAdmission.current!==uid)return;
+    provisionalAdmission.current=null;
+    admittedUid.current=null;
+    setUser(null);
+    setActiveRoom(null);
+  }
   function openAdmittedAccount(account){
-    if(auth().currentUser?.uid!==account.uid||admittedUid.current===account.uid)return;
-    admittedUid.current=account.uid;
-    setAdmissionRetryUid(null);
+    if(auth().currentUser?.uid!==account.uid)return;
+    setAdmissionRecovery(null);
     setAuthError('');
+    if(admittedUid.current===account.uid)return;
+    admittedUid.current=account.uid;
     setUser(account);
     go(returnToWallet.current?'wallet':(pageRef.current==='profile'?'profile':accountLanding()));
     returnToWallet.current=false;
@@ -2385,22 +2455,26 @@ export default function App(){
   }
   async function retryAdmission(){
     const account=auth().currentUser;
-    if(admissionRetryBusy.current||busy||!account||account.uid!==admissionRetryUid)return;
+    if(admissionRetryBusy.current||busy||!account||account.uid!==admissionRecovery?.uid)return;
     admissionRetryBusy.current=true;
-    setBusy(true);
+    const showProgress=provisionalAdmission.current!==account.uid;
+    if(showProgress)setBusy(true);
     setAuthError('');
     try{
       const profile=pendingProfileSetup.current;
       if(await confirmAccountAdmission(account,profile?.uid===account.uid?profile.birthDate:null))openAdmittedAccount(account);
-    }finally{admissionRetryBusy.current=false;setBusy(false);}
+    }finally{admissionRetryBusy.current=false;if(showProgress)setBusy(false);}
   }
   const onAdmissionResume=useRef(retryAdmission);
   onAdmissionResume.current=retryAdmission;
   useEffect(()=>{
-    if(!admissionRetryUid)return;
+    if(!admissionRecovery?.automatic)return;
     const sub=AppState.addEventListener('change',state=>{if(state==='active')void onAdmissionResume.current();});
-    return ()=>sub.remove();
-  },[admissionRetryUid]);
+    const interval=PLAY_STORE_TEST?setInterval(()=>{
+      if(AppState.currentState==='active')void onAdmissionResume.current();
+    },20_000):null;
+    return ()=>{sub.remove();clearInterval(interval);};
+  },[admissionRecovery?.uid,admissionRecovery?.automatic]);
   async function loadAccountProfile(account,isActive=()=>true){
     const doc=await firestore().collection('users').doc(account.uid).get();
     if(!isActive()||auth().currentUser?.uid!==account.uid)return false;
@@ -2601,15 +2675,16 @@ export default function App(){
   useEffect(()=>{
     let active=true;
     let unsub;
-    try{unsub=auth().onAuthStateChanged(async u=>{
+    async function handleAuthState(u){
       if(!active||u?.uid!==auth().currentUser?.uid)return;
       // Local demo data must never leak between Firebase accounts on the same device.
       if(currentSessionUidRef.current!==u?.uid){
         itinerary.current={entries:[],index:-1,session:0};
         currentSessionUidRef.current=u?.uid;
+        provisionalAdmission.current=null;
         if(admittedUid.current!==u?.uid){
           admittedUid.current=null;
-          setAdmissionRetryUid(null);
+          setAdmissionRecovery(null);
           setUser(null);
         }
         if(pendingProfileSetup.current?.uid!==u?.uid)pendingProfileSetup.current=null;
@@ -2617,7 +2692,7 @@ export default function App(){
         setInitialShort(null);setShortAuthor(null);setMessagePeer(null);setReportComment(null);
         searchMemory.current={};
         leaveOpeningRoom();
-        closeUpload();setLoginLanguages(false);
+        closeUpload();
         selectedEmoji.current=null;setAvatar('👤');setNameStyle(defaultNameStyle);nameStyleChanged.current=false;
         setBalance({welcome:WELCOME,purchased:0,owner:0});
         setOwnerDemo(false);setOwnerGranted(false);
@@ -2634,10 +2709,10 @@ export default function App(){
         if(profileSetupRef.current||admittedUid.current===u.uid)return;
         const pending=pendingProfileSetup.current;
         if(!await confirmAccountAdmission(u,pending?.uid===u.uid?pending.birthDate:null,
-          ()=>active&&!profileSetupRef.current&&admittedUid.current!==u.uid))return;
+          ()=>active&&!profileSetupRef.current&&admittedUid.current!==u.uid,true))return;
         if(!active||auth().currentUser?.uid!==u.uid)return;
       }
-      if(!u){setUser(null);setAdmissionRetryUid(null);}
+      if(!u){setUser(null);setAdmissionRecovery(null);}
       setDraftCover(null);setRooms([]);setActiveRoom(null);setBroadcastName('');setInviteAll(false);setInviteRoomId(null);setRoomProfileUid(null);
       if(u){
         // Account creation or SMS confirmation owns profile creation and navigation until it finishes.
@@ -2649,7 +2724,15 @@ export default function App(){
         setName('');setRoomError('');
         go('login');
       }
-    });}catch(error){
+    }
+    try{
+      const firebaseAuth=auth();
+      unsub=PLAY_STORE_TEST?observePlayAuthSession(firebaseAuth,{
+        readSavedAdmission:readPlayAdmission,
+        onAccount:handleAuthState,
+        onMissingSession:()=>setAuthError(appText('تعذّر استعادة جلسة الدخول على هذا الجهاز. سجّل دخولك بالبريد وكلمة السر.')),
+      }):firebaseAuth.onAuthStateChanged(handleAuthState);
+    }catch(error){
       console.warn('Firebase authentication initialization failed',error);
       setAuthError(appText('تعذر بدء تسجيل الدخول. أغلق التطبيق وحاول مجددًا.'));
       go('login');
@@ -2896,7 +2979,7 @@ export default function App(){
   function googleLogin(){return socialLogin('Google');}
   function facebookLogin(){return socialLogin('Facebook');}
   async function logout(){
-    try{await unregisterSocialNotifications();await auth().signOut();try{await GoogleSignin.signOut()}catch(_e){}if(FACEBOOK_CONFIGURED){try{require('react-native-fbsdk-next').LoginManager.logOut()}catch(_e){}}setOwnerDemo(false);setOwnerGranted(false);setBalance({welcome:WELCOME,purchased:0,owner:0});setPayoutDrafts([]);setSupportLog([]);setReceived(0);setSpent(0);go('login')}
+    try{await unregisterSocialNotifications();await auth().signOut();if(PLAY_STORE_TEST)await clearPlayAdmission();try{await GoogleSignin.signOut()}catch(_e){}if(FACEBOOK_CONFIGURED){try{require('react-native-fbsdk-next').LoginManager.logOut()}catch(_e){}}setOwnerDemo(false);setOwnerGranted(false);setBalance({welcome:WELCOME,purchased:0,owner:0});setPayoutDrafts([]);setSupportLog([]);setReceived(0);setSpent(0);go('login')}
     catch(e){Alert.alert(appText('تعذر الخروج'),uiError(e))}
   }
   function toggleOwnerDemo(){
@@ -3123,9 +3206,9 @@ export default function App(){
   function renderPage(){
     if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error}/>;
   if(registrationAge.form)return registrationAge.form;
-  if(admissionRetryUid)return <View testID="account-session-recovery" style={[S.page,{padding:24,justifyContent:'center'}]}>
+  if(admissionRecovery&&!user)return <View testID="account-session-recovery" style={[S.page,{padding:24,justifyContent:'center'}]}>
     <Text accessibilityRole="header" style={S.title}>{appText('استعادة جلسة الدخول')}</Text>
-    <Text accessibilityLiveRegion="polite" style={S.muted}>{authError||appText('جارٍ التحقق من حسابك…')}</Text>
+    <Text accessibilityLiveRegion="polite" style={S.muted}>{busy?appText('جارٍ التحقق من حسابك…'):authError||appText('جارٍ التحقق من جلسة الدخول المحفوظة…')}</Text>
     <Btn title={appText('إعادة محاولة الدخول')} disabled={busy} onPress={retryAdmission}/>
     <Small title={appText('تسجيل الخروج')} onPress={()=>{if(!busy)void logout();}}/>
   </View>;

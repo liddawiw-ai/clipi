@@ -8,8 +8,14 @@ export function canRetryAdmission(error){
     error?.name==='TypeError'||error?.name==='AbortError'||error?.code==='auth/user-token-expired'||error?.code==='auth/invalid-user-token';
 }
 
-export async function verifyWithRecovery(verify,isCurrent,{wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
-  for(const delay of [0,1100,2600]){
+export function recoverableAdmission(error,record,uid,now=Date.now()){
+  return Boolean(uid&&record?.uid===uid&&Number.isFinite(record.verifiedAt)&&
+    record.verifiedAt<=now&&now-record.verifiedAt<86_400_000&&canRetryAdmission(error)&&
+    error.status!==401&&!['auth/user-token-expired','auth/invalid-user-token'].includes(error.code));
+}
+
+export async function verifyWithRecovery(verify,isCurrent,{wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),delays=[0,1100,2600]}={}){
+  for(const [index,delay] of delays.entries()){
     if(delay)await wait(delay);
     if(!isCurrent())return false;
     try{
@@ -17,8 +23,55 @@ export async function verifyWithRecovery(verify,isCurrent,{wait=ms=>new Promise(
       return isCurrent();
     }catch(error){
       if(!isCurrent())return false;
-      if(delay===2600||!canRetryAdmission(error))throw error;
+      if(index===delays.length-1||!canRetryAdmission(error))throw error;
     }
   }
   return false;
+}
+
+export function observePlayAuthSession(firebase,{
+  readSavedAdmission,onAccount,onMissingSession,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),
+}){
+  let active=true;
+  let announced=false;
+  let lastUid;
+  let checkingEmptySession=false;
+
+  function publish(user){
+    if(!active||(announced&&lastUid===user?.uid))return;
+    announced=true;
+    lastUid=user?.uid;
+    onAccount(user);
+  }
+
+  function reconcile(){
+    if(!active)return;
+    if(firebase.currentUser||announced){
+      publish(firebase.currentUser);
+      return;
+    }
+    if(checkingEmptySession)return;
+    checkingEmptySession=true;
+    void (async()=>{
+      const admission=await readSavedAdmission();
+      if(!active||announced)return;
+      if(admission?.uid)await wait(2500);
+      if(!active||announced)return;
+      const user=firebase.currentUser;
+      if(!user&&admission?.uid)onMissingSession();
+      publish(user);
+    })();
+  }
+
+  const stopAuth=firebase.onAuthStateChanged(reconcile);
+  let stopToken;
+  try{stopToken=firebase.onIdTokenChanged(reconcile);}
+  catch(error){stopAuth();throw error;}
+  if(firebase.currentUser)reconcile();
+
+  return ()=>{
+    active=false;
+    stopAuth();
+    stopToken();
+  };
 }

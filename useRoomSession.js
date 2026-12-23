@@ -7,7 +7,7 @@ import {AppState} from 'react-native';
 import auth from '@react-native-firebase/auth';
 import {randomUUID} from 'expo-crypto';
 
-export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,initialGame,minimized,trialGifts=false,fastVideoJoin=false){
+export function useRoomSession(endpoint,roomId,username,equipped,onEntry,onExit,avatar,initialGame,minimized,trialGifts=false,fastVideoJoin=false){
   const [session]=useState(()=>randomUUID());
   const [state,setState]=useState(null),[error,setError]=useState(''),[pinRequired,setPinRequired]=useState(false);
   const current=useRef({onEntry,onExit,username,equipped,avatar});
@@ -21,15 +21,35 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
   async function act(op,extra={}){
     const index=++sequence.current;
     const user=auth().currentUser;
-    const token=await user?.getIdToken();
+    if(!user)throw Error(appText('سجّل الدخول أولًا'));
     const gift=op==='paidGift'||op==='phoneTrialGift';
-    const controller=gift||op==='luckGiftTest'?new AbortController():null;
-    const timer=controller&&setTimeout(()=>controller.abort(),15000);
+    const controller=new AbortController();
+    let timer;
     let response,data;
     try{
-      response=await fetch('https://clipi-mainnet.liddawiw.workers.dev'+communityPath('/room-control',{op}),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,roomId,session,trialGifts,dualGifts:trialGifts,quickGifts:trialGifts,...extra}),signal:controller?.signal});
-      data=await response.json();
-    }finally{if(timer)clearTimeout(timer)}
+      [response,data]=await Promise.race([
+        (async()=>{
+          async function request(refresh=false){
+            const token=await user.getIdToken(refresh);
+            if(controller.signal.aborted||auth().currentUser?.uid!==user.uid)throw Error(appText('انتهت جلسة الدخول'));
+            return fetch(endpoint+communityPath('/room-control',{op}),{method:'POST',
+              headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+              body:JSON.stringify({op,roomId,session,trialGifts,dualGifts:trialGifts,quickGifts:trialGifts,...extra}),
+              signal:controller.signal});
+          }
+          let reply=await request();
+          if(reply.status===401&&(op==='join'||op==='poll'))reply=await request(true);
+          return [reply,await (reply.ok?reply.json():reply.json().catch(()=>({})))];
+        })(),
+        new Promise((_,reject)=>{
+          timer=setTimeout(()=>{
+            controller.abort();
+            reject(Error(appText('تعذّر الاتصال بالغرفة. حاول مجددًا.')));
+          },gift||op==='luckGiftTest'?15000:12000);
+        }),
+      ]);
+    }finally{clearTimeout(timer)}
+    if(auth().currentUser?.uid!==user.uid)throw Error(appText('انتهت جلسة الدخول'));
     if(!response.ok){
       enforceAccountSuspension(data,user);
       if(alive.current){
@@ -38,6 +58,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
       }
       throw Object.assign(Error(appText(data.error)||appText('تعذّر الاتصال بالغرفة')),{status:response.status});
     }
+    if(op==='join'&&!Array.isArray(data?.people))throw Error(appText('تعذّر الاتصال بالغرفة. حاول مجددًا.'));
     if(op==='luckGiftTest'){
       if(alive.current&&data.luckTest&&index>lastApplied.current){
         lastApplied.current=index;
@@ -98,14 +119,22 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
   const waitingForVideoGuest=fastVideoJoin&&!!state?.people?.find(person=>person.uid===auth().currentUser?.uid)?.waiting;
   useEffect(()=>{
     if(!joined)return;
-    let stopped=false,timer;
+    let stopped=false,polling=false,timer;
+    const delay=waitingForVideoGuest?1500:3500;
     async function poll(){
+      if(stopped||polling)return;
+      clearTimeout(timer);
+      polling=true;
       try{await act('poll',waitingForVideoGuest?{waitingForVideoGuest:true}:undefined)}catch(e){if(!stopped)setError(uiError(e))}
-      if(!stopped)timer=setTimeout(poll,waitingForVideoGuest?1500:3500);
+      finally{
+        polling=false;
+        if(!stopped)timer=setTimeout(poll,delay);
+      }
     }
+    const app=AppState.addEventListener('change',next=>{if(next==='active')void poll();});
     if(state.bootstrap)void poll();
-    else timer=setTimeout(poll,waitingForVideoGuest?1500:3500);
-    return()=>{stopped=true;clearTimeout(timer)};
+    else timer=setTimeout(poll,delay);
+    return()=>{stopped=true;clearTimeout(timer);app.remove();};
   },[roomId,joined,waitingForVideoGuest]);
   const table=state?.audioTable;
   const playingLudo=!minimized&&table?.kind==='ludo'&&table.game?.winner===null
