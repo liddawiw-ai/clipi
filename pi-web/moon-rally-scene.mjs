@@ -71,7 +71,7 @@ function marker(ctx,row,lane,kind,night){
   poly(ctx,warm?'#ffe6a2':'#c6ffef',[x-size*.12,y-size*.03],[x,y-size*.14],[x+size*.12,y-size*.03],[x,y-size*.077]);
 }
 
-export function drawRally(ctx,w,h,track,race,replay,input={}){
+export function drawRally(ctx,w,h,track,race,replay,input={},rivals=[]){
   const z=race.distance,lane=race.lane,fit=Math.min(w*1.12,h*1.4);
   const horizon=h*.36,near=13,camLane=lane*.59,currentBend=bendAt(track,z),currentHill=hillAt(track,z);
   const heading=(bendAt(track,z+2)-currentBend)/2;
@@ -141,6 +141,19 @@ export function drawRally(ctx,w,h,track,race,replay,input={}){
   if(ghost&&Math.abs(ghost.distance-z)<306&&ghost.distance>z-5){
     const row=project(ghost.distance-z+near,ghost.lane);
     objects.push({z:ghost.distance,draw:()=>car(ctx,row.x,row.y,row.w*.49,0,true,ghost.height)});
+  }
+  for(const rival of rivals){
+    if(rival.distance>z+306||rival.distance<z-5)continue;
+    const row=project(rival.distance-z+near,rival.lane);
+    objects.push({z:rival.distance,draw:()=>{
+      car(ctx,row.x,row.y,row.w*.49,rival.drift,false,rival.height,false,false,rival.paint);
+      if(row.w>30){
+        ctx.save();ctx.font='600 '+Math.max(10,Math.min(14,row.w*.14))+'px system-ui';
+        ctx.textAlign='center';ctx.fillStyle='#fff4d5';ctx.strokeStyle='#19162a';
+        ctx.lineWidth=3;ctx.strokeText(rival.name,row.x,row.y-row.w*.29-8);
+        ctx.fillText(rival.name,row.x,row.y-row.w*.29-8);ctx.restore();
+      }
+    }});
   }
   objects.push({z,draw:()=>{
     const row=project(near,lane);

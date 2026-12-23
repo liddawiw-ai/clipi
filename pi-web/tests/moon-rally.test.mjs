@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceRace,bendAt,formatTime,gapToReplay,ghostAt,MAX_TIME,medalFor,newRace,packReplay,STEP,TRACKS,unpackReplay} from '../moon-rally.mjs';
+import {advanceRace,advanceRivals,newRivals,rallyRank,bendAt,formatTime,gapToReplay,ghostAt,MAX_TIME,medalFor,newRace,packReplay,STEP,TRACKS,unpackReplay} from '../moon-rally.mjs';
 
 function raceCourse(trackId,useCuts){
   const track=TRACKS[trackId],race=newRace(trackId);
@@ -109,4 +109,32 @@ test('obstacles slow the car on the ground and a ramp lets it clear nearby obsta
   for(let i=0;i<50;i++)advanceRace(race,{steer:0});
   assert.equal(race.jumps,1);
   assert.equal(race.incidents,1);
+});
+
+
+test('four-car race uses deterministic independent rivals on each existing track',()=>{
+  for(let trackId=0;trackId<TRACKS.length;trackId++){
+    const first=newRivals(trackId),second=newRivals(trackId);
+    assert.equal(first.length,3);
+    assert.equal(new Set(first.map(r=>r.name)).size,3);
+    for(let ticks=0;ticks<MAX_TIME/STEP&&first.some(r=>!r.finished&&!r.timedOut);ticks++){
+      advanceRivals(first);advanceRivals(second);
+    }
+    assert.ok(first.every(r=>r.finished&&r.distance===TRACKS[trackId].length));
+    assert.deepEqual(first.map(r=>r.time),second.map(r=>r.time));
+    assert.equal(new Set(first.map(r=>r.time)).size,3);
+    const times=first.map(r=>r.time).sort((a,b)=>a-b);
+    assert.equal(rallyRank({finished:true,time:times[0]-.01},first),1);
+    assert.equal(rallyRank({finished:true,time:(times[0]+times[1])/2},first),2);
+    assert.equal(rallyRank({finished:true,time:times[2]+.01},first),4);
+  }
+});
+test('live position reflects distance and finished rivals, never a fake timer',()=>{
+  const rivals=newRivals(0),player=newRace(0);
+  player.distance=40;rivals[0].distance=20;rivals[1].distance=50;rivals[2].distance=70;
+  assert.equal(rallyRank(player,rivals),3);
+  player.distance=80;assert.equal(rallyRank(player,rivals),1);
+  rivals[0].finished=true;rivals[0].time=50;assert.equal(rallyRank(player,rivals),2);
+  player.finished=true;player.time=49.9;assert.equal(rallyRank(player,rivals),1);
+  assert.equal(rallyRank(player,[]),1);
 });

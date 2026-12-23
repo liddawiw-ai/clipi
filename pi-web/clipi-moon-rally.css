@@ -97,3 +97,15 @@
 .rally-dialog .rally-targets{justify-content:center}
 .rally-final-time{font-size:clamp(30px,9vw,58px);color:#ffda9b;line-height:1.12}
 @media(max-height:480px){.rally-hud-head{padding:4px 8px}.rally-control-row button{min-height:38px}.rally-hero{min-height:175px}}
+
+.rally-mode { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.rally-mode button { display:grid; gap:2px; text-align:start; border:1px solid #ffffff30; background:#292637; color:#fff3e7; border-radius:12px; padding:10px 12px; }
+.rally-mode button[aria-pressed=true] { border-color:#ffcf8c; background:#513c46; }
+.rally-mode button strong { font-size:14px; }
+.rally-mode button span { font-size:12px; color:#e9d5cc; }
+.rally-timer .rally-position { color:#a8f2df; font-weight:750; font-size:12px; }
+.rally-finish-position { font-size:19px; font-weight:850; color:#a8f2df; }
+
+.rally-rivals-rail { position:relative; margin:0 6px; height:8px; border-radius:8px; background:#252035; }
+.rally-rivals-rail i { position:absolute; top:0; width:8px; height:8px; border:1px solid #1a1828; transform:translateX(-50%); border-radius:50%; }
+.rally-rivals-rail .rally-you-dot { background:white; border-color:#53d4c1; z-index:1; }

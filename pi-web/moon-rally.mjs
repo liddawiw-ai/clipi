@@ -120,6 +120,42 @@ export function advanceRace(race,input,dt=STEP){
   }
 }
 
+// Offline opponents use the same physics and course features as the player.
+// Their steering and boost inputs are deterministic; there is no network or paid reward.
+export const RIVALS=[
+  {name:'نجم الصحراء',carId:0,lane:-.66,skill:.78,paint:{color:'#b58232',highlight:'#ffd269',trim:'#fff1c4'}},
+  {name:'صقر الليل',carId:1,lane:.06,skill:.88,paint:{color:'#833d9e',highlight:'#cf7ae8',trim:'#f5b3ef'}},
+  {name:'ريح الوادي',carId:2,lane:.66,skill:1,paint:{color:'#315da4',highlight:'#6ba4ee',trim:'#d1eaff'}},
+];
+
+export function newRivals(trackId){
+  return RIVALS.map((r,index)=>({...newRace(trackId,r.carId),...r,rivalIndex:index}));
+}
+
+export function advanceRivals(rivals,dt=STEP){
+  for(const rival of rivals){
+    if(rival.finished||rival.timedOut)continue;
+    const track=TRACKS[rival.trackId],car=CARS[rival.carId];
+    const z=rival.distance;
+    const cut=track.cuts.find(c=>z>=c.start-9&&z<=c.end-5);
+    const obstacle=track.rocks.find(r=>r.at>=z&&r.at-z<55&&Math.abs(r.lane-rival.lane)<.42);
+    const bend=(bendAt(track,z+2)-bendAt(track,z))/2;
+    const target=cut&&rival.skill>=.88?1.48*cut.side:obstacle?(obstacle.lane>0?-.58:.58):rival.rivalIndex===0?-.45:rival.rivalIndex===2?.45:0;
+    const steer=clamp((target-rival.lane)*2.7+bend*rival.speed*.047/(2.2*car.steering),-1,1);
+    const brake=rival.skill<.85&&Math.abs(bend)>.19&&rival.speed>31;
+    const boost=!brake&&rival.boost>.24&&rival.speed>26&&Math.abs(bend)<.19&&
+      (rival.skill===1||Math.sin(rival.time*.8+rival.rivalIndex)>.65);
+    advanceRace(rival,{steer,brake,boost},dt);
+  }
+}
+export function rallyRank(player,rivals){
+  const ahead=rivals.filter(rival=>{
+    if(rival.finished)return !player.finished||rival.time<player.time;
+    return !player.finished&&rival.distance>player.distance+.01;
+  }).length;
+  return ahead+1;
+}
+
 export function medalFor(track,time){
   const index=track.medals.findIndex(target=>time<=target);
   return index<0?'':(['gold','silver','bronze'][index]);
