@@ -109,3 +109,7 @@
 .rally-rivals-rail { position:relative; margin:0 6px; height:8px; border-radius:8px; background:#252035; }
 .rally-rivals-rail i { position:absolute; top:0; width:8px; height:8px; border:1px solid #1a1828; transform:translateX(-50%); border-radius:50%; }
 .rally-rivals-rail .rally-you-dot { background:white; border-color:#53d4c1; z-index:1; }
+
+.rally-car-preview{display:block;width:100%;height:auto;aspect-ratio:5/3;filter:drop-shadow(0 5px 7px #100c19a0)}
+.rally-car-list .rally-track{background:linear-gradient(145deg,#332c3b,#201e2a);overflow:hidden}
+.rally-car-list .rally-track[aria-pressed=true]{background:radial-gradient(ellipse at 50% 36%,#54474d,#302632);border-color:#ffd69a}

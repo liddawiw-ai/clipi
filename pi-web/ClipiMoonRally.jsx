@@ -1,7 +1,7 @@
 import {ui as localizeRaw,isRTL} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {advanceRace,advanceRivals,CARS,formatTime,gapToReplay,medalFor,newRace,newRivals,packReplay,rallyRank,STEP,TRACKS,unpackReplay} from './moon-rally.mjs';
-import {drawRally} from './moon-rally-scene.mjs';
+import {drawRally,drawRaceCar} from './moon-rally-scene.mjs';
 import './clipi-moon-rally.css';
 
 const SAVE_KEY='clipi.moonRally.records.v1';
@@ -51,6 +51,20 @@ function cue(context,kind){
   gain.gain.setValueAtTime(.055,at);gain.gain.exponentialRampToValueAtTime(.0001,at+length);
   oscillator.connect(gain);gain.connect(context.destination);
   oscillator.start(at);oscillator.stop(at+length);
+}
+
+function CarPreview({car}){
+  const ref=useRef(null);
+  useEffect(()=>{
+    const node=ref.current,ctx=node?.getContext('2d');
+    if(!ctx)return;
+    ctx.clearRect(0,0,240,144);
+    const shade=ctx.createRadialGradient(120,106,10,120,106,112);
+    shade.addColorStop(0,car.color+'70');shade.addColorStop(1,'#15152300');
+    ctx.fillStyle=shade;ctx.fillRect(0,0,240,144);
+    drawRaceCar(ctx,120,112,192,0,false,0,false,false,car);
+  },[car]);
+  return <canvas className="rally-car-preview" width="240" height="144" ref={ref} aria-hidden="true"/>;
 }
 
 export default function ClipiMoonRally({onExit,initialChallenge}){
@@ -248,7 +262,7 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
           <div className="rally-track-list">
             {CARS.map((car,i)=><button type="button" className="rally-track" key={localizeRaw(car.name)} aria-pressed={i===carId}
               style={{'--rally-track-color':car.highlight}} onClick={()=>selectCar(i)}>
-              <strong>{localizeRaw(car.name)}</strong><span>{localizeRaw(car.description)}</span>
+              <CarPreview car={car}/><strong>{localizeRaw(car.name)}</strong><span>{localizeRaw(car.description)}</span>
             </button>)}
           </div>
         </section>

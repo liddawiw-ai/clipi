@@ -2,18 +2,20 @@ const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 export const STEP=1/60;
 export const MAX_TIME=240;
 export const SAMPLE_TIME=.6;
+// World-space half width; lanes remain normalized to keep legacy replay codes valid.
+export const ROAD_HALF_WIDTH=7.5;
 export const CARS=[
-  {name:'الصقر',description:'توازن بين السرعة والثبات',speed:38,boostSpeed:53,acceleration:8.5,steering:1,dirt:18,
-    color:'#257a75',highlight:'#3ab3a8',trim:'#f2b45b'},
-  {name:'البرق',description:'أسرع على الخطوط المستقيمة',speed:41,boostSpeed:55,acceleration:7.8,steering:.83,dirt:15,
-    color:'#a34342',highlight:'#e27356',trim:'#f6d28d'},
-  {name:'الوعل',description:'تحكّم أقوى على الرمل والمنعطفات',speed:37,boostSpeed:51,acceleration:9.7,steering:1.15,dirt:23,
-    color:'#4e508e',highlight:'#8b8be0',trim:'#a9e8db'},
+  {name:'الصقر',description:'توازن بين السرعة والثبات',speed:42,boostSpeed:58,acceleration:9.2,steering:1,dirt:18,
+    style:'rally',color:'#257a75',highlight:'#3ab3a8',trim:'#f2b45b'},
+  {name:'البرق',description:'أسرع على الخطوط المستقيمة',speed:45,boostSpeed:60,acceleration:8.6,steering:.83,dirt:15,
+    style:'gt',color:'#a34342',highlight:'#e27356',trim:'#f6d28d'},
+  {name:'الوعل',description:'تحكّم أقوى على الرمل والمنعطفات',speed:41,boostSpeed:56,acceleration:10.5,steering:1.15,dirt:23,
+    style:'raid',color:'#4e508e',highlight:'#8b8be0',trim:'#a9e8db'},
 ];
 export const TRACKS=[
   {
     name:'وادي القمر',en:'Moon Valley',terrain:'منعطفات واسعة · أرض رملية',
-    length:2160,medals:[58,68,82],sky:['#452b50','#f5a378'],rock:'#9e503d',ground:['#aa6047','#b46b4d'],road:['#57404a','#604650'],
+    length:2160,medals:[52,62,76],sky:['#452b50','#f5a378'],rock:'#9e503d',ground:['#aa6047','#b46b4d'],road:['#4c4242','#514646'],
     bends:[1,.85,-.36],hills:.78,
     cuts:[{start:520,end:760,side:1},{start:1510,end:1770,side:-1}],
     ramps:[{at:622,lane:1.48},{at:1125,lane:-.45},{at:1625,lane:-1.48}],
@@ -22,7 +24,7 @@ export const TRACKS=[
   },
   {
     name:'مضيق النحاس',en:'Copper Narrows',terrain:'منعطفات حادة · قفزات أطول',
-    length:2690,medals:[71,83,101],sky:['#2f485e','#f1bb7c'],rock:'#a85337',ground:['#ae6b44','#bc7750'],road:['#57434b','#604954'],
+    length:2690,medals:[64,76,93],sky:['#2f485e','#f1bb7c'],rock:'#a85337',ground:['#ae6b44','#bc7750'],road:['#554a45','#584d48'],
     bends:[-1.35,1.4,.52],hills:1.15,
     cuts:[{start:420,end:680,side:-1},{start:1380,end:1670,side:1},{start:2110,end:2360,side:-1}],
     ramps:[{at:540,lane:-1.48},{at:1060,lane:.55},{at:1495,lane:1.48},{at:2220,lane:-1.48}],
@@ -31,7 +33,7 @@ export const TRACKS=[
   },
   {
     name:'ممر النجوم',en:'Starlight Pass',terrain:'سباق ليلي · أسرع الطرق المختصرة',
-    length:3230,medals:[85,98,119],sky:['#11162e','#786184'],rock:'#544363',ground:['#51445d','#594963'],road:['#302d48','#383350'],
+    length:3230,medals:[77,90,109],sky:['#11162e','#786184'],rock:'#544363',ground:['#51445d','#594963'],road:['#302f3e','#363441'],
     bends:[1.7,-1.5,.82],hills:1.6,night:true,
     cuts:[{start:485,end:775,side:1},{start:1370,end:1660,side:-1},{start:2340,end:2650,side:1}],
     ramps:[{at:615,lane:1.48},{at:1064,lane:-.52},{at:1490,lane:-1.48},{at:2000,lane:.38},{at:2490,lane:1.48}],
@@ -81,7 +83,7 @@ export function advanceRace(race,input,dt=STEP){
   race.boost=clamp(race.boost+dt*(boosted?-.32:offroad?.006:.026),0,1);
   race.drift=drift?Math.sign(input.steer):0;
   race.lane=clamp(race.lane+dt*(input.steer*(.62+Math.min(1,race.speed/33)*1.72)*car.steering*
-    (drift?1.34:race.height>0?.72:1)-bend*race.speed*(drift?.030:.047)),-1.78,1.78);
+    (drift?1.34:race.height>0?.72:1)-bend*race.speed*(drift?.027:.042)),-1.78,1.78);
   if(drift){
     race.driftTime+=dt;
     if(race.driftTime-dt<.45&&race.driftTime>=.45&&Math.abs(race.lane)<1.02){
@@ -123,13 +125,14 @@ export function advanceRace(race,input,dt=STEP){
 // Offline opponents use the same physics and course features as the player.
 // Their steering and boost inputs are deterministic; there is no network or paid reward.
 export const RIVALS=[
-  {name:'نجم الصحراء',carId:0,lane:-.66,skill:.78,paint:{color:'#b58232',highlight:'#ffd269',trim:'#fff1c4'}},
+  {name:'نجم الصحراء',carId:0,lane:-.57,skill:.78,paint:{color:'#b58232',highlight:'#ffd269',trim:'#fff1c4'}},
   {name:'صقر الليل',carId:1,lane:.06,skill:.88,paint:{color:'#833d9e',highlight:'#cf7ae8',trim:'#f5b3ef'}},
-  {name:'ريح الوادي',carId:2,lane:.66,skill:1,paint:{color:'#315da4',highlight:'#6ba4ee',trim:'#d1eaff'}},
+  {name:'ريح الوادي',carId:2,lane:.57,skill:1,paint:{color:'#315da4',highlight:'#6ba4ee',trim:'#d1eaff'}},
 ];
 
 export function newRivals(trackId){
-  return RIVALS.map((r,index)=>({...newRace(trackId,r.carId),...r,rivalIndex:index}));
+  // Stagger the centre rival onto a second grid row, instead of drawing it over the player.
+  return RIVALS.map((r,index)=>({...newRace(trackId,r.carId),...r,distance:index===1?5.5:0,rivalIndex:index}));
 }
 
 export function advanceRivals(rivals,dt=STEP){
@@ -141,7 +144,7 @@ export function advanceRivals(rivals,dt=STEP){
     const obstacle=track.rocks.find(r=>r.at>=z&&r.at-z<55&&Math.abs(r.lane-rival.lane)<.42);
     const bend=(bendAt(track,z+2)-bendAt(track,z))/2;
     const target=cut&&rival.skill>=.88?1.48*cut.side:obstacle?(obstacle.lane>0?-.58:.58):rival.rivalIndex===0?-.45:rival.rivalIndex===2?.45:0;
-    const steer=clamp((target-rival.lane)*2.7+bend*rival.speed*.047/(2.2*car.steering),-1,1);
+    const steer=clamp((target-rival.lane)*2.7+bend*rival.speed*.042/(2.2*car.steering),-1,1);
     const brake=rival.skill<.85&&Math.abs(bend)>.19&&rival.speed>31;
     const boost=!brake&&rival.boost>.24&&rival.speed>26&&Math.abs(bend)<.19&&
       (rival.skill===1||Math.sin(rival.time*.8+rival.rivalIndex)>.65);
@@ -194,7 +197,7 @@ export function unpackReplay(input){
     if(!track||!CARS[carId])return null;
     const view=new DataView(data.buffer),time=view.getUint32(2)/1000;
     const count=(data.length-header)/4;
-    if(time<track.length/55||time>MAX_TIME||Math.abs(count-(Math.ceil(time/SAMPLE_TIME)+1))>1)return null;
+    if(time<track.length/60||time>MAX_TIME||Math.abs(count-(Math.ceil(time/SAMPLE_TIME)+1))>1)return null;
     const samples=[];
     let previous=0;
     for(let offset=header;offset<data.length;offset+=4){
