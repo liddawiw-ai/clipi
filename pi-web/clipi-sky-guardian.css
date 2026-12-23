@@ -1,5 +1,5 @@
 .clipi-sky-game,.clipi-sky-game *{box-sizing:border-box}
-.clipi-sky-game{position:relative;isolation:isolate;display:flex;width:100%;height:100%;min-height:100dvh;overflow:hidden;background:#17142f;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;touch-action:none}
+.clipi-sky-game{position:relative;isolation:isolate;display:flex;width:100%;height:100%;min-height:100dvh;overflow:hidden;background:#071422;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;touch-action:none}
 .clipi-sky-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .clipi-sky-hud{position:absolute;z-index:2;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));display:flex;align-items:center;justify-content:space-between;gap:6px;pointer-events:none}
 .clipi-sky-hud>*{pointer-events:auto}
@@ -41,3 +41,15 @@
   .clipi-sky-boss-health{top:74px}
   .clipi-sky-controls button{width:44px;height:44px}
 }
+
+.clipi-sky-controls{bottom:max(4px,env(safe-area-inset-bottom));align-items:end}
+.clipi-sky-pad{width:148px;display:grid;grid-template:repeat(3,44px)/repeat(3,44px);gap:3px;padding:4px;background:#09152388;border-radius:19px;border:1px solid #6fb8d32b;touch-action:none}
+.clipi-sky-pad button{width:44px;height:44px;font-size:21px;border-radius:12px;border-color:#9adfff90;background:linear-gradient(160deg,#334c60e6,#101d2def);color:#d9f8ff;box-shadow:0 2px 5px #0007}
+.clipi-sky-pad .clipi-sky-up{grid-area:1/2}
+.clipi-sky-pad .clipi-sky-left{grid-area:2/1}
+.clipi-sky-pad .clipi-sky-right{grid-area:2/3}
+.clipi-sky-pad .clipi-sky-down{grid-area:3/2}
+.clipi-sky-controls p{background:#081a2bd9;border:1px solid #90dbff45;font-size:11px;max-width:150px;display:grid;gap:4px;text-align:center;padding:9px 12px}
+.clipi-sky-controls p span{color:#7ceaff;font-size:18px}
+.clipi-sky-pad button:active{background:#247fa2d9;color:#fff}
+@media(max-height:500px){.clipi-sky-pad{width:114px;grid-template:repeat(3,34px)/repeat(3,34px)}.clipi-sky-pad button{width:34px;height:34px;font-size:18px}}
