@@ -301,7 +301,7 @@ export default function ProfileGames({uid,name,request,invitation,onDismissInvit
     setKind(null);
   }
   if(arcade)return <Modal visible animationType="none" onRequestClose={closeArcade}>
-    <ClipiGames game={arcade} challenge={challenge} userName={name||appText('ضيف')} onExit={closeArcade}/>
+    <ClipiGames game={arcade} uid={uid} challenge={challenge} userName={name||appText('ضيف')} onExit={closeArcade}/>
   </Modal>;
   if(kind)return <Modal visible animationType="fade" onRequestClose={close}><View style={{flex:1,backgroundColor:colors.surface,padding:4}}>
     <Table key={uid+kind} kind={kind} uid={uid} name={name} request={request} invitedCode={invitation?.kind===kind?invitation.code:''} onBack={close}/>
