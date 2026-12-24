@@ -43,12 +43,30 @@ async function readAlbumBody(request){
     body+=decoder.decode(value,{stream:true});
   }
 }
+export const reactionTypes=['like','love','laugh','wow','sad','angry'];
+const reactionKind="COALESCE(r.kind,'like')";
+async function reactionState(q,uid,clip){
+  const reactionCounts=Object.fromEntries(reactionTypes.map(key=>[key,0]));
+  let reaction=null,reactions=0;
+  const totals=await q(`SELECT COUNT(*) reactions,MAX(CASE WHEN l.uid=? THEN ${reactionKind} END) reaction,
+    ${reactionTypes.map(kind=>`SUM(CASE WHEN ${reactionKind}='${kind}' THEN 1 ELSE 0 END) AS '${kind}'`).join(',')}
+    FROM short_like l LEFT JOIN short_reaction r ON r.clip=l.clip AND r.uid=l.uid WHERE l.clip=?`,uid,clip).first();
+  reactions=totals.reactions;reaction=totals.reaction??null;
+  for(const key of reactionTypes)reactionCounts[key]=totals[key]??0;
+  return {reaction,reactionCounts,reactions,likes:reactions,liked:reaction!==null};
+}
 const publishedId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const shortSchema = [
   ...shortStreamSchema,
   'CREATE TABLE IF NOT EXISTS short_clip(id TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT NOT NULL, object_key TEXT)',
   'CREATE INDEX IF NOT EXISTS published_shorts_by_owner ON short_clip(owner) WHERE object_key IS NOT NULL',
   'CREATE TABLE IF NOT EXISTS short_like(clip TEXT NOT NULL, uid TEXT NOT NULL, PRIMARY KEY(clip,uid))',
+  `CREATE TABLE IF NOT EXISTS short_reaction(clip TEXT NOT NULL,uid TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('like','love','laugh','wow','sad','angry')),PRIMARY KEY(clip,uid))`,
+  `CREATE TRIGGER IF NOT EXISTS short_reaction_like AFTER INSERT ON short_reaction BEGIN
+    INSERT OR IGNORE INTO short_like(clip,uid) VALUES(NEW.clip,NEW.uid); END`,
+  `CREATE TRIGGER IF NOT EXISTS short_like_remove_reaction AFTER DELETE ON short_like BEGIN
+    DELETE FROM short_reaction WHERE clip=OLD.clip AND uid=OLD.uid; END`,
+
   'CREATE TABLE IF NOT EXISTS short_comment(clip TEXT NOT NULL, uid TEXT NOT NULL, nonce TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(uid,nonce))',
   'CREATE INDEX IF NOT EXISTS short_comment_by_clip ON short_comment(clip)',
   'CREATE TABLE IF NOT EXISTS short_captions(clip TEXT PRIMARY KEY,cues TEXT NOT NULL)',
@@ -198,14 +216,39 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     if(owner!==uid)return json({error:'غير مصرح'},403);
     return json(await q('SELECT COUNT(*) views, COUNT(DISTINCT uid) viewers, COALESCE(SUM(finished),0) completed FROM short_visit WHERE clip=?',clip).first());
   }
+  if(op==='shortReactions'){
+    if(owner!==uid)return json({error:'غير مصرح'},403);
+    const before=input.before??Number.MAX_SAFE_INTEGER;
+    if(!Number.isSafeInteger(before)||before<1)return json({error:'طلب غير صالح'},400);
+    const number=`CASE WHEN l.uid LIKE 'pi:%' THEN ${profileDisplayNumber('l.uid',true)} ELSE ${profileDisplayNumber('l.uid',false)} END`;
+    const {results}=await q(`SELECT l.rowid cursor,l.uid,p.name,p.avatar,${number} number,${reactionKind} reaction
+      FROM short_like l LEFT JOIN short_reaction r ON r.clip=l.clip AND r.uid=l.uid LEFT JOIN short_profile p ON p.uid=l.uid
+      WHERE l.clip=? AND l.rowid<? ORDER BY l.rowid DESC LIMIT 21`,clip,before).all();
+    const page=results.slice(0,20);
+    return json({items:page.map(({cursor,...person})=>({...person,name:person.name||'',avatar:person.avatar||''})),nextCursor:results.length>20?page.at(-1).cursor:null});
+  }
+  if(op==='shortReaction'){
+    const value=input.reaction;
+    if(value!==null&&!reactionTypes.includes(value))return json({error:'اختيار غير صالح'},400);
+    if(value===null)await q('DELETE FROM short_like WHERE clip=? AND uid=?',clip,uid).run();
+    else {
+      await q(`INSERT INTO short_reaction(clip,uid,kind) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM visible_short_clips WHERE id=?)
+       ON CONFLICT(clip,uid) DO UPDATE SET kind=excluded.kind`,clip,uid,value,clip).run();
+      if(input.profile)await saveShortProfile(q,uid,input.profile);
+    }
+    return json(await reactionState(q,uid,clip));
+  }
   if (op === 'shortLike' || op === 'shortState') {
     if (op === 'shortLike') {
       if (typeof input.liked !== 'boolean') return json({error:'اختيار غير صالح'},400);
-      if (input.liked) await q('INSERT OR IGNORE INTO short_like(clip,uid) SELECT ?,? WHERE EXISTS(SELECT 1 FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL)',clip,uid,clip).run();
+      if (input.liked) {
+        await q('INSERT OR IGNORE INTO short_like(clip,uid) SELECT ?,? WHERE EXISTS(SELECT 1 FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL)',clip,uid,clip).run();
+        if(input.withReactions===true&&input.profile)await saveShortProfile(q,uid,input.profile);
+      }
       else await q('DELETE FROM short_like WHERE clip=? AND uid=?',clip,uid).run();
     }
-    const state = await q('SELECT COUNT(*) AS likes, COALESCE(MAX(uid=?),0) AS liked FROM short_like WHERE clip=?',uid,clip).first();
-    if(op==='shortLike' && input.likeOnly===true)return json({likes:state.likes,liked:Boolean(state.liked)});
+    const state=await reactionState(q,uid,clip);
+    if(op==='shortLike' && input.likeOnly===true)return json(input.withReactions===true?state:{likes:state.likes,liked:Boolean(state.liked)});
     const captions=op==='shortState'?await q('SELECT cues FROM short_captions WHERE clip=?',clip).first():null;
     const overlay=op==='shortState'?await q('SELECT body FROM short_overlay WHERE clip=?',clip).first():null;
     const album=op==='shortState'&&input.includePhotos?await q('SELECT notes FROM short_album WHERE clip=?',clip).first():null;

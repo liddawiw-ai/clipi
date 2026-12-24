@@ -1,5 +1,14 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
+  "التفاعلات":"Reactions",
+  "الأشخاص المتفاعلون":"People who reacted",
+  "لا توجد تفاعلات بعد":"No reactions yet",
+  "أحببته":"Love",
+  "ضحك":"Haha",
+  "واو":"Wow",
+  "حزين":"Sad",
+  "غاضب":"Angry",
+
   "تعذّر النسخ": "Could not copy",
   "الصورة غير متاحة": "Photo unavailable",
   "وصلت إلى الحد اليومي لإرسال الصور": "Daily photo sending limit reached",
