@@ -1,5 +1,5 @@
 import {VideoRoomPlayback} from './VideoSourceAudio';
-import React,{useEffect,useReducer} from 'react';
+import React,{useEffect,useReducer,useRef} from 'react';
 import {AudioPresets,RoomEvent,Track,TrackEvent} from 'livekit-client';
 import {isFrontCamera} from './camera-facing.mjs';
 import {LiveKitRoom as BrowserRoom,RoomAudioRenderer,useAudioPlayback,useDataChannel,useLocalParticipant,useRoomContext,VideoTrack as Video} from '@livekit/components-react';
@@ -18,16 +18,31 @@ export function GiftPacketListener({onPacket}){
   return null;
 }
 
-function RoomSpeaker({muted,sources,voice,backgroundListening,keepConnected}){
+export function RoomSpeaker({muted,sources,voice,backgroundListening,keepConnected,registerPlayback}){
   const room=useRoomContext();
   const {canPlayAudio,startAudio}=useAudioPlayback(room);
   const {isMicrophoneEnabled}=useLocalParticipant();
+  const playbackKey=useRef(Symbol('room-speaker'));
+  // The parent calls this synchronously from the actual speaker button.
+  // Safari/Pi Browser can reject a resume deferred to a React effect.
+  const playback=useRef(null);
+  playback.current=()=>{void startAudio().catch(()=>{});};
+  useEffect(()=>{
+    if(!registerPlayback)return;
+    const key=playbackKey.current;
+    return ()=>registerPlayback(key,null);
+  },[registerPlayback]);
+  useEffect(()=>{
+    registerPlayback?.(playbackKey.current,{blocked:!canPlayAudio,unlock:()=>playback.current?.()});
+  },[registerPlayback,canPlayAudio]);
   useEffect(()=>{
     if(!voice)return;
     const tuneMicrophone=(track,publication)=>{
       if(publication.source!==Track.Source.Microphone||!track?.receiver)return;
-      if('jitterBufferTarget' in track.receiver)track.receiver.jitterBufferTarget=80;
-      else if('playoutDelayHint' in track.receiver)track.setPlayoutDelay(0.08);
+      try{
+        if('jitterBufferTarget' in track.receiver)track.receiver.jitterBufferTarget=80;
+        else if('playoutDelayHint' in track.receiver)track.setPlayoutDelay(0.08);
+      }catch{/* Optional browser latency tuning must not interrupt subscribed audio. */}
     };
     const tuneSubscribed=()=>{
       for(const participant of room.remoteParticipants.values()){
@@ -42,7 +57,7 @@ function RoomSpeaker({muted,sources,voice,backgroundListening,keepConnected}){
     };
   },[room,voice]);
   useEffect(()=>{
-    const mode=keepConnected&&isMicrophoneEnabled?'play-and-record':!muted&&(backgroundListening||keepConnected)?'playback':null;
+    const mode=keepConnected&&(!backgroundListening||isMicrophoneEnabled)?'play-and-record':!muted&&(backgroundListening||keepConnected)?'playback':null;
     const session=navigator.audioSession;
     if(!session||!mode)return;
     const previousType=session.type;
@@ -91,9 +106,9 @@ function RoomSpeaker({muted,sources,voice,backgroundListening,keepConnected}){
   },[canPlayAudio,muted,startAudio]);
   return sources?<VideoRoomPlayback muted={muted} sources={sources}/>:<RoomAudioRenderer muted={muted}/>;
 }
-export function LiveKitRoom({children,speakerMuted,mutedSources,voice=false,backgroundListening=false,keepConnected=false,renderAudio=true,...props}){
+export function LiveKitRoom({children,speakerMuted,mutedSources,voice=false,backgroundListening=false,keepConnected=false,renderAudio=true,registerPlayback,...props}){
  return <BrowserRoom options={voice?voiceOptions:keepConnected?backgroundRoomOptions:undefined} {...props}>
-  {renderAudio&&<RoomSpeaker muted={speakerMuted} sources={mutedSources} voice={voice} backgroundListening={backgroundListening} keepConnected={keepConnected}/>}
+  {renderAudio&&<RoomSpeaker muted={speakerMuted} sources={mutedSources} voice={voice} backgroundListening={backgroundListening} keepConnected={keepConnected} registerPlayback={registerPlayback}/>}
   {children}
  </BrowserRoom>;
 }

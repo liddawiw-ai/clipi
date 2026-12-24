@@ -11,6 +11,7 @@ import {checkFirstFeed} from './check-first-feed.mjs';
 import {checkGameTables} from './check-game-tables.mjs';
 import {checkNavigation} from './check-navigation.mjs';
 import {checkRoomCapture} from './check-room-capture.mjs';
+import {checkRoomSpeaker} from './check-room-speaker.mjs';
 import {checkPkPanel} from './check-pk-panel.mjs';
 
 const require=createRequire(import.meta.url);
@@ -221,6 +222,7 @@ try{
   await checkDirectMessages(browser);
   await checkPhotoSlideshow(browser);
   await checkRoomCapture(browser);
+  await checkRoomSpeaker(browser);
   await checkRoomGames(browser);
   await checkPkPanel(browser);
   await checkNavigation(browser);

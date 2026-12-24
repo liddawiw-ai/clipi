@@ -22,7 +22,7 @@ function OpponentTracks({uid,muted}){
  },[micPub,musicPub,muted]);
  return camera&&cameraPub.track?<VideoTrack trackRef={camera}/>:<Text style={{color:'#fff',textAlign:'center',padding:20}}>{ui('كاميرا المضيف مغلقة')}</Text>;
 }
-export function PkOpponent({pk,request,roomId,session,blocked,speakerMuted,onVisit}){
+export function PkOpponent({pk,request,roomId,session,blocked,speakerMuted,registerPlayback,onVisit}){
  const [credentials,setCredentials]=useState(null),[failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
  const other=pk.fromRoom===roomId?pk.toUid:pk.fromUid;
  const otherRoom=pk.fromRoom===roomId?pk.toRoom:pk.fromRoom;
@@ -44,7 +44,7 @@ export function PkOpponent({pk,request,roomId,session,blocked,speakerMuted,onVis
  if(hidden||failed||!credentials)return <View style={{flex:1,backgroundColor:'#182d32',justifyContent:'center'}}><Text style={{color:'#fff',textAlign:'center'}}>{hidden?ui('غير متاح'):failed?ui('تعذّر الاتصال'):ui('يتم الاتصال')}</Text>
   {failed&&!hidden&&<TouchableOpacity accessibilityRole="button" onPress={retry}><Text style={{color:'#fff',textAlign:'center',padding:10}}>{ui('إعادة الاتصال')}</Text></TouchableOpacity>}</View>;
  return <View style={{flex:1,overflow:'hidden',backgroundColor:'#182d32'}}>
-  <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} connectOptions={selective} speakerMuted={speakerMuted} onError={()=>setFailed(true)} onDisconnected={()=>setFailed(true)}>
+  <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false} connectOptions={selective} speakerMuted={speakerMuted} registerPlayback={registerPlayback} onError={()=>setFailed(true)} onDisconnected={()=>setFailed(true)}>
    <OpponentTracks uid={credentials.uid} muted={speakerMuted}/>
   </LiveKitRoom>
   <TouchableOpacity testID="pk-opponent-video" accessibilityRole="button" accessibilityLabel={ui('زيارة بث المضيف')}

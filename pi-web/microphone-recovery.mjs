@@ -9,7 +9,7 @@ export function monitorMicrophone({participant,source,publish,foreground,onReady
   if(publication?.isMuted||publication?.track?.isMuted)return 'muted';
   const media=publication?.track?.mediaStreamTrack;
   if(!media)return publication?'waiting':'missing';
-  return media.muted===true||media.readyState==='ended'?'broken':'ready';
+  return media.muted===true||media.readyState==='ended'||media.enabled===false?'broken':'ready';
  }
  function replace(nextTrack){
   if(track!==nextTrack){
@@ -47,7 +47,7 @@ export function monitorMicrophone({participant,source,publish,foreground,onReady
   try{
    const current=participant.getTrackPublication(source)?.track;
    if(status==='broken'&&current?.restartTrack)await current.restartTrack();
-   else if(status==='missing')await publish();
+   else if(status==='missing'||status==='waiting'||status==='broken')await publish();
   }catch{/* A bounded retry handles transient media device or signaling failures. */}
   finally{busy=false;refresh();}
  }

@@ -33,7 +33,7 @@ jobs:
         working-directory: pi-web
 
       - name: Run tests
-        run: node --test worker/*.test.mjs pi-web/tests/sky-guardian-rules.test.mjs pi-web/tests/sky-guardian-audio.test.mjs pi-web/tests/moon-rally.test.mjs pi-web/tests/interface-language-audit.test.mjs pi-web/tests/content-selection.test.mjs pi-web/tests/room-opening.test.mjs pi-web/tests/chat-stickers.test.mjs pi-web/chroma-key-video.test.mjs pi-web/galaxy-wing-film-matte.test.mjs pi-web/galaxy-film-playback.test.mjs pi-web/galaxy-wing-audio.test.mjs
+        run: node --test worker/*.test.mjs pi-web/tests/sky-guardian-rules.test.mjs pi-web/tests/sky-guardian-audio.test.mjs pi-web/tests/room-microphone-recovery.test.mjs pi-web/tests/moon-rally.test.mjs pi-web/tests/interface-language-audit.test.mjs pi-web/tests/content-selection.test.mjs pi-web/tests/room-opening.test.mjs pi-web/tests/chat-stickers.test.mjs pi-web/chroma-key-video.test.mjs pi-web/galaxy-wing-film-matte.test.mjs pi-web/galaxy-film-playback.test.mjs pi-web/galaxy-wing-audio.test.mjs
 
       - name: Verify Cloudflare secrets
         env:
