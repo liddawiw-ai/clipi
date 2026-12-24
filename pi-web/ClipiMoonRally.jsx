@@ -1,6 +1,6 @@
 import {ui as localizeRaw,isRTL} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {advanceRace,advanceRivals,resolveRaceTraffic,CARS,formatTime,gapToReplay,medalFor,newRace,newRivals,packReplay,rallyRank,STEP,TRACKS,unpackReplay} from './moon-rally.mjs';
+import {advanceRace,advanceRivals,resolveRaceTraffic,CARS,gearForSpeed,upcomingTurn,formatTime,gapToReplay,medalFor,newRace,newRivals,packReplay,rallyRank,STEP,TRACKS,unpackReplay} from './moon-rally.mjs';
 import {drawRally,drawRaceCar,whenRaceCarsReady} from './moon-rally-scene.mjs';
 import {RallyInputs,suppressGameCallout} from './moon-rally-input.mjs';
 import './clipi-moon-rally.css';
@@ -181,7 +181,7 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
         }else{
           const flashed=race.flashUntil;
           advanceRace(race,input);
-          advanceRivals(rivalsRef.current);
+          advanceRivals(rivalsRef.current,STEP,race);
           resolveRaceTraffic(race,rivalsRef.current);
           if(sound&&race.flashUntil!==flashed)cue(audioRef.current,race.flash);
           if(race.finished||race.timedOut){
@@ -331,7 +331,7 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
         <button type="button" aria-label={localizeRaw("يسار")} {...pointer('left')}>‹</button>
         <button type="button" aria-label={localizeRaw("يمين")} {...pointer('right')}>›</button>
       </div>
-      <div className="rally-dash" dir={isRTL()?'rtl':'ltr'}><div className="rally-tach" aria-hidden="true">{Array.from({length:8},(_,i)=><i key={i} className={Math.min(8,Math.ceil((hud.speed/(CARS[carId].boostSpeed||60))*8))>i?'lit':''}/>)}</div><strong><bdi>{Math.round(hud.speed*3.6)}</bdi></strong><span>{localizeRaw("كم/س")}</span>
+      <div className="rally-dash" dir={isRTL()?'rtl':'ltr'}><div className="rally-dash-top" aria-hidden="true"><b>G{gearForSpeed(hud.speed)}</b><i className={Math.abs(upcomingTurn(track,hud.distance))>.3?'turn-active':''}>{upcomingTurn(track,hud.distance)<-.3?'‹‹':upcomingTurn(track,hud.distance)>.3?'››':'↑'}</i></div><div className="rally-tach" aria-hidden="true">{Array.from({length:8},(_,i)=><i key={i} className={Math.min(8,Math.ceil((hud.speed/(CARS[carId].boostSpeed||60))*8))>i?'lit':''}/>)}</div><strong><bdi>{Math.round(hud.speed*3.6)}</bdi></strong><span>{localizeRaw("كم/س")}</span>
         <div className="rally-meter" role="progressbar" aria-label={localizeRaw("شحن التيربو")} aria-valuenow={Math.round(hud.boost*100)}>
           <i style={{width:hud.boost*100+'%'}}/>
         </div>
