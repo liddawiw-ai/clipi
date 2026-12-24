@@ -623,7 +623,10 @@ export async function checkButtonSelection(browser){
   try{
     await page.addInitScript(()=>{localStorage.setItem('clipi.language.v2','en');window.mediaMounts=0;window.mediaUnmounts=0;});
     await page.route('**/*',route=>{
-      const {hostname,pathname}=new URL(route.request().url());
+      const {protocol,hostname,pathname}=new URL(route.request().url());
+      // WebKit exposes local object URLs to interception. Do not abort the
+      // actual selected file before the image decoder can read it.
+      if(protocol==='blob:')return route.continue();
       if(!['clipi.local','clipi-mainnet.liddawiw.workers.dev'].includes(hostname))return route.abort();
       if(pathname==='/room')return route.fulfill({contentType:'text/html',body:readFileSync(new URL('../../index.html',import.meta.url))});
       if(bundle.has(pathname))return route.fulfill({contentType:pathname.endsWith('.js')?'application/javascript':'text/css',body:Buffer.from(bundle.get(pathname))});

@@ -1053,13 +1053,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   },[]);
   async function attachRoomPhoto(event){
     const picker=event.currentTarget,file=picker.files?.[0];
-    picker.value='';
     if(!file)return;
     if(photoPickerLock.current||sendingRef.current||commentsLocked||roomClosedRef.current)return;
     photoPickerLock.current=true;setPickingPhoto(true);
     try{const selected=await encodeChatPhoto(file);if(selected&&!roomClosedRef.current)setMessagePhoto(selected);}
     catch(e){Alert.alert(ui('تعذّر إرسال الصورة'),uiError(e));}
-    finally{photoPickerLock.current=false;setPickingPhoto(false);}
+    finally{picker.value='';photoPickerLock.current=false;setPickingPhoto(false);}
   }
   async function sendMessage(){
     const text=message.trim(),photo=messagePhoto;
