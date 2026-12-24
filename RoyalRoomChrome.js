@@ -29,7 +29,7 @@ export function RoyalVideoShade({split=false}){
     </View>
   </View>;
 }
-export function RoyalHeaderRow({audio,closeButton,count,onPeople,children,live=true}){
+export function RoyalHeaderRow({audio,closeButton,count,onPeople,onMenu,children,live=true}){
   return <View style={s.line} testID="royal-room-header-line">
     {closeButton}
     <TouchableOpacity testID="royal-room-viewers" accessibilityRole="button" accessibilityLabel={appText(audio?'المشاركون':'المشاهدون')+' · '+(count??'…')}
@@ -41,6 +41,9 @@ export function RoyalHeaderRow({audio,closeButton,count,onPeople,children,live=t
       <Text style={s.liveText}>LIVE</Text>
     </View>}
     <View style={s.identity}>{children}</View>
+    {!!onMenu&&<TouchableOpacity testID="royal-room-overflow" accessibilityRole="button" accessibilityLabel={appText('إعدادات الغرفة')} onPress={onMenu} style={s.menu}>
+      <Text style={s.menuGlyph}>⋮</Text>
+    </TouchableOpacity>}
   </View>;
 }
 const s=StyleSheet.create({
@@ -55,6 +58,9 @@ const s=StyleSheet.create({
   identity:{flex:1,minWidth:0,alignItems:'flex-end',justifyContent:'center'},
   counter:{marginTop:3,height:35,minWidth:49,maxWidth:88,paddingHorizontal:8,borderRadius:18,backgroundColor:'#112E32D9',borderWidth:1,borderColor:r.outline,
     flexDirection:'row',alignItems:'center',justifyContent:'center',gap:4},
+  menu:{marginTop:3,height:35,width:35,flexShrink:0,borderRadius:18,backgroundColor:'#112E32D9',borderWidth:1,borderColor:r.outline,
+    alignItems:'center',justifyContent:'center'},
+  menuGlyph:{fontSize:24,fontWeight:'800',color:r.gold,lineHeight:27},
   counterIcon:{fontSize:15,color:r.gold,fontWeight:'700'},
   counterText:{color:r.white,fontSize:12,fontWeight:'800',flexShrink:1},
   live:{marginTop:7,paddingHorizontal:8,paddingVertical:5,borderRadius:7,backgroundColor:r.live},

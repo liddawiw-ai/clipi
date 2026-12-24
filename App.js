@@ -1799,7 +1799,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
             <RoomOption title={speakerMuted?appText("تشغيل سماعة الغرفة"):appText("كتم سماعة الغرفة")} onPress={()=>setSpeakerMuted(value=>!value)}/>
             {SHOW_GREEDY_STAR&&<RoomOption title={roomWheelTitle(locale==='ar',false)} onPress={()=>{closeRoomMenu();Keyboard.dismiss();setGiftOpen(false);setGamePanel('picker')}}/>}
             <RoomOption title={chatVisible?appText('إخفاء الدردشة'):appText('إظهار الدردشة')} onPress={()=>{setChatVisible(v=>!v);closeRoomMenu()}}/>
-            {audio&&minimizeOption}
             {audio&&canApprove&&<RoomOption title={(stagePanelVisible?appText('إخفاء طلبات المقاعد'):appText('طلبات المقاعد'))+' ('+requests.length+')'} onPress={()=>{closeRoomMenu();setStagePanelVisible(value=>!value)}}/>}
             {!audio&&!pk&&canApprove&&<RoomOption title={appText('طلبات الاتصال')+' · '+requests.length} onPress={()=>setRoomMenu('callRequests')}/>}
             {canApprove&&<RoomOption title={appText(membership.state?.shield?'إيقاف وضع الحماية':'تفعيل وضع الحماية')} disabled={roomActionPending}
@@ -1892,7 +1891,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     <RoomHeader style={S.royalRoomTop} testID="room-header">
       <RoyalHeaderRow audio={audio} closeButton={closeRoomButton}
         count={roomViewerCount(membership.state,room.ownerUid,audio)}
-        live={!membership.state.bootstrap} onPeople={()=>setRoomMenu('people')}>
+        live={!membership.state.bootstrap} onPeople={()=>setRoomMenu('people')} onMenu={()=>setRoomMenu('settings')}>
         {officialHelp?<View style={S.royalHelpIdentity}>
           <Text selectable style={{...S.royalOpeningTitle,flexShrink:1}} numberOfLines={2}>{appText(helpRoom.name)}</Text>
           {!minimized&&<Image accessible accessibilityLabel={appText(helpRoom.name)} source={helpCoverImage} resizeMode="contain" style={{width:40,height:40,borderRadius:20}}/>}
@@ -1963,7 +1962,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
 
       </View>
       <View style={S.royalToolbar}>
-        {keyboardOn&&<RoomAction royal icon="▦" caption={appText('الإعدادات')} label={appText("إعدادات الغرفة")} onPress={()=>setRoomMenu('settings')}/>}
         {!keyboardOn&&<ScrollView horizontal showsHorizontalScrollIndicator={false} style={{flex:1,minWidth:0}} contentContainerStyle={S.royalToolbarScroll}>
           {mediaControls&&<RoomAction royal icon={mediaControls.micOn?'🎙':'🔇'} caption={appText('المايك')}
             label={appText(micLocked?'المضيف كتم الميكروفون':mediaControls.micOn?'كتم الميكروفون':'تشغيل الميكروفون')}
@@ -1972,14 +1970,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
             label={appText(cameraLocked?'المضيف أوقف الكاميرا':mediaControls.cameraOn?'إغلاق الكاميرا':'تشغيل الكاميرا')}
             disabled={mediaControls.busy||mediaControls.cameraBusy||cameraLocked} active={mediaControls.cameraOn} onPress={mediaControls.camera}/>}
           <RoomAction royal icon="♟" caption={appText('المشاركون')} label={appText('المشاركون')} onPress={()=>setRoomMenu('people')}/>
-          <RoomAction royal icon="▦" caption={appText('الإعدادات')} label={appText("إعدادات الغرفة")} onPress={()=>setRoomMenu('settings')}/>
           <RoomAction royal icon={speakerMuted?'🔇':'🔊'} caption={appText('الصوت')} label={speakerMuted?appText("تشغيل سماعة الغرفة"):appText("كتم سماعة الغرفة")}
             active={!speakerMuted} onPress={()=>setSpeakerMuted(value=>!value)}/>
           <RoomAction royal icon="▤" caption={appText('الدردشة')} label={chatVisible?appText("إخفاء الدردشة"):appText("إظهار الدردشة")} active={chatVisible}
             onPress={()=>setChatVisible(value=>!value)}/>
           <RoomAction royal icon="↗" caption={appText('مشاركة')} label={appText('مشاركة الغرفة')} onPress={()=>Share.share({message:room.name+'\n'+MEDIA_ENDPOINT+'/room?room='+encodeURIComponent(room.id)}).catch(()=>Alert.alert(appText('تعذرت مشاركة الغرفة')))}/>
           {audio&&isHost&&<RoomAction royal icon="♫" caption={appText('موسيقى')} testID="room-music-library" label={appText('مكتبة الأغاني')} expanded={roomMusicOpen} onPress={openRoomMusic}/>}
-          <RoomAction royal icon="−" caption={appText('تصغير')} label={appText('تصغير الغرفة')} onPress={onMinimize}/>
           {SHOW_GREEDY_STAR&&!gameVisible&&!pickerVisible&&<RoomAction royal label={(accountLabels[locale]||accountLabels.en).games}
             onPress={()=>{Keyboard.dismiss();setGiftOpen(false);setGamePanel('picker')}}>
             <Image accessible={false} source={greedyStarCover} resizeMode="cover" style={{width:32,height:32,borderRadius:16}}/>
