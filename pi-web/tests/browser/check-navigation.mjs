@@ -5,6 +5,7 @@ import { build } from 'esbuild';
 
 async function buildAppFixture(mockMedia=false) {
   const out = await build({
+    absWorkingDir:new URL('../../',import.meta.url).pathname,
     entryPoints: [new URL('../../main.jsx', import.meta.url).pathname],
     bundle: true,
     minify: true,
@@ -294,6 +295,7 @@ export async function checkNavigation(browser) {
   await checkPiAccountGuide(browser,bundle);
   await checkSavedPhoto(browser,bundle);
   await checkRoomParticipantVisits(browser);
+  await checkButtonSelection(browser);
   await checkRoomOpening(browser,bundle);
   for (const [width, height, lang] of [
     [390, 844, 'ar'],
@@ -576,4 +578,94 @@ async function checkLoginLanguages(page, initialLanguage) {
   await sheet.waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>localStorage.getItem('clipi.language.v2')),'ar');
   console.log('PASS floating language list, immediate selection, reload and dismissal');
+}
+
+/** Targeted regression for control-only long press/repeated taps in the actual Pi app entry. */
+export async function checkButtonSelection(browser){
+  const bundle=await buildAppFixture(true);
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,
+    userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) PiBrowser'});
+  page.setDefaultTimeout(14000);
+  const guest='pi:room-guest',viewer='pi:layout-fixture',host='test-audio';
+  const message={id:'chat',userUid:guest,userName:'Room Guest',text:'A real copyable room message',photoId:'fixture-photo'};
+  const pinned={id:'pinned',userUid:guest,userName:'Room Guest',text:'Real pinned text'};
+  const people=[{uid:host,name:'Host audio',seat:0},{uid:guest,name:'Room Guest',seat:1},{uid:viewer,name:'Viewer',seat:-1}];
+  const state={people,chat:[message],pinned,lockedSlots:[],micFree:true,supportBalance:0,
+    media:{token:'fixture',serverUrl:'wss://fixture.example',canPublish:false}};
+  const photo='data:image/jpeg;base64,'+readFileSync(new URL('../../assets/live-studio.jpg',import.meta.url)).toString('base64');
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  try{
+    await page.addInitScript(()=>{localStorage.setItem('clipi.language.v2','en');window.mediaMounts=0;window.mediaUnmounts=0;});
+    await page.route('**/*',route=>{
+      const {hostname,pathname}=new URL(route.request().url());
+      if(!['clipi.local','clipi-mainnet.liddawiw.workers.dev'].includes(hostname))return route.abort();
+      if(pathname==='/room')return route.fulfill({contentType:'text/html',body:readFileSync(new URL('../../index.html',import.meta.url))});
+      if(bundle.has(pathname))return route.fulfill({contentType:pathname.endsWith('.js')?'application/javascript':'text/css',body:Buffer.from(bundle.get(pathname))});
+      const input=route.request().postDataJSON();
+      if(pathname==='/token')return route.fulfill({json:state.media});
+      if(pathname==='/room-control'){
+        if(input?.op==='roomPhoto')return route.fulfill({json:{photo}});
+        if(input?.op==='hostCard')return route.fulfill({json:{profileName:'Host audio',roomTotal:0,avatar:photo}});
+        if(input?.op==='micPortraits')return route.fulfill({json:{portraits:[{uid:guest,avatar:photo}]}});
+        if(input?.op==='giftRecipient')return route.fulfill({json:{recipient:{uid:guest,avatar:photo}}});
+        return route.fulfill({json:state});
+      }
+      if(input?.op==='shortProfileSocial')return route.fulfill({json:{displayName:'Room Guest',number:'7654321'}});
+      const fixtures={profilePhotoRead:{avatar:null},read:{number:'1234567'},shortList:{clips:[]},shortProfileList:{clips:[]}};
+      return route.fulfill({json:pathname==='/active-rooms'?{rooms:['cover-audio']}:(fixtures[input?.op]??{})});
+    });
+    await page.goto('https://clipi.local/room?room=cover-audio');
+    const seat=page.getByTestId('room-mic-1');
+    const comment=page.getByTestId('room-chat-feed').getByText(message.text,{exact:true});
+    const pin=page.getByText(pinned.text,{exact:true});
+    await comment.waitFor();await pin.waitFor();
+    const computed=node=>node.evaluate(el=>getComputedStyle(el).userSelect);
+    const prevented=(node,type)=>node.evaluate((el,t)=>!el.dispatchEvent(new Event(t,{bubbles:true,cancelable:true})),type);
+    const name=seat.getByText('Room Guest',{exact:true});
+    assert.equal(await computed(name),'none','selectable-marked username is still protected on a microphone action');
+    for(const type of ['contextmenu','dragstart','selectstart'])assert.equal(await prevented(name,type),true);
+    for(const text of [comment,pin]){
+      assert.equal(await computed(text),'text','actual room message stays selectable outside buttons');
+      assert.equal(await prevented(text,'selectstart'),false);
+    }
+    const speaker=page.getByRole('button',{name:/^(Mute|Unmute) room audio$/});
+    for(let i=0;i<4;i++){
+      const label=await speaker.getAttribute('aria-label');
+      await speaker.tap();
+      await page.getByRole('button',{name:label==='Mute room audio'?'Unmute room audio':'Mute room audio',exact:true}).waitFor();
+    }
+    assert.equal(await page.evaluate(()=>window.getSelection()?.toString()||''),'');
+    const before=await speaker.getAttribute('aria-label');
+    await speaker.focus();await page.keyboard.press('Enter');
+    await page.getByRole('button',{name:before==='Mute room audio'?'Unmute room audio':'Mute room audio',exact:true}).waitFor();
+    const thumb=page.locator('.clipi-chat-photo-open img').first();await thumb.waitFor();
+    assert.equal(await computed(thumb),'none');assert.equal(await prevented(thumb,'dragstart'),true);assert.equal(await prevented(thumb,'contextmenu'),true);
+    await thumb.click();
+    const image=page.locator('.clipi-chat-photo-dialog[open] img');await image.waitFor();
+    assert.equal(await prevented(image,'contextmenu'),false,'full actual photo stays shareable');
+    assert.equal(await prevented(image,'dragstart'),false);
+    await page.locator('.clipi-chat-photo-dialog[open] button').click();
+    const input=page.getByRole('textbox',{name:'Room comment',exact:true});
+    await input.fill('Editable text');assert.equal(await computed(input),'text');assert.equal(await prevented(input,'contextmenu'),false);
+    await input.evaluate(el=>{el.focus();el.setSelectionRange(0,8);});
+    assert.equal(await input.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'Editable');
+    await input.evaluate(el=>{el.setSelectionRange(0,0);el.blur();});
+    // Pinned message has a separate action to preserve native selection.
+    await page.getByRole('button',{name:'More',exact:true}).click();
+    await page.getByRole('button',{name:'Copy message',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Copy name',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Cancel',exact:true}).click();
+    const legal=page.getByRole('button',{name:/Privacy Policy/i});
+    await legal.click();
+    const policyText=page.locator('[data-clipi-selectable="true"]').filter({hasText:/Privacy Policy/i}).first();
+    await policyText.waitFor();assert.equal(await computed(policyText),'text');
+    await page.getByRole('button',{name:'Close',exact:true}).click();
+    await seat.click();await page.getByRole('button',{name:'Visit profile',exact:true}).click();
+    const profile=page.locator('[data-clipi-page="shortAuthor"]');
+    await profile.waitFor();assert.equal(await computed(profile.getByText('Room Guest',{exact:true}).last()),'text');
+    const number=profile.getByText('7654321',{exact:true});await number.waitFor();assert.equal(await computed(number),'text');
+    assert.equal(await computed(profile.getByRole('button',{name:'Copy ID',exact:true})),'none');
+    assert.equal(errors.length,0,errors.join('\n'));
+    console.log('PASS complete Pi entry: repeated touch and keyboard actions, nested labels/images protected, room and pinned content, moderation, photo viewer, editor, policy and identity copy preserved');
+  }finally{await page.close();}
 }

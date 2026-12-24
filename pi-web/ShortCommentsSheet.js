@@ -42,7 +42,7 @@ function CommentRow({row,owner,nested,social,onReply,onLike,onToggle,open,onFlag
     <ShortAvatar name={author} avatar={row.avatar} size={nested?29:36}/>
     <View style={s.copy}>
       <Text style={s.author}><Text selectable={!!row.name} dataSet={row.name?{clipiSelectable:'true'}:undefined}>{author}</Text>{row.uid&&row.uid===owner?appText(' · المنشئ'):''}</Text>
-      <Pressable disabled={!onFlag} onLongPress={onFlag}
+      <Pressable dataSet={{clipiContentSurface:'true'}} disabled={!onFlag} onLongPress={onFlag}
         accessibilityActions={onFlag?[{name:'longpress',label:appText('إبلاغ')}]:[]}
         onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='longpress')onFlag?.()}}>
         {!!row.body&&<Text selectable dataSet={{clipiSelectable:'true'}} style={s.body}>{row.body}</Text>}<Media value={row.media}/>

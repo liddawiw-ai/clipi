@@ -55,7 +55,7 @@ export default function ChatPhoto({photoId,cache,compact=false}){
   const open=event=>{event.stopPropagation();if(photo)setPreview(true);else setRetry(n=>n+1);};
   return <span ref={root} className={'clipi-chat-photo'+(compact?' compact':'')}>
     <button type="button" className="clipi-chat-photo-open" aria-label={ui(photo?'صورة مرفقة':failed?'أعد محاولة تحميل الصورة':'تحميل الصورة')} onClick={open}>
-      {photo?<img src={photo} alt={ui('صورة مرفقة')} data-clipi-shareable-image="true"/>:<span>{ui(failed?'أعد محاولة تحميل الصورة':'جارٍ تحميل الصورة…')}</span>}
+      {photo?<img src={photo} alt={ui('صورة مرفقة')} draggable={false}/>:<span>{ui(failed?'أعد محاولة تحميل الصورة':'جارٍ تحميل الصورة…')}</span>}
     </button>
     {preview&&photo&&createPortal(<dialog ref={dialog} className="clipi-chat-photo-dialog" onClose={()=>setPreview(false)} onClick={e=>e.stopPropagation()}>
       <button type="button" aria-label={ui('إغلاق')} onClick={()=>setPreview(false)}>{ui('إغلاق')} ×</button>

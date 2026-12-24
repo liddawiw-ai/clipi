@@ -1331,9 +1331,14 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     {!keyboardOn&&!isHost&&<Text style={[S.tiny,!audio&&S.videoTag]}>{ui('👤 أنت مشاهد')}</Text>}
     {chatVisible&&membership.state.pinned&&!blocked.includes(membership.state.pinned.userUid)&&
       <View style={{paddingHorizontal:8,paddingVertical:4}}>
-        <TouchableOpacity accessibilityRole="button" onPress={()=>moderateMessage(membership.state.pinned)}>
-          <Text style={S.roomChatAuthor} numberOfLines={2}>{ui('رسالة مثبّتة')} · <Text selectable dataSet={{clipiSelectable:'true'}}>{membership.state.pinned.text||membership.state.pinned.userName}</Text></Text>
-        </TouchableOpacity>
+        <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
+          <TouchableOpacity dataSet={{clipiContentSurface:'true'}} style={{flex:1}} onLongPress={()=>moderateMessage(membership.state.pinned)}>
+            <Text style={S.roomChatAuthor} numberOfLines={2}>{ui('رسالة مثبّتة')} · <Text selectable dataSet={{clipiSelectable:'true'}}>{membership.state.pinned.text||membership.state.pinned.userName}</Text></Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('المزيد')} onPress={()=>moderateMessage(membership.state.pinned)} style={{minWidth:36,minHeight:36,alignItems:'center',justifyContent:'center'}}>
+            <Text style={S.roomChatAuthor}>⋮</Text>
+          </TouchableOpacity>
+        </View>
         {membership.state.pinned.photoId&&<ChatPhoto key={membership.state.pinned.photoId} photoId={membership.state.pinned.photoId} cache={roomPhotoCache} compact/>}
       </View>}
     {chatVisible&&membership.state.slow>0&&<Text style={S.tiny}>{ui('مهلة الدردشة')} · {membership.state.slow} {ui('ثانية')}</Text>}
@@ -1343,7 +1348,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       <Text style={[S.roomChatMessage,{fontSize:11}]}>{ui("اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.")}</Text>
       {roomChatRows(audio?legacyChat:[],membership.state.chat,giftComments,blocked).map(({key,message,text})=>message?
         <View key={key} style={{paddingVertical:3}}>
-          <TouchableOpacity onLongPress={()=>moderateMessage(message)}>
+          <TouchableOpacity dataSet={{clipiContentSurface:'true'}} onLongPress={()=>moderateMessage(message)}>
             <Text style={S.roomChatMessage}><Text selectable dataSet={{clipiSelectable:'true'}} style={S.roomChatAuthor}>{message.userName||ui("مستخدم")}: </Text><Text selectable dataSet={{clipiSelectable:'true'}}>{message.text}</Text></Text>
           </TouchableOpacity>
           {message.photoId&&<ChatPhoto key={message.photoId} photoId={message.photoId} cache={roomPhotoCache}/>}

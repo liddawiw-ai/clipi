@@ -45,7 +45,7 @@ function PiPurchaseHistory({uid,wallet}){
         </div>
         <details className="clipi-wallet-details">
           <summary>{appText('معرّف دفعة PI')}</summary>
-          <bdi dir="ltr">{row.payment}</bdi>
+          <bdi data-clipi-selectable="true" dir="ltr">{row.payment}</bdi>
         </details>
       </li>)}
     </ul>}
@@ -79,8 +79,8 @@ function PaidGiftHistory({gifts,uid}){
           </div>
           {(gift.room||gift.receipt)&&<details className="clipi-wallet-details">
             <summary>{appText('تفاصيل الهدية')}</summary>
-            {gift.room&&<div>{appText('غرفة')} <bdi dir="ltr">{gift.room}</bdi></div>}
-            {gift.receipt&&<div>{appText('معرّف الهدية')} <bdi dir="ltr">{gift.receipt}</bdi></div>}
+            {gift.room&&<div>{appText('غرفة')} <bdi data-clipi-selectable="true" dir="ltr">{gift.room}</bdi></div>}
+            {gift.receipt&&<div>{appText('معرّف الهدية')} <bdi data-clipi-selectable="true" dir="ltr">{gift.receipt}</bdi></div>}
           </details>}
         </li>;
       })}

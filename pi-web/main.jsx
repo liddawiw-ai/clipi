@@ -1,6 +1,9 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App';
+import {installActionSelectionGuard} from './control-selection.mjs';
+
+installActionSelectionGuard(document);
 
 function mount(){
   createRoot(document.getElementById('app')).render(<App/>);

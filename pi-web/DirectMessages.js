@@ -108,7 +108,7 @@ export default function DirectMessages({uid,peer,onSelect,onBack,request,dock,bl
           {message.body&&<span dir="auto" data-clipi-selectable="true">{message.body}</span>}{message.photoId&&<ChatPhoto key={message.photoId} photoId={message.photoId} cache={photoCache}/>}<time dateTime={new Date(message.created).toISOString()}>{when(message.created)}</time>
         </article>):rows.filter(item=>!blocked.includes(item.uid)).map(item=><button className="direct-thread" key={item.uid} onClick={()=>onSelect(item)}>
           {item.avatar?.startsWith('data:image/')?<img alt="" src={item.avatar}/>:<span className="direct-avatar">{Array.from(nameOf(item))[0]}</span>}
-          <span dir="auto"><strong data-clipi-selectable="true">{nameOf(item)}</strong><small data-clipi-selectable="true">{item.body||ui('صورة مرفقة')}</small></span>
+          <span dir="auto"><strong>{nameOf(item)}</strong><small>{item.body||ui('صورة مرفقة')}</small></span>
           {item.unread?<span aria-label={ui('رسالة غير مقروءة')} className="direct-unread"/>:null}<time>{when(item.created)}</time>
         </button>)}
         {!peer&&next&&<button onClick={()=>void read(next)}>{ui('عرض المزيد')}</button>}
