@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceRace,advanceRivals,resolveRaceTraffic,newRivals,rallyRank,bendAt,formatTime,gapToReplay,ghostAt,MAX_TIME,medalFor,newRace,packReplay,STEP,TRACKS,unpackReplay,ROAD_HALF_WIDTH,CARS} from '../moon-rally.mjs';
+import {advanceRace,advanceRivals,choosePassingLane,gearForSpeed,upcomingTurn,resolveRaceTraffic,newRivals,rallyRank,bendAt,formatTime,gapToReplay,ghostAt,MAX_TIME,medalFor,newRace,packReplay,STEP,TRACKS,unpackReplay,ROAD_HALF_WIDTH,CARS} from '../moon-rally.mjs';
 
 function raceCourse(trackId,useCuts){
   const track=TRACKS[trackId],race=newRace(trackId);
@@ -189,4 +189,43 @@ test('six original 3D sprites are bundled locally with lightweight WebP',()=>{
   assert.ok(CAR_SPRITES.every(url=>url.startsWith('data:image/webp;base64,')&&url.length<18000));
   assert.ok(CAR_SPRITES.reduce((n,url)=>n+url.length,0)<90000);
   assert.equal(new Set(CAR_SPRITES).size,6);
+});
+
+import {CANYON_SPRITES,ROCK_SPRITES} from '../moon-rally-terrain-assets.mjs';
+import {collectRoadRows} from '../moon-rally-scene.mjs';
+test('continuous road geometry uses one ordered ribbon from horizon through foreground',()=>{
+  const rows=collectRoadRows(depth=>({z:depth,x:200+Math.sin(depth*.01)*15,y:280+5700/depth,w:2200/depth}));
+  assert.ok(rows.length>35&&rows.length<130);
+  assert.ok(rows.every((row,i)=>!i||row.y>rows[i-1].y));
+  assert.ok(rows[0].y<300&&rows.at(-1).y>844);
+});
+test('camera follows physically and body returns to center after release',()=>{
+  const race=newRace(0);race.speed=38;
+  for(let i=0;i<25;i++)advanceRace(race,{steer:1});
+  assert.ok(race.cameraLane>0&&race.cameraLane<race.lane&&race.bodyRoll>0);
+  for(let i=0;i<90;i++)advanceRace(race,{steer:0});
+  assert.ok(Math.abs(race.bodyRoll)<.02&&Math.abs(race.suspension)<.2);
+});
+test('nearby rivals choose open passing lines rather than blindly overlapping',()=>{
+  const rival={...newRace(0),rivalIndex:0,time:7,distance:150,lane:0};
+  const traffic=[{...newRace(0),distance:161,lane:0},{...newRace(0),distance:158,lane:-.69}];
+  assert.equal(choosePassingLane(rival,0,traffic),.70);
+  assert.equal(choosePassingLane(rival,1.48,traffic),1.48);
+  const actual=newRivals(0);actual.forEach((r,i)=>Object.assign(r,{time:7,distance:100+i*7,lane:i===0?0:-.7,speed:32}));
+  const player={...newRace(0),distance:117,lane:0,speed:25,time:7};
+  advanceRivals(actual,STEP,player);
+  assert.ok(actual.every(r=>Number.isFinite(r.lane)));
+});
+test('gear cues follow speed and corner cue stays bounded',()=>{
+  assert.equal(gearForSpeed(0),1);assert.equal(gearForSpeed(54),6);
+  assert.ok(gearForSpeed(30)>gearForSpeed(16));
+  for(const track of TRACKS)for(let d=0;d<track.length;d+=60)assert.ok(Math.abs(upcomingTurn(track,d))<=1);
+});
+test('all three tracks use distinct original rendered canyon and rock assets',()=>{
+  assert.equal(CANYON_SPRITES.length,3);assert.equal(ROCK_SPRITES.length,3);
+  assert.ok(ROCK_SPRITES.every(row=>row.length===2));
+  const images=[...CANYON_SPRITES,...ROCK_SPRITES.flat()];
+  assert.ok(images.every(url=>url.startsWith('data:image/webp;base64,')));
+  assert.equal(new Set(images).size,9);
+  assert.ok(images.reduce((n,url)=>n+url.length,0)<125000);
 });

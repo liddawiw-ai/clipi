@@ -41,3 +41,26 @@ test('screen layer cannot darken a bright room, while the ship remains opaque',(
   assert.equal(frame[p(135,190)+3],255);
   assert.equal(glow[p(10,10)+3],0);
 });
+
+test('dark metal enclosed by the hull is fully opaque, while exterior-connected gaps remain clear',()=>{
+  const w=216,h=384,frame=new Uint8ClampedArray(w*h*4),glow=new Uint8ClampedArray(frame.length);
+  for(let i=3;i<frame.length;i+=4)frame[i]=255;
+  const p=(x,y)=>4*(y*w+x);
+  // A black enclosed panel within the verified central fuselage.
+  for(let y=185;y<=195;y++)for(let x=130;x<=140;x++)
+    if(x===130||x===140||y===185||y===195)frame.set([88,92,99,255],p(x,y));
+  applyGalaxyWingFilmMatte(frame,w,h,8.5,glow);
+  assert.deepEqual([...frame.slice(p(135,190),p(135,190)+4)],[0,0,0,255]);
+  assert.equal(frame[p(125,190)+3],0);
+  assert.equal(glow[p(130,190)+3],0);
+});
+test('blank decoder frames are rejected when a ship is expected, not during the tail',()=>{
+  const w=216,h=384,frame=new Uint8ClampedArray(w*h*4);
+  for(let i=3;i<frame.length;i+=4)frame[i]=255;
+  for(const time of [1.25,2.5,3.5,5,9.5]){
+    const result=applyGalaxyWingFilmMatte(frame.slice(),w,h,time);
+    assert.equal(result.expectsHull,true, String(time));
+    assert.equal(result.valid,false, String(time));
+  }
+  assert.equal(applyGalaxyWingFilmMatte(frame.slice(),w,h,11.5).valid,true);
+});

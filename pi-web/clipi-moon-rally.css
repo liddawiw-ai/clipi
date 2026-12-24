@@ -135,3 +135,8 @@
 .rally-tach i:nth-child(n+8).lit{background:#ff6262}
 .rally-hud-head{background:linear-gradient(145deg,#202838ed,#171823eb);border-top:1px solid #ffffff48}
 @media(max-width:360px){.rally-controls{gap:3px}.rally-control-row{gap:3px}.rally-control-row button{min-width:40px;padding:2px}.rally-dash{min-width:51px}}
+
+.rally-dash-top{display:flex;justify-content:space-between;align-items:center;gap:5px;line-height:1;font-size:10px;color:#d6e4ed;direction:ltr;margin:0 3px 2px}
+.rally-dash-top i{font-style:normal;font-size:13px;color:#95c6ca;line-height:1}
+.rally-dash-top i.turn-active{color:#ffc56d;text-shadow:0 0 7px #ffda6caa}
+.rally-dash-top b{font:700 10px/1 system-ui;color:#e2e5df}

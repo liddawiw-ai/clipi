@@ -55,7 +55,7 @@ export function cutAt(track,z){
 
 export function newRace(trackId,carId=0){
   return {trackId,carId,time:0,distance:0,lane:0,speed:0,boost:.58,height:0,jump:0,nextSample:SAMPLE_TIME,
-    driftTime:0,drift:0,cleanDrifts:0,steeringValue:0,trafficUntil:0,
+    driftTime:0,drift:0,cleanDrifts:0,steeringValue:0,trafficUntil:0,cameraLane:0,bodyRoll:0,suspension:0,tireMarks:[],nextMark:0,
     samples:[{distance:0,lane:0,height:0}],cuts:0,jumps:0,incidents:0,usedCuts:new Set(),
     finished:false,timedOut:false,flash:'',flashUntil:0,splits:[]};
 }
@@ -68,7 +68,7 @@ function flash(race,kind){
 export function advanceRace(race,input,dt=STEP){
   if(race.finished||race.timedOut)return;
   const track=TRACKS[race.trackId],car=CARS[race.carId];
-  const first=race.distance,previousTime=race.time;
+  const first=race.distance,previousTime=race.time,oldSpeed=race.speed,oldLane=race.lane;
   dt=Math.min(dt,MAX_TIME-race.time);
   race.time+=dt;
   const cut=cutAt(track,first);
@@ -109,6 +109,18 @@ export function advanceRace(race,input,dt=STEP){
       if(kind==='hit'&&race.height<.65){race.speed*=.57;race.incidents++;flash(race,'hit');}
     }
   }
+  // Camera and chassis are simulated at the same fixed rate as the physics.
+  // Follow softly but never allow the player to disappear on wide phone screens.
+  race.cameraLane+=(race.lane*.76-race.cameraLane)*Math.min(1,dt*7.4);
+  race.bodyRoll+=(clamp(race.steeringValue*1.1+race.drift*.5,-1.6,1.6)-race.bodyRoll)*Math.min(1,dt*8);
+  const compression=clamp((oldSpeed-race.speed)*.15,-.32,.8);
+  const roughness=(offroad?.27:.07)*Math.sin(race.distance*(offroad?1.58:1.1));
+  race.suspension+=(compression+roughness-race.suspension)*Math.min(1,dt*10);
+  if(drift&&race.height<.15&&race.distance>=race.nextMark){
+    race.tireMarks.push({distance:race.distance,lane:race.lane,previousLane:oldLane,time:race.time});
+    race.nextMark=race.distance+1.8;
+  }
+  while(race.tireMarks.length&&(race.tireMarks[0].time<race.time-4||race.tireMarks.length>55))race.tireMarks.shift();
   const splitSpacing=track.length/3;
   if(race.splits.length<2&&race.distance>=(race.splits.length+1)*splitSpacing)
     race.splits.push(race.time);
@@ -137,7 +149,20 @@ export function newRivals(trackId){
   return RIVALS.map((r,index)=>({...newRace(trackId,r.carId),...r,distance:index===1?5.5:0,rivalIndex:index}));
 }
 
-export function advanceRivals(rivals,dt=STEP){
+// Choose an open passing line without random input or impossible teleports.
+// Snapshot nearby traffic before advancing so order does not affect decisions.
+export function choosePassingLane(rival,preferred,traffic){
+  if(Math.abs(preferred)>1.04||rival.time<1.6)return preferred;
+  const close=traffic.filter(other=>other!==rival&&!other.finished&&!other.timedOut&&other.height<.5&&other.distance-rival.distance>-4&&other.distance-rival.distance<32);
+  const blocking=close.some(other=>other.distance>=rival.distance-1&&Math.abs(other.lane-preferred)<.40);
+  if(!blocking)return preferred;
+  const candidates=[-.70,.0,.70];
+  const free=candidates.filter(lane=>close.every(other=>Math.abs(lane-other.lane)>.37));
+  if(!free.length)return preferred;
+  return free.sort((a,b)=>Math.abs(a-rival.lane)-Math.abs(b-rival.lane)||((rival.rivalIndex%2?1:-1)*(a-b)))[0];
+}
+export function advanceRivals(rivals,dt=STEP,player=null){
+  const traffic=[...rivals,...(player?[player]:[])].map(r=>({source:r,distance:r.distance,lane:r.lane,height:r.height,speed:r.speed,finished:r.finished,timedOut:r.timedOut}));
   for(const rival of rivals){
     if(rival.finished||rival.timedOut)continue;
     const track=TRACKS[rival.trackId],car=CARS[rival.carId];
@@ -145,13 +170,24 @@ export function advanceRivals(rivals,dt=STEP){
     const cut=track.cuts.find(c=>z>=c.start-9&&z<=c.end-5);
     const obstacle=track.rocks.find(r=>r.at>=z&&r.at-z<55&&Math.abs(r.lane-rival.lane)<.42);
     const bend=(bendAt(track,z+2)-bendAt(track,z))/2;
-    const target=cut&&rival.skill>=.88?1.48*cut.side:obstacle?(obstacle.lane>0?-.58:.58):rival.rivalIndex===0?-.45:rival.rivalIndex===2?.45:0;
+    const preferred=cut&&rival.skill>=.88?1.48*cut.side:obstacle?(obstacle.lane>0?-.58:.58):rival.rivalIndex===0?-.45:rival.rivalIndex===2?.45:0;
+    const nearby=traffic.filter(r=>r.source!==rival);
+    const target=obstacle||cut?preferred:choosePassingLane(rival,preferred,nearby);
+    const blocked=nearby.some(r=>!r.finished&&!r.timedOut&&r.height<.5&&r.distance>=z&&r.distance-z<4.5&&Math.abs(r.lane-rival.lane)<.28&&r.speed<rival.speed);
     const steer=clamp((target-rival.lane)*2.7+bend*rival.speed*.042/(2.2*car.steering),-1,1);
-    const brake=rival.skill<.85&&Math.abs(bend)>.19&&rival.speed>31;
+    const brake=blocked||(rival.skill<.85&&Math.abs(bend)>.19&&rival.speed>31);
     const boost=!brake&&rival.boost>.24&&rival.speed>26&&Math.abs(bend)<.19&&
       (rival.skill===1||Math.sin(rival.time*.8+rival.rivalIndex)>.65);
     advanceRace(rival,{steer,brake,boost},dt);
   }
+}
+export function gearForSpeed(speed){
+  return 1+[10,19,29,39,49].filter(n=>speed>=n).length;
+}
+// Look-ahead curvature, normalized for a modest tactical corner indicator.
+export function upcomingTurn(track,distance){
+  const a=bendAt(track,distance+18),b=bendAt(track,distance+48),c=bendAt(track,distance+78);
+  return clamp((c-2*b+a)/1.75,-1,1);
 }
 // Player and offline rivals have physical footprints. Contact only applies in the
 // real four-car mode, not against a time-trial ghost or during the starting grid.

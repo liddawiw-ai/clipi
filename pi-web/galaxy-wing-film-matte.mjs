@@ -286,41 +286,84 @@ function masks(){
   if(out!==all.length)throw new Error('Incomplete Galaxy mask');
   decoded=all;return all;
 }
+// Work on the traced film silhouette, not a per-pixel luminance key. A
+// near-black cavity is opaque unless it connects to the actual exterior.
+// Flood fill at the original small matte resolution, not the display size.
+const exterior=new Uint8Array(width*height),work=new Int32Array(width*height);
+function classifyExterior(pixels,w,h,all,start){
+  exterior.fill(0);
+  let head=0,tail=0;
+  const seed=i=>{if(exterior[i]===1){exterior[i]=2;work[tail++]=i;}};
+  const sampleX=w/width,sampleY=h/height;
+  for(let y=0;y<height;y++){
+    const row=start+Math.floor(y/2)*2,left=all[row],right=all[row+1];
+    if(left>right)continue;
+    const up=start+Math.max(0,Math.floor((y-1)/2))*2;
+    const down=start+Math.min(rows-1,Math.floor((y+1)/2))*2;
+    const srcY=Math.min(h-1,Math.floor((y+.5)*sampleY));
+    for(let x=left;x<=right&&x<width;x++){
+      const o=(srcY*w+Math.min(w-1,Math.floor((x+.5)*sampleX)))*4;
+      const r=pixels[o],g=pixels[o+1],b=pixels[o+2],peak=Math.max(r,g,b);
+      // Near-black pixels and very dim blue haze may be the black backdrop.
+      // Only outside-connected pixels are transparent, never enclosed panels.
+      if(peak>18&&!(r<=12&&g<=20&&b<38&&b>r+8))continue;
+      const at=y*width+x;exterior[at]=1;
+      if(x===left||x===right||!y||y===height-1||
+         x<all[up]||x>all[up+1]||x<all[down]||x>all[down+1])seed(at);
+    }
+  }
+  while(head<tail){
+    const at=work[head++],x=at%width;
+    if(x>0)seed(at-1);
+    if(x+1<width)seed(at+1);
+    if(at>=width)seed(at-width);
+    if(at<exterior.length-width)seed(at+width);
+  }
+}
+const clamp01=v=>Math.max(0,Math.min(1,v));
 export function applyGalaxyWingFilmMatte(pixels,w,h,time,glow){
   if(!w||!h||pixels.length!==w*h*4)return;
   const all=masks(),index=Math.max(0,Math.min(frames-1,Math.floor(time*fps+.001)));
   const start=index*rows*2,xScale=width/w,yScale=height/h;
   const screened=glow?.length===pixels.length;
+  classifyExterior(pixels,w,h,all,start);
+  let hullPixels=0,paintedHull=0,litPixels=0;
+  for(let row=0;row<rows;row++){
+    const left=all[start+row*2],right=all[start+row*2+1];
+    if(left<=right)hullPixels+=right-left+1;
+  }
+  // A nonempty trace with no decoded metal/light is usually a failed frame
+  // upload or a stale video surface. Do not replace the last good picture.
+  const expectsHull=hullPixels>80;
+  const minimumHull=Math.max(12,hullPixels*(w/width)*(h/rows)*.25);
   for(let y=0,o=0;y<h;y++){
-    const row=Math.min(rows-1,Math.floor(y*yScale/2));
+    const sy=Math.min(height-1,Math.floor(y*yScale)),row=Math.floor(sy/2);
     const i=start+row*2,left=all[i],right=all[i+1];
-    const up=start+Math.max(0,row-1)*2,down=start+Math.min(rows-1,row+1)*2;
-    const innerLeft=Math.max(left,all[up],all[down]),innerRight=Math.min(right,all[up+1],all[down+1]);
     for(let x=0;x<w;x++,o+=4){
       const r=pixels[o],g=pixels[o+1],b=pixels[o+2],peak=Math.max(r,g,b);
-      // Strong interior protection preserves the actual metallic ship.
-      // Feather the silhouette boundary and discard dark compression flecks.
+      const sx=Math.min(width-1,Math.floor(x*xScale));
       const dist=left<=right?Math.min(x*xScale-left,right-x*xScale):-10;
-      const inner=innerLeft<=innerRight?Math.min(x*xScale-innerLeft,innerRight-x*xScale):-10;
-      let solid=Math.max(0,Math.min(1,(dist-1.0)/1.8));
-      if(peak<=8)solid=0;
-      else if(peak<30&&inner<3)solid*=Math.max(0,Math.min(1,(peak-8)/22));
-      // Render the exhaust on a separate screen-blended layer. Unlike
-      // ordinary alpha compositing, light on this layer cannot darken the room.
+      let solid=clamp01((dist-.65)/1.45);
+      if(exterior[sy*width+sx]===2)solid=0;
+      // Do not punch even black holes in the enclosed metal. A narrow
+      // outer edge is feathered, and exterior glow cannot darken the room.
+      if(dist<2.1&&peak<30)solid*=clamp01((peak-8)/22);
+      if(solid>.8&&peak>20)paintedHull++;
+      if(peak>24)litPixels++;
       if(screened){
-        // Dark, blue-heavy edge pixels are exhaust, not metal.
-        if(b>Math.max(r,g)*1.45&&peak<120&&inner<5)solid*=Math.max(0,Math.min(1,(peak-25)/95));
-        const lightOpacity=pixels[o+3];
+        const opacity=pixels[o+3];
         glow[o]=Math.max(0,r-8);glow[o+1]=Math.max(0,g-8);glow[o+2]=Math.max(0,b-8);
-        glow[o+3]=peak>8?lightOpacity:0;
-        pixels[o+3]=Math.round(lightOpacity*solid);
-        continue;
-      }
-      const light=Math.max(0,(peak-8)/247),alpha=Math.max(light,solid);
-      pixels[o+3]=Math.round(pixels[o+3]*alpha);
-      if(alpha>0&&alpha<1){
-        pixels[o]=Math.min(255,r/alpha);pixels[o+1]=Math.min(255,g/alpha);pixels[o+2]=Math.min(255,b/alpha);
+        glow[o+3]=solid<1&&peak>8?opacity:0;
+        pixels[o+3]=Math.round(opacity*solid);
+      }else{
+        const light=Math.max(0,(peak-8)/247),alpha=Math.max(light,solid);
+        pixels[o+3]=Math.round(pixels[o+3]*alpha);
+        if(alpha>0&&alpha<1){
+          pixels[o]=Math.min(255,r/alpha);pixels[o+1]=Math.min(255,g/alpha);pixels[o+2]=Math.min(255,b/alpha);
+        }
       }
     }
   }
+  return {valid:!expectsHull||paintedHull>=minimumHull,
+    expectsHull,paintedHull,minimumHull,litPixels};
 }
