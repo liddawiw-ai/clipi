@@ -203,3 +203,36 @@ test('deep-space planets pass one at a time with long dark gaps and vary by stag
   assert.ok(planetPassInterval-planetPassDuration>=16);
   assert.ok(planetPassAt(planetPassLead+3,1,320,700).radius<60);
 });
+
+test('decorative engine flame points opposite the craft nose and animates without leaking canvas transforms',async()=>{
+  const {drawEngineFlame}=await import('../sky-guardian-scene.mjs');
+  const collect=(direction,time)=>{
+    const calls=[];
+    const gradient={addColorStop(){}};
+    const ctx=new Proxy({}, {get(_,key){
+      return (...args)=>{calls.push([key,...args]);if(key==='createLinearGradient'||key==='createRadialGradient')return gradient;};
+    },set(){return true}});
+    drawEngineFlame(ctx,90,45,direction,5,50,time,0,'#43ffd0');
+    assert.deepEqual(calls[0],['save']);assert.deepEqual(calls.at(-1),['restore']);
+    assert.deepEqual(calls.find(c=>c[0]==='scale'),['scale',1,direction]);
+    return calls.filter(c=>c[0]==='bezierCurveTo');
+  };
+  const p=collect(1,1.1);assert.ok(p.length>=4);
+  assert.notDeepEqual(p,collect(1,1.2));
+  assert.deepEqual(p,collect(-1,1.1));
+});
+
+test('a compact impact flash differs from the layered boss explosion and both restore canvas state',async()=>{
+  const {drawBlast}=await import('../sky-guardian-scene.mjs');
+  const collect=(kind,radius)=>{
+    const calls=[],gradient={addColorStop(){}};
+    const ctx=new Proxy({}, {get(_,key){return (...args)=>{calls.push([key,...args]);if(key==='createLinearGradient'||key==='createRadialGradient')return gradient;};},set(){return true}});
+    drawBlast(ctx,{x:90,y:90,kind,radius,life:.6,max:1.08,seed:1});
+    assert.deepEqual(calls[0],['save']);assert.deepEqual(calls.at(-1),['restore']);
+    return calls;
+  };
+  const hit=collect('hit',19),boss=collect('boss',155);
+  assert.ok(boss.filter(c=>c[0]==='arc').length>hit.filter(c=>c[0]==='arc').length);
+  assert.ok(boss.filter(c=>c[0]==='createRadialGradient').length>hit.filter(c=>c[0]==='createRadialGradient').length+20);
+  assert.ok(Math.max(...boss.filter(c=>c[0]==='arc').map(c=>c[3]))>6*Math.max(...hit.filter(c=>c[0]==='arc').map(c=>c[3])));
+});

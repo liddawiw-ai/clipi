@@ -62,9 +62,10 @@ function addBurst(state,x,y,color,count=12,shards=false){
 }
 const blastDesign={
   impact:{radius:25,duration:.38,color:'#bbecff',particles:9},
+  hit:{radius:19,duration:.27,color:'#ffdb94',particles:7},
   enemy:{radius:49,duration:.72,color:'#ffc66d',particles:25},
   rock:{radius:37,duration:.64,color:'#c5b6a5',particles:16},
-  boss:{radius:132,duration:1.02,color:'#ff9a69',particles:88},
+  boss:{radius:155,duration:1.08,color:'#ff9a69',particles:110},
   player:{radius:116,duration:1.34,color:'#ff835e',particles:96},
 };
 function addExplosion(state,x,y,kind,color){
@@ -279,13 +280,13 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
           if(segmentHits(previousX,previousY,shot.x,shot.y,rock.x,rock.y,rock.radius+3)){
             rock.hp-=shot.damage;hit=true;
             if(rock.hp<=0){s.rocks.splice(j,1);addExplosion(s,rock.x,rock.y,'rock');}
-            else addBurst(s,shot.x,shot.y,'#d7c4ab',4);
+            else addExplosion(s,shot.x,shot.y,'hit','#d7c4ab');
             break;
           }
         }
         if(!hit&&s.boss&&bossHitSegment(previousX,previousY,shot.x,shot.y,s.boss,width)){
           const result=applyBossHit(s.boss,shot.damage);hit=true;
-          addBurst(s,shot.x,shot.y,result.hit?'#ffe68f':'#9edaff',4);
+          addExplosion(s,shot.x,shot.y,result.hit?'hit':'impact');
           if(result.phaseChanged){s.bossShot=1.05;s.boss.warning=null;addExplosion(s,s.boss.x,s.boss.y,'impact');}
           if(result.defeated){
             addExplosion(s,s.boss.x,s.boss.y,'boss');s.score+=100+s.stage*20;
@@ -295,7 +296,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
         }else if(!hit)for(let j=s.enemies.length-1;j>=0;j--){
           const enemy=s.enemies[j];
           if(segmentHits(previousX,previousY,shot.x,shot.y,enemy.x,enemy.y,enemy.radius+6)){
-            enemy.hp-=shot.damage;hit=true;addBurst(s,shot.x,shot.y,'#f9d579',5);
+            enemy.hp-=shot.damage;hit=true;addExplosion(s,shot.x,shot.y,'hit');
             if(enemy.hp<=0){s.enemies.splice(j,1);award(s,enemy)}else tone(audioRef.current,'hit');
             break;
           }

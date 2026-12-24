@@ -259,17 +259,36 @@ const dark=ctx=>linear(ctx,-18,-30,20,30,[[0,'#536d82'],[.42,'#111e2d'],[.76,'#2
 const blue=ctx=>linear(ctx,-12,-20,10,5,[[0,'#e9ffff'],[.4,'#5ce0ff'],[1,'#1253a0']]);
 function armour(ctx,points,fill){panel(ctx,points,fill,'#152634',1)}
 function bolt(ctx,x,y){ellipse(ctx,x,y,1.1,1.1,'#111d28');ellipse(ctx,x-.2,y-.3,.5,.5,'#bdcbd2');}
+// Animated decorative plasma exhaust: layered hot core, amber flame, and
+// colored wisps. All plumes are drawn behind the opaque aircraft artwork.
+export function drawEngineFlame(ctx,x,y,dir,width,length,time,phase=0,accent='#63e6ff'){
+  ctx.save();ctx.translate(x,y);ctx.scale(1,dir);
+  const flutter=Math.sin(time*25+phase)*.14+Math.sin(time*43+phase)*.08;
+  const l=length*(1+flutter),w=width;
+  light(ctx,0,4,w*2.7,accent+'42');
+  for(const [scale,colors] of [
+    [1,[[0,accent+'dc'],[.28,'#ff9828cc'],[.63,'#ff4f1690'],[1,'#ff642200']]],
+    [.58,[[0,'#ffffff'],[.24,'#fff9ca'],[.58,'#ffbd50'],[1,'#ff7d1200']]]
+  ]){
+    const t=l*scale,b=w*scale;
+    ctx.fillStyle=linear(ctx,0,0,0,t,colors);
+    ctx.beginPath();ctx.moveTo(-b,0);
+    ctx.bezierCurveTo(-b*1.18,t*.28,-b*.45,t*.62,Math.sin(time*31+phase)*b*.28,t);
+    ctx.bezierCurveTo(b*.48,t*.61,b*1.05,t*.22,b,0);ctx.closePath();ctx.fill();
+  }
+  for(let i=0;i<3;i++){
+    const q=(time*2.6+i/3+phase*.09)%1;
+    const px=Math.sin(q*8+phase+i)*w*.49,py=l*(.58+q*.59);
+    ellipse(ctx,px,py,Math.max(.45,1.45*(1-q)),Math.max(.6,2.7*(1-q)),'#ffd789'+Math.round((1-q)*210).toString(16).padStart(2,'0'));
+  }
+  ctx.restore();
+}
 export function drawGuardian(ctx,state,name,time){
   if(state.invulnerable>0&&Math.floor(time*13)%2===0)return;
   const aircraft=guardianAircraftById(state.aircraft);
   ctx.save();ctx.translate(state.player.x,state.player.y+Math.sin(time*8)*1.4);
-  const {color,core}=aircraft,flare=28+Math.sin(time*22)*7;
-  light(ctx,0,29,37,color+'52');
-  for(const x of [-9,9]){
-    const plume=linear(ctx,x,24,x,24+flare,[[0,core],[.20,color],[.52,color+'88'],[1,color+'00']]);
-    ctx.fillStyle=plume;ctx.beginPath();ctx.moveTo(x-5,24);ctx.quadraticCurveTo(x-4,42,x,24+flare);
-    ctx.quadraticCurveTo(x+3,40,x+5,24);ctx.closePath();ctx.fill();
-  }
+  const {color}=aircraft;
+  for(const x of [-9,9])drawEngineFlame(ctx,x,27,1,5.2,49,time,x*.13,color);
   if(!drawSprite(ctx,aircraft.art,96)){
     // Safe artwork fallback while the small local aircraft image decodes.
     const hull=linear(ctx,-45,-34,38,34,[[0,'#e1f1f5'],[.35,'#637e91'],[.6,'#243c50'],[1,'#152330']]);
@@ -283,7 +302,7 @@ export function drawGuardian(ctx,state,name,time){
     ctx.beginPath();ctx.ellipse(0,0,49,44,0,0,Math.PI*2);ctx.stroke();
   }
   ctx.fillStyle='#e8f9ff';ctx.font='600 10px system-ui';ctx.textAlign='center';ctx.textBaseline='top';
-  ctx.shadowColor='#000';ctx.shadowBlur=4;ctx.fillText(name,0,42);ctx.restore();
+  ctx.shadowColor='#000';ctx.shadowBlur=3;ctx.strokeStyle='#03070e';ctx.lineWidth=2.6;ctx.strokeText(name,0,42);ctx.fillText(name,0,42);ctx.restore();
 }
 export function drawDrone(ctx,enemy,time){
   const r=enemy.radius,wobble=Math.sin(time*5+enemy.phase)*1.8;
@@ -294,6 +313,7 @@ export function drawDrone(ctx,enemy,time){
   light(ctx,0,-4,38,glow);
   // Authentic beveled, lit geometry is used once the local transparent sprite is
   // decoded. The original vector drone remains a safe immediate fallback.
+  for(const x of [-9,9])drawEngineFlame(ctx,x,-17,-1,3.5,22,time,x*.24,accent);
   if(drawSprite(ctx,enemy.type,61)){
     droneHealth(ctx,enemy,accent);ctx.restore();return;
   }
@@ -321,6 +341,7 @@ export function drawCapitalShip(ctx,boss,time){
   const hull=linear(ctx,-80,-40,64,55,[[0,'#c7bdc3'],[.20,'#7e5465'],[.38,'#392e42'],[.55,'#a18a93'],[.73,'#593748'],[1,'#251e32']]);
   const darkPanel=linear(ctx,-30,-45,20,45,[[0,'#78606a'],[.45,'#211d2c'],[1,'#3b283b']]);
   light(ctx,0,2,114,'#d34f7470');
+  for(const x of [-.29,-.12,.12,.29])drawEngineFlame(ctx,x*target,-target*.22,-1,target*.026,target*.20,time,x*13,'#f28298');
   if(drawSprite(ctx,'boss',target)){ctx.restore();return;}
   ctx.scale(target/208,target/208);
   for(const direction of [-1,1]){
@@ -463,6 +484,7 @@ const blastPalettes={
   enemy:{hot:'#fff8c4',warm:'#ffc34e',outer:'#ff6144'},
   rock:{hot:'#f9efe3',warm:'#d6bd9c',outer:'#7e8fa2'},
   impact:{hot:'#ffffff',warm:'#a2dfff',outer:'#42b7ff'},
+  hit:{hot:'#fffde6',warm:'#ffce69',outer:'#ff782c'},
   boss:{hot:'#fff7d0',warm:'#ffb14d',outer:'#ff385e'},
   player:{hot:'#fff8d8',warm:'#ffb54f',outer:'#ff5269'}
 };
@@ -471,11 +493,21 @@ export function drawBlast(ctx,blast){
   const r=blast.radius*(.16+p*.84);
   ctx.save();ctx.translate(blast.x,blast.y);
   // Smoke lobes expand and become translucent before the hot core disappears.
-  if(blast.kind!=='impact'){
+  if(blast.kind!=='impact'&&blast.kind!=='hit'){
     for(let i=0;i<7;i++){
       const angle=i*Math.PI*2/7+blast.seed,dist=r*(.39+.12*Math.sin(i*2));
       ctx.globalAlpha=fade*.25;
       light(ctx,Math.cos(angle)*dist,Math.sin(angle)*dist,r*.45,'#4b354d9a');
+    }
+  }
+  if(blast.kind==='boss'||blast.kind==='player'){
+    // Multiple overlapping hot fireballs blossom outward under the expanding wave.
+    for(let i=0;i<13;i++){
+      const angle=blast.seed+i*2.39996,spread=r*(.13+.43*((i*7%13)/12));
+      const lobe=Math.max(1,r*(.34+.11*Math.sin(i*2.7))*(1-p*.47));
+      ctx.globalAlpha=fade*(.62+.25*Math.cos(i*3));
+      light(ctx,Math.cos(angle)*spread,Math.sin(angle)*spread,lobe,palette.outer+'e8');
+      light(ctx,Math.cos(angle)*spread,Math.sin(angle)*spread,lobe*.67,palette.warm+'ef');
     }
   }
   ctx.globalAlpha=Math.min(1,fade*1.65);
@@ -488,6 +520,13 @@ export function drawBlast(ctx,blast){
   if(blast.kind==='player'||blast.kind==='boss'){
     ctx.globalAlpha=fade*.48;ctx.strokeStyle=palette.outer;ctx.lineWidth=2;
     ctx.beginPath();ctx.arc(0,0,r*1.23,0,Math.PI*2);ctx.stroke();
+  }
+  if(blast.kind==='boss'){
+    ctx.globalAlpha=fade*.7;ctx.lineWidth=Math.max(.8,2.8*fade);ctx.strokeStyle=palette.hot;
+    for(let i=0;i<17;i++){
+      const a=blast.seed+i*2.39996,outer=r*(.66+.57*(i*5%17)/16),inner=outer*(.65+.2*p);
+      ctx.beginPath();ctx.moveTo(Math.cos(a)*inner,Math.sin(a)*inner);ctx.lineTo(Math.cos(a)*outer,Math.sin(a)*outer);ctx.stroke();
+    }
   }
   ctx.restore();
 }
