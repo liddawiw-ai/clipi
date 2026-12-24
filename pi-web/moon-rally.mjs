@@ -55,7 +55,7 @@ export function cutAt(track,z){
 
 export function newRace(trackId,carId=0){
   return {trackId,carId,time:0,distance:0,lane:0,speed:0,boost:.58,height:0,jump:0,nextSample:SAMPLE_TIME,
-    driftTime:0,drift:0,cleanDrifts:0,
+    driftTime:0,drift:0,cleanDrifts:0,steeringValue:0,trafficUntil:0,
     samples:[{distance:0,lane:0,height:0}],cuts:0,jumps:0,incidents:0,usedCuts:new Set(),
     finished:false,timedOut:false,flash:'',flashUntil:0,splits:[]};
 }
@@ -82,7 +82,9 @@ export function advanceRace(race,input,dt=STEP){
   race.speed+=clamp(limit-race.speed,-acceleration*dt,acceleration*dt);
   race.boost=clamp(race.boost+dt*(boosted?-.32:offroad?.006:.026),0,1);
   race.drift=drift?Math.sign(input.steer):0;
-  race.lane=clamp(race.lane+dt*(input.steer*(.62+Math.min(1,race.speed/33)*1.72)*car.steering*
+  const steeringTarget=clamp(Number(input.steer)||0,-1,1);
+  race.steeringValue+= (steeringTarget-race.steeringValue)*Math.min(1,dt*(drift?19:15));
+  race.lane=clamp(race.lane+dt*(race.steeringValue*(.62+Math.min(1,race.speed/33)*1.72)*car.steering*
     (drift?1.34:race.height>0?.72:1)-bend*race.speed*(drift?.027:.042)),-1.78,1.78);
   if(drift){
     race.driftTime+=dt;
@@ -150,6 +152,20 @@ export function advanceRivals(rivals,dt=STEP){
       (rival.skill===1||Math.sin(rival.time*.8+rival.rivalIndex)>.65);
     advanceRace(rival,{steer,brake,boost},dt);
   }
+}
+// Player and offline rivals have physical footprints. Contact only applies in the
+// real four-car mode, not against a time-trial ghost or during the starting grid.
+export function resolveRaceTraffic(player,rivals){
+  if(player.finished||player.timedOut||player.time<1.5||player.height>.55||player.trafficUntil>player.time)return false;
+  const rival=rivals.find(r=>!r.finished&&!r.timedOut&&r.height<.55&&Math.abs(r.distance-player.distance)<3.5&&Math.abs(r.lane-player.lane)<.30);
+  if(!rival)return false;
+  const side=player.lane===rival.lane?(rival.lane>=0?-1:1):Math.sign(player.lane-rival.lane);
+  const impact=Math.max(4,Math.abs(player.speed-rival.speed)*.42);
+  player.speed=Math.max(9,player.speed-impact);
+  player.lane=clamp(player.lane+side*.23,-1.78,1.78);
+  player.trafficUntil=player.time+.75;
+  player.incidents++;
+  flash(player,'hit');return true;
 }
 export function rallyRank(player,rivals){
   const ahead=rivals.filter(rival=>{

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceRace,advanceRivals,newRivals,rallyRank,bendAt,formatTime,gapToReplay,ghostAt,MAX_TIME,medalFor,newRace,packReplay,STEP,TRACKS,unpackReplay,ROAD_HALF_WIDTH,CARS} from '../moon-rally.mjs';
+import {advanceRace,advanceRivals,resolveRaceTraffic,newRivals,rallyRank,bendAt,formatTime,gapToReplay,ghostAt,MAX_TIME,medalFor,newRace,packReplay,STEP,TRACKS,unpackReplay,ROAD_HALF_WIDTH,CARS} from '../moon-rally.mjs';
 
 function raceCourse(trackId,useCuts){
   const track=TRACKS[trackId],race=newRace(trackId);
@@ -150,4 +150,43 @@ test('wide-road upgrade and faster car targets preserve existing lane/replay coo
   assert.ok(race.speed>0);
   const replay=unpackReplay(packReplay(raceCourse(0,true)));
   assert.ok(replay.samples.every(s=>Math.abs(s.lane)<=1.81));
+});
+
+import {RallyInputs,suppressGameCallout} from '../moon-rally-input.mjs';
+
+test('multitouch hold and release remains independent even without pointer capture',()=>{
+  const fake=()=>({attrs:new Map(),setAttribute(k,v){this.attrs.set(k,v)},removeAttribute(k){this.attrs.delete(k)},setPointerCapture(){throw Error('capture unavailable')}});
+  const left=fake(),boost=fake(),controls=new RallyInputs();
+  const press=(id,target,action)=>controls.pointerDown({pointerId:id,currentTarget:target,pointerType:'touch',preventDefault(){}},action);
+  press(1,left,'left');press(2,boost,'boost');press(3,left,'left');controls.set('ArrowRight','right');
+  assert.deepEqual([...controls.values()],['left','boost','left','right']);
+  controls.delete(1);assert.ok(left.attrs.has('data-held'));controls.delete(3);assert.ok(!left.attrs.has('data-held'));
+  controls.delete(2);assert.ok(!boost.attrs.has('data-held'));assert.deepEqual([...controls.values()],['right']);
+  press(4,boost,'boost');controls.clear();assert.equal([...controls.values()].length,0);assert.ok(!boost.attrs.has('data-held'));
+});
+test('blocks callout only on Rally controls, keeps challenge URL input selectable',()=>{
+  let prevented=0;const event={preventDefault(){prevented++},target:{closest:()=>({})}};
+  suppressGameCallout(event);assert.equal(prevented,1);
+  suppressGameCallout({...event,target:{closest:()=>null}});assert.equal(prevented,1);
+});
+test('traffic contact slows and separates a player without affecting time trials',()=>{
+  const player=newRace(0),rival=newRace(0,1);Object.assign(player,{time:5,distance:120,speed:43,lane:0});
+  Object.assign(rival,{time:5,distance:122,speed:30,lane:.03});
+  assert.equal(resolveRaceTraffic(player,[]),false);assert.equal(resolveRaceTraffic(player,[rival]),true);
+  assert.ok(player.speed<43&&player.lane<0&&player.incidents===1);
+  assert.equal(resolveRaceTraffic(player,[rival]),false);assert.equal(player.incidents,1);
+});
+test('steering has smooth response and recovers when controls release',()=>{
+  const race=newRace(0);race.speed=30;
+  advanceRace(race,{steer:1});assert.ok(race.steeringValue>0&&race.steeringValue<1);
+  for(let i=0;i<30;i++)advanceRace(race,{steer:0});assert.ok(race.steeringValue<.001);
+});
+
+import {CAR_SPRITES} from '../moon-rally-car-sprites.mjs';
+
+test('six original 3D sprites are bundled locally with lightweight WebP',()=>{
+  assert.equal(CAR_SPRITES.length,6);
+  assert.ok(CAR_SPRITES.every(url=>url.startsWith('data:image/webp;base64,')&&url.length<18000));
+  assert.ok(CAR_SPRITES.reduce((n,url)=>n+url.length,0)<90000);
+  assert.equal(new Set(CAR_SPRITES).size,6);
 });

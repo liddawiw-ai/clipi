@@ -110,6 +110,28 @@
 .rally-rivals-rail i { position:absolute; top:0; width:8px; height:8px; border:1px solid #1a1828; transform:translateX(-50%); border-radius:50%; }
 .rally-rivals-rail .rally-you-dot { background:white; border-color:#53d4c1; z-index:1; }
 
-.rally-car-preview{display:block;width:100%;height:auto;aspect-ratio:5/3;filter:drop-shadow(0 5px 7px #100c19a0)}
+.rally-car-preview{display:block;width:100%;height:auto;aspect-ratio:24/17;filter:drop-shadow(0 5px 7px #100c19a0)}
 .rally-car-list .rally-track{background:linear-gradient(145deg,#332c3b,#201e2a);overflow:hidden}
 .rally-car-list .rally-track[aria-pressed=true]{background:radial-gradient(ellipse at 50% 36%,#54474d,#302632);border-color:#ffd69a}
+
+/* Safari's callout/copy selection must not steal held game controls. Keep challenge
+   inputs selectable and editable; no blanket document-wide selection override. */
+.moon-rally button,.moon-rally button *,.rally-race>canvas,.rally-hud,.rally-dash,.rally-event,.rally-countdown{
+  -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;
+  -webkit-user-drag:none
+}
+.moon-rally button{touch-action:manipulation}
+.rally-control-row button,.rally-control-row button *{touch-action:none}
+.rally-label input{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text;touch-action:auto}
+.rally-race{overscroll-behavior:none}
+.rally-control-row button[data-held=true]{transform:scale(.94);background:#63495d;color:#fff;box-shadow:inset 0 0 0 2px #ffdb9b95,0 0 16px #ffd39435}
+.rally-control-row .rally-nitro[data-held=true]{background:#25bfa8;color:#112c2d}
+.rally-control-row button{box-shadow:0 5px 14px #0d0b1770;background:linear-gradient(170deg,#343745ee,#191b29ee)}
+.rally-dash{background:linear-gradient(160deg,#18232ae8,#111523e6);border:1px solid #d1e7e638;border-radius:13px;padding:5px}
+.rally-tach{display:flex;gap:2px;margin:2px 2px 1px}
+.rally-tach i{height:4px;flex:1;background:#31414d;border-radius:1px}
+.rally-tach i.lit{background:#7ee6c7;box-shadow:0 0 5px #7ee6c77d}
+.rally-tach i:nth-child(n+6).lit{background:#ffb856}
+.rally-tach i:nth-child(n+8).lit{background:#ff6262}
+.rally-hud-head{background:linear-gradient(145deg,#202838ed,#171823eb);border-top:1px solid #ffffff48}
+@media(max-width:360px){.rally-controls{gap:3px}.rally-control-row{gap:3px}.rally-control-row button{min-width:40px;padding:2px}.rally-dash{min-width:51px}}

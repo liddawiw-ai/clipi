@@ -1,7 +1,8 @@
 import {ui as localizeRaw,isRTL} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {advanceRace,advanceRivals,CARS,formatTime,gapToReplay,medalFor,newRace,newRivals,packReplay,rallyRank,STEP,TRACKS,unpackReplay} from './moon-rally.mjs';
-import {drawRally,drawRaceCar} from './moon-rally-scene.mjs';
+import {advanceRace,advanceRivals,resolveRaceTraffic,CARS,formatTime,gapToReplay,medalFor,newRace,newRivals,packReplay,rallyRank,STEP,TRACKS,unpackReplay} from './moon-rally.mjs';
+import {drawRally,drawRaceCar,whenRaceCarsReady} from './moon-rally-scene.mjs';
+import {RallyInputs,suppressGameCallout} from './moon-rally-input.mjs';
 import './clipi-moon-rally.css';
 
 const SAVE_KEY='clipi.moonRally.records.v1';
@@ -58,13 +59,19 @@ function CarPreview({car}){
   useEffect(()=>{
     const node=ref.current,ctx=node?.getContext('2d');
     if(!ctx)return;
-    ctx.clearRect(0,0,240,144);
-    const shade=ctx.createRadialGradient(120,106,10,120,106,112);
-    shade.addColorStop(0,car.color+'70');shade.addColorStop(1,'#15152300');
-    ctx.fillStyle=shade;ctx.fillRect(0,0,240,144);
-    drawRaceCar(ctx,120,112,192,0,false,0,false,false,car);
+    let active=true;
+    const draw=()=>{
+      if(!active)return;
+      ctx.clearRect(0,0,240,170);
+      const shade=ctx.createRadialGradient(120,102,10,120,102,112);
+      shade.addColorStop(0,car.color+'70');shade.addColorStop(1,'#15152300');
+      ctx.fillStyle=shade;ctx.fillRect(0,0,240,170);
+      drawRaceCar(ctx,120,158,148,0,false,0,false,false,car);
+    };
+    draw();whenRaceCarsReady(draw);
+    return ()=>{active=false;};
   },[car]);
-  return <canvas className="rally-car-preview" width="240" height="144" ref={ref} aria-hidden="true"/>;
+  return <canvas className="rally-car-preview" width="240" height="170" ref={ref} aria-hidden="true"/>;
 }
 
 export default function ClipiMoonRally({onExit,initialChallenge}){
@@ -83,11 +90,14 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
   const [feedback,setFeedback]=useState(initialChallenge&&!friend?'رابط التحدّي غير صالح.':'');
   const [sharedLink,setSharedLink]=useState(''),[sound,setSound]=useState(false);
   const canvas=useRef(null),raceRef=useRef(null),ghostRef=useRef(null),rivalsRef=useRef([]),countdown=useRef(3);
-  const inputs=useRef(new Map()),audioRef=useRef(null),feedbackBox=useRef(null);
+  const inputs=useRef(new RallyInputs()),audioRef=useRef(null),feedbackBox=useRef(null);
   const track=TRACKS[trackId],best=records[trackId];
   const opponent=mode==='time'?(friend?.trackId===trackId?friend:useGhost?best:null):null;
 
-  useEffect(()=>()=>{void audioRef.current?.close().catch(()=>{});},[]);
+  useEffect(()=>{
+    document.addEventListener('selectstart',suppressGameCallout);
+    return ()=>{document.removeEventListener('selectstart',suppressGameCallout);inputs.current.clear();void audioRef.current?.close().catch(()=>{});};
+  },[]);
 
   function toggleSound(){
     const next=!sound;
@@ -152,10 +162,12 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
     function visibility(){if(document.hidden)pause();}
     function keyDown(event){
       if(event.code==='KeyP'||event.code==='Escape'){event.preventDefault();pause();return;}
+      if(event.target?.closest?.('input,textarea,[contenteditable=true]'))return;
       const action=shortcuts[event.code]||shortcuts[event.key.toLowerCase()];
       if(action){event.preventDefault();inputs.current.set(event.code,action);}
     }
     function keyUp(event){inputs.current.delete(event.code);}
+    function releasePointer(event){inputs.current.delete(event.pointerId);}
     function tick(now){
       if(last!==null)carry+=Math.min(.12,(now-last)/1000);
       last=now;
@@ -170,6 +182,7 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
           const flashed=race.flashUntil;
           advanceRace(race,input);
           advanceRivals(rivalsRef.current);
+          resolveRaceTraffic(race,rivalsRef.current);
           if(sound&&race.flashUntil!==flashed)cue(audioRef.current,race.flash);
           if(race.finished||race.timedOut){
             if(sound&&race.finished)cue(audioRef.current,'finish');
@@ -184,11 +197,14 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
     }
     window.addEventListener('keydown',keyDown);window.addEventListener('keyup',keyUp);
     window.addEventListener('blur',pause);document.addEventListener('visibilitychange',visibility);
+    window.addEventListener('pointerup',releasePointer,true);window.addEventListener('pointercancel',releasePointer,true);
     frame=requestAnimationFrame(tick);
     return ()=>{
       cancelAnimationFrame(frame);resizeObserver.disconnect();
       window.removeEventListener('keydown',keyDown);window.removeEventListener('keyup',keyUp);
       window.removeEventListener('blur',pause);document.removeEventListener('visibilitychange',visibility);
+      window.removeEventListener('pointerup',releasePointer,true);window.removeEventListener('pointercancel',releasePointer,true);
+      inputs.current.clear();
     };
   },[screen,sound,trackId]);
 
@@ -222,17 +238,14 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
     </label>}
   </>;
   const pointer=(key)=>({
-    onPointerDown(event){
-      event.preventDefault();
-      event.currentTarget.setPointerCapture(event.pointerId);
-      inputs.current.set(event.pointerId,key);
-    },
+    onPointerDown:event=>inputs.current.pointerDown(event,key),
+    onContextMenu:suppressGameCallout,onDragStart:suppressGameCallout,
     onLostPointerCapture:event=>inputs.current.delete(event.pointerId),
     onPointerUp:event=>inputs.current.delete(event.pointerId),
     onPointerCancel:event=>inputs.current.delete(event.pointerId),
   });
 
-  if(screen==='garage')return <main className="moon-rally rally-garage" dir={isRTL()?'rtl':'ltr'}>
+  if(screen==='garage')return <main className="moon-rally rally-garage" onContextMenu={suppressGameCallout} onDragStart={suppressGameCallout} dir={isRTL()?'rtl':'ltr'}>
     <div className="rally-menu">
       <header className="rally-hero">
         <button type="button" className="rally-subtle" onClick={onExit}>{localizeRaw("‹ قسم الألعاب")}</button>
@@ -288,7 +301,7 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
   </main>;
 
   const progress=Math.min(1,hud.distance/track.length);
-  return <main className="moon-rally rally-race" dir={isRTL()?'rtl':'ltr'}>
+  return <main className="moon-rally rally-race" onContextMenu={suppressGameCallout} onDragStart={suppressGameCallout} dir={isRTL()?'rtl':'ltr'}>
     <canvas ref={canvas} aria-label={localizeRaw("مضمار رالي وادي القمر")}/>
     <div className="rally-hud">
       <div className="rally-hud-head">
@@ -318,7 +331,7 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
         <button type="button" aria-label={localizeRaw("يسار")} {...pointer('left')}>‹</button>
         <button type="button" aria-label={localizeRaw("يمين")} {...pointer('right')}>›</button>
       </div>
-      <div className="rally-dash" dir={isRTL()?'rtl':'ltr'}><strong><bdi>{Math.round(hud.speed*3.6)}</bdi></strong><span>{localizeRaw("كم/س")}</span>
+      <div className="rally-dash" dir={isRTL()?'rtl':'ltr'}><div className="rally-tach" aria-hidden="true">{Array.from({length:8},(_,i)=><i key={i} className={Math.min(8,Math.ceil((hud.speed/(CARS[carId].boostSpeed||60))*8))>i?'lit':''}/>)}</div><strong><bdi>{Math.round(hud.speed*3.6)}</bdi></strong><span>{localizeRaw("كم/س")}</span>
         <div className="rally-meter" role="progressbar" aria-label={localizeRaw("شحن التيربو")} aria-valuenow={Math.round(hud.boost*100)}>
           <i style={{width:hud.boost*100+'%'}}/>
         </div>
