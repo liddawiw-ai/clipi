@@ -55,3 +55,19 @@
 .clipi-galaxy-light {
   mix-blend-mode: screen;
 }
+
+/* Only appears if the phone refuses native playback AND its unlocked
+   effects context cannot currently play the original audio fallback. */
+.clipi-galaxy-enable-audio {
+  position: absolute;
+  inset-inline-start: 50%;
+  top: calc(var(--galaxy-center, 50%) + 4.5rem);
+  transform: translateX(-50%);
+  pointer-events: auto;
+  border: 1px solid #fff8;
+  background: #132b4be8;
+  color: white;
+  border-radius: 18px;
+  padding: 8px 14px;
+  z-index: 1;
+}
