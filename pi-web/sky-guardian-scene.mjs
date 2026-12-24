@@ -1,4 +1,6 @@
 import {GUARDIAN_SPRITES} from './sky-guardian-sprites.mjs';
+import {guardianAircraftById} from './sky-guardian-catalog.mjs';
+import {bossDimensions} from './sky-guardian-rules.mjs';
 // Original hardware-inspired sci-fi arcade artwork. Canvas-native gradients keep
 // the game lightweight and sharp on phones without downloading external sprites.
 const backgroundCache=new WeakMap();
@@ -120,36 +122,29 @@ function armour(ctx,points,fill){panel(ctx,points,fill,'#152634',1)}
 function bolt(ctx,x,y){ellipse(ctx,x,y,1.1,1.1,'#111d28');ellipse(ctx,x-.2,y-.3,.5,.5,'#bdcbd2');}
 export function drawGuardian(ctx,state,name,time){
   if(state.invulnerable>0&&Math.floor(time*13)%2===0)return;
+  const aircraft=guardianAircraftById(state.aircraft);
   ctx.save();ctx.translate(state.player.x,state.player.y+Math.sin(time*8)*1.4);
-  const hull=silver(ctx),carbon=dark(ctx),glass=blue(ctx);
-  const flare=8+Math.sin(time*24)*3;
-  light(ctx,0,27,30,'#22c5ff5c');
-  for(const side of [-1,1]){
-    ctx.save();ctx.scale(side,1);
-    // Leg thrusters, wing-shaped shoulder panels and separate forearm armor.
-    armour(ctx,[[2,9],[12,8],[16,22],[12,31],[4,29],[2,19]],carbon);
-    armour(ctx,[[12,2],[23,1],[25,13],[20,24],[13,21]],hull);
-    armour(ctx,[[13,-15],[24,-12],[29,-3],[25,4],[16,0]],hull);
-    armour(ctx,[[19,-4],[29,1],[27,11],[21,15],[17,7]],carbon);
-    armour(ctx,[[17,13],[22,14],[21,17],[17,17]],glass);bolt(ctx,24,-3);
-    panel(ctx,[[6,27],[12,27],[14,33+flare],[9,36+flare],[5,32]],linear(ctx,0,26,0,45,[[0,'#e4ffff'],[.4,'#24c8ffb0'],[1,'#29baff00']]),null);
-    ctx.restore();
+  const {color,core}=aircraft,flare=28+Math.sin(time*22)*7;
+  light(ctx,0,29,37,color+'52');
+  for(const x of [-9,9]){
+    const plume=linear(ctx,x,24,x,24+flare,[[0,core],[.20,color],[.52,color+'88'],[1,color+'00']]);
+    ctx.fillStyle=plume;ctx.beginPath();ctx.moveTo(x-5,24);ctx.quadraticCurveTo(x-4,42,x,24+flare);
+    ctx.quadraticCurveTo(x+3,40,x+5,24);ctx.closePath();ctx.fill();
   }
-  armour(ctx,[[-13,-14],[13,-14],[18,-2],[13,19],[-13,19],[-18,-2]],hull);
-  armour(ctx,[[-12,-9],[12,-9],[9,7],[0,12],[-9,7]],carbon);
-  panel(ctx,[[-7,-5],[7,-5],[4,4],[0,8],[-4,4]],glass,'#b0f5ff');
-  rib(ctx,-10,13,20,'#d8f4fa80');bolt(ctx,-11,4);bolt(ctx,11,4);
-  // Angular titanium helmet, no cartoon facial features.
-  armour(ctx,[[-13,-15],[-15,-26],[-8,-35],[8,-35],[15,-26],[13,-15],[6,-10],[-6,-10]],hull);
-  armour(ctx,[[-11,-26],[11,-26],[9,-17],[0,-15],[-9,-17]],carbon);
-  panel(ctx,[[-10,-24],[10,-24],[8,-20],[-8,-20]],glass,'#8fdef0',.75);
-  light(ctx,0,-22,17,'#35d7ff54');bolt(ctx,-13,-25);bolt(ctx,13,-25);
+  if(!drawSprite(ctx,aircraft.art,96)){
+    // Safe artwork fallback while the small local aircraft image decodes.
+    const hull=linear(ctx,-45,-34,38,34,[[0,'#e1f1f5'],[.35,'#637e91'],[.6,'#243c50'],[1,'#152330']]);
+    panel(ctx,[[0,-38],[9,-12],[43,20],[17,18],[9,32],[-9,32],[-17,18],[-43,20],[-9,-12]],hull,'#bbdbe6',1);
+    panel(ctx,[[0,-24],[6,-4],[5,12],[-5,12],[-6,-4]],'#0f283d',color,1);
+    panel(ctx,[[-10,-3],[-30,15],[-18,12]],color+'8c','#375961');
+    panel(ctx,[[10,-3],[30,15],[18,12]],color+'8c','#375961');
+  }
   if(state.shield>0||state.invulnerable>0){
     ctx.strokeStyle=state.shield>0?'#82e7ffc0':'#e9d08388';ctx.lineWidth=2;
-    ctx.beginPath();ctx.ellipse(0,1,36,43,0,0,Math.PI*2);ctx.stroke();
+    ctx.beginPath();ctx.ellipse(0,0,49,44,0,0,Math.PI*2);ctx.stroke();
   }
   ctx.fillStyle='#e8f9ff';ctx.font='600 10px system-ui';ctx.textAlign='center';ctx.textBaseline='top';
-  ctx.shadowColor='#000';ctx.shadowBlur=4;ctx.fillText(name,0,39);ctx.restore();
+  ctx.shadowColor='#000';ctx.shadowBlur=4;ctx.fillText(name,0,42);ctx.restore();
 }
 export function drawDrone(ctx,enemy,time){
   const r=enemy.radius,wobble=Math.sin(time*5+enemy.phase)*1.8;
@@ -182,11 +177,13 @@ export function drawDrone(ctx,enemy,time){
 export function drawCapitalShip(ctx,boss,time){
   if(!boss)return;
   ctx.save();ctx.translate(boss.x,boss.y+Math.sin(time*2.4)*4);
-  const scale=clamp(ctx.canvas.clientWidth/390,.78,1.14);ctx.scale(scale,scale);
+  const sceneWidth=ctx.canvas.clientWidth||ctx.canvas.width/Math.max(1,ctx.getTransform().a);
+  const target=bossDimensions(sceneWidth).width;
   const hull=linear(ctx,-80,-40,64,55,[[0,'#c7bdc3'],[.20,'#7e5465'],[.38,'#392e42'],[.55,'#a18a93'],[.73,'#593748'],[1,'#251e32']]);
   const darkPanel=linear(ctx,-30,-45,20,45,[[0,'#78606a'],[.45,'#211d2c'],[1,'#3b283b']]);
   light(ctx,0,2,114,'#d34f7470');
-  if(drawSprite(ctx,'boss',208)){ctx.restore();return;}
+  if(drawSprite(ctx,'boss',target)){ctx.restore();return;}
+  ctx.scale(target/208,target/208);
   for(const direction of [-1,1]){
     ctx.save();ctx.scale(direction,1);
     armour(ctx,[[12,-31],[37,-55],[64,-47],[102,-15],[69,-2],[57,24],[33,40],[12,25]],hull);
@@ -209,13 +206,13 @@ export function drawCapitalShip(ctx,boss,time){
 
 // Bright jade bolts are never confused with the warm hostile orbs. The dual
 // outline and white core preserve contrast on very bright mobile displays.
-export function drawArcadeBolt(ctx,shot){
+export function drawArcadeBolt(ctx,shot,aircraft=guardianAircraftById()){
   ctx.save();ctx.translate(shot.x,shot.y);
   ctx.rotate(Math.atan2(shot.vx,-shot.vy));
-  const gradient=linear(ctx,0,14,0,-13,[[0,'#1cae4000'],[.38,'#42e45f'],[.82,'#9dfd82'],[1,'#effff1']]);
+  const gradient=linear(ctx,0,16,0,-13,[[0,aircraft.color+'00'],[.38,aircraft.color],[.82,aircraft.core],[1,'#ffffff']]);
   ctx.strokeStyle=gradient;ctx.lineWidth=5;ctx.lineCap='round';
-  ctx.shadowColor='#4bff63';ctx.shadowBlur=11;ctx.beginPath();ctx.moveTo(0,15);ctx.lineTo(0,-10);ctx.stroke();
-  ctx.shadowBlur=0;ctx.strokeStyle='#f1ffeb';ctx.lineWidth=2.1;ctx.beginPath();ctx.moveTo(0,-3);ctx.lineTo(0,-11);ctx.stroke();ctx.restore();
+  ctx.shadowColor=aircraft.color;ctx.shadowBlur=11;ctx.beginPath();ctx.moveTo(0,15);ctx.lineTo(0,-10);ctx.stroke();
+  ctx.shadowBlur=0;ctx.strokeStyle=aircraft.core;ctx.lineWidth=2.1;ctx.beginPath();ctx.moveTo(0,-3);ctx.lineTo(0,-11);ctx.stroke();ctx.restore();
 }
 export function drawHostileOrb(ctx,shot){
   ctx.save();ctx.translate(shot.x,shot.y);
@@ -227,7 +224,7 @@ const cells={
   heart:{color:'#ff8898',shape:'heart'},shield:{color:'#55dcff',shape:'shield'},
   power:{color:'#ffcf6e',shape:'power'},speed:{color:'#e3efff',shape:'speed'},
   spread:{color:'#f9a356',shape:'spread'},magnet:{color:'#f4a3e0',shape:'magnet'},
-  slow:{color:'#9faeff',shape:'slow'}
+  slow:{color:'#9faeff',shape:'slow'},pulse:{color:'#63ffe7',shape:'pulse'}
 };
 function cellIcon(ctx,kind,color){
   ctx.fillStyle=color;ctx.strokeStyle=color;ctx.lineWidth=2;ctx.lineJoin='round';ctx.lineCap='round';
@@ -246,6 +243,10 @@ function cellIcon(ctx,kind,color){
     case 'magnet':
       ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-6,6);ctx.lineTo(-6,-1);ctx.arc(0,-1,6,Math.PI,0);ctx.lineTo(6,6);ctx.stroke();
       ctx.strokeStyle='#fff0fc';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-6,4);ctx.lineTo(-6,7);ctx.moveTo(6,4);ctx.lineTo(6,7);ctx.stroke();break;
+    case 'pulse':
+      ctx.beginPath();ctx.arc(0,0,7.2,0,Math.PI*2);ctx.stroke();
+      ctx.beginPath();ctx.arc(0,0,3.3,0,Math.PI*2);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(-10,0);ctx.lineTo(-7,0);ctx.moveTo(7,0);ctx.lineTo(10,0);ctx.moveTo(0,-10);ctx.lineTo(0,-7);ctx.moveTo(0,7);ctx.lineTo(0,10);ctx.stroke();break;
     case 'slow':
       ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(0,0,7.4,0,Math.PI*2);ctx.stroke();
       ctx.beginPath();ctx.moveTo(0,-5);ctx.lineTo(0,0);ctx.lineTo(4,2);ctx.stroke();
@@ -265,6 +266,11 @@ export function drawPowerCell(ctx,drop,time){
 }
 export function drawAidField(ctx,state,width,height,time){
   const {player,aids}=state;
+  if(state.pulse>0){
+    const amount=1-state.pulse/.75;
+    ctx.save();ctx.strokeStyle='#6fffe8'+Math.round((1-amount)*235).toString(16).padStart(2,'0');
+    ctx.lineWidth=4*(1-amount)+1;ctx.beginPath();ctx.arc(player.x,player.y,28+amount*132,0,Math.PI*2);ctx.stroke();ctx.restore();
+  }
   if(aids?.slow>0){
     const g=radial(ctx,width*.5,height*.52,Math.max(width,height)*.57,[[0,'#7890ff00'],[.78,'#849cff0c'],[1,'#9ca4ff38']]);
     ctx.fillStyle=g;ctx.fillRect(0,0,width,height);

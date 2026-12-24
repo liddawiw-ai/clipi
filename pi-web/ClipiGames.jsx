@@ -20,9 +20,9 @@ export const arcadeGames=[
   },
 ];
 
-export default function ClipiGames({game,challenge,userName,onExit}){
+export default function ClipiGames({game,challenge,userName,uid,request,onExit}){
   const Game=game.Component;
   return <Suspense fallback={<div className="clipi-games-loading" role="status" dir={isRTL()?'rtl':'ltr'}>{ui('جارٍ تحميل اللعبة…')}</div>}>
-    <Game userName={userName} initialChallenge={game.id==='moon-rally'?challenge:null} onExit={onExit}/>
+    <Game userName={userName} uid={uid} request={request} initialChallenge={game.id==='moon-rally'?challenge:null} onExit={onExit}/>
   </Suspense>;
 }
