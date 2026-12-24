@@ -125,3 +125,48 @@ test('room photo shares only with active matching visit and edition, retains mod
   assert.equal(objects.size,0);
   assert.equal(communityPath('/room-control',{op:'roomPhoto'}),'/mobile-community/room-control');
 });
+
+test('validated stickers remain compatible with oldest clients and photo nonce handling',async t=>{
+  const {db,env,objects}=fixture(t),q=await roomStore(db);
+  const dm=(uid,op,fields={},mobile=false)=>directMessages(q,uid,{op,...fields},json,{env,mobile});
+  for(const [a,b] of [['pi:a','pi:b'],['pi:b','pi:a'],['phone-a','phone-b'],['phone-b','phone-a']])await q('INSERT INTO short_follow VALUES(?,?)',a,b).run();
+  const request={peer:'pi:b',nonce:crypto.randomUUID(),body:'',stickerId:'happy'};
+  const sent=await dm('pi:a','dmSend',request);
+  assert.equal(sent.status,200);assert.equal(sent.message.body,'😊');assert.equal(sent.message.stickerId,'happy');
+  assert.deepEqual(await dm('pi:a','dmSend',request),sent);
+  assert.notEqual((await dm('pi:a','dmSend',{...request,stickerId:'love'})).status,200);
+  const thread=await dm('pi:b','dmThread',{peer:'pi:a'});
+  assert.equal(thread.messages[0].stickerId,'happy');
+  assert.equal((await dm('pi:b','dmInbox')).threads[0].stickerId,'happy');
+  for(const invalid of ['__proto__','https://example.invalid/sticker.png',{},null,[]])assert.equal((await dm('pi:a','dmSend',{...request,nonce:crypto.randomUUID(),stickerId:invalid})).status,400);
+  assert.equal((await dm('pi:a','dmSend',{...request,peer:'phone-b',nonce:crypto.randomUUID()})).status,403);
+  const combined={...request,nonce:crypto.randomUUID(),body:'caption',photo:jpeg,stickerId:'love'};
+  const both=await dm('pi:a','dmSend',combined);assert.equal(both.status,200);assert.ok(both.message.photoId);assert.equal(both.message.stickerId,'love');
+  assert.deepEqual(await dm('pi:a','dmSend',combined),both);
+  assert.equal((await dm('pi:a','dmSend',{...combined,stickerId:'wow'})).status,409);assert.equal(objects.size,1);
+  await dm('pi:b','dmBlock',{peer:'pi:a',blocked:true});
+  assert.equal((await dm('pi:a','dmSend',request)).status,403);
+  const phone=await dm('phone-a','dmSend',{peer:'phone-b',nonce:crypto.randomUUID(),body:'',stickerId:'party'},true);
+  assert.equal(phone.status,200);assert.equal(phone.message.stickerId,'party');
+});
+test('room sticker-only, caption and photo obey visit, filter, ban, pin and delete',async t=>{
+ const {db,env}=fixture(t),q=await roomStore(db),host='pi:host',sender='pi:sender',audience='pi:viewer',room='sticker-room',visits=new Map();
+ const call=async(user,op,extra={})=>{
+  if(!visits.has(user))visits.set(user,crypto.randomUUID());
+  return roomControls({env,input:{op,session:visits.get(user),name:user,...extra},room,user,host:user===host,ownerUid:host,type:'audio',path:'/room-control',json,disconnect:async()=>{},mobile:false});
+ };
+ for(const u of [host,sender,audience])assert.equal((await call(u,'join')).status,200);
+ assert.equal((await call('pi:outsider','message',{text:'',stickerId:'happy'})).status,403);
+ assert.equal((await call(sender,'message',{text:'',stickerId:'unknown'})).status,400);
+ assert.equal((await call(sender,'message',{text:'',stickerId:'happy',session:crypto.randomUUID()})).status,403);
+ const sent=await call(sender,'message',{text:'',stickerId:'happy'});
+ assert.equal(sent.status,200);const m=sent.chat.at(-1);assert.equal(m.stickerId,'happy');assert.equal(m.text,'😊');
+ const poll=await call(audience,'poll');assert.equal(poll.chat.at(-1).stickerId,'happy');
+ const pin=await call(host,'pinMessage',{id:m.id});assert.equal(pin.pinned.stickerId,'happy');
+ const combined=await call(sender,'message',{text:'caption',stickerId:'love',photo:jpeg});assert.equal(combined.status,200);assert.equal(combined.chat.at(-1).stickerId,'love');assert.ok(combined.chat.at(-1).photoId);
+ await call(host,'settings',{slow:15,words:['forbidden']});
+ assert.equal((await call(sender,'message',{text:'forbidden',stickerId:'love'})).status,422);
+ assert.equal((await call(sender,'message',{text:'',stickerId:'love'})).status,429);
+ assert.equal((await call(host,'deleteMessage',{id:m.id})).status,200);
+ assert.ok(!(await call(audience,'poll')).chat.some(row=>row.id===m.id));
+});

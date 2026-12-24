@@ -60,3 +60,12 @@ test('aircraft hangar names, equipped status and final boss prompts translate of
     }
   }
 });
+
+test('Space hazard and boss warning instructions are available offline in all 30 locales',()=>{
+  const label='تجنب صخور الفضاء وراقب إنذار الزعيم قبل هجومه.';
+  for(const lang of Object.keys(languageNames)){
+    setInterfaceLanguage(lang);
+    assert.equal(ui(label),gameActions[lang].action20,lang);
+    assert.ok(sources.has(copyId(label)));
+  }
+});
