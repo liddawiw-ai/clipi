@@ -2,8 +2,10 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ScrollView,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
 import {ui as appText} from './interface-language.mjs';
 import {roomChatLayout} from './room-chat-layout.mjs';
+import {ProtectedChatPhoto} from './ChatPhoto';
+import {isChatPhotoId} from './chat-photo.mjs';
 
-export default function RoomLiveChat({messages,roomHeight,bottom,visible,obscured,compact,narrow,onModerate}) {
+export default function RoomLiveChat({messages,roomHeight,bottom,visible,obscured,compact,narrow,onModerate,requestPhoto,photoScope}) {
   const [contentHeight,setContentHeight]=useState(0);
   const scroll=useRef(null);
   const {chatHeight}=roomChatLayout(roomHeight,bottom,0,0,compact?48:Infinity);
@@ -22,11 +24,15 @@ export default function RoomLiveChat({messages,roomHeight,bottom,visible,obscure
         contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
         onContentSizeChange={(_,height)=>setContentHeight(height)}>
         <Text style={styles.hint}>{appText('اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.')}</Text>
-        {messages.map(({key,message,text})=><View key={key} style={styles.row}>
+        {messages.map(({key,message,text},index)=><View key={key} style={styles.row}>
           {message?
-          <TouchableOpacity onLongPress={()=>onModerate(message)} style={styles.bubble}>
-            <Text style={styles.message}><Text style={styles.author}>{message.userName||appText('مستخدم')}: </Text>{message.text}</Text>
-          </TouchableOpacity>:
+          <View style={styles.bubble}>
+            <TouchableOpacity onLongPress={()=>onModerate(message)}>
+              <Text style={styles.message}><Text style={styles.author}>{message.userName||appText('مستخدم')}: </Text>{message.text}</Text>
+            </TouchableOpacity>
+            {!message.legacy&&isChatPhotoId(message.photoId)&&<ProtectedChatPhoto compact photoId={message.photoId} scopeKey={photoScope}
+              autoLoad={index>=messages.length-8} requestPhoto={requestPhoto} onLongPress={()=>onModerate(message)}/>}
+          </View>:
           <Text accessibilityLiveRegion="polite" style={[styles.message,styles.gift]}>🎁 {text}</Text>}
         </View>)}
       </ScrollView>

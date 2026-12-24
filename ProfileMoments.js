@@ -58,9 +58,9 @@ export default function ProfileMoments({uid,owner,request,openClips,openUpload,i
     {!!issue&&<><Text accessibilityRole="alert" style={s.copy}>{issue}</Text>{buttons([['إعادة المحاولة',()=>reload(value=>value+1)]])}</>}
     {!loading&&!rows.length&&!issue&&<Text style={s.copy}>{t('لا توجد لحظات منشورة بعد')}</Text>}
     {rows.map(item=><View style={s.card} key={item.id}>
-      <Text style={s.name}>{item.name||t('مستخدم كليبي')}</Text>
+      <Text selectable={!!item.name} style={s.name}>{item.name||t('مستخدم كليبي')}</Text>
       <Text style={s.copy}>{new Date(item.created*1000).toLocaleString(interfaceLocale())}</Text>
-      <Text style={s.body}>{item.body}</Text>
+      <Text selectable style={s.body}>{item.body}</Text>
       {buttons([
         [(item.liked?'إلغاء الإعجاب':'إعجاب')+' · '+item.likes,()=>change('momentLike',{id:item.id,on:!item.liked})],
         ...(item.uid===uid?[['حذف اللحظة',()=>Alert.alert(t('حذف اللحظة'),t('هل تريد حذف هذه اللحظة؟'),[

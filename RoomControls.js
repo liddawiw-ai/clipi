@@ -12,13 +12,13 @@ export function RoomAction({icon, label, active, expanded, testID, onPress,child
   return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={label}
     accessibilityState={{selected:active,expanded}} onPress={onPress}
     style={[s.action,active&&s.active]}>
-    {children||<Text style={[s.glyph,active&&s.activeGlyph]}>{icon}</Text>}
+    {children||<Text selectable={false} style={[s.glyph,active&&s.activeGlyph]}>{icon}</Text>}
   </TouchableOpacity>;
 }
 
 export function RoomOption({title, onPress, disabled}) {
   return <TouchableOpacity accessibilityRole="button" disabled={disabled} style={[s.option,disabled&&s.disabled]} onPress={onPress}>
-    <Text style={s.optionText}>{title}</Text>
+    <Text selectable={false} style={s.optionText}>{title}</Text>
   </TouchableOpacity>;
 }
 

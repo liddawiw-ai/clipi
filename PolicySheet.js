@@ -53,7 +53,7 @@ export function PolicySheet({page,endpoint,onClose}){
       </ScrollView>
       <View style={s.actions}>{[['مشاركة',share],['نسخ الرابط',copy]].map(([label,press])=>
         <TouchableOpacity key={label} accessibilityRole="button" onPress={press} style={s.action}><Text style={s.actionText}>{appText(label)}</Text></TouchableOpacity>)}</View>
-      {!!status&&<Text selectable accessibilityLiveRegion="polite" style={s.text}>{appText(status)}</Text>}
+      {!!status&&<Text selectable={false} accessibilityLiveRegion="polite" style={s.text}>{appText(status)}</Text>}
     </View>
   </View>;
 }

@@ -53,7 +53,7 @@ function CaseCard({item,request,newId,reload,preview}){
     await request('supervisorDecision',{...fields,token:token.get(fields)});
     token.clear();setReason('');await reload();
   })}
-  return <View style={s.card}><Text selectable style={s.heading}>{ui(({video:'فيديو',comment:'تعليق',message:'رسالة',room:'غرفة',participant:'مشارك'})[item.kind])}</Text>
+  return <View style={s.card}><Text selectable={false} style={s.heading}>{ui(({video:'فيديو',comment:'تعليق',message:'رسالة',room:'غرفة',participant:'مشارك'})[item.kind])}</Text>
     <Text selectable style={s.text}>{item.detail}</Text>{!!item.excerpt&&<Text selectable style={s.text}>{item.excerpt}</Text>}
     {item.media?.startsWith('data:image/')&&<Image resizeMode="contain" source={{uri:item.media}} style={{width:'100%',height:150}}/>}
     {item.kind==='video'&&item.clip&&!item.hidden&&preview?.(item.clip)}

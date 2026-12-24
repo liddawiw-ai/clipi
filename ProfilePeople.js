@@ -35,7 +35,7 @@ export function ProfilePeople({kind,title,owner,request,onClose,onOpen,onMessage
           style={s.person} onPress={()=>{if(!embedded)onClose();onOpen({...item,name});}}>
           {item.avatar?.startsWith('data:image/')?<Image source={{uri:item.avatar}} style={s.photo}/>:<Text style={s.icon}>{item.avatar||'👤'}</Text>}
           <View style={s.identity}>
-            {item.name||item.number==null?<Text style={s.name}>{name}</Text>:<CopyableId id={item.number} style={s.name}/>}
+            {item.name||item.number==null?<Text selectable style={s.name}>{name}</Text>:<CopyableId id={item.number} style={s.name}/>}
             {item.number!=null&&item.name&&<CopyableId id={item.number} style={s.sub}>ID · {item.number}</CopyableId>}
           </View>
         </TouchableOpacity>{onMessage&&<TouchableOpacity accessibilityRole="button" style={s.action}

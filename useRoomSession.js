@@ -18,12 +18,15 @@ export function useRoomSession(endpoint,roomId,username,equipped,onEntry,onExit,
   const [paidSupportBalance,setPaidSupportBalance]=useState(null);
   const lastBalanceResponse=useRef(0),lastPaidResponse=useRef(0),tableRevision=useRef(0);
   tableRevision.current=state?.audioTable?.rev??0;
-  async function act(op,extra={}){
+  async function act(op,extra={},outerSignal){
     const index=++sequence.current;
     const user=auth().currentUser;
     if(!user)throw Error(appText('سجّل الدخول أولًا'));
     const gift=op==='paidGift'||op==='phoneTrialGift';
     const controller=new AbortController();
+    const cancel=()=>controller.abort();
+    if(outerSignal?.aborted)cancel();
+    else outerSignal?.addEventListener('abort',cancel,{once:true});
     let timer;
     let response,data;
     try{
@@ -45,10 +48,10 @@ export function useRoomSession(endpoint,roomId,username,equipped,onEntry,onExit,
           timer=setTimeout(()=>{
             controller.abort();
             reject(Error(appText('تعذّر الاتصال بالغرفة. حاول مجددًا.')));
-          },gift||op==='luckGiftTest'?15000:12000);
+          },op==='message'&&extra.photo||op==='roomPhoto'?30000:gift||op==='luckGiftTest'?15000:12000);
         }),
       ]);
-    }finally{clearTimeout(timer)}
+    }finally{clearTimeout(timer);outerSignal?.removeEventListener('abort',cancel);}
     if(auth().currentUser?.uid!==user.uid)throw Error(appText('انتهت جلسة الدخول'));
     if(!response.ok){
       enforceAccountSuspension(data,user);
@@ -76,7 +79,7 @@ export function useRoomSession(endpoint,roomId,username,equipped,onEntry,onExit,
       lastPaidResponse.current=index;
       setPaidSupportBalance(paid);
     }
-    if(['giftRecipient','hostCard','roomAdmins','setRoomAdmin','inviteChoices','inviteFriends','inviteAtStart'].includes(op))return data;
+    if(['roomPhoto','giftRecipient','hostCard','roomAdmins','setRoomAdmin','inviteChoices','inviteFriends','inviteAtStart'].includes(op))return data;
     if(gift)return data.receipt;
     if(op==='ludoSync'||(op==='audioMove'&&extra.tableOnly&&data.audioTable&&!data.people)){
       if(alive.current&&data.audioTable)setState(previous=>

@@ -22,21 +22,21 @@ export function ClipiDock({items, page, onNavigate}) {
       const create = id === 'create';
       return <TouchableOpacity key={id} accessibilityRole="tab" accessibilityState={{selected:active}}
         style={s.dockItem} onPress={()=>onNavigate(id)}>
-        <Text style={[s.dockIcon,active&&s.active,create&&s.createIcon,page==='home'&&{color:active||create?'#fff':'#bbb',backgroundColor:'transparent'},create&&page==='home'&&{borderWidth:2,borderColor:'#fff',borderRadius:18}]}>{icon}</Text>
-        <Text numberOfLines={1} style={[s.dockLabel,active&&s.active,page==='home'&&{color:active?'#fff':'#bbb'}]}>{label}</Text>
+        <Text selectable={false} style={[s.dockIcon,active&&s.active,create&&s.createIcon,page==='home'&&{color:active||create?'#fff':'#bbb',backgroundColor:'transparent'},create&&page==='home'&&{borderWidth:2,borderColor:'#fff',borderRadius:18}]}>{icon}</Text>
+        <Text selectable={false} numberOfLines={1} style={[s.dockLabel,active&&s.active,page==='home'&&{color:active?'#fff':'#bbb'}]}>{label}</Text>
       </TouchableOpacity>;
     })}
   </View>;
 }
 
-export function HubScreen({title, action, backAction, children, dock, scrollable=true}) {
+export function HubScreen({title, action, backAction, children, dock, scrollable=true,copyTitle=false}) {
   return <View style={s.screen}>
     <StatusBar barStyle="dark-content" backgroundColor="#f5f7f2"/>
     <View style={s.header}>
-      {backAction&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={backAction.label} style={s.headerAction} onPress={backAction.onPress}><Text style={s.actionText}>‹</Text></TouchableOpacity>}
-      <Text accessibilityRole="header" style={s.heading}>{title==="Clipi"?appText("Live Clipi"):title}</Text>
+      {backAction&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={backAction.label} style={s.headerAction} onPress={backAction.onPress}><Text selectable={false} style={s.actionText}>‹</Text></TouchableOpacity>}
+      <Text selectable={copyTitle} accessibilityRole="header" style={s.heading}>{title==="Clipi"?appText("Live Clipi"):title}</Text>
       {action&&<TouchableOpacity accessibilityRole="button" style={s.headerAction} onPress={action.onPress}>
-        <Text style={s.actionText}>{action.label}</Text>
+        <Text selectable={false} style={s.actionText}>{action.label}</Text>
       </TouchableOpacity>}
     </View>
     {scrollable?<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>{children}</ScrollView>:children}
@@ -54,7 +54,7 @@ export function RoomDiscovery({extraDiscovery,helpRoom,helpImage,hostField,copy,
     <View accessibilityRole="tablist" style={s.filters}>
       {tabs.map(([id,title])=><TouchableOpacity key={id} accessibilityRole="tab" aria-selected={filter===id} disabled={busy} accessibilityState={{selected:filter===id,disabled:busy}}
         style={[s.filter,filter===id&&s.selectedFilter]} onPress={()=>onFilter(id)}>
-        <Text style={[s.filterLabel,filter===id&&s.active]}>{title}</Text>
+        <Text selectable={false} style={[s.filterLabel,filter===id&&s.active]}>{title}</Text>
       </TouchableOpacity>)}
     </View>
     {helpRoom&&<TouchableOpacity accessibilityRole="button" onPress={()=>onEnter(helpRoom)}
@@ -67,7 +67,7 @@ export function RoomDiscovery({extraDiscovery,helpRoom,helpImage,hostField,copy,
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText(copy.create)} aria-busy={busy} accessibilityState={{disabled:busy,busy}} disabled={busy} style={s.hero} onPress={onCreate}>
       <Image accessible={false} resizeMode="cover" style={s.heroImage} source={require('./assets/live-studio.jpg')}/>
       <View style={s.heroBody}>
-        <Text style={s.heroTitle}>{appText(copy.create)}</Text>
+        <Text selectable={false} style={s.heroTitle}>{appText(copy.create)}</Text>
         {!!copy.createNote&&<Text style={s.heroNote}>{appText(copy.createNote)}</Text>}
         <Text accessibilityElementsHidden style={s.heroPlus}>+</Text>
       </View>
@@ -170,7 +170,7 @@ function IdentityCard({name,avatar,number,onPhoto,photoLabel,followAction,premiu
     <View style={s.identity}>
       <View style={s.photoColumn}><AccountPhoto avatar={avatar} onPress={onPhoto} label={photoLabel} frame={premium?.frame}/>{followAction}</View>
       <View style={{flex:1}}>
-        <Text style={[s.profileName,nameStyle]} numberOfLines={2}>{name}</Text>
+        <Text selectable style={[s.profileName,nameStyle]} numberOfLines={2}>{name}</Text>
         {premium?.vip&&<Text style={s.followText}>{appText('الشارة الملكية')} · VIP</Text>}
         {(number!=null||onPhoto)&&<CopyableId id={number} style={s.profileId} showCopyButton>{'ID · '+(number??'…')}</CopyableId>}
         {!!onChangeNumber&&<OwnerNumberEditor number={number} onChangeNumber={onChangeNumber}/>}
@@ -257,7 +257,7 @@ export function AccountHub({children,onPhoto,photoLabel,name,avatar,number,balan
     {children}
     {!!shortcuts?.length&&<View style={[s.shortcuts, compactShortcuts && s.compactShortcuts]}>{shortcuts.map(item=><TouchableOpacity key={item.label} accessibilityRole="button" accessibilityLabel={item.label}
       style={[s.shortcut, compactShortcuts && s.compactShortcut]} onPress={item.onPress}>
-      <Text style={s.shortcutIcon}>{item.icon}</Text><Text style={s.shortcutLabel}>{item.label}</Text>
+      <Text style={s.shortcutIcon}>{item.icon}</Text><Text selectable={false} style={s.shortcutLabel}>{item.label}</Text>
     </TouchableOpacity>)}</View>}
     {settings?.length > 0 && <HubRows items={settings}/>}
   </>;
@@ -266,7 +266,7 @@ export function AccountHub({children,onPhoto,photoLabel,name,avatar,number,balan
 export function HubRows({items}) {
   return <View style={s.rows}>
     {items.map(item=><TouchableOpacity key={item.label} accessibilityRole="button" style={s.row} onPress={item.onPress}>
-      <Text style={[s.rowLabel,item.destructive&&s.manageText]}>{item.label}</Text>
+      <Text selectable={false} style={[s.rowLabel,item.destructive&&s.manageText]}>{item.label}</Text>
       <Text style={s.secondary}>›</Text>
     </TouchableOpacity>)}
   </View>;

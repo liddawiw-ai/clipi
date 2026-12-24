@@ -263,7 +263,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
       <Button label={appText(isPhotoPost?"تنزيل الصورة":"تنزيل الفيديو")} onPress={()=>run(()=>saveShort(item.id,item.photoCount?source+'?photo='+slide:source,!!item.photoCount))}><Image source={require('./assets/actions/download.png')} style={s.soundIcon}/></Button>
       <Button label={appText("المزيد")} onPress={()=>setDialog('more')}><Text style={s.label}>•••</Text></Button>
     </View>
-    <View pointerEvents="box-none" style={s.caption}>{!!caption&&<Text style={{alignSelf:"flex-start",backgroundColor:"rgba(0,0,0,.7)",color:"white",paddingHorizontal:6}}>{caption}</Text>}<Text style={s.label}>{authorName}</Text>{isPhotoPost&&<Text style={s.photoBadge}>{translate('منشور صور')}</Text>}{!!item.title&&<Text style={s.count}>{item.title}</Text>}
+    <View pointerEvents="box-none" style={s.caption}>{!!caption&&<Text selectable style={{alignSelf:"flex-start",backgroundColor:"rgba(0,0,0,.7)",color:"white",paddingHorizontal:6}}>{caption}</Text>}<Text selectable style={s.label}>{authorName}</Text>{isPhotoPost&&<Text style={s.photoBadge}>{translate('منشور صور')}</Text>}{!!item.title&&<Text selectable style={s.count}>{item.title}</Text>}
       {showDeleteButton&&canDelete&&!dialog&&<Pressable accessibilityRole="button" accessibilityLabel={deleteLabel} onPress={openDelete} style={s.deleteChip}>
         <Text style={s.deleteLabel}>{deleteLabel}</Text>
       </Pressable>}

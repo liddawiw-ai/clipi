@@ -1,6 +1,16 @@
 // Android-specific, app-owned labels omitted from the original translation catalog.
 // Never pass account names, comments, imported media titles or other user text here.
 export const androidCopy = {
+  "إرفاق صورة":"Attach photo",
+  "صورة مرفقة":"Attached photo",
+  "حذف المرفق":"Remove attachment",
+  "تحميل الصورة":"Load photo",
+  "جارٍ تحميل الصورة…":"Loading photo…",
+  "أعد محاولة تحميل الصورة":"Retry loading photo",
+  "نسخ الرسالة":"Copy message",
+  "نسخ الاسم":"Copy name",
+  "تعذّر النسخ":"Could not copy",
+
   "إشعارات الهاتف":"Phone notifications",
   "جارٍ التحقق من الإشعارات…":"Checking notifications…",
   "تم تسجيل هذا الهاتف للإشعارات.":"This phone is registered for notifications.",

@@ -22,7 +22,7 @@ export function ProfileTabs({tabs,value,onChange}){
   return <View style={[s.tabs,isRTL()&&s.rtl]}>
     {tabs.map(([id,label])=><Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:value===id}}
       onPress={()=>onChange(id)} style={[s.tab,value===id&&s.selected]}>
-      <Text style={[s.label,value===id&&s.selectedLabel]}>{t(label)}</Text>
+      <Text selectable={false} style={[s.label,value===id&&s.selectedLabel]}>{t(label)}</Text>
     </Pressable>)}
   </View>;
 }
@@ -37,14 +37,14 @@ export default function ClipiProfileMenu({balance,onNavigate,adminItems=[]}){
         <Text style={s.amount}>{Number.isSafeInteger(balance)?balance.toLocaleString(interfaceLocale()):'…'} ◆</Text>
       </Pressable>
       <Pressable accessibilityRole="button" style={s.action} onPress={()=>onNavigate('diamondShop')}>
-        <Text style={s.label}>{t('شحن')}</Text>
+        <Text selectable={false} style={s.label}>{t('شحن')}</Text>
       </Pressable>
     </View>
     <View style={s.tiles}>
       {[shortcuts.slice(0,4),shortcuts.slice(4)].map((row,index)=><View key={index} style={[s.tileRow,rtl&&s.rtl]}>
         {row.map(([id,label,icon])=><Pressable key={id} accessibilityRole="button" onPress={()=>onNavigate(id)} style={s.tile}>
           <Text accessible={false} style={[s.icon,{backgroundColor:index?theme.sand:theme.mint}]}>{icon}</Text>
-          <Text style={s.label}>{t(label)}</Text>
+          <Text selectable={false} style={s.label}>{t(label)}</Text>
         </Pressable>)}
       </View>)}
     </View>
