@@ -12,6 +12,15 @@ test('all 30 supported locales immediately translate the four main game buttons'
     }
   }
 });
+test('Sky Guardian aids and descriptions are offline in all 30 locales',()=>{
+  for(const lang of Object.keys(languageNames)){
+    setInterfaceLanguage(lang);
+    for(const [i,key] of ['مغناطيس الإمدادات','حقل الإبطاء','يجذب الإمدادات القريبة','يبطئ الأعداء وطلقاتهم'].entries()){
+      assert.equal(ui(key),gameActions[lang]['action'+(i+4)],lang+' '+key);
+      assert.ok(sources.has(copyId(key)));
+    }
+  }
+});
 test('new app labels switch to English and back, and are whitelisted for remote translation',()=>{
   setInterfaceLanguage('en');
   for(const key of Object.keys(extraEnglish)){

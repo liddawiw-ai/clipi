@@ -1,7 +1,10 @@
 import React,{useEffect,useRef,useState} from 'react';
 import './galaxy-sweeper-entrance.css';
 import GiftAudio from './GiftAudio';
-import {boostEntranceVideo} from './effect-audio.mjs';
+import {unlockEffectsAudio} from './effect-audio.mjs';
+import {galaxyAudioSourcePolicy} from './galaxy-wing-audio.mjs';
+import GalaxyWingAudioFallback from './GalaxyWingAudioFallback';
+import {ui} from './interface-language.mjs';
 import {videoSafetyTimeoutMs} from './chroma-key-video.mjs';
 import {createGalaxySweeperMatte} from './galaxy-sweeper-matte.mjs';
 import {isGalaxyWingFilm,applyGalaxyWingFilmMatte} from './galaxy-wing-film-matte.mjs';
@@ -15,6 +18,11 @@ const playbackRate=1;
 export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false}){
   const canvasRef=useRef(null),videoRef=useRef(null),soundRef=useRef(null),glowRef=useRef(null),done=useRef(onDone);
   const [fallback,setFallback]=useState(false),[startedAt,setStartedAt]=useState(null);
+  const [fallbackAudible,setFallbackAudible]=useState(false);
+  const fallbackController=useRef(null),mutedRef=useRef(muted);
+  mutedRef.current=muted;
+  const exactWingFilm=isGalaxyWingFilm(media.video);
+  const audioPolicy=galaxyAudioSourcePolicy(exactWingFilm,media.audio,muted,fallback);
   done.current=onDone;
   useEffect(()=>{
     const canvas=canvasRef.current,video=videoRef.current;
@@ -25,7 +33,7 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
     const useScreen=wingFilm&&glow&&globalThis.CSS?.supports('mix-blend-mode','screen');
     const glowOutput=useScreen?glow.getContext('2d'):null;
     let glowFrame;
-    setFallback(false);setStartedAt(null);
+    setFallback(false);setFallbackAudible(false);setStartedAt(null);
     const micStage=inRoom?overlay.parentElement?.querySelector('[data-testid="room-mic-stage"]'):null;
     function position(){
       if(!micStage)return;
@@ -47,10 +55,11 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
     const sourceContext=sourceCanvas.getContext('2d',{willReadFrequently:true});
     const sound=soundRef.current;
     const audioElement=sound||video;
-    // Reuse Clipi's already-unlocked effect audio with safe gain/limiting.
-    // Native audio stays at full volume when WebAudio is not available.
+    // Do not attach the original film to createMediaElementSource: Pi WebView
+    // can interrupt the shared effects context while LiveKit uses its mic.
+    // Native AAC is already normalized, peaks at -0.1 dB, and must stay on
+    // the native media path. A stale separate-media field cannot mute it.
     if(audioElement)audioElement.volume=1;
-    const releaseBoost=wingFilm&&audioElement?boostEntranceVideo(audioElement):()=>{};
     let active=true,raf=0,frameCallback=0,lastTime=-1,started=false,showingImage=false,animationTimer;
     let poster,loadingTimer,progressTimer,lastNativeFrame=-Infinity;
     const trackProgress=createGalaxyFilmProgressTracker(performance.now());
@@ -65,7 +74,7 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
       clearInterval(progressTimer);
       video?.pause();
       sound?.pause();
-      releaseBoost();
+      fallbackController.current?.dispose();
       done.current();
     };
     if(!output||!sourceContext){observer?.disconnect();finish();return;}
@@ -190,7 +199,9 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
       video.playbackRate=playbackRate;
       void video.play().catch(async()=>{
         if(!active)return;
-        if(!video.muted&&!sound)setFallback(true);
+        if(wingFilm){
+          if(!mutedRef.current)setFallback(true);
+        }else if(!video.muted&&!sound)setFallback(true);
         video.muted=true;
         try{await video.play();}catch{showPoster();}
       });
@@ -221,16 +232,35 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
       video?.removeEventListener('error',onVideoError);
       video?.pause();
       sound?.pause();
-      releaseBoost();
+      fallbackController.current?.dispose();
       if(poster){poster.onload=null;poster.onerror=null;}
     };
   },[media.video,media.image,media.audio,inRoom]);
+  function enableOriginalAudio(){
+    if(mutedRef.current||!exactWingFilm)return;
+    const video=videoRef.current;
+    if(!video)return;
+    // Try the native path on this deliberate gesture. Ensure the alternate
+    // buffer is stopped first, so the original soundtrack never doubles.
+    fallbackController.current?.dispose();
+    setFallback(false);setFallbackAudible(false);
+    unlockEffectsAudio();
+    video.muted=false;
+    video.volume=1;
+    void video.play().catch(()=>{
+      if(videoRef.current!==video||mutedRef.current)return;
+      video.muted=true;setFallback(true);
+      void video.play().catch(()=>{});
+    });
+  }
   return <>
-    {isGalaxyWingFilm(media.video)&&<div className="clipi-galaxy-entrance clipi-galaxy-light" aria-hidden="true"><canvas ref={glowRef} className="clipi-galaxy-ship"/></div>}
-    <div className="clipi-galaxy-entrance" data-in-room={inRoom?"true":undefined} aria-hidden="true">
-    <canvas ref={canvasRef} className="clipi-galaxy-ship" data-testid="galaxy-sweeper-canvas"/>
-    {media.video&&<video ref={videoRef} crossOrigin="anonymous" src={media.video} preload="auto" muted={muted||Boolean(media.audio)||fallback} playsInline loop={false} className="clipi-galaxy-video" style={{opacity:0}}/>}
-    {media.audio&&<audio ref={soundRef} crossOrigin="anonymous" src={media.audio} preload="auto" muted={muted||fallback}/>}
-    {fallback&&!muted&&startedAt!==null&&<GiftAudio source={media.audio||media.video} startedAt={startedAt} volume={1}/>}
+    {exactWingFilm&&<div className="clipi-galaxy-entrance clipi-galaxy-light" aria-hidden="true"><canvas ref={glowRef} className="clipi-galaxy-ship"/></div>}
+    <div className="clipi-galaxy-entrance" data-in-room={inRoom?"true":undefined} aria-hidden={exactWingFilm&&fallback&&!muted&&!fallbackAudible?undefined:true}>
+    <canvas ref={canvasRef} className="clipi-galaxy-ship" data-testid="galaxy-sweeper-canvas" aria-hidden="true"/>
+    {media.video&&<video ref={videoRef} crossOrigin="anonymous" src={media.video} preload="auto" muted={audioPolicy.videoMuted} playsInline loop={false} className="clipi-galaxy-video" style={{opacity:0}} aria-hidden="true"/>}
+    {audioPolicy.useSeparate&&<audio ref={soundRef} crossOrigin="anonymous" src={media.audio} preload="auto" muted={muted||fallback}/>}
+    {exactWingFilm&&fallback&&!muted&&<GalaxyWingAudioFallback videoRef={videoRef} onAudible={setFallbackAudible} controllerRef={fallbackController}/>}
+    {exactWingFilm&&fallback&&!muted&&!fallbackAudible&&<button type="button" className="clipi-galaxy-enable-audio" onClick={enableOriginalAudio}>{ui('تشغيل الصوت')}</button>}
+    {!exactWingFilm&&fallback&&!muted&&startedAt!==null&&<GiftAudio source={media.audio||media.video} startedAt={startedAt} volume={1}/>}
   </div></>;
 }

@@ -53,3 +53,20 @@
 .clipi-sky-controls p span{color:#7ceaff;font-size:18px}
 .clipi-sky-pad button:active{background:#247fa2d9;color:#fff}
 @media(max-height:500px){.clipi-sky-pad{width:114px;grid-template:repeat(3,34px)/repeat(3,34px)}.clipi-sky-pad button{width:34px;height:34px;font-size:18px}}
+
+/* Suppress the mobile long-press selection menu only inside the arcade UI. */
+.clipi-sky-game,.clipi-sky-game canvas,.clipi-sky-game button,.clipi-sky-controls,.clipi-sky-dialog,.clipi-sky-aids{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.clipi-sky-game input,.clipi-sky-game textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.clipi-sky-aids{position:absolute;z-index:2;bottom:max(76px,calc(env(safe-area-inset-bottom) + 76px));right:max(12px,env(safe-area-inset-right));width:min(148px,42vw);display:grid;gap:5px;pointer-events:none}
+.clipi-sky-aid{position:relative;display:flex;align-items:center;gap:5px;padding:6px 7px 9px;border-radius:10px;overflow:hidden;background:#081523eb;border:1px solid #ee8cc980;color:#fff;font-size:10px;line-height:1.2}
+.clipi-sky-aid.slow{border-color:#88b3ff80}
+.clipi-sky-aid span{font-size:16px;color:#f4a9e0;flex:none}
+.clipi-sky-aid.slow span{color:#9aafff}
+.clipi-sky-aid b{flex:1}
+.clipi-sky-aid bdi{font-weight:800;font-size:11px}
+.clipi-sky-aid i{position:absolute;bottom:0;left:0;height:3px;background:#ec9ad9;transition:width .12s linear}
+.clipi-sky-aid.slow i{background:#a1b6ff}
+.clipi-sky-aid-guide{display:flex;gap:8px;text-align:center;justify-content:stretch;margin:10px 0}
+.clipi-sky-aid-guide p{flex:1;margin:0;padding:7px;background:#142334bb;border:1px solid #617e9c66;border-radius:10px;display:grid;gap:3px}
+.clipi-sky-aid-guide span{font-size:21px;color:#f4a9e0}.clipi-sky-aid-guide span.slow{color:#a1b6ff}
+.clipi-sky-aid-guide b{font-size:11px;color:#eef8ff}.clipi-sky-aid-guide small{font-size:9px;color:#c1d0df;line-height:1.25}

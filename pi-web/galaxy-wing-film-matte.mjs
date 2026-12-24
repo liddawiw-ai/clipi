@@ -321,6 +321,20 @@ function classifyExterior(pixels,w,h,all,start){
   }
 }
 const clamp01=v=>Math.max(0,Math.min(1,v));
+const noExteriorLight=[0,0,0,0];
+// The owner wants only the ship plus genuine bright engine/spark light, not
+// the black-backed smoke or dim shadow. A light layer must also be safe under
+// ordinary alpha compositing when a mobile WebView isolates mix-blend-mode.
+export function galaxyExteriorLight(r,g,b){
+  const peak=Math.max(r,g,b),saturation=peak-Math.min(r,g,b);
+  const threshold=saturation<24?150:55;
+  const t=clamp01((peak-threshold)/(255-threshold));
+  const alpha=t*t*(3-2*t);
+  if(alpha<=0)return [0,0,0,0];
+  const floor=168,scale=(255-floor)/peak;
+  return [Math.round(floor+r*scale),Math.round(floor+g*scale),
+    Math.round(floor+b*scale),alpha];
+}
 export function applyGalaxyWingFilmMatte(pixels,w,h,time,glow){
   if(!w||!h||pixels.length!==w*h*4)return;
   const all=masks(),index=Math.max(0,Math.min(frames-1,Math.floor(time*fps+.001)));
@@ -350,16 +364,26 @@ export function applyGalaxyWingFilmMatte(pixels,w,h,time,glow){
       if(dist<2.1&&peak<30)solid*=clamp01((peak-8)/22);
       if(solid>.8&&peak>20)paintedHull++;
       if(peak>24)litPixels++;
+      const originalOpacity=pixels[o+3]/255;
+      // Keep the traced metal unchanged. On the exterior, suppress gray
+      // smoke and black haze in both screen and ordinary alpha rendering;
+      // only a bright, intrinsically translucent light can remain.
+      if(solid>=1){
+        if(screened)glow[o]=glow[o+1]=glow[o+2]=glow[o+3]=0;
+        continue;
+      }
+      const [lr,lg,lb,light]=peak<=55?noExteriorLight:galaxyExteriorLight(r,g,b);
       if(screened){
-        const opacity=pixels[o+3];
-        glow[o]=Math.max(0,r-8);glow[o+1]=Math.max(0,g-8);glow[o+2]=Math.max(0,b-8);
-        glow[o+3]=solid<1&&peak>8?opacity:0;
-        pixels[o+3]=Math.round(opacity*solid);
+        glow[o]=lr;glow[o+1]=lg;glow[o+2]=lb;
+        glow[o+3]=Math.round(originalOpacity*light*255);
+        pixels[o+3]=Math.round(originalOpacity*solid*255);
       }else{
-        const light=Math.max(0,(peak-8)/247),alpha=Math.max(light,solid);
-        pixels[o+3]=Math.round(pixels[o+3]*alpha);
-        if(alpha>0&&alpha<1){
-          pixels[o]=Math.min(255,r/alpha);pixels[o+1]=Math.min(255,g/alpha);pixels[o+2]=Math.min(255,b/alpha);
+        const lit=(1-solid)*light,alpha=solid+lit;
+        pixels[o+3]=Math.round(originalOpacity*alpha*255);
+        if(alpha>0){
+          pixels[o]=Math.round((r*solid+lr*lit)/alpha);
+          pixels[o+1]=Math.round((g*solid+lg*lit)/alpha);
+          pixels[o+2]=Math.round((b*solid+lb*lit)/alpha);
         }
       }
     }
