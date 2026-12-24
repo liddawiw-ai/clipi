@@ -1,10 +1,11 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ui} from './interface-language.mjs';
-import {choosePhoto} from './photo';
+import {choosePhoto,encodePhotoFile} from './photo';
 import './chat-photo.css';
 
 export const chooseChatPhoto=()=>choosePhoto(1280,{maxDataLength:409623});
+export const encodeChatPhoto=file=>encodePhotoFile(file,1280,{maxDataLength:409623});
 const photoPattern=/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
 // One small LRU per active room or conversation. No persistent/cacheable link,
 // and at most 3 concurrent fetches. Offscreen components release their bytes.

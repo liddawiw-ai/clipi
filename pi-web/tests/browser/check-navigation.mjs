@@ -619,7 +619,7 @@ export async function checkButtonSelection(browser){
   const state={people,chat:[message],pinned,lockedSlots:[],micFree:true,supportBalance:0,
     media:{token:'fixture',serverUrl:'wss://fixture.example',canPublish:false}};
   const photo='data:image/jpeg;base64,'+readFileSync(new URL('../../assets/live-studio.jpg',import.meta.url)).toString('base64');
-  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const sent=[];const errors=[];page.on('pageerror',e=>errors.push(e.message));
   try{
     await page.addInitScript(()=>{localStorage.setItem('clipi.language.v2','en');window.mediaMounts=0;window.mediaUnmounts=0;});
     await page.route('**/*',route=>{
@@ -630,6 +630,7 @@ export async function checkButtonSelection(browser){
       const input=route.request().postDataJSON();
       if(pathname==='/token')return route.fulfill({json:state.media});
       if(pathname==='/room-control'){
+        if(input?.op==='message'){sent.push(input);return route.fulfill({json:state});}
         if(input?.op==='roomPhoto')return route.fulfill({json:{photo}});
         if(input?.op==='hostCard')return route.fulfill({json:{profileName:'Host audio',roomTotal:0,avatar:photo}});
         if(input?.op==='micPortraits')return route.fulfill({json:{portraits:[{uid:guest,avatar:photo}]}});
@@ -676,6 +677,39 @@ export async function checkButtonSelection(browser){
     await input.evaluate(el=>{el.focus();el.setSelectionRange(0,8);});
     assert.equal(await input.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'Editable');
     await input.evaluate(el=>{el.setSelectionRange(0,0);el.blur();});
+    // The real single-file control must open directly from a tap. Focus can
+    // return before native iOS finishes importing a photo; it must not cancel.
+    await input.fill('');
+    let picker=page.getByLabel('Attach photo',{exact:true});
+    await picker.waitFor();
+    assert.equal(await picker.getAttribute('multiple'),null);
+    const chooserPromise=page.waitForEvent('filechooser');
+    await picker.tap();
+    const chooser=await chooserPromise;
+    assert.equal(chooser.isMultiple(),false);
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await page.waitForTimeout(750);
+    await chooser.setFiles(new URL('../../assets/live-studio.jpg',import.meta.url).pathname);
+    const preview=page.getByRole('button',{name:'Remove attachment',exact:true});
+    await preview.waitFor();
+    await preview.click();
+    picker=page.getByLabel('Attach photo',{exact:true});
+    await picker.setInputFiles(new URL('../../assets/live-studio.jpg',import.meta.url).pathname);
+    await preview.waitFor();
+    await page.getByRole('button',{name:'Send comment',exact:true}).click();
+    await page.waitForFunction(()=>!document.querySelector('[aria-label="Remove attachment"]'));
+    assert.equal(sent.length,1);
+    assert.equal(sent[0].text,'');
+    assert.ok(/^data:image\/jpeg;base64,/.test(sent[0].photo));
+    assert.ok(sent[0].photo.length<=409623);
+    await picker.evaluate(el=>el.dispatchEvent(new Event('cancel',{bubbles:true})));
+    await input.fill('Still works after cancelling');
+    await page.getByRole('button',{name:'Send comment',exact:true}).click();
+    await page.waitForFunction(()=>!document.querySelector('[aria-label="Room comment"]')?.value);
+    assert.equal(sent.length,2);
+    assert.equal(sent[1].text,'Still works after cancelling');
+    assert.equal(sent[1].photo,undefined);
+    console.log('PASS room native single-file selection, late import, remove/reselect, actual photo send and cancel/text send');
     // Pinned message has a separate action to preserve native selection.
     await page.getByRole('button',{name:'More',exact:true}).click();
     await page.getByRole('button',{name:'Copy message',exact:true}).waitFor();

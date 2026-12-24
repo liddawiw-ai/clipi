@@ -28,6 +28,11 @@ export async function choosePhoto(max,{withThumbnail=false,maxDataLength=620000}
     picker.remove();
   }
   if(!file)return null;
+  return encodePhotoFile(file,max,{withThumbnail,maxDataLength});
+}
+
+export async function encodePhotoFile(file,max,{withThumbnail=false,maxDataLength=620000}={}){
+  if(!file)return null;
   const url=URL.createObjectURL(file);
   try{
     const img=new Image();

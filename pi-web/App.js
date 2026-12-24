@@ -16,7 +16,7 @@ import OwnerProfileActions from './OwnerProfileActions';
 import AccountModeration from './AccountModeration';
 import {nameColors,nameSizes,validNameStyle,defaultNameStyle} from './profile-name-style.mjs';
 import DirectMessages from './DirectMessages';
-import ChatPhoto,{chooseChatPhoto,useChatPhotoCache} from './ChatPhoto';
+import ChatPhoto,{encodeChatPhoto,useChatPhotoCache} from './ChatPhoto';
 import Marketplace,{RoomMarketActions} from './Marketplace';
 import {GamePlayerMic} from './RoomGameLayout';
 import LiveRoomMusic from './LiveRoomMusic';
@@ -1051,10 +1051,13 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     const h=Keyboard.addListener('keyboardDidHide',()=>setKeyboardOn(false));
     return ()=>{s.remove();h.remove()};
   },[]);
-  async function attachRoomPhoto(){
+  async function attachRoomPhoto(event){
+    const picker=event.currentTarget,file=picker.files?.[0];
+    picker.value='';
+    if(!file)return;
     if(photoPickerLock.current||sendingRef.current||commentsLocked||roomClosedRef.current)return;
     photoPickerLock.current=true;setPickingPhoto(true);
-    try{const selected=await chooseChatPhoto();if(selected&&!roomClosedRef.current)setMessagePhoto(selected);}
+    try{const selected=await encodeChatPhoto(file);if(selected&&!roomClosedRef.current)setMessagePhoto(selected);}
     catch(e){Alert.alert(ui('تعذّر إرسال الصورة'),uiError(e));}
     finally{photoPickerLock.current=false;setPickingPhoto(false);}
   }
@@ -1405,11 +1408,14 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       </View>}
       <View style={S.roomDock}>
         <View style={S.roomComment}>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui(messagePhoto?'حذف المرفق':'إرفاق صورة')}
+          {messagePhoto?<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('حذف المرفق')}
             disabled={commentsLocked||sending||pickingPhoto} style={{width:36,height:39,alignItems:'center',justifyContent:'center',marginEnd:3}}
-            onPress={messagePhoto?()=>setMessagePhoto(null):attachRoomPhoto}>
-            {messagePhoto?<><Image source={{uri:messagePhoto}} style={{width:30,height:30,borderRadius:6}} accessible={false}/><Text style={{position:'absolute',top:-1,right:-1,color:'#fff',backgroundColor:'#633',fontSize:12}}>×</Text></>:<Text style={{fontSize:20,color:'#f2dab0'}}>🖼</Text>}
-          </TouchableOpacity>
+            onPress={()=>setMessagePhoto(null)}>
+            <Image source={{uri:messagePhoto}} style={{width:30,height:30,borderRadius:6}} accessible={false}/><Text style={{position:'absolute',top:-1,right:-1,color:'#fff',backgroundColor:'#633',fontSize:12}}>×</Text>
+          </TouchableOpacity>:<div className="clipi-room-photo-picker" data-clipi-control="true" aria-disabled={commentsLocked||sending||pickingPhoto}>
+            <span aria-hidden="true">{pickingPhoto?'…':'🖼'}</span>
+            <input type="file" accept="image/*" aria-label={ui('إرفاق صورة')} disabled={commentsLocked||sending||pickingPhoto} onChange={attachRoomPhoto}/>
+          </div>}
           <TextInput style={S.messageInput} value={message} maxLength={500} onChangeText={setMessage} editable={!commentsLocked}
             accessibilityLabel={ui("تعليق الغرفة")} placeholder={ui(commentsLocked?"المضيف أوقف تعليقاتك في هذا البث":"اكتب تعليقًا...")} placeholderTextColor={'#b3d0c6'}
             onFocus={()=>setGiftOpen(false)} returnKeyType="send" onSubmitEditing={sendMessage}/>
