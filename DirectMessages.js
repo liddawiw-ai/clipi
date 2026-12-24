@@ -1,3 +1,5 @@
+import ChatStickerPicker,{StickerImage,StickerDraft} from './ChatStickers';
+import {appendEmoji,stickerCaption,validSticker} from './chat-stickers.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {AppState,FlatList,StyleSheet,TextInput,View} from 'react-native';
 import {Text,TouchableOpacity} from './ControlSurface';
@@ -15,6 +17,7 @@ export default function DirectMessages({uid,peer,request,blocked,onSelect}){
   const [rows,setRows]=useState([]),[next,setNext]=useState(null),[loading,setLoading]=useState(true);
   const [canSend,setCanSend]=useState(false),[text,setText]=useState(''),[sending,setSending]=useState(false);
   const [error,setError]=useState('');
+  const [stickerId,setStickerId]=useState(null);
   const [photo,setPhoto]=useState(null),[choosing,setChoosing]=useState(false);
   const chooserLock=useRef(false);
   const view=useRef(null),alive=useRef(false),reading=useRef(false),outgoing=useRef(null),sendLock=useRef(false);
@@ -32,7 +35,7 @@ export default function DirectMessages({uid,peer,request,blocked,onSelect}){
       if(!stopped)timer=setTimeout(refresh,5000);
     }
     if(blockedPeer){
-      setRows([]);setNext(null);setCanSend(false);setPhoto(null);setLoading(false);
+      setRows([]);setNext(null);setCanSend(false);setPhoto(null);setStickerId(null);setLoading(false);
     }else void refresh();
     return ()=>{alive.current=false;stopped=true;clearTimeout(timer);};
   },[blockedPeer]);
@@ -62,7 +65,7 @@ export default function DirectMessages({uid,peer,request,blocked,onSelect}){
       setError('');
     }catch(e){
       if(!alive.current||blockedRef.current)return;
-      if(peer&&e.status===403){paged.current=false;setCanSend(false);setRows([]);setNext(null);setPhoto(null);}
+      if(peer&&e.status===403){paged.current=false;setCanSend(false);setRows([]);setNext(null);setPhoto(null);setStickerId(null);}
       setError(uiError(e,'تعذّر تحميل الرسائل'));
     }finally{clearTimeout(timeout);reading.current=false;if(alive.current)setLoading(false);}
   }
@@ -79,21 +82,21 @@ export default function DirectMessages({uid,peer,request,blocked,onSelect}){
 
   async function send(){
     const body=text.trim();
-    if(!peer||!canSend||blockedPeer||!chatDraftValid(body,photo,1000)||sendLock.current||chooserLock.current)return;
+    if(!peer||!canSend||blockedPeer||!chatDraftValid(body,photo,1000,stickerId)||sendLock.current||chooserLock.current)return;
     sendLock.current=true;setSending(true);setError('');
-    const nonce=sameChatDraft(outgoing.current,body,photo)?outgoing.current.nonce:randomUUID();
-    outgoing.current={body,photo,nonce};
+    const nonce=sameChatDraft(outgoing.current,body,photo,stickerId)?outgoing.current.nonce:randomUUID();
+    outgoing.current={body,photo,stickerId,nonce};
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),photo?30000:12000);
     try{
-      const {message}=await request('/account-number',{op:'dmSend',peer:peer.uid,body,nonce,...(photo?{photo}:{})},controller.signal);
+      const {message}=await request('/account-number',{op:'dmSend',peer:peer.uid,body,nonce,...(photo?{photo}:{}),...(stickerId?{stickerId}:{})},controller.signal);
       if(!alive.current||blockedRef.current)return;
       nearEnd.current=true;
       setRows(old=>[...new Map([...old,message].map(item=>[item.id,item])).values()].sort((a,b)=>a.id-b.id));
-      setText('');setPhoto(null);outgoing.current=null;
+      setText('');setPhoto(null);setStickerId(null);outgoing.current=null;
     }catch(e){
       if(!alive.current||blockedRef.current)return;
-      if(e.status===403){paged.current=false;setCanSend(false);setRows([]);setNext(null);setPhoto(null);}
+      if(e.status===403){paged.current=false;setCanSend(false);setRows([]);setNext(null);setPhoto(null);setStickerId(null);}
       setError(uiError(e,'تعذّر إرسال الرسالة'));
     }finally{clearTimeout(timeout);sendLock.current=false;if(alive.current)setSending(false);}
   }
@@ -113,7 +116,8 @@ export default function DirectMessages({uid,peer,request,blocked,onSelect}){
         <View style={[s.bubble,item.sender===uid?s.mine:s.theirs]}>
           {isChatPhotoId(item.photoId)&&<ProtectedChatPhoto photoId={item.photoId} scopeKey={uid+'|'+peer.uid}
             requestPhoto={(photoId,signal)=>request('/account-number',{op:'dmPhoto',peer:peer.uid,photoId},signal)}/>}
-          {!!item.body&&<Text selectable style={s.message}>{item.body}</Text>}<Text selectable={false} style={s.time}>{timeOf(item.created)}</Text>
+          {validSticker(item.stickerId)&&<StickerImage id={item.stickerId}/>}
+          {!!stickerCaption(item.body,item.stickerId)&&<Text selectable style={s.message}>{stickerCaption(item.body,item.stickerId)}</Text>}<Text selectable={false} style={s.time}>{timeOf(item.created)}</Text>
         </View>:
         <TouchableOpacity accessibilityRole="button" onPress={()=>onSelect(item)} style={s.thread}>
           <View style={{flex:1}}><Text selectable={false} style={s.name} numberOfLines={1}>{nameOf(item)}</Text><Text selectable={false} style={s.message} numberOfLines={1}>{item.body||(item.photoId?ui('صورة مرفقة'):'')}</Text></View>
@@ -121,13 +125,15 @@ export default function DirectMessages({uid,peer,request,blocked,onSelect}){
           <Text style={s.time}>{timeOf(item.created)}</Text>
         </TouchableOpacity>}/>
     {peer&&canSend&&<View>
+      <StickerDraft id={stickerId} disabled={sending||choosing} onRemove={()=>{setStickerId(null);outgoing.current=null}}/>
       <ChatPhotoDraft photo={photo} disabled={sending||choosing} onRemove={()=>{setPhoto(null);outgoing.current=null;}}/>
       <View style={s.composer}>
+      <ChatStickerPicker disabled={sending||choosing} onEmoji={emoji=>{setText(t=>appendEmoji(t,emoji,1000));outgoing.current=null}} onSticker={id=>{setStickerId(id);outgoing.current=null}}/>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('إرفاق صورة')} onPress={pickPhoto} disabled={sending||choosing} style={[s.action,(sending||choosing)&&{opacity:.5}]}><Text selectable={false} style={s.actionText}>{choosing?'…':'▧'}</Text></TouchableOpacity>
       <TextInput accessibilityLabel={ui('اكتب رسالة')} placeholder={ui('اكتب رسالة')} placeholderTextColor={theme.secondary}
         multiline maxLength={1000} style={s.input} value={text} editable={!sending&&!choosing}
         onChangeText={value=>{setText(value);outgoing.current=null;}}/>
-      <Action label={ui('إرسال')} onPress={send} disabled={sending||choosing||!chatDraftValid(text,photo,1000)}/>
+      <Action label={ui('إرسال')} onPress={send} disabled={sending||choosing||!chatDraftValid(text,photo,1000,stickerId)}/>
       </View></View>}
   </View>;
 }

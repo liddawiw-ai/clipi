@@ -54,7 +54,7 @@ test('live header physical order close, participant count, video LIVE and identi
 });
 test('actual Royal room screen keeps chat photos, comments, mic and camera guards, PK, guest, music, gift, moderation, legal links, and custom themes',()=>{
   const app=code('App.js'),chat=code('RoomLiveChat.js'),controls=code('RoomControls.js');
-  for(const feature of ['room-chat-photo','pickRoomChatPhoto','chatDraftValid(message,chatPhoto,500)','room-gift-open','pk-dock-button','PkChallenges','PkVideoStage','PkScore','openGuestControls(activeVideoGuest)','room-music-library','openRoomMusic','roomTheme&&!officialHelp','roomSettings','onMinimize','مشاركة الغرفة','شروط الخدمة','سياسة الخصوصية','GiftFX','RoomEntrance','chatMounted','mediaControls.cameraBusy||cameraLocked'])assert.ok(app.includes(feature),feature);
+  for(const feature of ['room-chat-photo','pickRoomChatPhoto','chatDraftValid(message,chatPhoto,500,messageSticker)','room-gift-open','pk-dock-button','PkChallenges','PkVideoStage','PkScore','openGuestControls(activeVideoGuest)','room-music-library','openRoomMusic','roomTheme&&!officialHelp','roomSettings','onMinimize','مشاركة الغرفة','شروط الخدمة','سياسة الخصوصية','GiftFX','RoomEntrance','chatMounted','mediaControls.cameraBusy||cameraLocked'])assert.ok(app.includes(feature),feature);
   assert.match(chat,/bottom-stageBottom/);
   assert.match(chat,/ProtectedChatPhoto compact/);
   assert.match(chat,/onLongPress=\{\(\)=>onModerate\(message\)\}/);
