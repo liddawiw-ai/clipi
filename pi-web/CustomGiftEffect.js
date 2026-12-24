@@ -1,12 +1,12 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createLuminanceKeyRenderer,videoSafetyTimeoutMs} from './chroma-key-video.mjs';
 import GiftAudio from './GiftAudio';
-import {isWealthGateGift,wealthGateFrame} from './wealth-gate-presentation.mjs';
+import {framedGiftId,wealthGateFrame} from './wealth-gate-presentation.mjs';
 import './wealth-gate.css';
 
 export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=false}){
   const {path,mime,audio,size,seconds}=gift[7];
-  const movie=mime==='video/mp4',wealthGate=isWealthGateGift(gift,inRoomGift);
+  const movie=mime==='video/mp4',framedGift=framedGiftId(gift,inRoomGift);
   const done=useRef(onDone),ended=useRef(false),videoRef=useRef(null),canvasRef=useRef(null),rendererRef=useRef(null);
   const [startedAt,setStartedAt]=useState(()=>movie?null:performance.now());
   const [embeddedFallback,setEmbeddedFallback]=useState(false);
@@ -31,7 +31,7 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
     }
     const video=videoRef.current,canvas=canvasRef.current;
     // A drawing failure must never stop the media element or its audio.
-    const renderer=createLuminanceKeyRenderer(canvas,{onError:()=>{if(wealthGate)setShowNativePicture(true)}});
+    const renderer=createLuminanceKeyRenderer(canvas,{onError:()=>{if(framedGift)setShowNativePicture(true)}});
     rendererRef.current=renderer;
     const fallbackDuration=seconds?seconds*1000:25000;
     safety.current=setTimeout(finish,videoSafetyTimeoutMs(fallbackDuration));
@@ -55,10 +55,10 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
       renderer?.stop();
       if(rendererRef.current===renderer)rendererRef.current=null;
     };
-  },[movie,seconds,source,wealthGate]);
+  },[movie,seconds,source,framedGift]);
   useEffect(()=>{
     const frame=frameRef.current,overlay=frame?.parentElement,room=overlay?.parentElement;
-    if(!wealthGate||!room||!frame)return;
+    if(!framedGift||!room||!frame)return;
     const footer=room.querySelector('[data-testid="room-bottom-controls"]'),header=room.querySelector('[data-testid="room-header"]');
     const position=()=>{
       const bounds=room.getBoundingClientRect();
@@ -68,7 +68,7 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
     const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(position):null;
     observer?.observe(room);if(footer)observer?.observe(footer);if(header)observer?.observe(header);position();
     return ()=>observer?.disconnect();
-  },[wealthGate]);
+  },[framedGift]);
   async function playVideo(event){
     const video=event.currentTarget;
     if(ended.current||!video.paused)return;
@@ -97,7 +97,7 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
     {!muted&&startedAt!==null&&(sound?<GiftAudio source={sound} startedAt={startedAt} volume={1}/>:
       audio&&<audio src={endpoint+audio} onCanPlay={playSeparateAudio}/>)}
   </>;
-  if(wealthGate)return <div aria-hidden="true" className="wealth-gate-effect" data-testid="wealth-gate-effect"><div ref={frameRef} className="wealth-gate-frame" data-testid="wealth-gate-frame">{content}</div></div>;
+  if(framedGift)return <div aria-hidden="true" className="wealth-gate-effect" data-testid={framedGift+'-effect'}><div ref={frameRef} className="wealth-gate-frame" data-testid={framedGift+'-frame'}>{content}</div></div>;
   return <div aria-hidden="true" style={{position:'absolute',inset:size==='mic'?'28% 38% 50%':size==='medium'?'24% 18%':size==='large'?'10% 8%':size==='full'||gift[4]==='فاخر'?0:'29% 19%',zIndex:95,pointerEvents:'none',
     display:'grid',placeItems:'center'}}>
     {content}

@@ -5,7 +5,8 @@ import worker from './worker.mjs';
 import {roomStore,roomControls} from './room-controls.mjs';
 import {customGiftTile,serveCustomGift} from './custom-gifts.mjs';
 import {wealthGateId,wealthGateOriginalPath,wealthGateVersionedPath,wealthGateAssetPath,isOriginalWealthGate} from '../wealth-gate-media.mjs';
-import {isWealthGateGift,wealthGateFrame} from '../pi-web/wealth-gate-presentation.mjs';
+import {isWealthGateGift,wealthGateFrame,framedGiftId} from '../pi-web/wealth-gate-presentation.mjs';
+import {faresId,faresOriginalPath,faresVersionedPath,faresAssetPath,isOriginalFares} from '../fares-media.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
@@ -133,4 +134,38 @@ test('Wealth Gate native normalized asset keeps the verified gift id, permission
   assert.equal(await (await serve(wealthGateVersionedPath,{},'GET',missing)).text(),'original');
   current=null;assert.equal((await serve(wealthGateVersionedPath)).status,404);
   assert.equal(assetHits,3);assert.equal(originalHits,4);
+});
+
+test('Fares receives only its verified current revision 1 normalized native movie and framed room effect',async()=>{
+  const file=readFileSync(new URL('../pi-web/assets'+faresAssetPath,import.meta.url));
+  assert.equal(file.length,4142136);
+  const row={id:faresId,name:'دخول الفارس',mime:'video/mp4',revision:1,media_id:null,price:60,category:'هدايا صغيرة'};
+  const tile=customGiftTile(row);
+  assert.equal(tile[2],60);assert.equal(tile[3],faresId);assert.equal(tile[7].path,faresVersionedPath);
+  assert.ok(isOriginalFares(row));assert.equal(framedGiftId(tile,true),'fares');assert.equal(framedGiftId(tile,false),null);
+  assert.equal(framedGiftId([null,'دخول الفارس',60,'other'],true),null);
+  assert.equal(framedGiftId(customGiftTile({...row,id:wealthGateId,name:'بوابة الثراء'}),true),'wealth-gate');
+  let current=row,assetHits=0,originalHits=0;
+  const q=(sql,id)=>({first:async()=>id===faresId?current:null});
+  const media={idFromName:id=>id,get:()=>({fetch:async()=>{originalHits++;return new Response('current original',{headers:{'Content-Type':'video/mp4'}})}})};
+  const assets={fetch:async request=>{assetHits++;assert.equal(new URL(request.url).pathname,faresAssetPath);
+    return new Response(request.method==='HEAD'?null:file,{headers:{'Content-Type':'video/mp4','Content-Length':String(file.length),'ETag':'"fares-v1"'}})}};
+  const json=(body,status)=>Response.json(body,{status});
+  const serve=(path,headers={},method='GET',assetBinding=assets)=>serveCustomGift(q,media,new Request('https://clipi.test'+path,{headers,method}),faresId,json,assetBinding);
+  const full=await serve(faresVersionedPath);assert.equal(full.status,200);
+  assert.equal(full.headers.get('cache-control'),'no-cache');
+  assert.deepEqual(Buffer.from(await full.arrayBuffer()),file);
+  const part=await serve(faresVersionedPath,{Range:'bytes=0-127'});
+  assert.equal(part.status,206);assert.equal(part.headers.get('content-range'),'bytes 0-127/'+file.length);
+  assert.deepEqual(Buffer.from(await part.arrayBuffer()),file.subarray(0,128));
+  const head=await serve(faresVersionedPath,{},'HEAD');assert.equal(head.status,200);assert.equal(Number(head.headers.get('content-length')),file.length);
+  assert.equal(await (await serve(faresOriginalPath)).text(),'current original');
+  assert.equal(await (await serve(faresOriginalPath+'?v=wealth-gate-audio-v1')).text(),'current original');
+  current={...row,revision:0};assert.equal(await (await serve(faresVersionedPath)).text(),'current original');
+  current={...row,revision:2};assert.equal(await (await serve(faresVersionedPath)).text(),'current original');
+  current={...row,media_id:'new-media'};assert.equal(await (await serve(faresVersionedPath)).text(),'current original');
+  current=row;const missing={fetch:async()=>new Response(null,{status:404})};
+  assert.equal(await (await serve(faresVersionedPath,{},'GET',missing)).text(),'current original');
+  current=null;assert.equal((await serve(faresVersionedPath)).status,404);
+  assert.equal(assetHits,3);assert.equal(originalHits,6);
 });

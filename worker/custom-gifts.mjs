@@ -5,6 +5,7 @@ import {roomLuckGifts,roomVideoGifts,roomVideoGiftCost} from '../room-video-gift
 import {appOwnerSql,isAppOwner} from './app-owners.mjs';
 import {readBoundedBytes,RequestBodyTooLarge} from './http-safety.mjs';
 import {wealthGateId,wealthGateVersion,wealthGateVersionedPath,wealthGateAssetPath,isOriginalWealthGate} from '../wealth-gate-media.mjs';
+import {faresId,faresVersion,faresVersionedPath,faresAssetPath,isOriginalFares} from '../fares-media.mjs';
 import {serveEntranceFilm} from './entrance-film.mjs';
 
 export const customGiftSchema=`CREATE TABLE IF NOT EXISTS custom_gift(
@@ -70,6 +71,7 @@ export function customGiftTile({id,key,name,category,price,mime,path='/custom-gi
   if(key)return ['🎁',key,price,id,giftCategories[category],null,image,
     {path:video||image,mime:video?'video/mp4':'image/png',audio,size,seconds,nameAr:name,nameEn}];
   if(id===wealthGateId&&mime==='video/mp4')path=wealthGateVersionedPath;
+  if(id===faresId&&mime==='video/mp4')path=faresVersionedPath;
   return [id===dreamShipGift.id?'🚢':'🎁',name,price,id,category,null,mime.startsWith('image/')?path:null,{path,mime}];
 }
 
@@ -156,15 +158,18 @@ export async function publishCustomGift(q,media,request,uid,owner,json){
 }
 
 export async function serveCustomGift(q,media,request,id,json,assets){
-  const wantsRemux=id===wealthGateId&&new URL(request.url).searchParams.get('v')===wealthGateVersion;
+  const version=new URL(request.url).searchParams.get('v');
+  const remux=id===wealthGateId&&version===wealthGateVersion?{asset:wealthGateAssetPath,eligible:isOriginalWealthGate}:
+    id===faresId&&version===faresVersion?{asset:faresAssetPath,eligible:isOriginalFares}:null;
+  const wantsRemux=!!remux;
   const row=await q(wantsRemux?'SELECT * FROM custom_gift WHERE id=?':'SELECT 1 FROM custom_gift WHERE id=?',id).first();
   if(!media||!row)return json({error:'الهدية غير متاحة'},404);
   // Versioned clients receive original H.264 plus safely normalized native
   // AAC, preserving range/HEAD support. A later owner upload or a missing
   // static asset always falls through to the actual current media store.
-  if(wantsRemux&&assets&&isOriginalWealthGate(row)){
+  if(remux&&assets&&remux.eligible(row)){
     try{
-      const response=await serveEntranceFilm(new Request(new URL(wealthGateAssetPath,request.url),{method:request.method,headers:request.headers}),assets);
+      const response=await serveEntranceFilm(new Request(new URL(remux.asset,request.url),{method:request.method,headers:request.headers}),assets);
       if([200,206,304,416].includes(response.status)){
         const headers=new Headers(response.headers);
         headers.set('Cache-Control','no-cache');

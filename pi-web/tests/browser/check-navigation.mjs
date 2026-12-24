@@ -747,11 +747,23 @@ export async function checkButtonSelection(browser){
 /** Actual room entry with a confirmed fixture gift event, original owner film
  * with only its soundtrack normalized, and native video range playback. */
 export async function checkWealthGateRoom(browser,{requireNativePlayback=true}={}){
+  return checkFramedGiftRoom(browser,{
+    id:'38a1d77d-86f6-4b42-a15d-7ce701714ae8',name:'بوابة الثراء',version:'wealth-gate-audio-v1',
+    testId:'wealth-gate',width:720,height:1280,duration:16.1,requireNativePlayback,
+  });
+}
+
+export async function checkFaresRoom(browser,{requireNativePlayback=true}={}){
+  return checkFramedGiftRoom(browser,{
+    id:'be136169-c7fb-4fcd-9790-19ebddaef384',name:'دخول الفارس',version:'fares-audio-v1',
+    testId:'fares',width:512,height:910,duration:19.76,requireNativePlayback,
+  });
+}
+async function checkFramedGiftRoom(browser,{id,name,version,testId,width,height,duration,requireNativePlayback=true}){
   const bundle=await buildAppFixture(true);
-  const id='38a1d77d-86f6-4b42-a15d-7ce701714ae8';
   const path='/custom-gift-media/'+id;
-  const mediaPath=path+'?v=wealth-gate-audio-v1';
-  const file=readFileSync(new URL('../../assets/gift-scenes/wealth-gate-audio-v1.mp4',import.meta.url));
+  const mediaPath=path+'?v='+version;
+  const file=readFileSync(new URL('../../assets/gift-scenes/'+version+'.mp4',import.meta.url));
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 PiBrowser'});
   const roomId='cover-audio',host='test-audio',guest='pi:room-guest',viewer='pi:layout-fixture';
   const state={people:[{uid:host,name:'Host audio',seat:0},{uid:guest,name:'Room Guest',seat:1},{uid:viewer,name:'Viewer',seat:-1}],
@@ -766,7 +778,7 @@ export async function checkWealthGateRoom(browser,{requireNativePlayback=true}={
       if(pathname==='/room')return route.fulfill({contentType:'text/html',body:readFileSync(new URL('../../index.html',import.meta.url))});
       if(bundle.has(pathname))return route.fulfill({contentType:pathname.endsWith('.js')?'application/javascript':'text/css',body:Buffer.from(bundle.get(pathname))});
       if(pathname===path){
-        filmRequests++;assert.equal(search,'?v=wealth-gate-audio-v1');
+        filmRequests++;assert.equal(search,'?v='+version);
         const headers={'Content-Type':'video/mp4','Accept-Ranges':'bytes','Content-Length':String(file.length)};
         const range=/^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range||'');
         if(range){
@@ -791,8 +803,8 @@ export async function checkWealthGateRoom(browser,{requireNativePlayback=true}={
     await page.getByRole('button',{name:'Minimize room',exact:true}).waitFor();
     await page.getByRole('button',{name:'Close',exact:true}).click();
     state.giftEvents=[{id:9,nonce:'fixture-wealth',sender:guest,senderName:'Room Guest',recipient:host,recipientName:'Host audio',
-      gift:'بوابة الثراء',total:50,quantity:1,customGift:['🎁','بوابة الثراء',50,id,'هدايا صغيرة',null,null,{path:mediaPath,mime:'video/mp4'}]}];
-    const frame=page.getByTestId('wealth-gate-frame'),bottom=page.getByTestId('room-bottom-controls');
+      gift:name,total:50,quantity:1,customGift:['🎁',name,50,id,'هدايا صغيرة',null,null,{path:mediaPath,mime:'video/mp4'}]}];
+    const frame=page.getByTestId(testId+'-frame'),bottom=page.getByTestId('room-bottom-controls');
     await frame.waitFor({state:'attached'});
     const room=page.locator('[data-royal-room="audio"]');
     const [area,box,footer]=await Promise.all([room.boundingBox(),frame.boundingBox(),bottom.boundingBox()]);
@@ -805,16 +817,16 @@ export async function checkWealthGateRoom(browser,{requireNativePlayback=true}={
     assert.equal(await frame.locator('canvas').evaluate(el=>getComputedStyle(el).objectFit),'contain');
     assert.equal(await frame.locator('video').getAttribute('src'),'https://clipi.local'+mediaPath);
     if(requireNativePlayback){
-      await page.waitForFunction(()=>{const v=document.querySelector('[data-testid="wealth-gate-frame"] video');return v&&v.readyState>=2&&v.currentTime>.2},{},{timeout:12000});
+      await page.waitForFunction(id=>{const v=document.querySelector('[data-testid="'+id+'-frame"] video');return v&&v.readyState>=2&&v.currentTime>.2},testId,{timeout:12000});
       const playback=await frame.locator('video').evaluate(v=>({duration:v.duration,volume:v.volume,muted:v.muted,currentTime:v.currentTime,width:v.videoWidth,height:v.videoHeight}));
-      assert.ok(playback.duration>=15.9&&playback.duration<=16.2);
-      assert.ok(playback.width===720&&playback.height===1280);
+      assert.ok(Math.abs(playback.duration-duration)<.25);
+      assert.ok(playback.width===width&&playback.height===height);
       assert.equal(playback.volume,1);
       assert.ok(filmRequests>0);
       console.log('PASS exact normalized owner film native playback',playback);
     }
-    if(process.env.CLIPI_WEALTH_QA_SCREENSHOT)await page.screenshot({path:'/tmp/wealth-gate-room-qa.png',animations:'disabled'});
+    if(process.env.CLIPI_WEALTH_QA_SCREENSHOT)await page.screenshot({path:'/tmp/'+testId+'-room-qa.png',animations:'disabled'});
     assert.equal(errors.length,0,errors.join('\n'));
-    console.log('PASS Wealth Gate framed in actual Pi room; three-dot overflow and minimize preserved; room toolbar unobstructed');
+    console.log('PASS '+name+' framed in actual Pi room; three-dot overflow and minimize preserved; room toolbar unobstructed');
   }finally{await page.close();}
 }
