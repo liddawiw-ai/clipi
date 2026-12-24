@@ -7,6 +7,8 @@ import {supportCase} from './support-case.mjs';
 import {piGifts} from './pi-gifts.mjs';
 import {nativeGameBalance,readWallet} from './diamond-wallet.mjs';
 import {dailyLoginReward,interactiveBalance} from './moral-support.mjs';
+import {piOwnerAction} from './pi-owner-actions.mjs';
+import {phoneTrialGrant,phoneTrialBalance} from './phone-trial-wallet.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -605,13 +607,13 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.equal(second.state,'active');
     assert.equal(second.round,2);
     assert.equal(second.expires,accepted.expires+300);
-    assert.deepEqual({...second.previousRound},{round:1,first:0,second:10});
+    assert.deepEqual({...second.previousRound},{round:1,first:0,second:0});
     assert.deepEqual([second.first,second.second],[0,0]);
 
     assert.equal((await act(right,'pkEnd',{id:invite.id})).status,200);
     assert.equal((await pkSnapshot(q,left,Math.floor(Date.now()/1000))).state,'finished');
   });
-  await t.test('trial gifts score once for both PK rooms without creating earnings',async t=>{
+  await t.test('trial gifts retain effects and debits but never score or create earnings',async t=>{
     const q=await roomStore(db);
     sql.exec('SAVEPOINT trial_pk');
     t.after(()=>sql.exec('ROLLBACK TO trial_pk; RELEASE trial_pk'));
@@ -657,14 +659,14 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       const received=await act(recipient,'poll');
       assert.equal(received.giftEvents.filter(event=>event.nonce===gift.nonce).length,1);
     }
-    await expectScores(70000,140000);
+    await expectScores(0,0);
     assert.equal((await act(left,'poll')).supportBalance,630000);
     assert.equal((await act(right,'poll')).supportBalance,630000);
     assert.equal((await act(viewer,'poll')).supportBalance,560000);
     for(const host of [left,right])assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,0);
     const paid=giftTo(right);
     await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)',
-      'owner-recharge:pk-dual-paid',viewer,175000,'pk-dual-paid').run();
+      'store:pk-dual-paid',viewer,175000,'pk-dual-paid').run();
     assert.equal((await act(right,'paidGift',giftTo(right))).status,403);
     const paidReceipt=await act(viewer,'paidGift',paid);
     assert.equal(paidReceipt.status,200);
@@ -676,7 +678,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.equal(balances.giftEvents.some(event=>event.nonce===paid.nonce),false);
     assert.equal((await act(viewer,'poll')).paidGiftEvents,undefined);
     assert.equal((await readPhoneGiftEarnings(q,right,false)).hostUnits,4900000);
-    await expectScores(70000,210000);
+    await expectScores(0,70000);
     assert.equal((await act(right,'pkEnd',{id:challenge.id})).status,200);
     assert.equal((await act(right,'phoneTrialGift',giftTo(right))).status,409);
     const rematch=(await act(left,'pkInvite',{targetRoom:'trial-pk-right'})).challenge;
@@ -762,16 +764,16 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     gift.run('alice','session-peer',next,'bob','rose',75);
     sql.prepare('INSERT INTO moral_support_activity(uid,nonce,room,recipient,gift,delta) VALUES(?,?,?,?,?,?)').run('alice','session-moral',next,'bob','rose',-25);
     sql.prepare('INSERT INTO moral_support_activity(uid,nonce,delta) VALUES(?,?,?)').run('alice','session-grant',9000);
-    assert.equal(await session(next),150);
-    assert.equal(await session(next,'bob'),150);
+    assert.equal(await session(next),125);
+    assert.equal(await session(next,'bob'),125);
     sql.prepare("INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits,wallet_scope) VALUES(?,?,?,?,?,?,0,'phone')").run('phone','session-phone',next,owner,'rose',90);
     sql.prepare('INSERT INTO phone_trial_gift(sender,nonce,room,recipient,gift,cost) VALUES(?,?,?,?,?,?)').run('phone','session-trial',next,'bob','rose',30);
-    assert.equal(await session(next),150);
-    assert.equal(await session(next,owner,true),120);
+    assert.equal(await session(next),215);
+    assert.equal(await session(next,owner,true),215);
     sql.prepare('INSERT INTO diamond_gift(sender,nonce,room,recipient,gift,cost) VALUES(?,?,?,?,?,?)').run('pi:legacy','legacy-pi',next,'bob','rose',20);
     sql.prepare('INSERT INTO support_gift(sender,nonce,room,recipient,cost) VALUES(?,?,?,?,?)').run('pi:legacy','legacy-pi',next,'bob',10);
-    assert.equal(await session(next),170); // Old duplicate receipt counted only once.
-    assert.equal(await session(next,owner,true),120);
+    assert.equal(await session(next),215); // Neither unverified historical receipt is real support.
+    assert.equal(await session(next,owner,true),215);
     sql.exec("DELETE FROM diamond_gift WHERE nonce='legacy-pi'; DELETE FROM support_gift WHERE nonce='legacy-pi'");
 
     // Roll back extra rows before existing historical room assertions.
@@ -819,10 +821,64 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     const support=sql.prepare('INSERT INTO support_gift VALUES(?,?,?,?,?)');
     support.run('legacy','e',room,owner,100);
     support.run('legacy','f',room,owner,50);
-    assert.deepEqual(await read(),{room:2950,received:1150,sent:2350});
+    assert.deepEqual(await read(),{room:2800,received:1000,sent:2350});
     await action(owner,'stepDown');
-    assert.deepEqual(await read(),{room:2950,received:1150,sent:2350});
+    assert.deepEqual(await read(),{room:2800,received:1000,sent:2350});
     assert.equal((await action(viewer,'hostCard',{session:crypto.randomUUID(),details:true})).status,403);
+  });
+  await t.test('founder-granted interaction gifts in both editions animate but only paid receipts count',async t=>{
+    const q=await roomStore(db);
+    sql.exec('SAVEPOINT real_support_fixture');
+    t.after(()=>sql.exec('ROLLBACK TO real_support_fixture; RELEASE real_support_fixture'));
+    const room='real-support-fixture',owner='real-support-host',pi='pi:real-support-viewer',phone='real-support-phone';
+    const founder='pi:real-support-founder',json=(body,status=200)=>({status,...body});
+    await q('INSERT INTO clipi_app_owner(uid) VALUES(?)',founder).run();
+    await q('INSERT INTO public_numbers(number,uid,cost) VALUES(?,?,0),(?,?,0)','84731101',pi,'84731102',phone).run();
+    const act=(uid,op,extra={},mobile=false)=>call(uid,op,{...(mobile?{trialGifts:true,dualGifts:true}:{}),...extra},'/room-control',room,owner,'audio',{network:'mainnet',mobile});
+    for(const [uid,mobile] of [[owner,true],[pi,false],[phone,true]])assert.equal((await act(uid,'join',{},mobile)).status,200);
+    const piGrant={op:'piOwnerGrantDiamonds',uid:pi,number:'84731101',diamonds:100000,token:crypto.randomUUID()};
+    const phoneGrant={op:'phoneTrialGrant',uid:phone,number:'84731102',diamonds:100000,nonce:crypto.randomUUID()};
+    assert.equal((await piOwnerAction(q,founder,piGrant,{CLIPI_OWNER_UID:'host',PI_GIFTS_DB:db},json)).status,200);
+    assert.equal((await phoneTrialGrant(q,'host','host',phoneGrant,json)).status,200);
+    const totals=async()=>Promise.all([act(pi,'hostCard',{roomTotal:true,sessionTotal:true,details:true,supporters:true}),act(phone,'hostCard',{roomTotal:true,sessionTotal:true,details:true,supporters:true},true)]);
+    const assertTotals=async expected=>{
+      for(const data of await totals()){
+        assert.equal(data.roomTotal,expected);assert.equal(data.sessionTotal,expected);assert.equal(data.totals.received,expected);
+        assert.equal(data.supporters.people.length,expected?2:0);
+      }
+    };
+    await assertTotals(0);
+    const gift=()=>({gift:'وردة الحب',cost:10,recipient:owner,nonce:crypto.randomUUID()});
+    const moralGift=gift(),trialGift=gift();
+    const moral=await act(pi,'moralGift',moralGift),trial=await act(phone,'phoneTrialGift',trialGift,true);
+    assert.equal(moral.receipt.moral,true);assert.equal(trial.receipt.trial,true);
+    assert.deepEqual(await act(pi,'moralGift',moralGift),moral);
+    assert.deepEqual(await act(phone,'phoneTrialGift',trialGift,true),trial);
+    assert.equal((await act(pi,'poll')).moralGiftEvents.filter(g=>g.nonce===moralGift.nonce).length,1);
+    assert.equal((await act(phone,'poll',{},true)).giftEvents.filter(g=>g.nonce===trialGift.nonce).length,1);
+    assert.equal(await interactiveBalance(q,pi),99990);
+    assert.equal((await q('SELECT '+phoneTrialBalance+' AS diamonds',phone,phone,phone).first()).diamonds,99990);
+    await assertTotals(0);
+    assert.equal((await readWallet(q,owner,'host',false)).receivedDiamonds,0);
+    assert.equal((await readWallet(q,owner,'host',true)).receivedDiamonds,0);
+    assert.equal((await readPhoneGiftEarnings(q,owner,false)).hostUnits,0);
+    assert.equal((await act(pi,'paidGift',gift())).status,409);
+    assert.equal((await act(phone,'paidGift',gift(),true)).status,409);
+    // Fixture credits stand in for verified Pi checkout and Play purchase, not real transactions.
+    for(const [uid,credit,mobile] of [[pi,'fixture-pi-checkout',false],[phone,'store:fixture-phone-checkout',true]]){
+      await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)',credit,uid,100,credit).run();
+      const request=gift(),paid=await act(uid,'paidGift',request,mobile);
+      assert.equal(paid.receipt.diamonds,10);
+      assert.deepEqual(await act(uid,'paidGift',request,mobile),paid);
+      assert.equal((await readWallet(q,uid,'host',mobile)).diamonds,90);
+      assert.equal((await readWallet(q,uid,'host',!mobile)).diamonds,0);
+    }
+    await assertTotals(20);
+    assert.equal(await interactiveBalance(q,pi),99990);
+    assert.equal((await q('SELECT '+phoneTrialBalance+' AS diamonds',phone,phone,phone).first()).diamonds,99990);
+    assert.equal((await readWallet(q,owner,'host',false)).receivedDiamonds,10);
+    assert.equal((await readWallet(q,owner,'host',true)).receivedDiamonds,10);
+    assert.equal((await readPhoneGiftEarnings(q,owner,false)).hostUnits,700);
   });
   await t.test('room chat settings, word filtering and pinned deletion persist across sessions',async()=>{
     const room='audit-room',owner='audit-host',viewer='audit-viewer';

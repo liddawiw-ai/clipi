@@ -59,6 +59,7 @@ export async function pkSnapshot(q,room,now,hostUid=null){
  if(p.state==='pending')return {id:p.id,state:'pending',count:p.count};
  const series=Boolean(p.series);
  const round=series?roundFor(p,Math.min(now,p.expires)):null;
+ // Real PK support shares the same paid receipts. Trial gifts are visual only.
  const score=(start,end)=>q(`SELECT
    COALESCE(SUM(CASE WHEN room=? AND recipient=? THEN cost ELSE 0 END),0) AS first,
    COALESCE(SUM(CASE WHEN room=? AND recipient=? THEN cost ELSE 0 END),0) AS second
@@ -66,13 +67,8 @@ export async function pkSnapshot(q,room,now,hostUid=null){
      SELECT g.room,g.host AS recipient,g.cost
      FROM paid_room_gift g JOIN pk_gift_clock t ON t.sender=g.sender AND t.nonce=g.nonce
      WHERE t.stamp>=? AND t.stamp<? AND (g.room=? OR g.room=?)
-     UNION ALL
-     SELECT g.room,g.recipient,g.cost
-     FROM pk_trial_gift t JOIN phone_trial_gift g ON g.sender=t.sender AND g.nonce=t.nonce
-     LEFT JOIN pk_trial_gift_clock tc ON tc.sender=t.sender AND tc.nonce=t.nonce
-     WHERE t.challenge=? AND (?=0 OR (tc.stamp>=? AND tc.stamp<?))
    )`,
-   p.fromRoom,p.fromUid,p.toRoom,p.toUid,start,end,p.fromRoom,p.toRoom,p.id,Number(series),start,end).first();
+   p.fromRoom,p.fromUid,p.toRoom,p.toUid,start,end,p.fromRoom,p.toRoom).first();
  const [current,previous,names]=await Promise.all([
   score(round?.start??p.started,Math.min(round?.end??p.expires,p.expires)),
   round?.round>1?score(round.start-roundLength,round.start):null,

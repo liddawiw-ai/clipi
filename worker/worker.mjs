@@ -544,8 +544,8 @@ export default {
         if(typeof owner!=='string'||!owner||owner.length>128)return json({error:'الحساب غير صالح'},400);
         const q=qAccount;
         return json(await q(`SELECT
-          (SELECT COALESCE(SUM(cost),0) FROM room_level_gifts WHERE recipient=?) AS received,
-          (SELECT COALESCE(SUM(cost),0) FROM room_level_gifts WHERE sender=?) AS sent`,owner,owner).first());
+          (SELECT COALESCE(SUM(cost),0) FROM room_real_support WHERE recipient=?) AS received,
+          (SELECT COALESCE(SUM(cost),0) FROM room_real_support WHERE sender=?) AS sent`,owner,owner).first());
       }
       if(input?.op==='myRoomContinuations'){
         const q=qAccount;

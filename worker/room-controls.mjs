@@ -172,6 +172,11 @@ const tables = [
     SELECT s.sender,s.room,s.recipient,s.cost FROM support_gift s
       WHERE NOT EXISTS (SELECT 1 FROM paid_room_gift p WHERE p.sender=s.sender AND p.nonce=s.nonce)
         AND NOT EXISTS (SELECT 1 FROM diamond_gift d WHERE d.sender=s.sender AND d.nonce=s.nonce)`,
+  // The legacy level view contains historical noncash rows. Keep it intact
+  // for audit/recovery, but use only successful real-wallet debits for scores.
+  `CREATE VIEW IF NOT EXISTS room_real_support AS
+    SELECT sender,room,host AS recipient,cost FROM paid_room_gift
+    WHERE host<>'' AND room NOT LIKE 'short/%' AND room NOT LIKE 'dm/%' AND cost>0`,
   'CREATE INDEX IF NOT EXISTS room_chat_recent ON room_chat(room,id)',
   ...supervisorSchema,
   ...registrationSchema,
@@ -463,26 +468,14 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       const total=await roomDiamonds(q,await rootFor(q,room));
       if(input.roomTotal===true)result.roomTotal=total;
       if(input.details===true)result.totals={room:total,...await q(`SELECT
-        (SELECT COALESCE(SUM(cost),0) FROM room_level_gifts WHERE recipient=?) AS received,
-        (SELECT COALESCE(SUM(cost),0) FROM room_level_gifts WHERE sender=?) AS sent`,ownerUid,ownerUid).first()};
+        (SELECT COALESCE(SUM(cost),0) FROM room_real_support WHERE recipient=?) AS received,
+        (SELECT COALESCE(SUM(cost),0) FROM room_real_support WHERE sender=?) AS sent`,ownerUid,ownerUid).first()};
     }
-    // Count successful immutable receipt debits for this broadcast, not the
-    // continuing room's historical score or anybody's wallet balance.
+    // Paid support from either edition is shared in the same broadcast.
+    // Owner-granted Pi moral / phone trial gifts still animate and debit their
+    // own balance, but never contribute to this real support metric.
     if(input.sessionTotal===true){
-      const extra=mobile
-        ? 'SELECT cost FROM phone_trial_gift WHERE room=?'
-        : 'SELECT -delta AS cost FROM moral_support_activity WHERE room=? AND delta<0';
-      const row=await q(`SELECT COALESCE(SUM(cost),0) AS total FROM (
-        SELECT g.cost FROM paid_room_gift g WHERE g.room=? AND g.host<>'' AND (${giftWalletScope})=?
-        UNION ALL ${extra}
-        UNION ALL SELECT d.cost FROM diamond_gift d WHERE d.room=? AND
-          (d.sender GLOB 'pi:*')=? AND NOT EXISTS
-          (SELECT 1 FROM paid_room_gift p WHERE p.sender=d.sender AND p.nonce=d.nonce)
-        UNION ALL SELECT s.cost FROM support_gift s WHERE s.room=? AND
-          (s.sender GLOB 'pi:*')=? AND NOT EXISTS
-          (SELECT 1 FROM paid_room_gift p WHERE p.sender=s.sender AND p.nonce=s.nonce) AND NOT EXISTS
-          (SELECT 1 FROM diamond_gift d WHERE d.sender=s.sender AND d.nonce=s.nonce)
-      )`,room,walletScope(mobile),room,room,Number(!mobile),room,Number(!mobile)).first();
+      const row=await q('SELECT COALESCE(SUM(cost),0) AS total FROM room_real_support WHERE room=?',room).first();
       result.sessionTotal=row.total;
     }
     if(input.supporters===true){

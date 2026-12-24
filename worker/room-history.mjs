@@ -31,12 +31,12 @@ export async function reserveBroadcast(q,room,owner){
 const sessions='SELECT ?1 UNION ALL SELECT session FROM room_continuation WHERE root=?1';
 
 export async function roomDiamonds(q,root){
-  return (await q('SELECT COALESCE(SUM(cost),0) AS total FROM room_level_gifts WHERE room IN ('+sessions+')',root).first()).total;
+  return (await q('SELECT COALESCE(SUM(cost),0) AS total FROM room_real_support WHERE room IN ('+sessions+')',root).first()).total;
 }
 
 export async function roomSupporters(q,root,after=''){
   const {results}=await q(`WITH donors AS (
-    SELECT sender,MAX(room) AS sample FROM room_level_gifts WHERE room IN (${sessions}) AND sender>?2
+    SELECT sender,MAX(room) AS sample FROM room_real_support WHERE room IN (${sessions}) AND sender>?2
     GROUP BY sender ORDER BY sender LIMIT 41)
     SELECT d.sender AS uid,COALESCE(
       (SELECT name FROM room_donor_name WHERE uid=d.sender AND room IN (${sessions}) ORDER BY rowid DESC LIMIT 1),
