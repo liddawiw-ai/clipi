@@ -152,7 +152,7 @@ export function whenRaceCarsReady(callback){
   void spritesReady.then(callback);
 }
 function paintSprite(ctx,paint,ghost,brake,boost){
-  const image=spriteImages[spriteColors.indexOf(paint.color)];
+  const spriteId=spriteColors.indexOf(paint.color),image=spriteImages[spriteId];
   if(!image?.complete||!image.naturalWidth)return false;
   const h=100*image.naturalHeight/image.naturalWidth;
   ctx.drawImage(image,-50,-h+5,100,h);
@@ -161,16 +161,16 @@ function paintSprite(ctx,paint,ghost,brake,boost){
   }
   if(brake){
     for(const side of [-1,1]){
-      const x=side*26,y=-h*.21,glow=ctx.createRadialGradient(x,y,1,x,y,11);
-      glow.addColorStop(0,'#fff6dbe8');glow.addColorStop(.4,'#ff3b3bb0');glow.addColorStop(1,'#ff343400');
+      const x=side*(spriteId%3===1?29:28),y=5-h*.35,glow=ctx.createRadialGradient(x,y,1,x,y,11);
+      glow.addColorStop(0,'#fff2cce8');glow.addColorStop(.36,'#ff3b3baf');glow.addColorStop(1,'#ff343400');
       ctx.fillStyle=glow;ctx.fillRect(x-12,y-12,24,24);
     }
   }
   if(boost)for(const side of [-1,1]){
-    const x=side*27;
-    poly(ctx,'#2eaffb75',[x-7,2],[x+7,2],[x,25]);
-    poly(ctx,'#7decff',[x-3,2],[x+3,2],[x,17]);
-    poly(ctx,'#fff2b3',[x-1.8,2],[x+1.8,2],[x,11]);
+    const x=side*30,y=5-h*.12;
+    poly(ctx,'#2eaffb75',[x-6,y],[x+6,y],[x,y+24]);
+    poly(ctx,'#7decff',[x-3,y],[x+3,y],[x,y+16]);
+    poly(ctx,'#fff2b3',[x-1.8,y],[x+1.8,y],[x,y+10]);
   }
   return true;
 }

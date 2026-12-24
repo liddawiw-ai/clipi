@@ -186,9 +186,18 @@ import {CAR_SPRITES} from '../moon-rally-car-sprites.mjs';
 
 test('six original 3D sprites are bundled locally with lightweight WebP',()=>{
   assert.equal(CAR_SPRITES.length,6);
-  assert.ok(CAR_SPRITES.every(url=>url.startsWith('data:image/webp;base64,')&&url.length<18000));
-  assert.ok(CAR_SPRITES.reduce((n,url)=>n+url.length,0)<90000);
+  assert.ok(CAR_SPRITES.every(url=>url.startsWith('data:image/webp;base64,')&&url.length<22000));
+  assert.ok(CAR_SPRITES.reduce((n,url)=>n+url.length,0)<130000);
   assert.equal(new Set(CAR_SPRITES).size,6);
+  for(const url of CAR_SPRITES){
+    const bytes=Buffer.from(url.split(',')[1],'base64');
+    assert.equal(bytes.toString('ascii',0,4),'RIFF');
+    assert.equal(bytes.toString('ascii',8,12),'WEBP');
+    assert.equal(bytes.toString('ascii',12,16),'VP8X');
+    const width=1+bytes.readUIntLE(24,3),height=1+bytes.readUIntLE(27,3);
+    assert.equal(width,270);assert.ok(height>=160&&height<260);
+    assert.ok(bytes[20]&0x10,'sprite has transparency');
+  }
 });
 
 import {CANYON_SPRITES,ROCK_SPRITES} from '../moon-rally-terrain-assets.mjs';

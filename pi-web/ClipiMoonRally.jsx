@@ -66,7 +66,7 @@ function CarPreview({car}){
       const shade=ctx.createRadialGradient(120,102,10,120,102,112);
       shade.addColorStop(0,car.color+'70');shade.addColorStop(1,'#15152300');
       ctx.fillStyle=shade;ctx.fillRect(0,0,240,170);
-      drawRaceCar(ctx,120,158,148,0,false,0,false,false,car);
+      drawRaceCar(ctx,120,158,176,0,false,0,false,false,car);
     };
     draw();whenRaceCarsReady(draw);
     return ()=>{active=false;};
