@@ -3,6 +3,11 @@ import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import worker from './worker.mjs';
 import {roomStore,roomControls} from './room-controls.mjs';
+import {customGiftTile,serveCustomGift} from './custom-gifts.mjs';
+import {wealthGateId,wealthGateOriginalPath,wealthGateVersionedPath,wealthGateAssetPath,isOriginalWealthGate} from '../wealth-gate-media.mjs';
+import {isWealthGateGift,wealthGateFrame} from '../pi-web/wealth-gate-presentation.mjs';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 
 test('custom gift publication is owner-only and gift sends use the price for the sending platform',async t=>{
   const sqlite=new DatabaseSync(':memory:');
@@ -93,4 +98,39 @@ test('custom gift publication is owner-only and gift sends use the price for the
     assert.equal(customGift[2],cost);
     assert.equal(customGift[7].path,display[7].path);
   }
+});
+
+test('Wealth Gate native normalized asset keeps the verified gift id, permissions, ranges and original fallback',async()=>{
+  const file=readFileSync(new URL('../pi-web/assets'+wealthGateAssetPath,import.meta.url));
+  assert.equal(file.length,8686951);
+  const row={id:wealthGateId,name:'بوابة الثراء',mime:'video/mp4',revision:0,media_id:null,price:50,category:'هدايا صغيرة'};
+  const tile=customGiftTile(row);
+  assert.equal(tile[3],wealthGateId);
+  assert.equal(tile[7].path,wealthGateVersionedPath);
+  assert.ok(isOriginalWealthGate(row));assert.ok(isWealthGateGift(tile,true));
+  assert.equal(isWealthGateGift(tile,false),false);
+  assert.equal(isWealthGateGift([null,'بوابة الثراء',50,'other'],true),false);
+  assert.deepEqual(wealthGateFrame(844,700),{top:70,height:560});
+  assert.deepEqual(wealthGateFrame(844,700,120),{top:125,height:560});
+  let current=row,assetHits=0,originalHits=0;
+  const q=(sql,id)=>({first:async()=>id===wealthGateId?current:null});
+  const media={idFromName:id=>id,get:()=>({fetch:async()=>{originalHits++;return new Response('original',{headers:{'Content-Type':'video/mp4'}})}})};
+  const assets={fetch:async request=>{assetHits++;assert.equal(new URL(request.url).pathname,wealthGateAssetPath);
+    return new Response(request.method==='HEAD'?null:file,{headers:{'Content-Type':'video/mp4','Content-Length':String(file.length),'ETag':'"normalized-v1"'}})}};
+  const json=(body,status)=>Response.json(body,{status});
+  const serve=(path,headers={},method='GET',assetBinding=assets)=>serveCustomGift(q,media,new Request('https://clipi.test'+path,{headers,method}),wealthGateId,json,assetBinding);
+  const full=await serve(wealthGateVersionedPath);assert.equal(full.status,200);
+  assert.equal(full.headers.get('cache-control'),'no-cache');
+  assert.equal(createHash('sha256').update(Buffer.from(await full.arrayBuffer())).digest('hex'),createHash('sha256').update(file).digest('hex'));
+  const part=await serve(wealthGateVersionedPath,{Range:'bytes=0-127'});
+  assert.equal(part.status,206);assert.equal(part.headers.get('content-range'),'bytes 0-127/'+file.length);
+  assert.deepEqual(Buffer.from(await part.arrayBuffer()),file.subarray(0,128));
+  const head=await serve(wealthGateVersionedPath,{},'HEAD');assert.equal(head.status,200);assert.equal(Number(head.headers.get('content-length')),file.length);
+  assert.equal(await (await serve(wealthGateOriginalPath)).text(),'original');
+  current={...row,revision:1};assert.equal(await (await serve(wealthGateVersionedPath)).text(),'original');
+  current={...row,media_id:'new-media'};assert.equal(await (await serve(wealthGateVersionedPath)).text(),'original');
+  current=row;const missing={fetch:async()=>new Response(null,{status:404})};
+  assert.equal(await (await serve(wealthGateVersionedPath,{},'GET',missing)).text(),'original');
+  current=null;assert.equal((await serve(wealthGateVersionedPath)).status,404);
+  assert.equal(assetHits,3);assert.equal(originalHits,4);
 });

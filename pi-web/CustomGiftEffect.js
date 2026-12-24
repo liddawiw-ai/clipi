@@ -1,14 +1,18 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createLuminanceKeyRenderer,videoSafetyTimeoutMs} from './chroma-key-video.mjs';
 import GiftAudio from './GiftAudio';
+import {isWealthGateGift,wealthGateFrame} from './wealth-gate-presentation.mjs';
+import './wealth-gate.css';
 
-export default function CustomGiftEffect({gift,endpoint,muted,onDone}){
+export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=false}){
   const {path,mime,audio,size,seconds}=gift[7];
-  const movie=mime==='video/mp4';
+  const movie=mime==='video/mp4',wealthGate=isWealthGateGift(gift,inRoomGift);
   const done=useRef(onDone),ended=useRef(false),videoRef=useRef(null),canvasRef=useRef(null),rendererRef=useRef(null);
   const [startedAt,setStartedAt]=useState(()=>movie?null:performance.now());
   const [embeddedFallback,setEmbeddedFallback]=useState(false);
   const [separateFallback,setSeparateFallback]=useState(false);
+  const frameRef=useRef(null);
+  const [showNativePicture,setShowNativePicture]=useState(false);
   done.current=onDone;
   const source=endpoint+path;
   function finish(){
@@ -27,7 +31,7 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone}){
     }
     const video=videoRef.current,canvas=canvasRef.current;
     // A drawing failure must never stop the media element or its audio.
-    const renderer=createLuminanceKeyRenderer(canvas);
+    const renderer=createLuminanceKeyRenderer(canvas,{onError:()=>{if(wealthGate)setShowNativePicture(true)}});
     rendererRef.current=renderer;
     const fallbackDuration=seconds?seconds*1000:25000;
     safety.current=setTimeout(finish,videoSafetyTimeoutMs(fallbackDuration));
@@ -51,7 +55,20 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone}){
       renderer?.stop();
       if(rendererRef.current===renderer)rendererRef.current=null;
     };
-  },[movie,seconds,source]);
+  },[movie,seconds,source,wealthGate]);
+  useEffect(()=>{
+    const frame=frameRef.current,overlay=frame?.parentElement,room=overlay?.parentElement;
+    if(!wealthGate||!room||!frame)return;
+    const footer=room.querySelector('[data-testid="room-bottom-controls"]'),header=room.querySelector('[data-testid="room-header"]');
+    const position=()=>{
+      const bounds=room.getBoundingClientRect();
+      const size=wealthGateFrame(bounds.height,footer?footer.getBoundingClientRect().top-bounds.top:undefined,header?header.getBoundingClientRect().bottom-bounds.top:0);
+      frame.style.top=size.top+'px';frame.style.height=size.height+'px';
+    };
+    const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(position):null;
+    observer?.observe(room);if(footer)observer?.observe(footer);if(header)observer?.observe(header);position();
+    return ()=>observer?.disconnect();
+  },[wealthGate]);
   async function playVideo(event){
     const video=event.currentTarget;
     if(ended.current||!video.paused)return;
@@ -73,14 +90,16 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone}){
   }
   const sound=separateFallback?endpoint+audio:embeddedFallback?source:null;
   const art={width:'100%',height:'100%',objectFit:'contain'};
+  const content=<>{movie?<><canvas ref={canvasRef} style={{...art,display:showNativePicture?'none':'block'}}/><video ref={videoRef} crossOrigin="anonymous" src={source} muted={muted||Boolean(audio)||embeddedFallback} playsInline preload="auto" loop={false}
+      style={showNativePicture?art:{position:'absolute',width:1,height:1,opacity:0,pointerEvents:'none'}}
+      onCanPlay={playVideo}/></>:
+      <img alt="" src={endpoint+path} style={art} onError={finish}/> }
+    {!muted&&startedAt!==null&&(sound?<GiftAudio source={sound} startedAt={startedAt} volume={1}/>:
+      audio&&<audio src={endpoint+audio} onCanPlay={playSeparateAudio}/>)}
+  </>;
+  if(wealthGate)return <div aria-hidden="true" className="wealth-gate-effect" data-testid="wealth-gate-effect"><div ref={frameRef} className="wealth-gate-frame" data-testid="wealth-gate-frame">{content}</div></div>;
   return <div aria-hidden="true" style={{position:'absolute',inset:size==='mic'?'28% 38% 50%':size==='medium'?'24% 18%':size==='large'?'10% 8%':size==='full'||gift[4]==='فاخر'?0:'29% 19%',zIndex:95,pointerEvents:'none',
     display:'grid',placeItems:'center'}}>
-    {movie?<><canvas ref={canvasRef} style={art}/><video ref={videoRef} crossOrigin="anonymous" src={source} muted={muted||Boolean(audio)||embeddedFallback} playsInline preload="auto" loop={false}
-      style={{position:'absolute',width:1,height:1,opacity:0,pointerEvents:'none'}}
-      onCanPlay={playVideo}/></>:
-      <img alt="" src={endpoint+path} style={art} onError={finish}/>}
-
-    {!muted&&startedAt!==null&&(sound?<GiftAudio source={sound} startedAt={startedAt} volume={1}/>:
-      audio&&<audio src={endpoint+audio} onCanPlay={playSeparateAudio}/>) }
+    {content}
   </div>;
 }

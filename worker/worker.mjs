@@ -269,7 +269,7 @@ export default {
     }
     const giftMedia=['GET','HEAD'].includes(request.method)?customGiftPath.exec(path):null;
     if(giftMedia&&env.PI_GIFTS_NETWORK==='mainnet')
-      return serveCustomGift(await roomStore(env.PI_GIFTS_DB),env.CLIP_MEDIA,request,giftMedia[1],json);
+      return serveCustomGift(await roomStore(env.PI_GIFTS_DB),env.CLIP_MEDIA,request,giftMedia[1],json,env.CLIPI_APP);
     const marketUpload=path==='/market-files'&&request.method==='POST';
     const marketDownload=request.method==='GET'?marketFilePath.exec(path):null;
     const marketMedia=marketUpload||marketDownload;

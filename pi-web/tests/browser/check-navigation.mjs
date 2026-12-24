@@ -258,6 +258,14 @@ export async function checkRoomParticipantVisits(browser,{verifyEntrance=true}={
       assert.ok(viewers.x>close.x,'Viewer count follows exit');
       assert.equal(await page.getByTestId('room-live-badge').count(),type==='video'?1:0);
       if(type==='video')assert.ok((await page.getByTestId('room-live-badge').boundingBox()).x>viewers.x);
+      const overflow=page.getByTestId('room-overflow');
+      const dots=await overflow.boundingBox();
+      assert.ok(dots.x>viewers.x&&Math.abs(dots.y-close.y)<2,'Overflow sits in the same header row after viewers');
+      assert.equal(await page.getByTestId('room-header').getByRole('button',{name:'Minimize room',exact:true}).count(),0);
+      await overflow.click();
+      await page.getByRole('button',{name:'Minimize room',exact:true}).waitFor();
+      await page.getByRole('button',{name:'Close',exact:true}).click();
+
       await page.getByTestId('room-session-diamonds').getByText(/💎 125/).waitFor();
       if(type==='audio')assert.equal(await page.locator('[data-testid^="room-mic-"][role="button"]').filter({has:page.locator('[data-royal-mic]')}).count(),9);
 
@@ -733,5 +741,80 @@ export async function checkButtonSelection(browser){
     console.log('PASS actual Special IDs and Rally entry, repeated taps, holds/releases, native select/callout guard, challenge edits and range containment');
     assert.equal(errors.length,0,errors.join('\n'));
     console.log('PASS complete Pi entry: repeated touch and keyboard actions, nested labels/images protected, room and pinned content, moderation, photo viewer, editor, policy and identity copy preserved');
+  }finally{await page.close();}
+}
+
+/** Actual room entry with a confirmed fixture gift event, original owner film
+ * with only its soundtrack normalized, and native video range playback. */
+export async function checkWealthGateRoom(browser,{requireNativePlayback=true}={}){
+  const bundle=await buildAppFixture(true);
+  const id='38a1d77d-86f6-4b42-a15d-7ce701714ae8';
+  const path='/custom-gift-media/'+id;
+  const mediaPath=path+'?v=wealth-gate-audio-v1';
+  const file=readFileSync(new URL('../../assets/gift-scenes/wealth-gate-audio-v1.mp4',import.meta.url));
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 PiBrowser'});
+  const roomId='cover-audio',host='test-audio',guest='pi:room-guest',viewer='pi:layout-fixture';
+  const state={people:[{uid:host,name:'Host audio',seat:0},{uid:guest,name:'Room Guest',seat:1},{uid:viewer,name:'Viewer',seat:-1}],
+    giftEvents:[],chat:[{id:1,userUid:guest,userName:'Room Guest',text:'Chat remains visible outside frame'}],lockedSlots:[],micFree:true,supportBalance:0,
+    media:{token:'fixture',serverUrl:'wss://fixture.example',canPublish:false}};
+  let filmRequests=0;const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  try{
+    await page.addInitScript(()=>{localStorage.setItem('clipi.language.v2','en');window.mediaMounts=0;window.mediaUnmounts=0;});
+    await page.route('**/*',async route=>{
+      const {hostname,pathname,search}=new URL(route.request().url());
+      if(!['clipi.local','clipi-mainnet.liddawiw.workers.dev'].includes(hostname))return route.abort();
+      if(pathname==='/room')return route.fulfill({contentType:'text/html',body:readFileSync(new URL('../../index.html',import.meta.url))});
+      if(bundle.has(pathname))return route.fulfill({contentType:pathname.endsWith('.js')?'application/javascript':'text/css',body:Buffer.from(bundle.get(pathname))});
+      if(pathname===path){
+        filmRequests++;assert.equal(search,'?v=wealth-gate-audio-v1');
+        const headers={'Content-Type':'video/mp4','Accept-Ranges':'bytes','Content-Length':String(file.length)};
+        const range=/^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range||'');
+        if(range){
+          const start=Number(range[1]),end=range[2]?Math.min(file.length-1,Number(range[2])):file.length-1;
+          return route.fulfill({status:206,headers:{...headers,'Content-Range':`bytes ${start}-${end}/${file.length}`,'Content-Length':String(end-start+1)},body:file.subarray(start,end+1)});
+        }
+        return route.fulfill({status:200,headers,body:route.request().method()==='HEAD'?undefined:file});
+      }
+      const input=route.request().postDataJSON();
+      if(pathname==='/token')return route.fulfill({json:state.media});
+      if(pathname==='/room-control'){
+        if(input?.op==='hostCard')return route.fulfill({json:{profileName:'Host audio',roomTotal:0,sessionTotal:0}});
+        if(input?.op==='micPortraits')return route.fulfill({json:{portraits:[]}});
+        return route.fulfill({json:state});
+      }
+      const fixtures={profilePhotoRead:{avatar:null},read:{number:'1234567'},shortList:{clips:[]},shortProfileList:{clips:[]}};
+      return route.fulfill({json:pathname==='/active-rooms'?{rooms:[roomId]}:(fixtures[input?.op]??{})});
+    });
+    await page.goto('https://clipi.local/room?room='+roomId);
+    const overflow=page.getByTestId('room-overflow');
+    await overflow.waitFor();await overflow.tap();
+    await page.getByRole('button',{name:'Minimize room',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Close',exact:true}).click();
+    state.giftEvents=[{id:9,nonce:'fixture-wealth',sender:guest,senderName:'Room Guest',recipient:host,recipientName:'Host audio',
+      gift:'بوابة الثراء',total:50,quantity:1,customGift:['🎁','بوابة الثراء',50,id,'هدايا صغيرة',null,null,{path:mediaPath,mime:'video/mp4'}]}];
+    const frame=page.getByTestId('wealth-gate-frame'),bottom=page.getByTestId('room-bottom-controls');
+    await frame.waitFor({state:'attached'});
+    const room=page.locator('[data-royal-room="audio"]');
+    const [area,box,footer]=await Promise.all([room.boundingBox(),frame.boundingBox(),bottom.boundingBox()]);
+    assert.ok(box.width>area.width*.9&&box.width<=area.width);
+    assert.ok(box.height/(footer.y-area.y)>.72&&box.height/(footer.y-area.y)<=.81,'Frame takes approximately three quarters of usable room height');
+    assert.ok(box.y+box.height<footer.y,'Gift never covers toolbar');
+    assert.ok(box.y>=(await page.getByTestId('room-header').boundingBox()).y+(await page.getByTestId('room-header').boundingBox()).height,'Gift never obscures the approved header');
+    assert.equal(await frame.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+    assert.equal(await frame.evaluate(el=>getComputedStyle(el).borderTopStyle),'solid');
+    assert.equal(await frame.locator('canvas').evaluate(el=>getComputedStyle(el).objectFit),'contain');
+    assert.equal(await frame.locator('video').getAttribute('src'),'https://clipi.local'+mediaPath);
+    if(requireNativePlayback){
+      await page.waitForFunction(()=>{const v=document.querySelector('[data-testid="wealth-gate-frame"] video');return v&&v.readyState>=2&&v.currentTime>.2},{},{timeout:12000});
+      const playback=await frame.locator('video').evaluate(v=>({duration:v.duration,volume:v.volume,muted:v.muted,currentTime:v.currentTime,width:v.videoWidth,height:v.videoHeight}));
+      assert.ok(playback.duration>=15.9&&playback.duration<=16.2);
+      assert.ok(playback.width===720&&playback.height===1280);
+      assert.equal(playback.volume,1);
+      assert.ok(filmRequests>0);
+      console.log('PASS exact normalized owner film native playback',playback);
+    }
+    if(process.env.CLIPI_WEALTH_QA_SCREENSHOT)await page.screenshot({path:'/tmp/wealth-gate-room-qa.png',animations:'disabled'});
+    assert.equal(errors.length,0,errors.join('\n'));
+    console.log('PASS Wealth Gate framed in actual Pi room; three-dot overflow and minimize preserved; room toolbar unobstructed');
   }finally{await page.close();}
 }

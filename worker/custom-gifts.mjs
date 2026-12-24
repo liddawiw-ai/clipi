@@ -4,6 +4,8 @@ import {shortVideoDuration} from '../pi-web/short-upload-limits.mjs';
 import {roomLuckGifts,roomVideoGifts,roomVideoGiftCost} from '../room-video-gifts.mjs';
 import {appOwnerSql,isAppOwner} from './app-owners.mjs';
 import {readBoundedBytes,RequestBodyTooLarge} from './http-safety.mjs';
+import {wealthGateId,wealthGateVersion,wealthGateVersionedPath,wealthGateAssetPath,isOriginalWealthGate} from '../wealth-gate-media.mjs';
+import {serveEntranceFilm} from './entrance-film.mjs';
 
 export const customGiftSchema=`CREATE TABLE IF NOT EXISTS custom_gift(
   id TEXT PRIMARY KEY,name TEXT UNIQUE NOT NULL,name_key TEXT UNIQUE NOT NULL,
@@ -67,6 +69,7 @@ export async function manageCustomGift(q,uid,owner,input,json){
 export function customGiftTile({id,key,name,category,price,mime,path='/custom-gift-media/'+id,image,video,audio,size,seconds,nameEn}){
   if(key)return ['🎁',key,price,id,giftCategories[category],null,image,
     {path:video||image,mime:video?'video/mp4':'image/png',audio,size,seconds,nameAr:name,nameEn}];
+  if(id===wealthGateId&&mime==='video/mp4')path=wealthGateVersionedPath;
   return [id===dreamShipGift.id?'🚢':'🎁',name,price,id,category,null,mime.startsWith('image/')?path:null,{path,mime}];
 }
 
@@ -152,8 +155,26 @@ export async function publishCustomGift(q,media,request,uid,owner,json){
   return json({error:'تعذّرت الإضافة. تحقّق من الاسم ومن عدد الهدايا المنشورة.'},409);
 }
 
-export async function serveCustomGift(q,media,request,id,json){
-  if(!media||!await q('SELECT 1 FROM custom_gift WHERE id=?',id).first())return json({error:'الهدية غير متاحة'},404);
-  return mediaStub(media,id).fetch(internal,{method:request.method,headers:request.headers});
+export async function serveCustomGift(q,media,request,id,json,assets){
+  const wantsRemux=id===wealthGateId&&new URL(request.url).searchParams.get('v')===wealthGateVersion;
+  const row=await q(wantsRemux?'SELECT * FROM custom_gift WHERE id=?':'SELECT 1 FROM custom_gift WHERE id=?',id).first();
+  if(!media||!row)return json({error:'الهدية غير متاحة'},404);
+  // Versioned clients receive original H.264 plus safely normalized native
+  // AAC, preserving range/HEAD support. A later owner upload or a missing
+  // static asset always falls through to the actual current media store.
+  if(wantsRemux&&assets&&isOriginalWealthGate(row)){
+    try{
+      const response=await serveEntranceFilm(new Request(new URL(wealthGateAssetPath,request.url),{method:request.method,headers:request.headers}),assets);
+      if([200,206,304,416].includes(response.status)){
+        const headers=new Headers(response.headers);
+        headers.set('Cache-Control','no-cache');
+        return new Response(response.body,{status:response.status,headers});
+      }
+    }catch{ /* Existing original media remains available. */ }
+  }
+  const original=await mediaStub(media,id).fetch(internal,{method:request.method,headers:request.headers});
+  if(!wantsRemux)return original;
+  const headers=new Headers(original.headers);headers.set('Cache-Control','no-cache');
+  return new Response(original.body,{status:original.status,headers});
 }
 
