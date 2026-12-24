@@ -835,6 +835,16 @@ function RoomMediaSession({onGiftPacket,room,userId,canPublish,guestMedia,audio,
   const [credentials,setCredentials]=useState(()=>initialMedia?.canPublish===canPublish?initialMedia:null);
   const firstToken=useRef(credentials);
   const audioIntent=useRef(null);
+  const cameraIntent=useRef(null);
+  const startupAttempted=useRef(false);
+  const wasBackgrounded=useRef(false);
+  const everConnected=useRef(false);
+  useEffect(()=>{
+    const mark=state=>{if(state==='background'||state==='inactive')wasBackgrounded.current=true;};
+    mark(AppState.currentState);
+    const app=AppState.addEventListener('change',mark);
+    return ()=>app.remove();
+  },[]);
   const [error,setError]=useState('');
   const [attempt,setAttempt]=useState(0);
   useEffect(()=>{
@@ -868,7 +878,8 @@ function RoomMediaSession({onGiftPacket,room,userId,canPublish,guestMedia,audio,
     setCredentials(null);setError('');setAttempt(value=>value+1);
   },[]);
   useEffect(()=>{
-    if(!audio||!error||failures.current>=3)return;
+    const videoResume=Platform.OS==='android'&&everConnected.current&&wasBackgrounded.current;
+    if((!audio&&!videoResume)||!error||failures.current>=3)return;
     let timer=null;
     const retry=()=>{
       if(timer!==null||AppState.currentState==='background'||AppState.currentState==='inactive')return;
@@ -891,14 +902,14 @@ function RoomMediaSession({onGiftPacket,room,userId,canPublish,guestMedia,audio,
 
   return <LiveKitRoom serverUrl={credentials.serverUrl} token={credentials.token} connect audio={false} video={false}
     options={audio&&Platform.OS==='android'?voiceRoomOptions:undefined}
-    onConnected={()=>{failures.current=0;}}
+    onConnected={()=>{failures.current=0;everConnected.current=true;wasBackgrounded.current=false;}}
     onError={()=>setError(appText('تعذر الاتصال بالبث'))}
     onDisconnected={()=>setError(appText('انقطع اتصال البث'))}>
-    <ConnectedMedia audioIntent={audioIntent} onGiftPacket={onGiftPacket} gameSeats={gameSeats} onMediaControls={onMediaControls} runtime={runtime} room={room} guestMedia={guestMedia} canPublish={canPublish} audio={audio} blocked={blocked} guests={guests} people={people} lockedSlots={lockedSlots} allMicsLocked={allMicsLocked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted} pkHost={pkHost}/>
+    <ConnectedMedia audioIntent={audioIntent} cameraIntent={cameraIntent} startupAttempted={startupAttempted} onGiftPacket={onGiftPacket} gameSeats={gameSeats} onMediaControls={onMediaControls} runtime={runtime} room={room} guestMedia={guestMedia} canPublish={canPublish} audio={audio} blocked={blocked} guests={guests} people={people} lockedSlots={lockedSlots} allMicsLocked={allMicsLocked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted} pkHost={pkHost}/>
   </LiveKitRoom>;
 }
 
-function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublish,guestMedia,audio,blocked,guests,runtime,onSeat,lockedSlots,allMicsLocked,micFree,people,speakerMuted,gameSeats,pkHost}){
+function ConnectedMedia({audioIntent,cameraIntent,startupAttempted,onGiftPacket,onMediaControls,room,canPublish,guestMedia,audio,blocked,guests,runtime,onSeat,lockedSlots,allMicsLocked,micFree,people,speakerMuted,gameSeats,pkHost}){
   const {useDataChannel,useRoomContext,RoomEvent,VideoTrack,isTrackReference,useConnectionState,useLocalParticipant,useLocalParticipantPermissions,useParticipants,useTracks,ConnectionQuality,ConnectionState,Track}=runtime;
   useDataChannel('clipi.gift',onGiftPacket);
   const voiceRoom=useRoomContext();
@@ -922,13 +933,13 @@ function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublis
     localParticipant.on('connectionQualityChanged',update);
     return()=>{localParticipant.off('connectionQualityChanged',update);};
   },[audio,localParticipant]);
-  const [keepMicrophone,setKeepMicrophone]=useState(()=>audio?audioIntent.current:null);
+  const [keepMicrophone,setKeepMicrophone]=useState(()=>audioIntent.current);
   const canKeepMicrophone=canPublish&&micAllowed&&state===ConnectionState.Connected;
   const [microphoneReady,retryMicrophone]=useMicrophoneRecovery({
     participant:localParticipant,source:Track.Source.Microphone,
     enabled:canKeepMicrophone&&isMicrophoneEnabled,
-    shouldPublish:canKeepMicrophone&&(!audio||keepMicrophone!==false)&&(isMicrophoneEnabled||(audio&&keepMicrophone)),
-    canRestore:audio&&keepMicrophone
+    shouldPublish:canKeepMicrophone&&keepMicrophone!==false&&(isMicrophoneEnabled||keepMicrophone===true),
+    canRestore:keepMicrophone===true
   });
   const tracks=useTracks([Track.Source.Camera],{onlySubscribed:true});
   const participants=useParticipants();
@@ -949,7 +960,6 @@ function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublis
     }
     function refresh(){for(const participant of participants)volumeFor(participant);}
     refresh();
-    if(!audio)return;
     const subscribed=(track,publication,participant)=>{if(track.kind===Track.Kind.Audio)volumeFor(participant);};
     const unmuted=(publication,participant)=>{if(publication.kind===Track.Kind.Audio)volumeFor(participant);};
     voiceRoom.on(RoomEvent.TrackSubscribed,subscribed).on(RoomEvent.TrackUnmuted,unmuted).on(RoomEvent.Reconnected,refresh);
@@ -978,22 +988,24 @@ function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublis
     let active=true;
     const startup=room.startup;
     const {guestMedia,micAllowed,cameraAllowed}=initialMedia.current;
-    if(startup){
+    if(startup&&!startupAttempted.current){
+      startupAttempted.current=true;
       const startMic=async()=>{
-        if(!micAllowed)return;
+        if(!micAllowed||audioIntent.current===false)return;
         if(!(await startup.permissions).mic)throw Error('Microphone permission denied');
-        if(active)await localParticipant.setMicrophoneEnabled(true);
+        if(active){await localParticipant.setMicrophoneEnabled(true);audioIntent.current=true;setKeepMicrophone(true);}
       };
       const startCamera=async()=>{
-        if(!cameraAllowed){startup.close();return;}
+        if(!cameraAllowed||cameraIntent.current===false){startup.close();return;}
         if(!(await startup.permissions).camera)throw Error('Camera permission denied');
         await startup.ready;
         if(!active)return;
         const preview=startup.getSnapshot();
-        if(!preview){await localParticipant.setCameraEnabled(true,{facingMode:'user'});return;}
+        if(!preview){await localParticipant.setCameraEnabled(true,{facingMode:'user'});cameraIntent.current=true;return;}
         try{
           await localParticipant.publishTrack(preview,{source:Track.Source.Camera});
           startup.close({published:true});
+          cameraIntent.current=true;
         }catch(error){
           startup.close();
           throw error;
@@ -1007,17 +1019,22 @@ function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublis
       return()=>{active=false;};
     }
     void (async()=>{
-      const wantsMic=micAllowed&&(!audio||audioIntent.current!==false)&&(!guestMedia||guestMedia.mic);
-      const wantsCamera=!audio&&cameraAllowed&&(!guestMedia||guestMedia.camera);
+      const wantsMic=micAllowed&&audioIntent.current!==false&&(!guestMedia||guestMedia.mic);
+      const wantsCamera=!audio&&cameraAllowed&&cameraIntent.current!==false&&(!guestMedia||guestMedia.camera);
       let permissions={mic:true,camera:true};
-      if(Platform.OS==='android'&&wantsMic){
-        try{permissions=wantsCamera?await androidVideoPermissions():{...permissions,mic:await androidMicrophonePermission()};}
+      if(Platform.OS==='android'&&(wantsMic||wantsCamera)){
+        try{
+          const camera=PermissionsAndroid.PERMISSIONS.CAMERA;
+          permissions=wantsCamera&&wantsMic?await androidVideoPermissions():wantsCamera
+            ?{mic:false,camera:await PermissionsAndroid.check(camera)||await PermissionsAndroid.request(camera)===PermissionsAndroid.RESULTS.GRANTED}
+            :{...permissions,mic:await androidMicrophonePermission()};
+        }
         catch{permissions={mic:false,camera:!wantsCamera};}
       }
       if(!active)return;
       const results=await Promise.allSettled([
-        wantsMic&&initialMedia.current.micAllowed&&permissions.mic?localParticipant.setMicrophoneEnabled(true).then(()=>{if(audio&&active){audioIntent.current=true;setKeepMicrophone(true)}}):null,
-        wantsCamera&&initialMedia.current.cameraAllowed&&permissions.camera?localParticipant.setCameraEnabled(true,{facingMode:'user'}):null
+        wantsMic&&initialMedia.current.micAllowed&&permissions.mic?localParticipant.setMicrophoneEnabled(true).then(()=>{if(active){audioIntent.current=true;setKeepMicrophone(true)}}):null,
+        wantsCamera&&initialMedia.current.cameraAllowed&&permissions.camera?localParticipant.setCameraEnabled(true,{facingMode:'user'}).then(()=>{if(active)cameraIntent.current=true;}):null
       ]);
       const failed=(wantsMic&&!permissions.mic)||(wantsCamera&&!permissions.camera)||
         results.some(result=>result.status==='rejected');
@@ -1027,7 +1044,7 @@ function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublis
       setBusy(false);
     });
     return()=>{active=false;};
-  },[canPublish,state,audio,localParticipant,room.startup,Track,audioIntent]);
+  },[canPublish,state,audio,localParticipant,room.startup,Track,audioIntent,cameraIntent,startupAttempted]);
   async function toggle(source, enabled){
     if(state!==ConnectionState.Connected||pending.current||(source==='camera'?(!cameraAllowed||flipping.current):!micAllowed))return;
     if(source==='microphone'&&enabled!==false&&isMicrophoneEnabled&&!microphoneReady){await retryMicrophone();return;}
@@ -1035,14 +1052,18 @@ function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublis
     setBusy(true);
     setDeviceIssue('');
     try{
-      if(source==='camera')await localParticipant.setCameraEnabled(!isCameraEnabled);
-      else{
+      if(source==='camera'){
+        const enable=!isCameraEnabled;
+        if(!enable)cameraIntent.current=false;
+        await localParticipant.setCameraEnabled(enable);
+        if(enable)cameraIntent.current=true;
+      }else{
         const enable=enabled??!isMicrophoneEnabled;
         if(enable&&Platform.OS==='android'&&!await androidMicrophonePermission())
           throw Error('Microphone permission denied');
-        if(audio&&!enable){audioIntent.current=false;setKeepMicrophone(false);}
+        if(!enable){audioIntent.current=false;setKeepMicrophone(false);}
         await localParticipant.setMicrophoneEnabled(enable);
-        if(audio&&enable){audioIntent.current=true;setKeepMicrophone(true);}
+        if(enable){audioIntent.current=true;setKeepMicrophone(true);}
       }
     }catch{
       Alert.alert(appText('تعذر تشغيل الوسائط'),appText('تحقق من أذونات الكاميرا والميكروفون.'));
@@ -1051,6 +1072,32 @@ function ConnectedMedia({audioIntent,onGiftPacket,onMediaControls,room,canPublis
       setBusy(false);
     }
   }
+  // Hardware capture recovery happens only after return to the foreground,
+  // only for a camera that the broadcaster previously enabled. Android 74
+  // does not embed a camera/mic foreground service; this cannot grant one.
+  useEffect(()=>{
+    if(Platform.OS!=='android'||audio||!canPublish||!cameraAllowed||state!==ConnectionState.Connected)return;
+    let stopped=false;
+    async function recoverCamera(){
+      if(stopped||AppState.currentState!=='active'||pending.current||cameraIntent.current!==true)return;
+      try{
+        const publication=localParticipant.getTrackPublication(Track.Source.Camera);
+        if(publication?.isMuted)return;
+        const track=publication?.track;
+        if(track?.mediaStreamTrack?.readyState!=='ended'&&track)return;
+        if(!await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.CAMERA))return;
+        if(stopped||AppState.currentState!=='active'||pending.current||cameraIntent.current!==true)return;
+        pending.current=true;
+        try{
+          if(track?.restartTrack)await track.restartTrack();
+          else await localParticipant.setCameraEnabled(true);
+        }finally{pending.current=false;}
+      }catch{/* Keep the room and its explicit user controls available. */}
+    }
+    const app=AppState.addEventListener('change',next=>{if(next==='active')void recoverCamera();});
+    voiceRoom.on(RoomEvent.Reconnected,recoverCamera);
+    return ()=>{stopped=true;app.remove();voiceRoom.off(RoomEvent.Reconnected,recoverCamera);};
+  },[audio,canPublish,cameraAllowed,state,ConnectionState.Connected,localParticipant,Track,RoomEvent,voiceRoom,cameraIntent]);
   const facing=useRef('user');
   const flipping=useRef(false);
   const [cameraBusy,setCameraBusy]=useState(false);

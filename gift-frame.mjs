@@ -17,4 +17,11 @@ export function isFaresGift(gift){
   return gift[3]===faresGiftId||gift[7].id===faresGiftId||
     gift[7].path.split('?')[0]==='/custom-gift-media/'+faresGiftId;
 }
-export const isIlluminatedGift=gift=>isWealthGateGift(gift)||isFaresGift(gift);
+// Exact astronaut custom gift; don't match any entrance title or object.
+export const astronautGiftId='b397a600-4be3-4915-a588-f5df2fd21b27';
+export function isAstronautGift(gift){
+  if(!Array.isArray(gift)||typeof gift[7]?.path!=='string')return false;
+  return gift[3]===astronautGiftId||gift[7].id===astronautGiftId||
+    gift[7].path.split('?')[0]==='/custom-gift-media/'+astronautGiftId;
+}
+export const isIlluminatedGift=gift=>isWealthGateGift(gift)||isFaresGift(gift)||isAstronautGift(gift);

@@ -5,6 +5,7 @@ import {PublishedAlbum,Overlay} from './Album';
 import {SearchButton,VideoInsights} from './DiscoveryScreens';
 import {useWatchVisit} from './useWatchVisit';
 import {useShortPlayback} from './useShortPlayback';
+import {shortPreloadWindow} from './short-playback.mjs';
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {useRandomShort} from './useRandomShort';
 import {useClipLike} from './useClipLike';
@@ -376,7 +377,6 @@ export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],on
     const deadline=setTimeout(()=>onHomeSettled?.(),7000);
     return ()=>clearTimeout(deadline);
   },[homePending,onHomeSettled,error,homeItems?.length,settledClip,items[active]?.id]);
-  const preloadNext=playable&&settledClip===items[active]?.id;
   const latestItems=useRef(items);
   latestItems.current=items;
   const setActive=useCallback(index=>{
@@ -474,7 +474,7 @@ export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],on
       onScroll={e=>{if(!locked.current&&Platform.OS==='web')setActive(Math.max(0,Math.min(items.length-1,Math.round(e.nativeEvent.contentOffset.y/height))));}}
       scrollEventThrottle={32} onEndReached={more} onEndReachedThreshold={0.5}
       renderItem={({item,index})=><View style={[{height},Platform.OS==='web'&&{scrollSnapAlign:'start'}]}>
-        {(index===active||(preloadNext&&index===active+1))&&
+        {shortPreloadWindow(index,active,playable)&&
           <ShortClipBoundary key={item.id} clip={item} translate={translate}>
             {(preferOriginal,attempt)=><Clip key={attempt} preferOriginal={preferOriginal}
               showDeleteButton={!fromProfile} canDeleteAsAppOwner={canDeleteAsAppOwner} onSettled={setSettledClip}

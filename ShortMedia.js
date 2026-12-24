@@ -19,7 +19,7 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
     p.muted = true;
     p.volume = 0;
     // ExoPlayer controls startup and rebuffering, including for preloaded clips.
-    p.bufferOptions = {preferredForwardBufferDuration: 8, minBufferForPlayback: 0.5, maxBufferBytes: 6 * 1024 * 1024};
+    p.bufferOptions = {preferredForwardBufferDuration: 5, minBufferForPlayback: 0.35, maxBufferBytes: 4 * 1024 * 1024};
   });
   useImperativeHandle(playerRef, () => player, [player]);
   const audio=useRef(null), latest=useRef(null);
@@ -49,6 +49,9 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
     });
     const statusChanged=player.addListener('statusChange',({status})=>{
       if(status==='error')latest.current.onPlaybackError?.();
+      // On cold start ExoPlayer can prepare the media after the first play
+      // request. Reassert play only for its currently selected owner.
+      else if(status==='readyToPlay'&&foreground&&playback.owns(control)&&!player.playing)control.start();
     });
     const life=AppState.addEventListener('change',state=>{
       foreground=state==='active';
@@ -62,6 +65,7 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
       changed.remove();statusChanged.remove();life.remove();
       audio.current=null;
       detach?.();
+      stop();
     };
   },[active,player,playback,clipId,source]);
   useLayoutEffect(()=>{audio.current?.();},[muted]);

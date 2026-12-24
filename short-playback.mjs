@@ -40,3 +40,10 @@ export function createShortPlayback(){
   };
   return session;
 }
+
+// Keep the visible item and at most one neighbour on either side. A hidden
+// feed (room/profile/upload) does not allocate extra video players.
+export function shortPreloadWindow(index,active,playable){
+  return Number.isInteger(index)&&Number.isInteger(active)&&(index===active||
+    (playable===true&&Math.abs(index-active)===1));
+}
