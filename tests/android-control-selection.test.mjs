@@ -27,7 +27,7 @@ test('guard suppresses only control text selection, forwards ref and all native 
   assert.doesNotMatch(guard,/TextInput|Clipboard|contextMenuHidden|preventDefault/);
 });
 test('explicit standalone user and legal copy survives, while clickable preview labels cannot select',()=>{
-  assert.match(code('DirectMessages.js'),/item.body&&<Text selectable style=\{s.message\}/);
+  assert.match(code('DirectMessages.js'),/stickerCaption\(item.body,item.stickerId\)&&<Text selectable style=\{s.message\}/);
   assert.match(code('DirectMessages.js'),/Text selectable=\{false\} style=\{s.name\}/);
   assert.match(code('CopyableId.js'),/if\(!value\|\|insideControl\)return <Text selectable=\{false\}/);
   assert.match(code('CopyableId.js'),/onLongPress=\{copy\}/);

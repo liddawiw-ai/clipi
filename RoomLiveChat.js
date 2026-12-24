@@ -1,3 +1,5 @@
+import {StickerImage} from './ChatStickers';
+import {stickerCaption,validSticker} from './chat-stickers.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {Image,ScrollView,StyleSheet,View} from 'react-native';
 import {Text,TouchableOpacity} from './ControlSurface';
@@ -42,7 +44,8 @@ export default function RoomLiveChat({messages,roomHeight,bottom,visible,obscure
             <ChatAvatar message={message} people={people}/>
             <View style={[styles.messageBody,rtl&&styles.alignEnd]}>
               <TouchableOpacity onLongPress={()=>onModerate(message)}>
-                <Text style={[styles.message,{textAlign:rtl?'right':'left'}]}><Text style={styles.author}>{message.userName||appText('مستخدم')}: </Text>{message.text}</Text>
+                <Text style={[styles.message,{textAlign:rtl?'right':'left'}]}><Text style={styles.author}>{message.userName||appText('مستخدم')}: </Text>{stickerCaption(message.text,message.stickerId)}</Text>
+                {validSticker(message.stickerId)&&<StickerImage id={message.stickerId} size={64}/>}
               </TouchableOpacity>
               {!message.legacy&&isChatPhotoId(message.photoId)&&<ProtectedChatPhoto compact photoId={message.photoId} scopeKey={photoScope}
                 autoLoad={index>=messages.length-8} requestPhoto={requestPhoto} onLongPress={()=>onModerate(message)}/>}

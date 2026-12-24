@@ -1,3 +1,5 @@
+import ChatStickerPicker,{StickerImage,StickerDraft} from './ChatStickers';
+import {appendEmoji,stickerCaption,validSticker} from './chat-stickers.mjs';
 import {retryOpening,createReservedRoom,transientOpeningError} from './android-room-opening.mjs';
 import {canRetryAdmission,definitivelyInvalidAccount,observePlayAuthSession,recoverableAdmission,verifyWithRecovery} from './android-admission-retry.mjs';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
@@ -1234,6 +1236,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
 
   const isHost=!officialHelp&&room.ownerUid===userId;
   const [message,setMessage]=useState(''),[sending,setSending]=useState(false);
+  const [messageSticker,setMessageSticker]=useState(null);
   const [chatPhoto,setChatPhoto]=useState(null),[choosingChatPhoto,setChoosingChatPhoto]=useState(false);
   const photoChoiceLock=useRef(false),chatMounted=useRef(true);
   useEffect(()=>{chatMounted.current=true;return ()=>{chatMounted.current=false;}},[room.id,userId]);
@@ -1726,17 +1729,18 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     finally{photoChoiceLock.current=false;if(chatMounted.current)setChoosingChatPhoto(false);}
   }
   async function sendMessage(){
-    const text=message.trim(),photo=chatPhoto;
-    if(!chatDraftValid(text,photo,500)||!userId||!room?.id||sendingRef.current||photoChoiceLock.current||commentsLocked)return;
+    const text=message.trim(),photo=chatPhoto,stickerId=messageSticker;
+    if(!chatDraftValid(text,photo,500,stickerId)||!userId||!room?.id||sendingRef.current||photoChoiceLock.current||commentsLocked)return;
     if(roomClosedRef.current)return Alert.alert(appText('الغرفة مغلقة'),appText('لا يمكن إرسال رسائل بعد إغلاق الغرفة'));
     if(text.length>500)return Alert.alert(appText('الرسالة طويلة'),appText('الحد الأقصى 500 حرف'));
     sendingRef.current=true;
     setSending(true);
     try{
-      await membership.act('message',{text,...(photo?{photo}:{})});
+      await membership.act('message',{text,...(photo?{photo}:{}),...(stickerId?{stickerId}:{})});
       // Do not erase edits typed while the network request was in flight.
       setMessage(current=>current.trim()===text?'':current);
       setChatPhoto(current=>current===photo?null:current);
+      setMessageSticker(current=>current===stickerId?null:current);
     }catch(e){Alert.alert(appText('تعذر إرسال الرسالة'),uiError(e))}
     finally{sendingRef.current=false;setSending(false)}
   }
@@ -1958,6 +1962,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     {chatVisible&&membership.state.pinned&&!blocked.includes(membership.state.pinned.userUid)&&
       <TouchableOpacity accessibilityRole="button" onPress={()=>moderateMessage(membership.state.pinned)} style={S.royalPinned}>
         <Text style={S.roomChatAuthor} numberOfLines={2}>⌖ {appText('رسالة مثبّتة')} · {membership.state.pinned.text||(membership.state.pinned.photoId?appText('صورة مرفقة'):'')}</Text>
+        {validSticker(membership.state.pinned.stickerId)&&<StickerImage id={membership.state.pinned.stickerId} size={48}/>}
         {isChatPhotoId(membership.state.pinned.photoId)&&<ProtectedChatPhoto compact photoId={membership.state.pinned.photoId} scopeKey={room.id+'|'+membership.session} requestPhoto={(photoId,signal)=>membership.act('roomPhoto',{photoId},signal)} onLongPress={()=>moderateMessage(membership.state.pinned)}/>}
       </TouchableOpacity>}
     </RoomHeader>
@@ -1996,8 +2001,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       {!audio&&!pk&&!keyboardOn&&!minimized&&<View style={S.roomSeatAction}>
         {isHost&&activeVideoGuest?<Small title={appText('إدارة الضيف')} onPress={()=>openGuestControls(activeVideoGuest)}/>:stagePanel()}
       </View>}
+      {!minimized&&!commentsLocked&&<StickerDraft id={messageSticker} disabled={sending||choosingChatPhoto} onRemove={()=>setMessageSticker(null)}/>}
       {!minimized&&!commentsLocked&&<ChatPhotoDraft photo={chatPhoto} disabled={sending||choosingChatPhoto} onRemove={()=>setChatPhoto(null)}/>}
       <View style={S.royalComposer}>
+          <ChatStickerPicker disabled={commentsLocked||sending||choosingChatPhoto} onEmoji={emoji=>setMessage(t=>appendEmoji(t,emoji,500))} onSticker={setMessageSticker}/>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText('إرفاق صورة')} testID="room-chat-photo"
             style={[S.royalComposeAction,(commentsLocked||sending||choosingChatPhoto)&&{opacity:.5}]} disabled={commentsLocked||sending||choosingChatPhoto}
             onPress={pickRoomChatPhoto}><Text selectable={false} style={S.royalComposeGlyph}>{choosingChatPhoto?'…':'▧'}</Text></TouchableOpacity>
@@ -2005,8 +2012,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
             accessibilityLabel={appText("تعليق الغرفة")} placeholder={appText(commentsLocked?"المضيف أوقف تعليقاتك في هذا البث":"اكتب تعليقًا...")} placeholderTextColor={royal.muted}
             onFocus={()=>{setGiftOpen(false);closePkPanel()}} returnKeyType="send" onSubmitEditing={sendMessage}/>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText("إرسال التعليق")}
-            style={[S.royalComposeAction,(commentsLocked||sending||choosingChatPhoto||!chatDraftValid(message,chatPhoto,500))&&{opacity:.5}]}
-            disabled={commentsLocked||sending||choosingChatPhoto||!chatDraftValid(message,chatPhoto,500)} onPress={sendMessage}><Text style={S.royalComposeGlyph}>➤</Text></TouchableOpacity>
+            style={[S.royalComposeAction,(commentsLocked||sending||choosingChatPhoto||!chatDraftValid(message,chatPhoto,500,messageSticker))&&{opacity:.5}]}
+            disabled={commentsLocked||sending||choosingChatPhoto||!chatDraftValid(message,chatPhoto,500,messageSticker)} onPress={sendMessage}><Text style={S.royalComposeGlyph}>➤</Text></TouchableOpacity>
           {audio&&!isHost&&!onStage&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={requested?appText('إلغاء طلب المايك'):appText('طلب مايك')} accessibilityState={{selected:!!requested}} style={S.royalJoinButton} onPress={()=>act(requested?'cancel':'request')}><Text style={[S.royalText,requested&&{color:royal.gold}]}>{requested?appText('إلغاء الطلب'):appText('طلب مايك')}</Text></TouchableOpacity>}
 
       </View>
