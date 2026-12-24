@@ -15,7 +15,7 @@ import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {useClipLike} from './useClipLike';
 import {shortProfile} from './photo';
 import {PolicyModal} from './PolicySheet';
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {FlatList,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,useWindowDimensions,View} from 'react-native';
 import ShortCommentsSheet,{ShortAvatar} from './ShortCommentsSheet';
 import VideoTapSurface from './VideoTapSurface';
@@ -281,7 +281,19 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   const [homeItems,setItems]=useState([]),[active,setActive]=useState(firstIndex),[height,setHeight]=useState(windowHeight),[error,setError]=useState('');
   const [retry,setRetry]=useState(0),[notice,setNotice]=useState('');
   const items=profileFeed?.clips ?? homeItems;
-  const removed=useRef(new Set()),list=useRef(null);
+  const removed=useRef(new Set()),list=useRef(null),webList=useRef(null);
+  const web=Platform.OS==='web';
+  const activeRef=useRef(active);activeRef.current=active;
+  const itemsRef=useRef(items);itemsRef.current=items;
+  const measuredHeight=useRef(height);measuredHeight.current=height;
+  function activate(index){
+    if(locked.current||index===activeRef.current)return;
+    activeRef.current=index;setActive(index);
+  }
+  function scrollToIndex(index){
+    if(web)webList.current?.scrollTo({top:index*measuredHeight.current,behavior:'auto'});
+    else list.current?.scrollToOffset({offset:index*measuredHeight.current,animated:false});
+  }
   useEffect(()=>{
     if(!notice)return;
     const timer=setTimeout(()=>setNotice(''),4000);
@@ -363,19 +375,49 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
       fields.delete('short');url.hash=fields.toString();
       window.history.replaceState(window.history.state,'',url);
     }
-    if(index!==active)requestAnimationFrame(()=>list.current?.scrollToOffset({offset:index*height,animated:false}));
+    if(index!==active)requestAnimationFrame(()=>scrollToIndex(index));
   }
-  const visible=useRef(({viewableItems})=>{const i=viewableItems.find(v=>v.isViewable)?.index;if(!locked.current&&i!=null)setActive(i);}).current;
+  const visible=useRef(({viewableItems})=>{const i=viewableItems.find(v=>v.isViewable)?.index;if(i!=null)activate(i);}).current;
   const visibility=useRef({itemVisiblePercentThreshold:55}).current;
+  // Native browser scrolling is much faster than react-native-web's
+  // virtualized batching between pages. A page shell is always present for
+  // natural CSS snap and rapid flicks, but video DOM exists only nearby.
+  // The active page is preserved when Safari's viewport changes height.
+  const didPosition=useRef(false),lastHeight=useRef(0);
+  useLayoutEffect(()=>{
+    if(!web||!items.length||height<=0||locked.current)return;
+    const host=webList.current;
+    if(!host)return;
+    if(!didPosition.current||height!==lastHeight.current){
+      didPosition.current=true;lastHeight.current=height;
+      host.scrollTop=Math.min(activeRef.current,items.length-1)*height;
+    }
+  },[web,items.length,height,viewMode]);
+  function onWebScroll(event){
+    if(locked.current||!itemsRef.current.length)return;
+    const offset=event.currentTarget.scrollTop;
+    const i=Math.max(0,Math.min(itemsRef.current.length-1,Math.round(offset/measuredHeight.current)));
+    activate(i);
+    if(i>=itemsRef.current.length-3)void more();
+  }
+  function renderClip(item,index){
+    if(index<active-1||index>active+ahead)return null;
+    return <Clip key={item.id} isCurrent={index===active} preload={playable?'auto':'metadata'} initialVideo={profileFeed?.initialVideos?.get(item.id)} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted}}/>;
+  }
+  // Feed pagination stays near the tail, including a first catalog shorter
+  // than a viewport. The request's existing in-flight/cursor guard prevents
+  // duplicate page loads.
+  useEffect(()=>{if(web&&items.length&&active>=items.length-3)void more();},[web,items.length,active]);
   return <div className="clipi-feed-shell">
     <div className="clipi-ambient" aria-hidden="true"/>
     <div className="clipi-feed-stage"><View style={s.screen} onLayout={e=>{if(!locked.current&&e.nativeEvent.layout.height>0)setHeight(Math.round(e.nativeEvent.layout.height));}}>
-    {height>0&&<FlatList ref={list} initialScrollIndex={firstIndex || undefined} data={items} scrollEnabled={!viewMode} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5} removeClippedSubviews={false} extraData={[active,muted,playable,viewMode]} keyExtractor={x=>x.id} pagingEnabled snapToInterval={height} decelerationRate="fast"
-      showsVerticalScrollIndicator={false} style={Platform.OS==='web'?{scrollSnapType:'y mandatory'}:null}
-      getItemLayout={(_,i)=>({length:height,offset:i*height,index:i})} onViewableItemsChanged={Platform.OS==='web'?undefined:visible} viewabilityConfig={visibility}
-      onScroll={e=>{if(items.length&&!locked.current&&Platform.OS==='web')setActive(Math.max(0,Math.min(items.length-1,Math.round(e.nativeEvent.contentOffset.y/height))));}}
+    {height>0&&(web?<div ref={webList} className="clipi-feed-scroll" data-feed-locked={viewMode?'true':undefined} onScroll={onWebScroll}>
+      {items.map((item,index)=><div key={item.id} className="clipi-feed-page" data-active={index===active?'true':undefined} style={{height}}>{renderClip(item,index)}</div>)}
+    </div>:<FlatList ref={list} initialScrollIndex={firstIndex || undefined} data={items} scrollEnabled={!viewMode} initialNumToRender={4} maxToRenderPerBatch={4} windowSize={5} removeClippedSubviews={false} extraData={[active,muted,playable,viewMode]} keyExtractor={x=>x.id} pagingEnabled snapToInterval={height} decelerationRate="fast"
+      showsVerticalScrollIndicator={false}
+      getItemLayout={(_,i)=>({length:height,offset:i*height,index:i})} onViewableItemsChanged={visible} viewabilityConfig={visibility}
       scrollEventThrottle={16} onEndReached={more} onEndReachedThreshold={0.5}
-      renderItem={({item,index})=><View style={[{height},Platform.OS==='web'&&{scrollSnapAlign:'start'}]}>{index>=active-1&&index<=active+ahead&&<Clip key={item.id} isCurrent={index===active} preload={index===active||playable&&(index===active+1||fromProfile&&index>active)?'auto':'metadata'} initialVideo={profileFeed?.initialVideos?.get(item.id)} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted}}/>}</View>}/>}
+      renderItem={({item,index})=><View style={{height}}>{renderClip(item,index)}</View>}/>)}
     {!fromProfile&&!viewMode&&viewer?.uid&&<OfficialFollow key={viewer.uid} {...{viewer,request,translate,onFollowChange}} onOpenProfile={()=>onAuthor(viewer.uid,viewer.name,items[active]?.id,true,viewer.avatar)} onError={setNotice}/>}
     {fromProfile ? !viewMode && <Pressable accessibilityRole="button" accessibilityLabel={translate('رجوع')}
       onPress={profileFeed.onClose} style={s.back}><Text style={s.backIcon}>‹</Text></Pressable> : (

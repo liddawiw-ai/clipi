@@ -305,7 +305,12 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const dualGifts=trialGifts&&input.dualGifts===true;
   if(![...audioOps,'ludoSync','roomMusic','supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','videoGuestControl','videoGuestEnd','videoCommentMute','message','roomPhoto','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','moralGift','phoneTrialGift','luckGiftTest','giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
   if(room!==helpRoomId&&!host&&['join','poll','hostCard','giftRecipient','micPortraits','roomPhoto'].includes(op)&&!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND seen>=?',room,ownerUid,cutoff).first())return json({error:'انتهى البث'},404);
+  const resumeVisit=!mobile&&op==='join'&&input.resumeVisit===true;
   if(op==='join'){
+    // A foreground recovery may renew only the exact previously admitted
+    // visit. It is not a fresh join and cannot replace a newer browser visit,
+    // undo an ejection, bypass a changed PIN or restore a removed guest seat.
+    if(resumeVisit&&(!member||member.visit!==visit))return json({error:'انتهت جلسة الغرفة',code:'ROOM_VISIT_REVOKED'},403);
     const name=String(input.name||'ضيف').trim().slice(0,35)||'ضيف';
     if(!host&&policy?.pin && !(member?.visit===visit && member.seen>=cutoff)){
       if(!/^\d{4}$/.test(input.pin||''))return json({error:'أدخل رمز الغرفة',pinRequired:true},403);
@@ -324,17 +329,26 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
         EXISTS(SELECT 1 FROM room_lock WHERE room=? AND slot=0) OR
         EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid<>? AND seat=9 AND banned=0 AND seen>=?)
       ) THEN -1 ELSE 0 END WHERE COALESCE((SELECT pin FROM room_policy WHERE room=?),'')=?
+      AND (?=0 OR EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND visit=? AND banned=0))
       ON CONFLICT(room,uid) DO UPDATE SET visit=excluded.visit,name=excluded.name,frame=excluded.frame,ride=excluded.ride,
-      seat=CASE WHEN visit=excluded.visit AND seen>=? THEN seat ELSE excluded.seat END,muted=CASE WHEN visit=excluded.visit THEN muted ELSE 0 END,waiting=CASE WHEN visit=excluded.visit THEN waiting ELSE 0 END,
-      joined=CASE WHEN visit=excluded.visit THEN joined ELSE excluded.joined END,seen=excluded.seen WHERE banned=0`,
-      room,user,visit,name,Number(Boolean(input.frame)),ride,now,now,Number(host&&type==='audio'),room,room,user,cutoff,room,policy?.pin||'',cutoff).run();
+      seat=CASE WHEN ?=1 AND visit=excluded.visit AND seat<0 THEN seat WHEN visit=excluded.visit AND seen>=? THEN seat ELSE excluded.seat END,muted=CASE WHEN visit=excluded.visit THEN muted ELSE 0 END,waiting=CASE WHEN visit=excluded.visit THEN waiting ELSE 0 END,
+      joined=CASE WHEN visit=excluded.visit THEN joined ELSE excluded.joined END,seen=excluded.seen WHERE banned=0
+      AND (?=0 OR visit=excluded.visit)`,
+      room,user,visit,name,Number(Boolean(input.frame)),ride,now,now,Number(host&&type==='audio'),room,room,user,cutoff,room,policy?.pin||'',Number(resumeVisit),room,user,visit,Number(resumeVisit),cutoff,Number(resumeVisit)).run();
     if(!entered.meta.changes){
+      if(resumeVisit&&!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND visit=? AND banned=0',room,user,visit).first())
+        return json({error:'انتهت جلسة الغرفة',code:'ROOM_VISIT_REVOKED'},403);
       const currentPolicy=await q('SELECT length(pin)>0 AS protected FROM room_policy WHERE room=?',room).first();
       return json({error:'تغيرت صلاحية الدخول، أعد المحاولة',pinRequired:!host&&Boolean(currentPolicy?.protected)},403);
     }
     if(look.ribbon)await q('INSERT INTO room_entry_ribbon(room,uid,sku) VALUES(?,?,?) ON CONFLICT(room,uid) DO UPDATE SET sku=excluded.sku',room,user,look.ribbon).run();
     else await q('DELETE FROM room_entry_ribbon WHERE room=? AND uid=?',room,user).run();
-  } else if(!member||member.visit!==visit||member.seen<cutoff)return json({error:'انتهت جلسة الغرفة'},403);
+  } else if(!member||member.visit!==visit||member.seen<cutoff){
+    // Only this expiry can be recovered automatically by Pi. The caller must
+    // still rejoin through ordinary admission, including PIN and seat checks.
+    const expired=!mobile&&op==='poll'&&member?.visit===visit&&member.seen<cutoff;
+    return json({error:'انتهت جلسة الغرفة',...(expired?{code:'ROOM_VISIT_EXPIRED'}:{})},403);
+  }
   if(op==='roomPhoto'){
     const scope=photoScope(mobile);
     if(!validPhotoAccount(user,scope)||!chatPhotoId.test(input.photoId||''))return json({error:photoUnavailable},404);
@@ -347,7 +361,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     const photo=await getChatPhoto(env,permitted.id);
     return photo?json({photo}):json({error:photoUnavailable},404);
   }
-  if((mobile||sampleParticipant)&&room!==helpRoomId&&(op==='join'||(op==='poll'&&sampleParticipant))){
+  if((mobile||sampleParticipant)&&!resumeVisit&&room!==helpRoomId&&(op==='join'||(op==='poll'&&sampleParticipant))){
     const activity=op==='join'
       ?recordAgencyRoomEntry(q,{uid:user,kind:type,time:now,host})
       :recordAgencyBroadcast(q,{uid:user,room,visit,kind:type,host,readParticipant:sampleParticipant});

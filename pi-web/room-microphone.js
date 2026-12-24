@@ -17,11 +17,15 @@ export function useCaptureRecovery({participant,source,enabled,shouldPublish=ena
    publish:()=>{if(canRestore&&permitted.current)return publishCapture.current?.();},
   });
   control.current=monitor;
-  document.addEventListener('visibilitychange',monitor.refresh);
-  window.addEventListener('pageshow',monitor.refresh);
+  document.addEventListener('visibilitychange',monitor.resume);
+  window.addEventListener('pageshow',monitor.resume);
+  window.addEventListener('focus',monitor.resume);
+  window.addEventListener('online',monitor.resume);
   return ()=>{
-   document.removeEventListener('visibilitychange',monitor.refresh);
-   window.removeEventListener('pageshow',monitor.refresh);
+   document.removeEventListener('visibilitychange',monitor.resume);
+   window.removeEventListener('pageshow',monitor.resume);
+   window.removeEventListener('focus',monitor.resume);
+   window.removeEventListener('online',monitor.resume);
    monitor.stop();control.current=null;
   };
  },[canRestore,participant,source,shouldPublish]);

@@ -42,7 +42,7 @@ function RoomSpeaker({muted,sources,voice,backgroundListening,keepConnected}){
     };
   },[room,voice]);
   useEffect(()=>{
-    const mode=keepConnected&&isMicrophoneEnabled?'play-and-record':!muted&&backgroundListening?'playback':null;
+    const mode=keepConnected&&isMicrophoneEnabled?'play-and-record':!muted&&(backgroundListening||keepConnected)?'playback':null;
     const session=navigator.audioSession;
     if(!session||!mode)return;
     const previousType=session.type;

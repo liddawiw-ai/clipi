@@ -35,6 +35,42 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       updateParticipant:async(uid,sources)=>permissions.push({uid,sources}),mediaToken:async canPublish=>({canPublish})});
     return result;
   };
+  await t.test('Pi foreground recovery uses the same expired visit, renews exact admission, respects moderation, PIN and newer visits',async()=>{
+    const room='pi-resume-fixture',owner='resume-owner',guest='resume-guest';
+    const act=(uid,op,input={},mobile=false)=>call(uid,op,input,'/room-control',room,owner,'audio',{mobile,network:'mainnet'});
+    const expire=uid=>sql.prepare('UPDATE room_member SET seen=unixepoch()-91 WHERE room=? AND uid=?').run(room,uid);
+    assert.equal((await act(owner,'join')).status,200);
+    const ownVisit=visits.get(owner);
+    expire(owner);
+    assert.equal((await act(owner,'poll')).code,'ROOM_VISIT_EXPIRED');
+    assert.equal((await act(owner,'poll',{},true)).code,undefined);
+    assert.equal((await act(owner,'join',{resumeVisit:true})).status,200);
+    assert.equal(sql.prepare('SELECT visit FROM room_member WHERE room=? AND uid=?').get(room,owner).visit,ownVisit);
+    await act(guest,'join');await act(guest,'request',{slot:2});
+    await act(owner,'approve',{uid:guest});await act(owner,'mute',{uid:guest});expire(guest);
+    assert.equal((await act(guest,'poll')).code,'ROOM_VISIT_EXPIRED');
+    await act(owner,'settings',{pin:'1357'});
+    const requiresPin=await act(guest,'join',{resumeVisit:true});
+    assert.equal(requiresPin.pinRequired,true);
+    const restored=await act(guest,'join',{resumeVisit:true,pin:'1357'});
+    assert.equal(restored.status,200);
+    assert.equal(restored.people.find(p=>p.uid===guest).seat,0);
+    assert.equal(restored.people.find(p=>p.uid===guest).muted,1);
+    const previousVisit=visits.get(guest);
+    visits.delete(guest);await act(guest,'join',{pin:'1357'});
+    assert.equal((await act(guest,'join',{session:previousVisit,resumeVisit:true,pin:'1357'})).code,'ROOM_VISIT_REVOKED');
+    assert.notEqual(sql.prepare('SELECT visit FROM room_member WHERE room=? AND uid=?').get(room,guest).visit,previousVisit);
+    await act(owner,'eject',{uid:guest});
+    assert.equal((await act(guest,'poll')).code,undefined);
+    assert.equal((await act(guest,'join',{resumeVisit:true,pin:'1357'})).code,'ROOM_VISIT_REVOKED');
+    await act(guest,'join',{pin:'1357'});await act(owner,'ban',{uid:guest});
+    assert.equal((await act(guest,'join',{resumeVisit:true,pin:'1357'})).status,403);
+    // An explicit host step-down survives expiry rather than reopening its mic.
+    await act(owner,'stepDown');expire(owner);
+    const hostRenewed=await act(owner,'join',{resumeVisit:true});
+    assert.equal(hostRenewed.status,200);
+    assert.equal(hostRenewed.people.find(p=>p.uid===owner).seat,-1);
+  });
   await t.test('owner luck gifts use only a separate test ledger, with funded odds and replay protection',async t=>{
     const q=await roomStore(db);
     sql.exec('SAVEPOINT luck_gifts_fixture');

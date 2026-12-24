@@ -20,8 +20,8 @@ button.clipi-feed-live{pointer-events:auto;display:inline-flex;align-items:cente
 .clipi-byline{font:italic 750 15px/1 -apple-system,BlinkMacSystemFont,Arial,sans-serif;letter-spacing:-.8px}
 .clipi-caption-meta .clipi-audio{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0;border:0;background:transparent;color:#f0f2f2;font-size:12px;text-shadow:0 1px 4px #000}
 .clipi-byline+.clipi-audio::before{content:"";height:12px;width:1px;background:#ffffff68;margin-inline-end:4px}
-.clipi-short-seek{position:absolute;bottom:0;left:14px;right:14px;height:30px;z-index:3;display:flex;align-items:flex-end;padding-bottom:1px}
-.clipi-short-seek input{position:relative;appearance:none;-webkit-appearance:none;width:100%;height:17px;margin:0;background:transparent;color:#d2ffed;touch-action:none;cursor:pointer}
+.clipi-short-seek{position:absolute;bottom:0;left:14px;right:14px;height:30px;z-index:3;display:flex;align-items:flex-end;padding-bottom:1px;pointer-events:none}
+.clipi-short-seek input{position:relative;appearance:none;-webkit-appearance:none;width:100%;height:17px;margin:0;background:transparent;color:#d2ffed;touch-action:none;cursor:pointer;pointer-events:auto}
 .clipi-short-seek input::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(to right,currentColor var(--clipi-short-progress),#ffffff66 var(--clipi-short-progress))}
 .clipi-short-seek input::-moz-range-track{height:3px;border-radius:2px;background:linear-gradient(to right,currentColor var(--clipi-short-progress),#ffffff66 var(--clipi-short-progress))}
 .clipi-short-seek input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:10px;height:10px;margin-top:-3.5px;border-radius:50%;background:currentColor}
@@ -108,3 +108,10 @@ button.clipi-profile-tile{position:relative;display:block;aspect-ratio:2 / 3;wid
 .clipi-feed-photo-pages button{width:44px;height:44px;background:transparent;border:0;color:inherit;font-size:26px;cursor:pointer}
 .clipi-feed-photo-pages button:disabled{opacity:.45;cursor:default}
 .clipi-feed-photo-label{display:inline-block;padding:4px 8px;border-radius:6px;color:#fff;background:#000b;font-weight:600}
+
+/* Native WebKit vertical swipe, bounded live media; the lightweight shells
+ * retain every snap target during a fast flick without waiting for JS cells. */
+.clipi-feed-scroll{flex:1;min-height:0;width:100%;overflow-y:auto;overflow-x:hidden;scroll-snap-type:y mandatory;overscroll-behavior-y:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-y pinch-zoom}
+.clipi-feed-scroll::-webkit-scrollbar{display:none}
+.clipi-feed-scroll[data-feed-locked=true]{overflow:hidden;scroll-snap-type:none}
+.clipi-feed-page{position:relative;display:flex;flex-direction:column;width:100%;min-height:0;flex:none;scroll-snap-align:start;background:#0a0d0e}

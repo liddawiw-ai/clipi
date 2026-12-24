@@ -312,7 +312,7 @@ function RoomMedia(props){
   return <RoomMediaSession {...props} runtime={loadRoomMediaRuntime()}/>;
 }
 
-function RoomMediaSession({musicControl,mutedSources,gameSeats,onConnectionChange,onGiftPacket,room,userId,canPublish,autoMic,promptMic,onMicIntent,guestMount,autoCamera,onCameraIntent,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,micFree,people,initialMedia,speakerMuted,onMediaControls}){
+function RoomMediaSession({musicControl,mutedSources,gameSeats,onConnectionChange,onGiftPacket,room,userId,canPublish,autoMic,promptMic,onMicIntent,guestMount,autoCamera,onCameraIntent,audio,blocked,guests,runtime,session,onSeat,lockedSlots,allMicsLocked,micFree,people,initialMedia,speakerMuted,onMediaControls,resumeRevision}){
   const {AudioSession,LiveKitRoom,GiftPacketListener}=runtime;
   const [credentials,setCredentials]=useState(()=>initialMedia?.canPublish===canPublish?initialMedia:null);
   const firstToken=useRef(credentials);
@@ -321,6 +321,12 @@ function RoomMediaSession({musicControl,mutedSources,gameSeats,onConnectionChang
   const failures=useRef(0),retryPending=useRef(false);
   const reconnect=()=>{if(retryPending.current)return;retryPending.current=true;setCredentials(null);setError('');setAttempt(v=>v+1);};
   useEffect(()=>{retryPending.current=false;},[attempt]);
+  const previousResume=useRef(resumeRevision);
+  useEffect(()=>{
+    if(previousResume.current===resumeRevision)return;
+    previousResume.current=resumeRevision;
+    if(error&&!document.hidden){failures.current=0;reconnect();}
+  },[resumeRevision,error]);
   useEffect(()=>{
     if(!error)return;
     const retry=()=>{
@@ -470,7 +476,8 @@ export function ConnectedMedia({musicControl,gameSeats,onMediaControls,room,canP
     };
     start();
     document.addEventListener('visibilitychange',start);
-    return ()=>document.removeEventListener('visibilitychange',start);
+    window.addEventListener('pageshow',start);
+    return ()=>{document.removeEventListener('visibilitychange',start);window.removeEventListener('pageshow',start)};
   },[autoCamera,audio,canPublish,cameraAllowed,state,ConnectionState.Connected,isCameraEnabled,busy,changeCamera]);
   const micHandled=useRef(false);
   useEffect(()=>{
@@ -495,7 +502,8 @@ export function ConnectedMedia({musicControl,gameSeats,onMediaControls,room,canP
     const resume=()=>{void resumeGrantedMicrophone();};
     resume();
     document.addEventListener('visibilitychange',resume);
-    return()=>{active=false;document.removeEventListener('visibilitychange',resume)};
+    window.addEventListener('pageshow',resume);
+    return()=>{active=false;document.removeEventListener('visibilitychange',resume);window.removeEventListener('pageshow',resume)};
   },[audio,autoCamera,cameraAllowed,canPublish,autoMic,promptMic,micAllowed,state,localParticipant,onMicIntent,ConnectionState.Connected]);
   async function toggleMic(){
     if(!canPublish||!micAllowed||state!==ConnectionState.Connected||pending.current)return;
@@ -961,14 +969,14 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     return <VideoSourceButton host={host} muted={mutedSources.includes(uid)} onClick={()=>
       setMutedSources(old=>old.includes(uid)?old.filter(id=>id!==uid):[...old,uid])}/>;
   }
-  useEffect(()=>{if(!isHost&&!onStage)setVideoMicWanted(true)},[isHost,onStage]);
-  useEffect(()=>{if(!audioCanPublish)setAudioMicWanted(null)},[audioCanPublish]);
+  useEffect(()=>{if(!isHost&&self&&!onStage&&videoMicWanted!==false)setVideoMicWanted(true)},[isHost,onStage,!!self,videoMicWanted]);
+  useEffect(()=>{if(self&&!onStage&&audioMicWanted!==false)setAudioMicWanted(null)},[onStage,!!self,audioMicWanted]);
   const [callChooserOpen,setCallChooserOpen]=useState(!!room.offerHostCall);
   const [guestCallMode,setGuestCallMode]=useState(null);
   const [guestWantsCamera,setGuestWantsCamera]=useState(null);
   useEffect(()=>{
-    if(!requested&&!onStage){setGuestCallMode(null);setGuestWantsCamera(null)}
-  },[requested,onStage]);
+    if(self&&!requested&&!onStage){setGuestCallMode(null);setGuestWantsCamera(wanted=>wanted===false?false:null)}
+  },[requested,onStage,!!self]);
   async function requestHostCall(mode){
     setGuestCallMode(mode);setGuestWantsCamera(mode==='video');
     try{await membership.act('request',{callMode:mode})}
@@ -1261,7 +1269,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     {audio&&(!roomTheme||officialHelp)&&<div className="clipi-royal-room-backdrop" aria-hidden="true"><svg viewBox="0 0 400 540" preserveAspectRatio="none"><path d="M14 530V228Q14 100 200 26Q386 100 386 228V530M34 515V238Q34 120 200 54Q366 120 366 238V515M58 465V251Q58 142 200 86Q342 142 342 251V465" fill="none" stroke="#c4a963" strokeOpacity=".42" strokeWidth="1.2"/></svg></div>}
     {officialHelp&&<Image accessible={false} pointerEvents="none" source={helpCoverImage} resizeMode="contain" style={{position:'absolute',width:'72%',height:'45%',left:'14%',top:'33%'}}/>}
     {roomTheme&&!officialHelp&&<Image pointerEvents="none" resizeMode="cover" style={[StyleSheet.absoluteFillObject,{width:'100%',height:'100%'}]} source={{uri:MEDIA_ENDPOINT+'/themes/'+(['palace','aurora','dunes'].includes(roomTheme)?roomTheme+'.jpg':encodeURIComponent(room.id)+'/'+roomTheme)}}/>}
-    {!audio&&<View style={split?{position:'absolute',top:0,left:0,width:'50%',height:pkHeight,overflow:'hidden'}:StyleSheet.absoluteFillObject}><RoomMedia onGiftPacket={onGiftPacket} musicControl={mediaMinimized?null:musicControl} onConnectionChange={setPrimaryConnected} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} autoCamera={!mediaMinimized&&(isHost?hostWantsCamera:onStage&&(guestWantsCamera??(guestCallMode!=='audio')))} onCameraIntent={isHost?setHostWantsCamera:setGuestWantsCamera} autoMic={!mediaMinimized&&videoMicWanted&&(isHost||onStage)} promptMic onMicIntent={setVideoMicWanted} guestMount={pk?null:guestMount} mutedSources={mutedSources} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(videoCanPublish)+String(!!self?.muted)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted}/></View>}
+    {!audio&&<View style={split?{position:'absolute',top:0,left:0,width:'50%',height:pkHeight,overflow:'hidden'}:StyleSheet.absoluteFillObject}><RoomMedia onGiftPacket={onGiftPacket} musicControl={mediaMinimized?null:musicControl} onConnectionChange={setPrimaryConnected} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} autoCamera={isHost?hostWantsCamera:onStage&&(guestWantsCamera??(guestCallMode!=='audio'))} onCameraIntent={isHost?setHostWantsCamera:setGuestWantsCamera} autoMic={videoMicWanted&&(isHost||onStage)} promptMic onMicIntent={setVideoMicWanted} guestMount={pk?null:guestMount} mutedSources={mutedSources} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} resumeRevision={membership.resumeRevision} key={String(videoCanPublish)+String(!!self?.muted)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted}/></View>}
     {!audio&&split&&<View style={{position:'absolute',top:0,right:0,width:'50%',height:pkHeight,overflow:'hidden'}}><PkOpponent key={pk.id} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted} onVisit={onVisitLive}/></View>}
     {!audio&&<div aria-hidden="true" className="clipi-royal-video-shade"/>}
     {!audio&&split&&!keyboardOn&&<View pointerEvents="none" style={{position:'absolute',top:pkHeight,left:0,right:0,zIndex:1}}><PkScore pk={pk} roomId={room.id}/></View>}
@@ -1309,7 +1317,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
         {userId.startsWith('pi:')&&<RoomMarketActions seller={room.ownerUid} uid={userId} request={mediaRequest} onOpen={onOpenMarket}/>}
       </View>}
     </View>
-    {audio&&<RoomMedia onGiftPacket={onGiftPacket} gameSeats={roomGame&&!roomGameFinished?{players:audioTable.players,show:showAudioSeats,toggle:()=>setShowAudioSeats(v=>!v)}:null} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} autoMic={audioMicWanted??!mediaMinimized} onMicIntent={setAudioMicWanted} promptMic audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(audioCanPublish)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted}/>}
+    {audio&&<RoomMedia onGiftPacket={onGiftPacket} gameSeats={roomGame&&!roomGameFinished?{players:audioTable.players,show:showAudioSeats,toggle:()=>setShowAudioSeats(v=>!v)}:null} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} autoMic={audioMicWanted??!mediaMinimized} onMicIntent={setAudioMicWanted} promptMic audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} resumeRevision={membership.resumeRevision} key={String(audioCanPublish)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted}/>}
     </View>
     {roomGameVisible&&<div data-testid="room-game-panel" data-game-kind={roomGame} className={roomGameFinished?undefined:'clipi-audio-game-panel'}><AudioRoomGame key={roomGame} table={audioTable} uid={userId} owner={room.ownerUid} people={people} act={membership.act} requestMic={requestGameMic} waiting={self?.waiting} renderSeat={gameMic}/></div>}
     {!audio&&<View pointerEvents="none" style={{height:Math.max(0,Math.min(200,roomViewport*.40-micStageHeight)),flexShrink:1}}/>}

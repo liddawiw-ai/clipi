@@ -1,6 +1,11 @@
 import React,{useLayoutEffect,useImperativeHandle,useRef,useState} from 'react';
 
-export const shortsLookahead = () => 2;
+// Keep a rolling window of at most four players (previous/current/two
+// ahead). Respect browsers that explicitly signal a constrained data plan.
+export const shortsLookahead = () => {
+  const connection=globalThis.navigator?.connection;
+  return connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType)?1:2;
+};
 export const nonce=()=>crypto.randomUUID();
 export function startProfileVideo(source, poster, playable, preparedVideo) {
   const video = preparedVideo || document.createElement('video');
@@ -32,7 +37,7 @@ export function Player({source, adaptive=false, initialVideo, active=true, muted
     video.defaultMuted = video.muted = true;
     video.setAttribute('muted','');
     video.loop = true;
-    video.preload = 'auto';
+    video.preload = preload;
     video.autoplay = active;
     if(active)video.setAttribute('autoplay','');
     video.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
@@ -91,55 +96,74 @@ export function Player({source, adaptive=false, initialVideo, active=true, muted
   }, [video, source, loadStream]);
 
   useLayoutEffect(() => {
-    let current = true, pending = false, attempts = 0, timer;
-    video.autoplay = active;
+    let current=true,pending=false,denied=false,readyWhilePending=false;
+    const eligible=()=>current&&active&&!document.hidden;
+    video.autoplay=active;
     if(active){video.setAttribute('autoplay','');if(video.muted)video.setAttribute('muted','');}
     else video.removeAttribute('autoplay');
-    async function sync() {
+
+    async function sync(){
       if(!current)return;
-      if (!active || document.hidden) {video.pause(); return;}
-      if (!video.paused || pending || !video.getAttribute('src')) return;
+      if(!eligible()){video.pause();return;}
+      if(!video.paused||denied||(!video.getAttribute('src')&&!video.srcObject))return;
+      if(pending){readyWhilePending=true;return;}
       pending=true;
-      try {
+      readyWhilePending=false;
+      try{
+        // Trigger native playback immediately. play() itself waits for data;
+        // there's no delay before the first real frame or each snapped page.
         await video.play();
-      } catch (error) {
-        if (!current || document.hidden) return;
+      }catch(error){
+        if(!eligible())return;
         if(error.name==='NotAllowedError'&&!video.muted){
+          // iOS/WebKit can reject audible autoplay on a new element even
+          // when the preceding clip was explicitly unmuted. Keep the feed
+          // moving silently, and expose the existing sound control.
           video.defaultMuted=video.muted=true;
           video.setAttribute('muted','');
           callbacks.current.onMuteRequired?.(true);
-          try { await video.play(); }
-          catch (fallback) {
-            if(current&&fallback.name==='NotAllowedError')callbacks.current.onPlayBlocked?.();
+          try{await video.play();}
+          catch(fallback){
+            if(eligible()&&fallback.name==='NotAllowedError'){
+              denied=true;callbacks.current.onPlayBlocked?.();
+            }else if(eligible()&&fallback.name==='NotSupportedError')callbacks.current.onPlaybackError?.();
           }
         }else if(error.name==='NotAllowedError'){
-          callbacks.current.onPlayBlocked?.();
+          denied=true;callbacks.current.onPlayBlocked?.();
+        }else if(error.name==='NotSupportedError'){
+          callbacks.current.onPlaybackError?.();
         }
-      } finally {
+      }finally{
         pending=false;
-        if(current&&active&&!document.hidden&&video.paused&&attempts<8){
-          clearTimeout(timer);
-          timer=setTimeout(()=>{attempts++;sync()},[80,150,300,600,1000,1500,2000,2500][attempts]);
+        // A readiness event may have occurred while play() was pending
+        // (e.g. after native HLS/MSE attachment or an interrupted media load).
+        // Retry only in response to that real readiness transition.
+        if(eligible()&&!denied&&video.paused&&readyWhilePending){
+          readyWhilePending=false;queueMicrotask(sync);
         }
       }
     }
     const ready=()=>sync();
-
-    const visible=()=>{attempts=0;sync()};
-    sync();
-    for(const event of ['loadedmetadata','loadeddata','canplay','canplaythrough'])video.addEventListener(event,ready);
+    const visible=()=>{if(!document.hidden)denied=false;sync();};
+    // Older Safari does not always send the same sequence of media events,
+    // so cover source, decoded data and playback readiness transitions.
+    const events=['loadstart','loadedmetadata','loadeddata','canplay','canplaythrough'];
+    for(const event of events)video.addEventListener(event,ready);
     document.addEventListener('visibilitychange',visible);
     window.addEventListener('pageshow',visible);
-    return () => {
-      current=false;clearTimeout(timer);
+    window.addEventListener('focus',visible);
+    sync();
+    return()=>{
+      current=false;
       video.autoplay=false;
       video.removeAttribute('autoplay');
-      for(const event of ['loadedmetadata','loadeddata','canplay','canplaythrough'])video.removeEventListener(event,ready);
+      for(const event of events)video.removeEventListener(event,ready);
       document.removeEventListener('visibilitychange',visible);
       window.removeEventListener('pageshow',visible);
+      window.removeEventListener('focus',visible);
       video.pause();
     };
-  }, [video, source, active]);
+  },[video,source,active]);
 
   return <span ref={container}/>;
 }

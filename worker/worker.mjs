@@ -1,6 +1,7 @@
 import {isOwnerClosedRoom,isOwnerVerifiedAccount,ownerAdmin,ownerAdminOperations,ownerCosmetics,ownerCosmeticOps,ownerCosmeticLooks,ownerManagedGifts,ownerMediaRead,ownerMediaUpload,ownerPublicContent,ownerPiPacks} from './owner-admin.mjs';
 import {ownerAssetPath} from '../pi-web/owner-admin-catalog.mjs';
-import {customGiftCatalog,customGiftPath,dreamShipGiftPath,manageCustomGift,publishCustomGift,serveCustomGift} from './custom-gifts.mjs';
+import {astronautAlphaPath,astronautMattePath} from '../astronaut-media.mjs';
+import {customGiftCatalog,customGiftPath,dreamShipGiftPath,manageCustomGift,publishCustomGift,serveCustomGift,serveAstronautDerivative} from './custom-gifts.mjs';
 import {enqueueLivePush,piNotificationSettings,registerSocialPush} from './social-push.mjs';
 import {marketplace} from './marketplace.mjs';
 import {marketFilePath,marketFileRequest} from './market-files.mjs';
@@ -164,6 +165,8 @@ export default {
       response.headers.set('Cache-Control','public, max-age=31536000, immutable');
       return response;
     }
+    if(env.CLIPI_APP&&env.PI_GIFTS_NETWORK==='mainnet'&&['GET','HEAD'].includes(request.method)&&[astronautAlphaPath,astronautMattePath].includes(path))
+      return serveAstronautDerivative(await roomStore(env.PI_GIFTS_DB),env.CLIPI_APP,request,json);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&path==='/gift-scenes/wedding-couple.webp')return env.CLIPI_APP.fetch(request);
     if(env.CLIPI_APP&&['GET','HEAD'].includes(request.method)&&
       (path==='/entrance-cinema/royal-fire-tiger.mp4'||path===dreamShipGiftPath||

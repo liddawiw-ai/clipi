@@ -54,7 +54,15 @@ export function monitorMicrophone({participant,source,publish,foreground,onReady
  for(const event of participantEvents)participant.on?.(event,refresh);
  refresh();
  return {
-  refresh,retry:()=>repair(true),
+  refresh,
+  resume(){
+   // New foreground transition gets a fresh bounded repair budget.
+   // If an attempt is already queued/in-flight, redundant focus events
+   // do not create a second device request.
+   if(!stopped&&foreground()&&!busy&&timer===undefined)attempts=0;
+   refresh();
+  },
+  retry:()=>repair(true),
   stop(){
    stopped=true;cancel(timer);replace(undefined);
    for(const event of participantEvents)participant.off?.(event,refresh);

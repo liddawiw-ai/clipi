@@ -6,6 +6,8 @@ import {auth} from './services';
 export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,initialGame,minimized){
   const [session]=useState(()=>crypto.randomUUID());
   const [state,setState]=useState(null),[error,setError]=useState(''),[pinRequired,setPinRequired]=useState(false);
+  const [resumeRevision,setResumeRevision]=useState(0);
+  const resumeVisit=useRef(false);
   const current=useRef({onEntry,onExit,username,equipped,avatar});
   current.current={onEntry,onExit,username,equipped,avatar};
   const known=useRef(null),sequence=useRef(0),lastApplied=useRef(0),alive=useRef(true);
@@ -26,9 +28,13 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
       if(data.code==='ACCOUNT_SUSPENDED')window.dispatchEvent(new CustomEvent('clipi-account-stopped',{detail:account?.uid}));
       if(alive.current){
         if(data.pinRequired)setPinRequired(true);
-        if(op==='poll'&&[403,404].includes(response.status)){current.current.onExit(ui(data.error));return}
+        if(op==='poll'&&response.status===403&&data.code==='ROOM_VISIT_EXPIRED'){
+          // The same browser visit can attempt ordinary admission when visible.
+          // Do not close the room just because background timers were frozen.
+          resumeVisit.current=true;
+        }else if(op==='poll'&&[403,404,410].includes(response.status)){current.current.onExit(ui(data.error));return}
       }
-      throw Error(ui(data.error)||ui("تعذّر الاتصال بالغرفة"));
+      throw Object.assign(Error(ui(data.error)||ui("تعذّر الاتصال بالغرفة")),{status:response.status,code:data.code,pinRequired:!!data.pinRequired});
     }
     const count=extra.picker&&Array.isArray(data.incoming)?data.incoming.length:data.pkInvitationCount;
     if(alive.current&&Number.isInteger(count)&&index>lastPkCount.current){
@@ -69,16 +75,31 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
       ?{...data,audioTable:previous.audioTable}:data);
     setError('');setPinRequired(false);
     if(arrivals.length)current.current.onEntry(arrivals);
+    return data;
   }
   const [joining,setJoining]=useState(false);
   const joinLock=useRef(false);
   async function join(pin){
     if(joinLock.current)return;
     joinLock.current=true;
+    const recovering=resumeVisit.current;
     setJoining(true);
     try{
-      await act('join',{pin,initialGame,avatar:current.current.avatar,name:current.current.username,frame:!!current.current.equipped.frame,ride:equippedEntrance(current.current.equipped)});
-    }catch(error){if(alive.current)setError(uiError(error))}
+      const admitted=await act('join',{pin,initialGame:recovering?undefined:initialGame,
+        ...(recovering?{resumeVisit:true}:{}),avatar:current.current.avatar,name:current.current.username,
+        frame:!!current.current.equipped.frame,ride:equippedEntrance(current.current.equipped)});
+      if(recovering&&alive.current&&admitted?.people){
+        resumeVisit.current=false;setResumeRevision(value=>value+1);
+      }
+    }catch(error){
+      if(alive.current){
+        setError(uiError(error));
+        if(recovering){
+          if(error.pinRequired)setState(null);
+          else if([403,404,410].includes(error.status))current.current.onExit(uiError(error));
+        }
+      }
+    }
     finally{joinLock.current=false;if(alive.current)setJoining(false)}
   }
   useEffect(()=>{
@@ -94,7 +115,10 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
       if(stopped||polling)return;
       clearTimeout(timer);
       polling=true;
-      try{await act('poll')}catch(e){if(!stopped){setError(uiError(e));if(e.status===410)setState(null);}}
+      try{await act('poll')}catch(e){if(!stopped){
+        if(e.code==='ROOM_VISIT_EXPIRED'&&!document.hidden)await join();
+        else setError(uiError(e));
+      }}
       finally{
         polling=false;
         if(!stopped)timer=setTimeout(poll,3500);
@@ -104,10 +128,14 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     timer=setTimeout(poll,3500);
     document.addEventListener('visibilitychange',resume);
     window.addEventListener('pageshow',resume);
+    window.addEventListener('focus',resume);
+    window.addEventListener('online',resume);
     return()=>{
       stopped=true;clearTimeout(timer);
       document.removeEventListener('visibilitychange',resume);
       window.removeEventListener('pageshow',resume);
+      window.removeEventListener('focus',resume);
+      window.removeEventListener('online',resume);
     };
   },[roomId,joined]);
   const ludo=state?.audioTable;
@@ -125,5 +153,5 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     timer=setTimeout(sync,750);
     return()=>{stopped=true;clearTimeout(timer)};
   },[roomId,playingLudo]);
-  return {state,pkInvitationCount,supportBalance,moralBalance,error,pinRequired,joining,join,act,session};
+  return {state,pkInvitationCount,supportBalance,moralBalance,error,pinRequired,joining,join,act,session,resumeRevision};
 }
