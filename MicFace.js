@@ -1,5 +1,6 @@
 import React from 'react';
-import {Image, StyleSheet, Text, View} from 'react-native';
+import {Image,StyleSheet,View} from 'react-native';
+import {Text} from './ControlSurface';
 import RoyalFrame from './RoyalFrame';
 import {hasRoyalFrame} from './premium-catalog.mjs';
 import {theme} from './ClipiTheme';

@@ -1,5 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {BackHandler,Keyboard,View,Text,TextInput,Image,ScrollView,StyleSheet,TouchableOpacity} from 'react-native';
+import {BackHandler,Keyboard,View,TextInput,Image,ScrollView,StyleSheet} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import {ui} from './interface-language.mjs';
 export default function PkChallenges({act,uid,open,onClose,invitationCount,activePk,position}){
  const [friendsOnly,setFriendsOnly]=useState(false),[searching,setSearching]=useState(false);

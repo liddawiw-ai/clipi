@@ -1,6 +1,7 @@
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {Pressable,Text,View} from 'react-native';
+import {View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 
 function Choice({children,onPress,disabled}){
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}

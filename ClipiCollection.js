@@ -2,7 +2,8 @@ import {ui as appText} from './interface-language.mjs';
 import {entranceNames,entranceOverrides,equippedEntrance} from './entranceStyles.mjs';
 import {theme} from './ClipiTheme';
 import React,{useRef,useState} from 'react';
-import {Alert,View,Text,TextInput,TouchableOpacity,StyleSheet} from 'react-native';
+import {Alert,View,TextInput,StyleSheet} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 
 export default function ClipiCollection({copy,goods,identity,inventory,equipped,onBuy,onEquip,onEntranceStyle,onNumber,onCustomNumber,error,initialTab,inventoryOnly=false}){
   const [tab,select]=useState(initialTab||(inventoryOnly?'owned':'frame'));

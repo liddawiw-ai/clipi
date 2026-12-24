@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {AccessibilityInfo,Animated,Easing,Image,Platform,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {AccessibilityInfo,Animated,Easing,Image,Platform,StyleSheet,View,useWindowDimensions} from 'react-native';
+import {Text} from './ControlSurface';
 import GiftMark from './GiftMark';
 import {giftScores} from './giftScores';
 import GiftAudio from './GiftAudio';

@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {AppState,Platform,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
+import {AppState,Platform,StyleSheet,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import {theme} from './ClipiTheme';
 import {ui,uiError} from './interface-language.mjs';
 

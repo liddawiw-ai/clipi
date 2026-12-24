@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Image,Modal,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
+import {Image,Modal,ScrollView,StyleSheet,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {animatedShopFramePath,isAnimatedShopFrame,shopArtwork,shopBundle,shopItems,shopByCategory,shopFrameInventory,shopOwns,shopTabs} from './shop-catalog.mjs';
 import {premiumItems,limitedOffer} from './premium-catalog.mjs';
 import {recordedEntrances,recordedEntranceByRide,recordedEntrancePath} from './android-entrance-catalog.mjs';

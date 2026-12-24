@@ -2,7 +2,8 @@ import {ui as appText} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
 import GoldFrame from './GoldFrame';
 import React from 'react';
-import {View,Text,Image,ScrollView,TextInput,TouchableOpacity,StyleSheet} from 'react-native';
+import {View,Image,ScrollView,TextInput,StyleSheet} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 
 export function LoginCover({image}){
  return <View style={s.cover}><GoldFrame/><Image source={image} accessibilityLabel="Clipi" style={s.logo}/><Text style={s.wordmark}>Clipi</Text></View>;

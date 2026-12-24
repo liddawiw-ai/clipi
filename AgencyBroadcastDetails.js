@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react';
-import {Text,View} from 'react-native';
+import {View} from 'react-native';
+import {Text} from './ControlSurface';
 import {HubRows} from './ClipiHub';
 import {theme} from './ClipiTheme';
 import {interfaceLocale,ui as t,uiError} from './interface-language.mjs';

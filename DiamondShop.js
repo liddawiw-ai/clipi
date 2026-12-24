@@ -1,7 +1,8 @@
 import {ui as appText,uiError,interfaceLocale} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
 import React,{useEffect,useState,useRef} from 'react';
-import {View,Text,TouchableOpacity,StyleSheet,Linking,Share,Platform} from 'react-native';
+import {View,StyleSheet,Linking,Share,Platform} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import * as Crypto from 'expo-crypto';
 import {storeBilling} from './storeBilling';
 import OwnerPlayMarkets from './OwnerPlayMarkets';

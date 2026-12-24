@@ -1,6 +1,7 @@
 import {interfaceLocale,ui as appText} from './interface-language.mjs';
 import React, {memo, useCallback, useEffect, useRef, useState} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {ScrollView,StyleSheet,View,useWindowDimensions} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {ballRadius, pockets, replayShot, tableHeight, tableWidth} from './PoolRules.mjs';
 
 import {matterLicense} from './vendor/matter-js/notice.mjs';

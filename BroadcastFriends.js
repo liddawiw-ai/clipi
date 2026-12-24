@@ -1,6 +1,7 @@
 import {uiError,ui as appText} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,StyleSheet,Switch,Text,TouchableOpacity,View} from 'react-native';
+import {ActivityIndicator,StyleSheet,Switch,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import {theme} from './ClipiTheme';
 import {accountLabels} from './AccountLabels';
 

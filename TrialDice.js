@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Image,ScrollView,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
+import {ActivityIndicator,Image,ScrollView,StyleSheet,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import {randomUUID} from 'expo-crypto';
 
 export const trialDiceCover=require('./assets/trial-dice-cover.webp');

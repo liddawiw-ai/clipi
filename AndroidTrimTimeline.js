@@ -1,5 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {PanResponder,Pressable,StyleSheet,Text,View} from 'react-native';
+import {PanResponder,StyleSheet,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {Image} from 'expo-image';
 import {createVideoPlayer} from 'expo-video';
 import {ui} from './interface-language.mjs';

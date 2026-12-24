@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {ScrollView,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
+import {ScrollView,StyleSheet,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import {ui as appText} from './interface-language.mjs';
 import {roomChatLayout} from './room-chat-layout.mjs';
 import {ProtectedChatPhoto} from './ChatPhoto';

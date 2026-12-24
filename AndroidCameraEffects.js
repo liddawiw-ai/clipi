@@ -1,6 +1,7 @@
 import {androidCameraFilterPresets} from './android-camera-filter-presets.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Platform,Pressable,StyleSheet,Text,View} from 'react-native';
+import {ActivityIndicator,Platform,StyleSheet,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {requireNativeViewManager,requireOptionalNativeModule} from 'expo-modules-core';
 import * as FS from 'expo-file-system';
 import {randomUUID} from 'expo-crypto';

@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {AppState,Image,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {AppState,Image,StyleSheet,TextInput,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import {ui,uiError,interfaceLocale} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
 import CopyableId from './CopyableId';

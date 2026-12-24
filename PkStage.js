@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Alert,AppState,Image,Pressable,StyleSheet,View,Text,TouchableOpacity} from 'react-native';
+import {Alert,AppState,Image,StyleSheet,View} from 'react-native';
+import {Pressable,Text,TouchableOpacity} from './ControlSurface';
 
 import {ui} from './interface-language.mjs';
 const selective={autoSubscribe:false};

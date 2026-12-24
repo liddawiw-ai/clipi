@@ -1,6 +1,7 @@
 import {ui} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {AccessibilityInfo,Image,Pressable,StyleSheet,Text,View} from 'react-native';
+import {AccessibilityInfo,Image,StyleSheet,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {cardName} from './TableRules.mjs';
 
 const cardFaces={

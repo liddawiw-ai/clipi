@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {AppState,FlatList,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {AppState,FlatList,StyleSheet,TextInput,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import {randomUUID} from 'expo-crypto';
 import {theme} from './ClipiTheme';
 import {chooseChatPhoto} from './photo';
@@ -115,7 +116,7 @@ export default function DirectMessages({uid,peer,request,blocked,onSelect}){
           {!!item.body&&<Text selectable style={s.message}>{item.body}</Text>}<Text selectable={false} style={s.time}>{timeOf(item.created)}</Text>
         </View>:
         <TouchableOpacity accessibilityRole="button" onPress={()=>onSelect(item)} style={s.thread}>
-          <View style={{flex:1}}><Text selectable style={s.name} numberOfLines={1}>{nameOf(item)}</Text><Text selectable={!!item.body} style={s.message} numberOfLines={1}>{item.body||(item.photoId?ui('صورة مرفقة'):'')}</Text></View>
+          <View style={{flex:1}}><Text selectable={false} style={s.name} numberOfLines={1}>{nameOf(item)}</Text><Text selectable={false} style={s.message} numberOfLines={1}>{item.body||(item.photoId?ui('صورة مرفقة'):'')}</Text></View>
           {item.unread?<Text accessibilityLabel={ui('رسالة غير مقروءة')} style={s.unread}>●</Text>:null}
           <Text style={s.time}>{timeOf(item.created)}</Text>
         </TouchableOpacity>}/>

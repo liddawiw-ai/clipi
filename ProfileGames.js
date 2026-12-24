@@ -3,7 +3,8 @@ import {interfaceLocale,uiError,ui as appText} from './interface-language.mjs';
 import {gameInvitationUrl} from './game-invitations.mjs';
 
 import React,{useEffect,useRef,useState} from 'react';
-import {AppState,Share,Image,Modal,Pressable,ScrollView,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {AppState,Share,Image,Modal,ScrollView,TextInput,View,useWindowDimensions} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {games,seatsFor,match,move,choices} from './TableRules.mjs';
 import {Board,colorForSeat} from './RaceBoards';
 import BilliardTable from './BilliardTable';

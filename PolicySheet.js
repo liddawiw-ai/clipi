@@ -1,7 +1,8 @@
 import {ui as appText} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
 import React,{useState} from 'react';
-import {Clipboard,Linking,Modal,Platform,ScrollView,Share,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
+import {Clipboard,Linking,Modal,Platform,ScrollView,Share,StyleSheet,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import pages from './policy-content.json';
 
 const languages=[['en','English'],['ar','العربية']];

@@ -1,5 +1,6 @@
 import React from 'react';
-import {Animated,Image,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
+import {Animated,Image,StyleSheet,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import {wheelSectorAngle} from './greedy-room-rules.mjs';
 
 // Existing sector IDs, starting at the arrow and moving clockwise around the artwork.

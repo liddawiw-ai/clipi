@@ -1,6 +1,7 @@
 import {ui as appText} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Image,Modal,ScrollView,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
+import {ActivityIndicator,Image,Modal,ScrollView,StyleSheet,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import {accountLabels} from './AccountLabels';
 import RoyalFrame from './RoyalFrame';
 import {hasRoyalFrame} from './premium-catalog.mjs';

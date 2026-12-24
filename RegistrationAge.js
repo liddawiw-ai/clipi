@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Keyboard,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {Keyboard,ScrollView,StyleSheet,TextInput,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import {ageMessages,digits} from './registration-age.mjs';
 import {ui,uiError} from './interface-language.mjs';
 import {theme} from './ClipiTheme';

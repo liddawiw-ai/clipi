@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Keyboard,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {Keyboard,Modal,ScrollView,StyleSheet,View,useWindowDimensions} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {accountLabels} from './AccountLabels';
 
 const choices=['en','ar',...Object.keys(accountLabels).filter(code=>code!=='en'&&code!=='ar')];

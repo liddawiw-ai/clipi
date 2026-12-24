@@ -1,5 +1,6 @@
 import React,{createContext,useCallback,useContext,useEffect,useMemo,useRef,useState} from 'react';
-import {ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {ScrollView,StyleSheet,TextInput,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import {theme} from './ClipiTheme';
 import {pickGiftFile,uploadGiftFile} from './gift-file';
 

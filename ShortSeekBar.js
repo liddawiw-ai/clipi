@@ -1,5 +1,6 @@
 import React,{useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {PanResponder,StyleSheet,Text,View} from 'react-native';
+import {PanResponder,StyleSheet,View} from 'react-native';
+import {Text} from './ControlSurface';
 
 function clock(seconds){
   const whole=Math.floor(seconds);

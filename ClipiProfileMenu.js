@@ -1,5 +1,6 @@
 import React from 'react';
-import {Pressable,StyleSheet,Text,View} from 'react-native';
+import {StyleSheet,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {HubRows} from './ClipiHub';
 import {theme} from './ClipiTheme';
 import {interfaceLocale,isRTL,ui as t} from './interface-language.mjs';

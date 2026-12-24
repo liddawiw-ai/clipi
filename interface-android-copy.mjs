@@ -8,6 +8,8 @@ export const androidCopy = {
   "جارٍ تحميل الصورة…":"Loading photo…",
   "أعد محاولة تحميل الصورة":"Retry loading photo",
   "نسخ الرسالة":"Copy message",
+  "نسخ التعليق":"Copy comment",
+  "خيارات التعليق":"Comment options",
   "نسخ الاسم":"Copy name",
   "تعذّر النسخ":"Could not copy",
 

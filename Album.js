@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Image,PanResponder,Pressable,StyleSheet,Text,View} from 'react-native';
+import {Image,PanResponder,StyleSheet,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {ui} from './interface-language.mjs';
 import {nonce} from './ShortMedia';
 import {PhotoCaption} from './PhotoCaption';

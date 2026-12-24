@@ -1,5 +1,6 @@
 import React from 'react';
-import {View,Text,TouchableOpacity,StyleSheet,Alert} from 'react-native';
+import {View,StyleSheet,Alert} from 'react-native';
+import {Text,TouchableOpacity} from '../ControlSurface';
 
 // Archived shop component: payment and diamond issuance are intentionally disabled.
 // Never credit diamonds from a client-side confirmation without a verified purchase receipt.

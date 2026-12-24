@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
-import {Alert, InteractionManager, Pressable, Text, View} from 'react-native';
+import {Alert,InteractionManager,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import Constants from 'expo-constants';
 
 let adSetup;

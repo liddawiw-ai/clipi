@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Alert,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Alert,StyleSheet,TextInput,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {randomUUID} from 'expo-crypto';
 import {HubRows} from './ClipiHub';
 import {ProfileTabs} from './ClipiProfileMenu';

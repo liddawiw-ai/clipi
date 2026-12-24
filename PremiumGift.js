@@ -1,5 +1,6 @@
 import React,{useRef,useState} from 'react';
-import {Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
+import {StyleSheet,TextInput,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {randomUUID} from 'expo-crypto';
 import {ui,uiError} from './interface-language.mjs';
 import {normalizeRoomNumber} from './ClipiHub';

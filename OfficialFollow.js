@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Pressable,Text} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 
 export default function OfficialFollow({viewer,request,translate,onFollowChange,onOpenProfile,onError}){
   const [status,setStatus]=useState('loading');

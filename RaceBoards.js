@@ -1,6 +1,7 @@
 import {ui as appText} from './interface-language.mjs';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {Animated,Easing,Image, Pressable, StyleSheet, Text, View, useWindowDimensions} from 'react-native';
+import {Animated,Easing,Image,StyleSheet,View,useWindowDimensions} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {choices, trackPos} from './TableRules.mjs';
 
 const ludoArt=require('./assets/game-art/board.png');

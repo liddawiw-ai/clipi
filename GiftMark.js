@@ -1,5 +1,6 @@
 import React from 'react';
-import {Animated, Image, Text, View} from 'react-native';
+import {Animated,Image,View} from 'react-native';
+import {Text} from './ControlSurface';
 import {giftScores} from './giftScores';
 
 const petals = [[-49,1], [49,1], [-32,.91], [32,.91], [-15,.80], [15,.80], [0,.62]];

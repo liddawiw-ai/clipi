@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,Modal,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,Modal,StyleSheet,TextInput,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {theme} from './ClipiTheme';
 import {ui,uiError} from './interface-language.mjs';
 

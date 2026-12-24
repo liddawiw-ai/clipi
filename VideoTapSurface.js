@@ -1,5 +1,6 @@
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator,Image,Platform,StyleSheet,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 
 const heartSize = 40;
 const nearby = (point, x, y, radius) => Math.hypot(point.x - x, point.y - y) <= radius;

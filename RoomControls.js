@@ -6,7 +6,8 @@ import {ui as appText} from './interface-language.mjs';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
 import React, {useEffect, useRef, useState} from 'react';
-import {BackHandler, FlatList, Image, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {BackHandler,FlatList,Image,Modal,Platform,ScrollView,StyleSheet,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 
 export function RoomAction({icon, label, active, expanded, testID, onPress,children}) {
   return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={label}

@@ -1,5 +1,6 @@
 import React from 'react';
-import {StyleSheet,Text,TouchableOpacity,View} from 'react-native';
+import {StyleSheet,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import {ui} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
 

@@ -1,7 +1,8 @@
 import {ui as appText} from './interface-language.mjs';
 import {shopArtwork,shopRibbonColor} from './shop-catalog.mjs';
 import React from 'react';
-import {Animated, Image, StyleSheet, Text, View} from 'react-native';
+import {Animated,Image,StyleSheet,View} from 'react-native';
+import {Text} from './ControlSurface';
 
 const ribbon = require('./assets/entrances/entry-ribbon.png');
 

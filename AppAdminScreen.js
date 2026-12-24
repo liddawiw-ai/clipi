@@ -1,5 +1,6 @@
 import React,{useRef,useState} from 'react';
-import {StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {StyleSheet,TextInput,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import {ui,uiError} from './interface-language.mjs';
 import CopyableId from './CopyableId';
 

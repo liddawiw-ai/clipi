@@ -1,7 +1,8 @@
 import {uiError,ui as appText} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
 import React,{useEffect,useRef,useState} from 'react';
-import {ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {ScrollView,StyleSheet,TextInput,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 
 export const caseLabels={'withdrawal-review':'مراجعة سحب الأرباح',help:'طلب مساعدة',comment:'إبلاغ عن تعليق',video:'إبلاغ عن الفيديو',room:'بلاغ عن البث',participant:'بلاغ عن مشارك',message:'بلاغ عن رسالة',purchase:'مشكلة في عملية شراء',deletion:'طلب حذف الحساب'};
   function formatComment(value){

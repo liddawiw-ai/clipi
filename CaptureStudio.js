@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,PanResponder,Platform,Pressable,StyleSheet,Text,View} from 'react-native';
+import {ActivityIndicator,PanResponder,Platform,StyleSheet,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {ui} from './interface-language.mjs';
 import {CaptureDevice,pickPhotos} from './CaptureDevice';
 import {CameraTool,CameraTextEditor} from './CaptureTools';

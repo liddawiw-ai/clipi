@@ -1,5 +1,6 @@
 import React,{useRef,useState} from 'react';
-import {PanResponder,Pressable,ScrollView,StyleSheet,Switch,Text,View} from 'react-native';
+import {PanResponder,ScrollView,StyleSheet,Switch,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {ui} from './interface-language.mjs';
 
 export const defaultPhotoCaption={x:.5,y:.42,size:44,font:'bold',shade:false};

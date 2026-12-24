@@ -1,10 +1,12 @@
 import React from 'react';
-import {Alert,Clipboard,Platform,Pressable,StyleSheet,Text,ToastAndroid,View} from 'react-native';
+import {Alert,Clipboard,Platform,StyleSheet,ToastAndroid,View} from 'react-native';
+import {Pressable,Text,useControlSurface} from './ControlSurface';
 import {ui} from './interface-language.mjs';
 
 export default function CopyableId({id,children,style,showCopyButton=false}){
+  const insideControl=useControlSurface();
   const value=typeof id==='string'||Number.isSafeInteger(id)?String(id).trim():'';
-  if(!value)return <Text style={style}>{children}</Text>;
+  if(!value||insideControl)return <Text selectable={false} style={style}>{children??value}</Text>;
 
   async function copy(){
     try{

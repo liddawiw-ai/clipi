@@ -1,6 +1,7 @@
 import {ui as appText} from './interface-language.mjs';
 import React,{useEffect,useState} from 'react';
-import {Pressable,Text,View,useWindowDimensions} from 'react-native';
+import {View,useWindowDimensions} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {trackPos} from './TableRules.mjs';
 import {pockets,simulate} from './PoolRules.mjs';
 

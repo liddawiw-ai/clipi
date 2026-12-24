@@ -2,7 +2,8 @@ import {ui as appText} from './interface-language.mjs';
 import {nonce} from './ShortMedia';
 import CopyableId from './CopyableId';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Clipboard,Modal,Platform,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {Clipboard,Modal,Platform,StyleSheet,TextInput,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 
 const labels={name:'اسم الوكالة',area:'الحي أو المنطقة',audio:'بيانات الغرف الصوتية',live:'بيانات البث المباشر'};
 const thisMonth=()=>new Date().toISOString().slice(0,7);

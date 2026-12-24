@@ -1,5 +1,6 @@
 import React from 'react';
-import {StyleSheet, Text, View} from 'react-native';
+import {StyleSheet,View} from 'react-native';
+import {Text} from './ControlSurface';
 import {colorForSeat} from './RaceBoards';
 import {ui} from './interface-language.mjs';
 import {tableMicPositions} from './room-game-seats.mjs';

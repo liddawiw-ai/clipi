@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Alert,Text,View} from 'react-native';
+import {Alert,View} from 'react-native';
+import {Text} from './ControlSurface';
 import {randomUUID} from 'expo-crypto';
 import {HubRows} from './ClipiHub';
 import {theme} from './ClipiTheme';

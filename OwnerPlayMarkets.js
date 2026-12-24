@@ -1,5 +1,6 @@
 import React,{useState} from 'react';
-import {Linking,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {Linking,StyleSheet,TextInput,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 import {interfaceLocale,ui} from './interface-language.mjs';
 import {theme} from './ClipiTheme';
 import catalog from './play-market-catalog.json';

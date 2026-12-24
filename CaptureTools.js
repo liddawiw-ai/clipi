@@ -1,5 +1,6 @@
 import React from 'react';
-import {Image,Keyboard,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Image,Keyboard,ScrollView,StyleSheet,TextInput,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {ui} from './interface-language.mjs';
 import symbols from './camera-symbols.json';
 import {PhotoCaptionControls} from './PhotoCaption';

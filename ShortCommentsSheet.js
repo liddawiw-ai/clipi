@@ -1,6 +1,7 @@
 import {ui as appText,interfaceLocale} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
-import {Image,Keyboard,Modal,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Alert,Clipboard,Image,Keyboard,Modal,Platform,ScrollView,StyleSheet,TextInput,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {Image as AnimatedSticker} from 'expo-image';
 import {choosePhoto,shortProfile} from './photo';
 import {nonce} from './ShortMedia';
@@ -45,14 +46,20 @@ function CommentRow({row,owner,nested,social,onReply,onLike,onToggle,open,onFlag
   const author=row.name||appText('مستخدم كليبي');
   const profileLabel=appText('فتح حساب')+' '+author;
   const avatar=<ShortAvatar name={author} avatar={row.avatar} size={nested?29:36}/>;
-  const name=<Text style={s.author}>{author}{row.uid&&row.uid===owner?appText(' · المنشئ'):''}</Text>;
+  const name=<Text selectable={!onProfile&&!!row.name} style={s.author}>{author}{row.uid&&row.uid===owner?appText(' · المنشئ'):''}</Text>;
+  const copyBody=()=>{try{Clipboard.setString(row.body);}catch{Alert.alert(appText('تعذّر النسخ'))}};
+  const longPress=()=>{if(row.body)Alert.alert(appText('خيارات التعليق'),undefined,[
+    {text:appText('نسخ التعليق'),onPress:copyBody},
+    ...(onFlag?[{text:appText('إبلاغ'),onPress:onFlag}]:[]),
+    {text:appText('إلغاء'),style:'cancel'}
+  ]);else onFlag?.();};
   return <View style={[s.row,nested&&s.nested]}>
     {onProfile?<Pressable accessibilityRole="button" accessibilityLabel={profileLabel} onPress={onProfile}>{avatar}</Pressable>:avatar}
     <View style={s.copy}>
       {onProfile?<Pressable accessibilityRole="button" accessibilityLabel={profileLabel} onPress={onProfile}>{name}</Pressable>:name}
-      <Pressable disabled={!onFlag} onLongPress={onFlag}
-        accessibilityActions={onFlag?[{name:'longpress',label:appText('إبلاغ')}]:[]}
-        onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='longpress')onFlag?.()}}>
+      <Pressable disabled={!onFlag&&!row.body} onLongPress={longPress}
+        accessibilityActions={[...(row.body?[{name:'copy',label:appText('نسخ التعليق')}]:[]),...(onFlag?[{name:'longpress',label:appText('إبلاغ')}]:[])]}
+        onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='longpress')onFlag?.();if(e.nativeEvent.actionName==='copy'&&row.body)copyBody();}}>
         {!!row.body&&<Text style={s.body}>{row.body}</Text>}<Media value={row.media}/>
       </Pressable>
       <View style={s.meta}>{row.pending&&<Text accessibilityLiveRegion="polite" style={s.metaText}>{appText("جارٍ الإرسال…")}</Text>}{!!row.created&&<Text style={s.metaText}>{relativeTime(row.created)}</Text>}

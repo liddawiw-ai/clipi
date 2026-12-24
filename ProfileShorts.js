@@ -1,6 +1,7 @@
 import {ui as appText} from './interface-language.mjs';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {FlatList,Image,Modal,Pressable,StyleSheet,Text,useWindowDimensions,View} from 'react-native';
+import {FlatList,Image,Modal,StyleSheet,useWindowDimensions,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {shortThumbnail} from './ShortThumbnail';
 import {ShortVideoHome} from './ShortVideoHome';
 

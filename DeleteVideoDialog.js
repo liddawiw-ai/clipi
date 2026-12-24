@@ -1,6 +1,7 @@
 import {ui as appText} from './interface-language.mjs';
 import React,{useEffect} from 'react';
-import {BackHandler,Pressable,StyleSheet,Text,View} from 'react-native';
+import {BackHandler,StyleSheet,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 
 export default function DeleteVideoDialog({translate,isPhotoPost,busy,error,onCancel,onConfirm}){
   useEffect(()=>{

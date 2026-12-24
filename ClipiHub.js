@@ -8,7 +8,8 @@ import {theme} from './ClipiTheme';
 import GoldFrame from './GoldFrame';
 import CopyableId from './CopyableId';
 import React,{useEffect,useRef,useState} from 'react';
-import {Image, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {Image,ScrollView,StatusBar,StyleSheet,TextInput,View} from 'react-native';
+import {Text,TouchableOpacity} from './ControlSurface';
 
 const ink = theme.ink;
 const muted = theme.secondary;

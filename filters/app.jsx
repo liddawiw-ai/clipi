@@ -7,6 +7,16 @@ import {checkShortVideo,maxShortBytes} from './short-upload-limits.mjs';
 import {locale,ui} from './look-language.mjs';
 import './filter-studio.css';
 
+// A button's decorative descendants may be text or images. Suppress only the
+// browser-native copy/selection/drag menu on those controls; clicks, gestures,
+// media previews and editable fields retain their original behavior.
+function filterControlEvent(event){
+  const target=event.target;
+  if(target?.closest?.('button,[role="button"],[role="tab"],a'))event.preventDefault();
+}
+for(const type of ['contextmenu','selectstart','dragstart'])
+  document.addEventListener(type,filterControlEvent,true);
+
 document.documentElement.lang=locale;
 document.documentElement.dir=locale==='ar'?'rtl':'ltr';
 const params=new URLSearchParams(location.search);

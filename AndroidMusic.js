@@ -1,5 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {Modal,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Modal,ScrollView,StyleSheet,TextInput,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 import {getDocumentAsync} from 'expo-document-picker';
 import * as FS from 'expo-file-system';
 import {randomUUID} from 'expo-crypto';

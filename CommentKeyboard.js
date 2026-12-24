@@ -1,6 +1,7 @@
 import {ui,interfaceLocale} from './interface-language.mjs';
 import React,{useState} from 'react';
-import {Platform,Pressable,StyleSheet,Text,View} from 'react-native';
+import {Platform,StyleSheet,View} from 'react-native';
+import {Pressable,Text} from './ControlSurface';
 
 const layouts={
   ar:['ض ص ث ق ف غ ع ه خ ح ج','ش س ي ب ل ا ت ن م ك ط','ئ ء ؤ ر ى ة و ز ظ د ذ'],
