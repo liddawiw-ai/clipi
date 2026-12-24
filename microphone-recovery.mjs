@@ -38,7 +38,7 @@ export function monitorMicrophone({participant,source,publish,foreground,onReady
    timer=schedule(()=>{timer=undefined;void repair();},attempts===0?850:2300);
   }
  }
- async function repair(manual=false){
+ async function repair(manual=false,manualPublish){
   if(stopped||busy||!foreground())return;
   const status=state();
   if(status==='muted'||status==='ready'||(!manual&&attempts>=2))return;
@@ -47,14 +47,19 @@ export function monitorMicrophone({participant,source,publish,foreground,onReady
   try{
    const current=participant.getTrackPublication(source)?.track;
    if(status==='broken'&&current?.restartTrack)await current.restartTrack();
-   else if(status==='missing')await publish();
+   else if(status==='missing')await (manualPublish||publish)();
+   else if(status==='waiting'&&manual&&foreground()){
+    // Explicit microphone retry can clear a stuck publication without a track.
+    await participant.setMicrophoneEnabled(false);
+    if(foreground())await (manualPublish||publish)();
+   }
   }catch{/* A bounded retry handles transient media device or signaling failures. */}
   finally{busy=false;refresh();}
  }
  for(const event of participantEvents)participant.on?.(event,refresh);
  refresh();
  return {
-  refresh,retry:()=>repair(true),
+  refresh,retry:confirmedPublish=>repair(true,confirmedPublish),
   stop(){
    stopped=true;cancel(timer);replace(undefined);
    for(const event of participantEvents)participant.off?.(event,refresh);

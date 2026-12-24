@@ -19,5 +19,5 @@ export function useMicrophoneRecovery({participant,source,enabled,shouldPublish=
   const subscription=AppState.addEventListener('change',monitor.refresh);
   return ()=>{subscription.remove();monitor.stop();control.current=null;};
  },[canRestore,participant,source,shouldPublish]);
- return [enabled&&ready,useCallback(()=>control.current?.retry(),[])];
+ return [enabled&&ready,useCallback(()=>control.current?.retry(()=>permitted.current?participant.setMicrophoneEnabled(true):undefined),[participant])];
 }
