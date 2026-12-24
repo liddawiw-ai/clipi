@@ -6,6 +6,7 @@ import {accountLabels} from './AccountLabels';
 import RoyalFrame from './RoyalFrame';
 import {hasRoyalFrame} from './premium-catalog.mjs';
 import {theme} from './ClipiTheme';
+import {royalRoom as r,roomSessionGiftTotal} from './royal-room-ui.mjs';
 
 const levelSize=1000;
 
@@ -67,10 +68,10 @@ export function useRoomHost(act,enabled,lastGiftId){
     async function refresh(){
       try{
         const first=!knownPortrait.current;
-        const data=await request.current('hostCard',{includeAvatar:first,profileName:first,roomTotal:true});
+        const data=await request.current('hostCard',{includeAvatar:first,profileName:first,roomTotal:true,sessionTotal:true});
         if(active){
           if(typeof data.avatar==='string')knownPortrait.current=true;
-          setSummary(old=>({...old,...data}));
+          setSummary(old=>({...old,...data,sessionTotal:roomSessionGiftTotal(data)}));
         }
       }catch{ /* Keep the last confirmed total while reconnecting. */ }
       if(active)timer=setTimeout(refresh,15000);
@@ -81,7 +82,7 @@ export function useRoomHost(act,enabled,lastGiftId){
   return summary;
 }
 
-function SupporterList({act,lastGiftId,menu,onClose}){
+function SupporterList({act,lastGiftId,menu,onClose,historicalTotal,locale}){
   const request=useRef(act);
   request.current=act;
   const [items,setItems]=useState([]),[next,setNext]=useState(null),[busy,setBusy]=useState(true),[error,setError]=useState(false);
@@ -108,6 +109,7 @@ function SupporterList({act,lastGiftId,menu,onClose}){
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={menu.back} onPress={onClose} style={s.close}>
           <Text style={s.closeGlyph}>×</Text></TouchableOpacity></View>
       <ScrollView contentContainerStyle={s.content}>
+        {Number.isSafeInteger(historicalTotal)&&<Text style={s.roomTotal}>{appText('إجمالي دعم الغرفة')} · {historicalTotal.toLocaleString(locale)} 💎</Text>}
         {items.map(person=><Text key={person.uid} style={s.heading}>{person.name||'—'}</Text>)}
         {!items.length&&!busy&&!error&&<Text style={s.detail}>{menu.hostCard.empty}</Text>}
         {busy?<ActivityIndicator/>:error?<TouchableOpacity accessibilityRole="button" onPress={()=>load(cursor.current,!cursor.current)}><Text style={s.retry}>{menu.retry}</Text></TouchableOpacity>:
@@ -117,34 +119,42 @@ function SupporterList({act,lastGiftId,menu,onClose}){
   </Modal>;
 }
 
-export default function RoomHostCard({hostName,portrait,frame,total,locale,act,lastGiftId,onProfile,textStyle}){
+export default function RoomHostCard({hostName,roomName,roomNumber,audio,portrait,frame,total,sessionTotal,locale,act,lastGiftId,onProfile}){
   const menu=accountLabels[locale]||accountLabels.en;
   const [open,setOpen]=useState(false);
-  const count=Number.isSafeInteger(total)?total.toLocaleString(locale):'…';
+  const count=Number.isSafeInteger(sessionTotal)&&sessionTotal>=0?sessionTotal.toLocaleString(locale):'…';
+  const title=audio?(roomName||hostName):hostName||roomName;
+  const subtitle=audio&&hostName&&hostName!==title?hostName:!audio&&roomName&&roomName!==title?roomName:'';
+  const identitySubtitle=[subtitle,roomNumber!=null&&roomNumber!==''?'ID '+roomNumber:''].filter(Boolean).join(' · ');
   return <View style={s.roomHost}>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={menu.hostCard.title+' · '+(hostName||'')} onPress={onProfile} style={s.hostProfile}>
-      {hasRoyalFrame(frame)?<RoyalFrame id={frame} size={54}>
+      <View style={s.identityText}>
+        {!!title&&<Text testID={audio&&roomName&&roomName!==hostName?"room-title":"room-host-name"} numberOfLines={1} style={s.hostName}>{title}</Text>}
+        {!!identitySubtitle&&<Text testID={audio&&subtitle?"room-host-name":undefined} numberOfLines={1} style={s.subName}>{identitySubtitle}</Text>}
+      </View>
+      {hasRoyalFrame(frame)?<RoyalFrame id={frame} size={44}>
         {portrait?.startsWith('data:image/')?<Image style={s.photo} source={{uri:portrait}}/>:
-          <Text style={[s.royalInitial,textStyle]}>{portrait||Array.from(hostName||'👤')[0]}</Text>}
+          <Text style={s.royalInitial}>{portrait||Array.from(hostName||'👤')[0]}</Text>}
       </RoyalFrame>:<View style={s.portrait}>
-      {portrait?.startsWith('data:image/')?<Image style={s.photo} source={{uri:portrait}}/>:
-        <Text style={[s.initial,textStyle]}>{portrait||Array.from(hostName||'👤')[0]}</Text>}
+        {portrait?.startsWith('data:image/')?<Image style={s.photo} source={{uri:portrait}}/>:
+          <Text style={s.initial}>{portrait||Array.from(hostName||'👤')[0]}</Text>}
       </View>}
-      {!!hostName&&<Text testID="room-host-name" numberOfLines={1} style={[s.hostName,textStyle]}>{hostName}</Text>}
     </TouchableOpacity>
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel={menu.roomSupporters+' · '+count} onPress={()=>setOpen(true)} style={s.counter}>
-      <Text style={[s.count,textStyle]}>{count} 💎</Text>
+    <TouchableOpacity testID="room-session-gift-total" accessibilityRole="button" accessibilityLabel={appText('إجمالي ماسات هذا البث')+' · '+count}
+      onPress={()=>setOpen(true)} style={s.counter}>
+      <Text style={s.count} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.72}>💎 {count}</Text>
+      <Text style={s.countLabel} numberOfLines={1}>{appText('هدايا البث')}</Text>
     </TouchableOpacity>
-    {open&&<SupporterList act={act} lastGiftId={lastGiftId} menu={menu} onClose={()=>setOpen(false)}/>}
+    {open&&<SupporterList act={act} lastGiftId={lastGiftId} menu={menu} onClose={()=>setOpen(false)} historicalTotal={total} locale={locale}/>}
   </View>;
 }
 
 const s=StyleSheet.create({
   roomHost:{alignItems:'center',flexShrink:0,maxWidth:'28%'},hostProfile:{alignItems:'center',maxWidth:'100%'},
   hostName:{fontSize:12,fontWeight:'700',color:theme.ink,backgroundColor:'transparent',textAlign:'center',maxWidth:'100%'},counter:{alignItems:'center',justifyContent:'center',minHeight:24},count:{fontSize:12,fontWeight:'700',color:theme.ink},
-  levels:{marginTop:10,gap:10},portrait:{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:theme.brass,overflow:'hidden'},
+  levels:{marginTop:10,gap:10},portrait:{width:40,height:40,borderRadius:20,alignItems:'center',justifyContent:'center',borderWidth:1.5,borderColor:r.gold,backgroundColor:'#234A45',overflow:'hidden'},
   royalInitial:{fontSize:15,color:'#FFF4DD',fontWeight:'700'},
-  photo:{height:'100%',width:'100%'},initial:{fontSize:19,fontWeight:'700',color:theme.ink},
+  photo:{height:'100%',width:'100%'},initial:{fontSize:19,fontWeight:'700',color:r.white},
   scrim:{flex:1,justifyContent:'center',alignItems:'center',padding:20,backgroundColor:theme.scrim},
   panel:{width:'100%',maxWidth:430,maxHeight:'85%',padding:20,borderRadius:18,backgroundColor:'#fff'},
   header:{flexDirection:'row',alignItems:'center',gap:12,marginBottom:8},title:{flex:1,fontSize:22,fontWeight:'800',color:theme.ink},

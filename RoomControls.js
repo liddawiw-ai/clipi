@@ -5,15 +5,17 @@ import DiamondFundingChoice from './DiamondFundingChoice';
 import {ui as appText} from './interface-language.mjs';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
+import {royalRoom as royalColors} from './royal-room-ui.mjs';
 import React, {useEffect, useRef, useState} from 'react';
 import {BackHandler,FlatList,Image,Modal,Platform,ScrollView,StyleSheet,View} from 'react-native';
 import {Text,TouchableOpacity} from './ControlSurface';
 
-export function RoomAction({icon, label, active, expanded, testID, onPress,children}) {
+export function RoomAction({icon,label,active,expanded,testID,onPress,children,royal=false,gold=false,caption,disabled=false}) {
   return <TouchableOpacity testID={testID} accessibilityRole="button" accessibilityLabel={label}
-    accessibilityState={{selected:active,expanded}} onPress={onPress}
-    style={[s.action,active&&s.active]}>
-    {children||<Text selectable={false} style={[s.glyph,active&&s.activeGlyph]}>{icon}</Text>}
+    accessibilityState={{selected:active,expanded,disabled}} disabled={disabled} onPress={onPress}
+    style={[s.action,active&&s.active,royal&&s.royalAction,royal&&active&&s.royalActive,royal&&gold&&s.royalGift,disabled&&s.disabled]}>
+    {children||<Text selectable={false} style={[s.glyph,active&&s.activeGlyph,royal&&s.royalGlyph,gold&&s.royalGoldGlyph]}>{icon}</Text>}
+    {royal&&caption&&<Text selectable={false} numberOfLines={1} style={[s.royalCaption,gold&&s.royalGoldGlyph]}>{caption}</Text>}
   </TouchableOpacity>;
 }
 
@@ -205,6 +207,11 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
 }
 
 const s=StyleSheet.create({
+  royalAction:{width:46,height:46,borderRadius:23,backgroundColor:'#1C393B',borderWidth:1,borderColor:royalColors.outline,gap:0},
+  royalActive:{borderColor:'#91DABE99',backgroundColor:'#244D48'},
+  royalGift:{width:51,height:48,borderRadius:13,backgroundColor:'#E4C16B',borderColor:'#F9E5AA',borderWidth:1.5,elevation:2},
+  royalGlyph:{fontSize:17,color:royalColors.gold,fontWeight:'800'},royalCaption:{fontSize:8,fontWeight:'700',color:royalColors.muted,maxWidth:43,textAlign:'center'},
+  royalGoldGlyph:{color:royalColors.ink},
   action:{width:40,height:42,borderRadius:13,backgroundColor:'transparent',alignItems:'center',justifyContent:'center'},
   glyph:{fontSize:19,fontWeight:'800',color:theme.accent,},
   active:{backgroundColor:'transparent',borderBottomColor:theme.accent},

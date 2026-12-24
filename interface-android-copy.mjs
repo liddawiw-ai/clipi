@@ -1,6 +1,21 @@
 // Android-specific, app-owned labels omitted from the original translation catalog.
 // Never pass account names, comments, imported media titles or other user text here.
 export const androidCopy = {
+  "انضم":"Join",
+  "إجمالي ماسات هذا البث":"Total diamonds gifted in this broadcast",
+  "هدايا البث":"Broadcast gifts",
+  "إجمالي دعم الغرفة":"Room support history total",
+  "المشاهدون":"Viewers",
+  "بث مباشر":"Live broadcast",
+  "الكاميرا":"Camera",
+  "الإعدادات":"Settings",
+  "الصوت":"Sound",
+  "الدردشة":"Chat",
+  "مشاركة":"Share",
+  "موسيقى":"Music",
+  "تصغير":"Minimize",
+  "هدايا":"Gifts",
+
   "إرفاق صورة":"Attach photo",
   "صورة مرفقة":"Attached photo",
   "حذف المرفق":"Remove attachment",
