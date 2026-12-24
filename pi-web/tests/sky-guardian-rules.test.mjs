@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {canClearStage,nextCombo,shotPattern,stageProgress,stageRules,upgradeLevel,waveCount,movePlayer,playerBounds,projectileSpeed,fireInterval,circlesOverlap,segmentHits,aidDurations,pickupKinds,waveAidKind,applyPickup,tickAids,enemyMotionFactor,movePickup,formationRow,shouldSpawnFinalBoss,bossDimensions,bossHitSegment,bossPhase,bossHealthForLoadout,createFinalBoss,applyBossHit,bossArcadePattern,rockForStage,moveRock,rockCollision,lossAnimationSeconds,bossVictorySeconds,tickFinale} from '../sky-guardian-rules.mjs';
+import {canClearStage,nextCombo,shotPattern,stageProgress,stageRules,upgradeLevel,waveCount,movePlayer,playerBounds,projectileSpeed,fireInterval,circlesOverlap,segmentHits,aidDurations,pickupKinds,waveAidKind,applyPickup,tickAids,enemyMotionFactor,movePickup,formationRow,shouldSpawnFinalBoss,bossDimensions,bossHitSegment,bossPhase,bossHealthForLoadout,createFinalBoss,applyBossHit,bossArcadePattern,rockForStage,moveRock,rockCollision,lossAnimationSeconds,bossVictorySeconds,tickFinale,planetPassAt,planetPassInterval,planetPassDuration,planetPassLead} from '../sky-guardian-rules.mjs';
 
 test('weapon progression fires the specified fan patterns and stays capped',()=>{
   assert.deepEqual(shotPattern(1),[-7,7]);
@@ -184,4 +184,22 @@ test('fatal and boss explosions get a full visual finale before results; restart
   const winner={hearts:1,bossDefeated:true,victoryTimer:bossVictorySeconds};
   assert.equal(tickFinale(winner,.4),'animating');assert.equal(tickFinale(winner,2),'stage-clear');
   assert.equal(tickFinale({hearts:3,bossDefeated:false},1),null);
+});
+
+test('deep-space planets pass one at a time with long dark gaps and vary by stage and distance',()=>{
+  assert.equal(planetPassAt(0,1,390,844),null);
+  assert.equal(planetPassAt(planetPassLead-.01,1,390,844),null);
+  const entry=planetPassAt(planetPassLead,1,390,844);
+  const middle=planetPassAt(planetPassLead+planetPassDuration/2,1,390,844);
+  const exit=planetPassAt(planetPassLead+planetPassDuration-.001,1,390,844);
+  assert.ok(entry.y<-entry.radius&&Math.abs(middle.y-422)<1&&exit.y>844);
+  assert.equal(planetPassAt(planetPassLead+planetPassDuration,1,390,844),null);
+  assert.equal(planetPassAt(planetPassLead+planetPassInterval-.01,1,390,844),null);
+  const next=planetPassAt(planetPassLead+planetPassInterval+5,1,390,844);
+  assert.notEqual(next.kind,entry.kind);assert.notEqual(next.x,entry.x);
+  const kinds=Array.from({length:4},(_,i)=>planetPassAt(planetPassLead+i*planetPassInterval+3,1,390,844).kind);
+  assert.equal(new Set(kinds).size,4);
+  assert.notEqual(planetPassAt(planetPassLead+3,2,390,844).kind,entry.kind);
+  assert.ok(planetPassInterval-planetPassDuration>=16);
+  assert.ok(planetPassAt(planetPassLead+3,1,320,700).radius<60);
 });

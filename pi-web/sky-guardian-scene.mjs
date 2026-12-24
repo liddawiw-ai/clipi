@@ -1,9 +1,10 @@
 import {GUARDIAN_SPRITES} from './sky-guardian-sprites.mjs';
 import {guardianAircraftById} from './sky-guardian-catalog.mjs';
-import {bossDimensions} from './sky-guardian-rules.mjs';
+import {bossDimensions,planetPassAt} from './sky-guardian-rules.mjs';
 // Original hardware-inspired sci-fi arcade artwork. Canvas-native gradients keep
 // the game lightweight and sharp on phones without downloading external sprites.
 const backgroundCache=new WeakMap();
+const planetTextures=new WeakMap();
 const sprites=new Map();
 function spriteFor(kind){
   if(typeof Image==='undefined'||!GUARDIAN_SPRITES[kind])return null;
@@ -73,68 +74,160 @@ function rng(seed){
 }
 function galaxy(ctx,x,y,r,tilt,seed,palette){
   const rand=rng(seed);
-  ctx.save();ctx.translate(x,y);ctx.rotate(tilt);ctx.scale(1,.43);
-  light(ctx,0,0,r*1.3,palette[0]+'20');
-  light(ctx,0,0,r*.52,palette[1]+'45');
-  // Individually placed stars form two spiral arms and interlocking dust lanes.
+  ctx.save();ctx.translate(x,y);ctx.rotate(tilt);ctx.scale(1,.39);
+  // Distant galaxy: only a faint stellar spiral, never a luminous backdrop.
   for(let arm=0;arm<2;arm++){
-    for(let i=0;i<350;i++){
-      const p=i/350,dist=(.13+.84*p)*r,angle=arm*Math.PI+p*5.0;
-      const spread=(.03+.10*p)*r;
+    for(let i=0;i<160;i++){
+      const p=i/160,dist=(.12+.86*p)*r,angle=arm*Math.PI+p*5.05;
+      const spread=(.025+.075*p)*r;
       const sx=Math.cos(angle)*dist+(rand()-.5)*spread,sy=Math.sin(angle)*dist+(rand()-.5)*spread;
-      const radius=.28+rand()*(p<.5?1.10:.65);
-      ctx.globalAlpha=(.10+.59*rand())*(1-p*.66);
-      ellipse(ctx,sx,sy,radius,radius,rand()>.65?'#f2f5ff':palette[rand()>.55?0:1]);
+      const radius=.24+rand()*.57;
+      ctx.globalAlpha=(.13+.46*rand())*(1-p*.60);
+      ellipse(ctx,sx,sy,radius,radius,rand()>.72?'#e9edf9':palette[rand()>.50?0:1]);
     }
   }
   ctx.globalAlpha=1;
-  light(ctx,0,0,r*.21,'#adc4ff5c');
-  light(ctx,0,0,r*.11,'#eaf3ff8c');
-  ellipse(ctx,0,0,Math.max(2,r*.018),Math.max(2,r*.018),'#fff5dc');
+  light(ctx,0,0,r*.12,'#d7deff28');
+  ellipse(ctx,0,0,Math.max(1,r*.016),Math.max(1,r*.016),'#e3ebf9');
   ctx.restore();
 }
 function renderBackground(ctx,w,h){
   const rand=rng(43327);
-  ctx.fillStyle=linear(ctx,0,0,w,h,[[0,'#030612'],[.29,'#0a1330'],[.57,'#07172b'],[.82,'#0c1023'],[1,'#030711']]);
+  // Nearly black vacuum. Stars are genuine pinpoints, not colored fog.
+  ctx.fillStyle=linear(ctx,0,0,w,h,[[0,'#010206'],[.38,'#020409'],[.66,'#020307'],[1,'#010206']]);
   ctx.fillRect(0,0,w,h);
-  // Large, subtle nebula clouds: the middle remains dark enough for all shots,
-  // enemy silhouettes, and pickup indicators to read on small phone screens.
-  for(let i=0;i<30;i++){
-    const p=i/29,x=w*(.11+.66*p)+Math.sin(i*1.2)*w*.17,y=h*(.02+.86*p)+(rand()-.5)*h*.13;
-    const r=w*(.18+rand()*.36),color=i%3===0?'#5147a227':i%3===1?'#27628e24':'#733b9e17';
-    light(ctx,x,y,r,color);
-  }
-  for(let i=0;i<240;i++){
-    const x=rand()*w,y=rand()*h,r=.26+rand()*.69;
-    ctx.globalAlpha=.13+rand()*.49;
-    ellipse(ctx,x,y,r,r,i%7===0?'#d8c4ff':i%9===0?'#f5d9b4':'#c9e8ff');
+  const count=Math.min(1000,Math.max(360,Math.round(w*h/510)));
+  for(let i=0;i<count;i++){
+    const x=rand()*w,y=rand()*h,near=i%29===0;
+    const r=near?.82+rand()*.38:.28+rand()*.45;
+    const color=i%13===0?'#edd6b4':i%9===0?'#b9dafe':i%7===0?'#e1d6f8':'#f1f4ff';
+    ctx.globalAlpha=near?.92:.35+rand()*.58;
+    ellipse(ctx,x,y,r,r,color);
   }
   ctx.globalAlpha=1;
-  galaxy(ctx,w*.22,h*.22,Math.min(w*.34,h*.17),-.58,77,['#7475e5','#b77bbb']);
-  galaxy(ctx,w*.85,h*.63,Math.min(w*.30,h*.14),.35,619,['#38a5c7','#b1c5ff']);
-  // A distant planetary limb and subtle orbital defense horizon retain the
-  // previous game's defended world below the player's actual play area.
-  const px=w*.50,py=h*1.19,pr=Math.max(w*.84,h*.26);
-  light(ctx,px,py-pr*.82,pr*.72,'#347abe34');
-  ellipse(ctx,px,py,pr,pr,radial(ctx,px-pr*.24,py-pr*.70,pr*2,[[0,'#284961'],[.45,'#142b49'],[.78,'#0a172b'],[1,'#030710']]));
-  ctx.save();ctx.beginPath();ctx.ellipse(px,py,pr,pr,0,0,Math.PI*2);ctx.clip();
-  for(let i=0;i<7;i++){
-    ctx.strokeStyle=i%2?'#8db8dc12':'#06152e63';ctx.lineWidth=4+i%3;
-    ctx.beginPath();ctx.ellipse(px,py+(i-3)*pr*.14,pr*.95,pr*.24,-.16,0,Math.PI*2);ctx.stroke();
-  }
-  ctx.restore();
-  ctx.strokeStyle='#83c7f636';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,h-42);ctx.lineTo(w,h-42);ctx.stroke();
-  for(let i=0;i<13;i++){ctx.fillStyle='#77c8e754';ctx.fillRect(w*i/13+2,h-42.5,4,1.5);}
-  // A few larger starlights have miniature diffraction spikes, not distracting
-  // full-screen flashes. Each position is stable across frames and restarts.
-  for(let i=0;i<9;i++){
+  galaxy(ctx,w*.19,h*.26,Math.min(w*.20,h*.10),-.48,77,['#9ba8d4','#b5a2c3']);
+  galaxy(ctx,w*.84,h*.69,Math.min(w*.15,h*.08),.32,619,['#8daec6','#b6c0d5']);
+  // Sparse genuinely bright nearby stars, with tiny diffraction spikes only.
+  for(let i=0;i<11;i++){
     const x=(i*137.3+53)%w,y=(i*81.8+85)%h;
-    light(ctx,x,y,6.5,'#b5d9ff30');ellipse(ctx,x,y,1.15,1.15,'#e4f4ff');
-    ctx.strokeStyle='#b5d9ff44';ctx.lineWidth=.6;
-    ctx.beginPath();ctx.moveTo(x-4,y);ctx.lineTo(x+4,y);ctx.moveTo(x,y-4);ctx.lineTo(x,y+4);ctx.stroke();
+    light(ctx,x,y,4,'#d9e6ff20');ellipse(ctx,x,y,1.05,1.05,'#fffdf6');
+    ctx.strokeStyle='#d2e4ff60';ctx.lineWidth=.55;
+    ctx.beginPath();ctx.moveTo(x-3.1,y);ctx.lineTo(x+3.1,y);ctx.moveTo(x,y-3.1);ctx.lineTo(x,y+3.1);ctx.stroke();
   }
 }
-export function drawCitadel(ctx,w,h,time){
+// Locally rendered spherical textures: deterministic noise, surface materials,
+// spherical projection, antialiased silhouette, and a single directional sun.
+// No download, photograph, artificial outer glow, or per-frame texture work.
+function hash2(x,y,seed){
+  let n=Math.imul(x,374761393)^Math.imul(y,668265263)^seed;
+  n=Math.imul(n^(n>>>13),1274126177);
+  return ((n^(n>>>16))>>>0)/4294967295;
+}
+function noise2(x,y,seed){
+  const ix=Math.floor(x),iy=Math.floor(y),fx=x-ix,fy=y-iy;
+  const u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
+  const a=hash2(ix,iy,seed),b=hash2(ix+1,iy,seed),c=hash2(ix,iy+1,seed),d=hash2(ix+1,iy+1,seed);
+  return a+(b-a)*u+(c-a)*v+((a-b-c+d)*u*v);
+}
+function fbm(x,y,seed){
+  let value=0,weight=.56,scale=1;
+  for(let i=0;i<4;i++){value+=weight*noise2(x*scale,y*scale,seed+i*151);weight*=.50;scale*=2.03;}
+  return value;
+}
+function mixRGB(a,b,v){const p=clamp(v,0,1);return [a[0]+(b[0]-a[0])*p,a[1]+(b[1]-a[1])*p,a[2]+(b[2]-a[2])*p];}
+const worldSeeds={gas:793,ocean:1492,moon:281,rust:986};
+function planetPixels(surface,kind){
+  const size=surface.width,center=size/2,radius=center-2;
+  const g=surface.getContext('2d'),img=g.createImageData(size,size),data=img.data,seed=worldSeeds[kind]||793;
+  const rand=rng(seed),craters=Array.from({length:12},()=>({x:(rand()-.5)*1.62,y:(rand()-.5)*1.62,r:.045+rand()*.18}));
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const nx=(x+.5-center)/radius,ny=(y+.5-center)/radius,r2=nx*nx+ny*ny;
+    if(r2>=1)continue;
+    const nz=Math.sqrt(1-r2);
+    const u=Math.atan2(nx,nz)/Math.PI+.5,v=Math.asin(ny)/Math.PI+.5;
+    const grain=fbm(u*8.4+seed*.013,v*8.4+seed*.021,seed);
+    const fine=fbm(u*21+4,v*21+9,seed+817);
+    let color;
+    if(kind==='gas'){
+      const stripe=.5+.5*Math.sin(ny*24+(grain-.5)*4.8+Math.sin(nx*4.4)*.35);
+      const bands=mixRGB([92,67,64],[218,187,143],stripe*.78+grain*.21);
+      const cloud=.5+.5*Math.sin(ny*60+fine*7);
+      color=mixRGB(bands,[231,214,185],cloud*.13);
+      const storm=Math.hypot((nx-.31)/.29,(ny-.22)/.10);
+      if(storm<1)color=mixRGB(color,[157,91,62],(1-storm)*.88);
+    }else if(kind==='ocean'){
+      const continent=grain+.13*Math.sin(u*12-v*7);
+      color=continent>.50?mixRGB([48,87,61],[157,139,87],(grain-.41)*3.1):mixRGB([12,37,83],[52,114,146],grain*1.45);
+      const ice=Math.max(0,(Math.abs(ny)-.76)*4.2);
+      color=mixRGB(color,[202,223,229],ice);
+      const cloud=fbm(u*13+1.1,v*7+(grain-.5)*1.5,seed+202);
+      color=mixRGB(color,[214,226,232],Math.max(0,cloud-.45)*2.2);
+    }else if(kind==='moon'){
+      color=mixRGB([57,62,69],[177,177,168],grain*.81+fine*.19);
+    }else{
+      color=mixRGB([86,42,30],[210,142,92],grain*.72+fine*.28);
+      const dust=.5+.5*Math.sin(ny*21+grain*5+nx*3);
+      color=mixRGB(color,[181,108,69],dust*.18);
+      if(Math.abs(ny)>.79)color=mixRGB(color,[202,178,152],(Math.abs(ny)-.79)*1.1);
+    }
+    if(kind==='moon'||kind==='rust'){
+      for(const crater of craters){
+        const dx=nx-crater.x,dy=ny-crater.y,d=Math.hypot(dx,dy)/crater.r;
+        if(d<1.14){
+          if(d>.77){const rim=.16+Math.max(0,-dx-dy)*.46;color=mixRGB(color,[222,202,184],rim*(1-Math.abs(d-.94)*3.9));}
+          else color=mixRGB(color,kind==='moon'?[35,39,45]:[67,30,23],.22+Math.max(0,dx+dy)*.32);
+        }
+      }
+    }
+    // Actual sphere lighting, dark night-side and extremely subtle atmosphere.
+    const sun=Math.max(0,-.52*nx-.39*ny+.76*nz);
+    const shade=.075+.925*Math.pow(sun,.82);
+    const atmospheric=kind==='ocean'||kind==='gas'?Math.pow(Math.max(0,1-nz),5)*Math.max(0,-nx*.60-ny*.35)*.17:0;
+    const i=(y*size+x)*4,texture=.96+fine*.08;
+    data[i]=Math.round(clamp(color[0]*shade*texture+atmospheric*57,0,255));
+    data[i+1]=Math.round(clamp(color[1]*shade*texture+atmospheric*116,0,255));
+    data[i+2]=Math.round(clamp(color[2]*shade*texture+atmospheric*166,0,255));
+    data[i+3]=Math.round(clamp((1-Math.sqrt(r2))*radius,0,1)*255);
+  }
+  g.putImageData(img,0,0);
+}
+function cachedPlanet(ctx,planet,pixelScale){
+  const doc=ctx.canvas.ownerDocument;if(!doc)return null;
+  let cache=planetTextures.get(ctx);
+  if(!cache){cache=new Map();planetTextures.set(ctx,cache);}
+  const size=Math.max(72,Math.min(320,Math.ceil(planet.radius*2*pixelScale)+4));
+  const key=planet.kind+':'+size;
+  if(!cache.has(key)){
+    const tile=doc.createElement('canvas');tile.width=tile.height=size;
+    planetPixels(tile,planet.kind);
+    // Keep only a handful of viewport sizes on phone rotations.
+    if(cache.size>=8)cache.delete(cache.keys().next().value);
+    cache.set(key,tile);
+  }
+  return cache.get(key);
+}
+function gasRings(ctx,planet,front){
+  const {x,y,radius:r}=planet;
+  ctx.save();ctx.translate(x,y);ctx.rotate(-.31);
+  for(let i=0;i<4;i++){
+    ctx.strokeStyle=['#96857360','#b5a28b74','#6d625e57','#d4c1a94d'][i];ctx.lineWidth=i===1?2.1:1.0;
+    ctx.beginPath();ctx.ellipse(0,0,r*(1.40+i*.055),r*(.34+i*.018),0,front?0:Math.PI,front?Math.PI:Math.PI*2);ctx.stroke();
+  }
+  ctx.restore();
+}
+export function drawDistantPlanet(ctx,planet,pixelScale=1){
+  if(!planet)return;
+  const {kind,x,y,radius:r}=planet;
+  if(kind==='gas')gasRings(ctx,planet,false);
+  const sprite=cachedPlanet(ctx,planet,pixelScale);
+  if(sprite)ctx.drawImage(sprite,x-r-1,y-r-1,(r+1)*2,(r+1)*2);
+  else{
+    const colors={gas:'#d1b392',ocean:'#639dba',moon:'#a3a5ac',rust:'#b97b52'};
+    ellipse(ctx,x,y,r,r,radial(ctx,x-r*.42,y-r*.40,r*1.7,[[0,colors[kind]||'#c5b5a3'],[.53,'#435163'],[1,'#07090f']]));
+  }
+  if(kind==='gas')gasRings(ctx,planet,true);
+}
+export function drawCitadel(ctx,w,h,time,stage=1){
   const pixelScale=ctx.canvas.width/Math.max(w,1);
   let cache=backgroundCache.get(ctx);
   if(!cache||cache.w!==w||cache.h!==h||cache.pixelScale!==pixelScale){
@@ -147,15 +240,19 @@ export function drawCitadel(ctx,w,h,time){
     }
   }
   if(cache?.surface)ctx.drawImage(cache.surface,0,0,w,h);
-  // Two slow parallax star layers, well behind the collidable asteroid field.
-  for(let i=0;i<45;i++){
-    const x=(i*107.71+13)%w,y=(i*83.51+29+time*(i%4===0?17:6))%h;
-    ctx.globalAlpha=.18+.32*(.5+.5*Math.sin(time*1.6+i));
-    const r=i%8===0?1.35:.7;
-    ellipse(ctx,x,y,r,r,i%5===0?'#d0c5ff':'#c5edff');
-    if(i%8===0){ctx.strokeStyle='#b5d9ff35';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(x,y-6);ctx.lineTo(x,y-1);ctx.stroke();}
+  // Bright tiny stars at three distances scroll slowly against the fixed field.
+  for(let i=0;i<58;i++){
+    const x=(i*107.71+13)%w,y=(i*83.51+29+time*(i%5===0?17:i%3===0?10:4))%h;
+    ctx.globalAlpha=.29+.52*(.5+.5*Math.sin(time*1.4+i));
+    const r=i%11===0?1.10:.57;
+    ellipse(ctx,x,y,r,r,i%5===0?'#e8d8ff':'#e6f0ff');
+    if(i%11===0){ctx.strokeStyle='#c4e0ff46';ctx.lineWidth=.65;ctx.beginPath();ctx.moveTo(x,y-4);ctx.lineTo(x,y-1);ctx.stroke();}
   }
   ctx.globalAlpha=1;
+  drawDistantPlanet(ctx,planetPassAt(time,stage,w,h),pixelScale);
+  // Minimal dashed game boundary only; no permanent planet or illuminated city.
+  ctx.strokeStyle='#6c95b524';ctx.lineWidth=.6;
+  ctx.save();ctx.setLineDash([5,15]);ctx.beginPath();ctx.moveTo(0,h-42);ctx.lineTo(w,h-42);ctx.stroke();ctx.restore();
 }
 const silver=ctx=>linear(ctx,-25,-26,25,31,[[0,'#ecf6f9'],[.24,'#8baebf'],[.42,'#344d5f'],[.56,'#c8dde6'],[.8,'#426071'],[1,'#142c40']]);
 const dark=ctx=>linear(ctx,-18,-30,20,30,[[0,'#536d82'],[.42,'#111e2d'],[.76,'#253c4c'],[1,'#071723']]);

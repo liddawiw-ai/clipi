@@ -196,3 +196,24 @@ export function tickFinale(state,dt){
   }
   return null;
 }
+
+// Scenic worlds drift past only occasionally, with a clear stretch of black
+// starfield between visits. They are background scenery, never hit targets.
+export const planetPassInterval=32;
+export const planetPassDuration=14;
+export const planetPassLead=8;
+const planetKinds=['gas','ocean','moon','rust'];
+export function planetPassAt(time,stage,width,height){
+  const elapsed=Math.max(0,Number(time)||0)-planetPassLead;
+  if(elapsed<0)return null;
+  const index=Math.floor(elapsed/planetPassInterval);
+  const offset=elapsed-index*planetPassInterval;
+  if(offset>=planetPassDuration)return null;
+  const level=Math.max(1,Math.floor(stage)||1),kind=planetKinds[(index+level-1)%planetKinds.length];
+  const progress=offset/planetPassDuration;
+  const radius=Math.min(70,Math.max(20,width*({gas:.165,ocean:.132,moon:.10,rust:.145}[kind])));
+  const side=(index+level)%2===0?1:-1;
+  const lane=side>0?.76:.24;
+  return {kind,index,progress,radius,x:width*lane+side*Math.sin(progress*Math.PI)*width*.035,
+    y:-radius-12+(height+radius*2+24)*progress};
+}

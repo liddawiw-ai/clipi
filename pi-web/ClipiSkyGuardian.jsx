@@ -84,7 +84,7 @@ function advanceEffects(s,dt){
 }
 
 function drawScene(ctx,state,width,height,name,time){
-  ctx.clearRect(0,0,width,height);drawCitadel(ctx,width,height,time);
+  ctx.clearRect(0,0,width,height);drawCitadel(ctx,width,height,time,state.stage);
   drawAidField(ctx,state,width,height,time);
   state.drops.forEach(drop=>drawPowerCell(ctx,drop,time));
   state.rocks.forEach(rock=>drawAsteroid(ctx,rock));
