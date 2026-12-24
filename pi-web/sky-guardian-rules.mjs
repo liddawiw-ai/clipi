@@ -1,7 +1,7 @@
 export const shotPatterns=[
-  [0],
-  [-11,11],
-  [-18,0,18],
+  [-7,7],
+  [-14,0,14],
+  [-21,-7,7,21],
   [-30,-15,0,15,30],
 ];
 
@@ -13,11 +13,11 @@ export function stageRules(stage){
   const level=Math.max(1,Math.floor(stage)||1);
   return {
     waveDuration:Math.min(70,40+(level-1)*6),
-    spawnInterval:Math.max(1.75,3.25-(level-1)*.23),
-    enemySpeed:Math.min(230,90+level*10),
+    spawnInterval:Math.max(3.4,6.2-(level-1)*.28),
+    enemySpeed:Math.min(270,118+level*12),
     enemyHealth:Math.min(6,1+Math.floor((level-1)/2)),
-    boss:level%3===0,
-    bossHealth:Math.min(160,32+level*9),
+    boss:true,
+    bossHealth:Math.min(180,30+level*10),
     bossSpeed:Math.min(135,65+level*6),
   };
 }
@@ -74,7 +74,7 @@ export function segmentHits(x1,y1,x2,y2,cx,cy,radius){
 
 // Temporary arcade aid pickups are local game state, never an account balance.
 export const aidDurations=Object.freeze({magnet:8,slow:6});
-export const pickupKinds=Object.freeze(['heart','shield','power','speed','spread','magnet','slow']);
+export const pickupKinds=Object.freeze(['heart','shield','power','speed','spread','magnet','slow','pulse']);
 export function waveAidKind(stage,wave){return (stage+wave)%2===0?'magnet':'slow'}
 export function applyPickup(s,kind){
   switch(kind){
@@ -84,6 +84,9 @@ export function applyPickup(s,kind){
     case 'speed':s.fireSpeed=Math.min(4,s.fireSpeed+1);break;
     case 'spread':s.weapon=upgradeLevel(s.weapon);break;
     case 'magnet':case 'slow':s.aids[kind]=aidDurations[kind];break;
+    case 'pulse':
+      s.hostile=s.hostile.filter(shot=>!circlesOverlap(shot.x,shot.y,s.player.x,s.player.y,160));
+      s.pulse=.75;break;
   }
 }
 export function tickAids(aids,dt){
@@ -95,4 +98,25 @@ export function movePickup(drop,player,aids,dt){
   if(aids.magnet>0&&d<150&&d>0){
     const step=Math.min(d,260*dt);drop.x+=dx/d*step;drop.y+=dy/d*step;
   }else drop.y+=drop.vy*dt;
+}
+
+// Squadrons are shared rows rather than independent wandering targets. Each row
+// keeps its spacing and drift, with stage/wave difficulty and no purchase effect.
+export function formationRow(stage,wave,sequence,width){
+  const count=Math.min(5,Math.max(2,width<340?2+wave-1:3+wave-1));
+  const margin=Math.max(28,width*.10);
+  const lanes=Array.from({length:count},(_,i)=>(margin+i*(width-2*margin)/(count-1))/width);
+  const type=['bat','fuzz','glitch'][(sequence+wave+stage-2)%3];
+  return {count,lanes,type,phase:(sequence%7)*.78,sway:Math.min(13,margin-23),speedScale:1+(wave-1)*.07};
+}
+export function shouldSpawnFinalBoss(rules,{elapsed,enemies,boss,bossDefeated}){
+  return rules.boss&&elapsed>=rules.waveDuration*waveCount&&!boss&&!bossDefeated&&enemies.length===0;
+}
+export function bossDimensions(width){
+  const w=Math.min(282,Math.max(110,width*.70));
+  return {width:w,height:w*.455,hitRx:w*.47,hitRy:w*.224};
+}
+export function bossHitSegment(x1,y1,x2,y2,boss,width){
+  const {hitRx,hitRy}=bossDimensions(width);
+  return segmentHits((x1-boss.x)/hitRx,(y1-boss.y)/hitRy,(x2-boss.x)/hitRx,(y2-boss.y)/hitRy,0,0,1);
 }

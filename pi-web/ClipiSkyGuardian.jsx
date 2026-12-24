@@ -1,8 +1,10 @@
 import {ui as localizeRaw,isRTL,interfaceLocale} from './interface-language.mjs';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import './clipi-sky-guardian.css';
+import GuardianHangar,{useGuardianHangar} from './GuardianHangar';
+import {defaultAircraft,guardianAircraftById} from './sky-guardian-catalog.mjs';
 import {drawCitadel,drawGuardian,drawDrone,drawCapitalShip,drawPowerCell,drawAidField,drawArcadeBolt,drawHostileOrb,preloadGuardianSprites} from './sky-guardian-scene.mjs';
-import {canClearStage,castleMissLimit,nextCombo,shotPattern,stageProgress,stageRules,upgradeLevel,waveCount,movePlayer,playerBounds,projectileSpeed,fireInterval,circlesOverlap,segmentHits,aidDurations,pickupKinds,waveAidKind,applyPickup,tickAids,enemyMotionFactor,movePickup} from './sky-guardian-rules.mjs';
+import {canClearStage,castleMissLimit,nextCombo,shotPattern,stageProgress,stageRules,upgradeLevel,waveCount,movePlayer,playerBounds,projectileSpeed,fireInterval,circlesOverlap,segmentHits,aidDurations,pickupKinds,waveAidKind,applyPickup,tickAids,enemyMotionFactor,movePickup,formationRow,shouldSpawnFinalBoss,bossDimensions,bossHitSegment} from './sky-guardian-rules.mjs';
 
 const BEST_KEY='clipi.skyGuardian.best.v1';
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -31,34 +33,22 @@ function tone(audio,kind){
   oscillator.connect(gain);gain.connect(context.destination);oscillator.start(now);oscillator.stop(now+duration+.02);
 }
 
-function freshGame(stage=1,score=0){
-  return {stage,score,rules:stageRules(stage),hearts:3,weapon:1,power:1,fireSpeed:1,combo:0,comboAge:9,
+function freshGame(stage=1,score=0,aircraft=defaultAircraft){
+  return {stage,score,aircraft,pulse:0,rules:stageRules(stage),hearts:3,weapon:1,power:1,fireSpeed:1,combo:0,comboAge:9,
     player:{x:0,targetX:null,targetY:null,y:0},invulnerable:0,shield:0,fireTimer:0,spawnTimer:.3,
     wave:0,formation:0,misses:0,aids:{magnet:0,slow:0},waveAidGiven:false,enemyMotionTime:0,enemies:[],shots:[],hostile:[],drops:[],particles:[],
     boss:null,bossDefeated:false,bossShot:1.2,elapsed:0};
 }
 
-function makeEnemy(rules,width,lane,type){
-  const x=clamp(width*lane,26,width-26);
-  const motion={
-    bat:{sway:32,speed:1},
-    fuzz:{sway:9,speed:.86},
-    glitch:{sway:47,speed:1.17},
-  }[type];
-  return {type,x,originX:x,y:-35,sway:motion.sway,phase:random(0,Math.PI*2),
-    speed:rules.enemySpeed*motion.speed,hp:rules.enemyHealth,maxHp:rules.enemyHealth,radius:random(15,22)};
-}
-
 function spawnFormation(state,width,wave){
-  const pattern=state.formation++;
-  const lane=[.5,.26,.74,.38,.62][pattern%5];
-  const type=wave===1?(pattern%5===4?'glitch':'bat'):pattern%2===0?'fuzz':'glitch';
-  state.enemies.push(makeEnemy(state.rules,width,lane,type));
-  if(!state.boss&&wave>1&&pattern%3===2){
-    state.enemies.push(makeEnemy(state.rules,width,lane<.5?.75:.25,'bat'));
+  const row=formationRow(state.stage,wave,state.formation++,width);
+  const hp=state.rules.enemyHealth;
+  for(const lane of row.lanes){
+    const x=width*lane;
+    state.enemies.push({type:row.type,x,originX:x,y:-35,sway:row.sway,phase:row.phase,
+      speed:state.rules.enemySpeed*row.speedScale,hp,maxHp:hp,radius:16});
   }
 }
-
 function addBurst(state,x,y,color,count=12){
   for(let i=0;i<count;i++){
     const angle=Math.random()*Math.PI*2,speed=random(35,180);
@@ -70,7 +60,7 @@ function drawScene(ctx,state,width,height,name,time){
   ctx.clearRect(0,0,width,height);drawCitadel(ctx,width,height,time);
   drawAidField(ctx,state,width,height,time);
   state.drops.forEach(drop=>drawPowerCell(ctx,drop,time));
-  state.shots.forEach(shot=>drawArcadeBolt(ctx,shot));
+  state.shots.forEach(shot=>drawArcadeBolt(ctx,shot,guardianAircraftById(state.aircraft)));
   state.hostile.forEach(shot=>drawHostileOrb(ctx,shot));
   state.enemies.forEach(enemy=>drawDrone(ctx,enemy,time));drawCapitalShip(ctx,state.boss,time);
   state.particles.forEach(p=>{
@@ -80,9 +70,10 @@ function drawScene(ctx,state,width,height,name,time){
   ctx.globalAlpha=1;ctx.shadowBlur=0;drawGuardian(ctx,state,(name||localizeRaw('ضيف')).slice(0,20),time);
 }
 
-export default function ClipiSkyGuardian({userName,onExit}){
+export default function ClipiSkyGuardian({userName,uid,request,onExit}){
   const canvasRef=useRef(null),stateRef=useRef(freshGame()),audioRef=useRef(null),controls=useRef(blankControls()),buttonPointers=useRef(new Map());
   const [phase,setPhase]=useState('menu'),[muted,setMuted]=useState(false);
+  const hangar=useGuardianHangar(uid,request);
   const [hud,setHud]=useState({stage:1,score:0,hearts:3,weapon:1,combo:0,boss:null,
     aids:{magnet:0,slow:0},wave:1,secondsLeft:stageRules(1).waveDuration*waveCount});
   const [best,setBest]=useState(readBest),[landscape,setLandscape]=useState(false);
@@ -90,7 +81,7 @@ export default function ClipiSkyGuardian({userName,onExit}){
     ...stageProgress(s.rules,s.elapsed),aids:{...s.aids},combo:s.combo,boss:s.boss?{hp:s.boss.hp,max:s.boss.max}:null}),[]);
 
   const start=useCallback(()=>{
-    const s=freshGame(),canvas=canvasRef.current,box=canvas?.getBoundingClientRect();
+    const s=freshGame(1,0,hangar.selected),canvas=canvasRef.current,box=canvas?.getBoundingClientRect();
     if(box){s.player.x=box.width/2;s.player.y=playerBounds(box.width,box.height).bottom;}
     controls.current=blankControls();stateRef.current=s;announce(s);setPhase('playing');
     const AudioContextClass=window.AudioContext||window.webkitAudioContext;
@@ -101,7 +92,7 @@ export default function ClipiSkyGuardian({userName,onExit}){
       }catch(error){console.warn('Sky Guardian sound is unavailable:',error.message);}
     }
     tone(audioRef.current,'pickup');
-  },[announce,muted]);
+  },[announce,muted,hangar.selected]);
 
   const togglePause=useCallback(()=>{
     if(phase==='playing'){
@@ -190,10 +181,7 @@ export default function ClipiSkyGuardian({userName,onExit}){
         s.wave=wave;s.formation=0;s.spawnTimer=.3;s.waveAidGiven=false;
         const kind=['spread','heart','shield'][wave-1];
         s.drops.push({x:width/2,y:Math.max(0,player.y-height*.32),kind,vy:65});
-        if(rules.boss&&wave===waveCount){
-          s.boss={x:width/2,y:height*.24,hp:rules.bossHealth,max:rules.bossHealth,speed:rules.bossSpeed,direction:1};
-          s.bossShot=1;tone(audioRef.current,'boss');
-        }
+
       }
       const waveElapsed=s.elapsed-(wave-1)*rules.waveDuration;
       if(!s.waveAidGiven&&secondsLeft>0&&waveElapsed>=rules.waveDuration*.40){
@@ -203,13 +191,14 @@ export default function ClipiSkyGuardian({userName,onExit}){
       }
       tickAids(s.aids,dt);
       const motionDt=dt*enemyMotionFactor(s.aids);
+      s.pulse=Math.max(0,s.pulse-dt);
       s.enemyMotionTime+=motionDt;
       if(s.invulnerable>0)s.invulnerable=Math.max(0,s.invulnerable-dt);
       if(s.shield>0)s.shield=Math.max(0,s.shield-dt);
       movePlayer(player,controls.current,dt,width,height);s.fireTimer-=dt;
       if(s.fireTimer<=0){
-        const count=shotPattern(s.weapon),spread=count.length===1?0:Math.min(30,8+count.length*3);
-        count.forEach(offset=>s.shots.push({x:player.x+offset*spread/30,y:player.y-18,vx:offset*1.1,vy:-projectileSpeed,damage:s.power}));
+        const count=shotPattern(s.weapon),spread=Math.min(30,11+count.length*3);
+        count.forEach(offset=>s.shots.push({x:player.x+offset*spread/25,y:player.y-35,vx:offset*.65,vy:-projectileSpeed,damage:s.power}));
         s.fireTimer+=fireInterval(s.fireSpeed);
         if(now-shotSoundAt>150){tone(audioRef.current,'fire');shotSoundAt=now;}
       }
@@ -217,14 +206,14 @@ export default function ClipiSkyGuardian({userName,onExit}){
         s.spawnTimer-=dt;
         if(s.spawnTimer<=0){
           spawnFormation(s,width,wave);
-          s.spawnTimer=(rules.spawnInterval-(wave-1)*.45)*(s.boss?1.65:1);
+          s.spawnTimer=rules.spawnInterval+(wave-1)*.35;
         }
       }
       for(let i=s.shots.length-1;i>=0;i--){
         const shot=s.shots[i],previousX=shot.x,previousY=shot.y;shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;
         if(shot.y<-20){s.shots.splice(i,1);continue;}
         let hit=false;
-        if(s.boss&&segmentHits(previousX,previousY,shot.x,shot.y,s.boss.x,s.boss.y,57)){
+        if(s.boss&&bossHitSegment(previousX,previousY,shot.x,shot.y,s.boss,width)){
           s.boss.hp-=shot.damage;addBurst(s,shot.x,shot.y,'#ffe68f',4);hit=true;
           if(s.boss.hp<=0){
             addBurst(s,s.boss.x,s.boss.y,'#ffd56d',70);s.score+=100+s.stage*20;
@@ -242,7 +231,7 @@ export default function ClipiSkyGuardian({userName,onExit}){
       }
       for(let i=s.enemies.length-1;i>=0;i--){
         const enemy=s.enemies[i];enemy.y+=enemy.speed*motionDt;
-        enemy.x=clamp(enemy.originX+Math.sin(s.enemyMotionTime*2+enemy.phase)*enemy.sway,26,width-26);
+        enemy.x=clamp(enemy.originX+Math.sin(s.enemyMotionTime*1.9+enemy.phase)*enemy.sway,23,width-23);
         if(circlesOverlap(enemy.x,enemy.y,player.x,player.y,enemy.radius+16)){
           s.enemies.splice(i,1);addBurst(s,enemy.x,enemy.y,'#ff9da7',10);damagePlayer(s);
         }else if(enemy.y>height-42){
@@ -251,9 +240,16 @@ export default function ClipiSkyGuardian({userName,onExit}){
           if(s.misses===castleMissLimit){s.misses=0;damagePlayer(s);}
         }
       }
+      if(shouldSpawnFinalBoss(rules,s)){
+        s.boss={x:width/2,y:Math.max(169,height*.24),hp:rules.bossHealth,max:rules.bossHealth,speed:rules.bossSpeed,direction:1};
+        s.bossShot=1.1;
+        s.drops.push({x:clamp(player.x+42,25,width-25),y:Math.max(0,player.y-92),kind:'pulse',vy:45});
+        tone(audioRef.current,'boss');
+      }
       if(s.boss){
         s.boss.x+=s.boss.speed*s.boss.direction*motionDt;
-        if(s.boss.x<65||s.boss.x>width-65)s.boss.direction*=-1;
+        const edge=bossDimensions(width).width/2+5;
+        if(s.boss.x<edge||s.boss.x>width-edge){s.boss.x=clamp(s.boss.x,edge,width-edge);s.boss.direction*=-1;}
         s.bossShot-=motionDt;
         if(s.bossShot<=0){
           const aim=Math.atan2(player.x-s.boss.x,player.y-(s.boss.y+28));
@@ -303,7 +299,7 @@ export default function ClipiSkyGuardian({userName,onExit}){
   },[]);
 
   function continueStage(){
-    const old=stateRef.current,next=freshGame(old.stage+1,old.score);
+    const old=stateRef.current,next=freshGame(old.stage+1,old.score,old.aircraft);
     next.hearts=old.hearts;next.weapon=old.weapon;next.power=old.power;next.fireSpeed=old.fireSpeed;
     const box=canvasRef.current?.getBoundingClientRect();
     if(box){next.player.x=box.width/2;next.player.y=playerBounds(box.width,box.height).bottom;}
@@ -325,12 +321,12 @@ export default function ClipiSkyGuardian({userName,onExit}){
     </header>
     <div className="clipi-sky-stats">
       <span>{localizeRaw("موجة ")}<bdi>{hud.wave}/{waveCount}</bdi></span>
-      {hud.secondsLeft>0||!hud.boss?<bdi aria-label={localizeRaw("الوقت المتبقي")}>{waveTime}</bdi>:<span>{localizeRaw("اهزم التنين")}</span>}
+      {hud.secondsLeft>0||!hud.boss?<bdi aria-label={localizeRaw("الوقت المتبقي")}>{waveTime}</bdi>:<span>{localizeRaw("اهزم الزعيم")}</span>}
       <span>{localizeRaw("الإطلاق ")}<bdi>{hud.weapon}/4</bdi></span>
       {hud.combo>1&&<b><bdi>×{hud.combo}</bdi></b>}
     </div>
     {hud.boss&&<div className="clipi-sky-boss-health" aria-label={localizeRaw('صحة الزعيم')+' '+Math.ceil(hud.boss.hp)+' / '+hud.boss.max}>
-      <span>{localizeRaw("تنين التشويش")}</span><div><i style={{width:`${bossPercent}%`}}/></div>
+      <span>{localizeRaw("زعيم المرحلة")}</span><div><i style={{width:`${bossPercent}%`}}/></div>
     </div>}
     <div className="clipi-sky-controls" aria-label={localizeRaw("أزرار الحركة")}>
       <div className="clipi-sky-pad">
@@ -346,16 +342,19 @@ export default function ClipiSkyGuardian({userName,onExit}){
     </aside>}
     {landscape&&<div className="clipi-sky-rotate">{localizeRaw("لأفضل تجربة، أدر الهاتف للوضع العمودي")}</div>}
     {phase!=='playing'&&<div className="clipi-sky-overlay">
+      {phase==='hangar'&&<GuardianHangar hangar={hangar} onBack={()=>setPhase('menu')}/>}
       {phase==='menu'&&<section className="clipi-sky-dialog">
         <p className="clipi-sky-kicker">CLIPI ORIGINAL</p><h1>{localizeRaw("حارس سماء كليبي")}</h1>
-        <p>{localizeRaw("دافع عن قصر كليبي خلال ثلاث موجات في كل مرحلة. التقط الإمدادات، وواجه التنين في كل مرحلة ثالثة.")}</p>
+        <p>{localizeRaw("واجه أسراب الطائرات ثم الزعيم الأخير في كل مرحلة.")}</p>
         <p>{localizeRaw("تخسر قلباً عند الاصطدام أو إذا عبر ثلاثة أعداء دفاعات القصر.")}</p>
         <div className="clipi-sky-aid-guide">
           <p><span className="magnet" aria-hidden="true">∩</span><b>{localizeRaw("مغناطيس الإمدادات")}</b><small>{localizeRaw("يجذب الإمدادات القريبة")}</small></p>
           <p><span className="slow" aria-hidden="true">◷</span><b>{localizeRaw("حقل الإبطاء")}</b><small>{localizeRaw("يبطئ الأعداء وطلقاتهم")}</small></p>
+          <p><span className="pulse" aria-hidden="true">◎</span><b>{localizeRaw("نبضة الحماية")}</b><small>{localizeRaw("تمحو المقذوفات القريبة")}</small></p>
         </div>
         <p className="clipi-sky-best">{localizeRaw("أفضل نتيجة محلية: ")}{best.toLocaleString(interfaceLocale())}</p>
         <button type="button" className="clipi-sky-primary" onClick={start}>{localizeRaw("ابدأ المغامرة")}</button>
+        <button type="button" className="clipi-sky-secondary" onClick={()=>setPhase('hangar')}>{localizeRaw("حظيرة الطائرات")} · {localizeRaw(guardianAircraftById(hangar.selected).label)}</button>
         <button type="button" className="clipi-sky-secondary" onClick={onExit}>{localizeRaw("العودة إلى قسم الألعاب")}</button>
       </section>}
       {phase==='paused'&&<section className="clipi-sky-dialog">

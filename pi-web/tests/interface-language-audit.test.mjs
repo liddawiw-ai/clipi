@@ -50,3 +50,13 @@ test('missing non-English pack is requested and changes the visible label when r
     assert.equal(ui(key),'Rallye de la vallée lunaire');
   }finally{global.fetch=original;setInterfaceLanguage('en');}
 });
+
+test('aircraft hangar names, equipped status and final boss prompts translate offline across all 30 locales',()=>{
+  for(const lang of Object.keys(languageNames)){
+    setInterfaceLanguage(lang);
+    for(const [i,key] of ['حظيرة الطائرات','مجاني','مفعّلة','قريبًا','العودة','زعيم المرحلة','اهزم الزعيم','نبضة الحماية','أورورا','الصقر القرمزي','الشبح الأزرق','الجناح الذهبي'].entries()){
+      assert.equal(ui(key),gameActions[lang]['action'+(i+8)],lang+' '+key);
+      assert.ok(sources.has(copyId(key)));
+    }
+  }
+});

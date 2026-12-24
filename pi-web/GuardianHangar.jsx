@@ -1,0 +1,91 @@
+import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {ui,uiError,interfaceLocale} from './interface-language.mjs';
+import {guardianAircraft,guardianAircraftById,defaultAircraft,activeAircraft} from './sky-guardian-catalog.mjs';
+import {GUARDIAN_SPRITES} from './sky-guardian-sprites.mjs';
+
+const emptyState={owned:[defaultAircraft],selected:defaultAircraft,enabled:false,pending:[],prices:{}};
+function normalize(data){
+  if(!data||!Array.isArray(data.owned))return emptyState;
+  const owned=guardianAircraft.filter(item=>item.id===defaultAircraft||data.owned.includes(item.id)).map(item=>item.id);
+  return {...data,owned,selected:activeAircraft(data.selected,owned),enabled:data.enabled===true,
+    pending:Array.isArray(data.pending)?data.pending:[]};
+}
+export function useGuardianHangar(uid,request){
+  const [state,setState]=useState(emptyState),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+  const [loadedUid,setLoadedUid]=useState(null);
+  const sequence=useRef(0),lock=useRef(false),alive=useRef(false);
+  const ask=useCallback(async body=>{
+    if(typeof uid!=='string'||!uid.startsWith('pi:')||!request)throw Error(ui('سجّل الدخول بحساب Pi'));
+    return request('/account-number',body);
+  },[uid,request]);
+  useEffect(()=>{
+    alive.current=true;setLoading(true);setBusy(false);setState(emptyState);setLoadedUid(null);setNotice('');
+    const call=++sequence.current;
+    ask({op:'premiumGuardianState'}).then(data=>{if(alive.current&&call===sequence.current){setState(normalize(data));setLoadedUid(uid);}})
+      .catch(e=>{if(alive.current&&call===sequence.current)setNotice(uiError(e))})
+      .finally(()=>{if(alive.current&&call===sequence.current)setLoading(false)});
+    return()=>{alive.current=false;sequence.current++;lock.current=false;};
+  },[ask,uid]);
+  const verified=loadedUid===uid&&typeof uid==='string';
+  const active=verified?state:emptyState;
+  async function run(action){
+    if(lock.current)return;
+    lock.current=true;setBusy(true);setNotice('');
+    const call=sequence.current;
+    try{
+      const message=await action();
+      if(alive.current&&call===sequence.current){
+        const data=await ask({op:'premiumGuardianState'});
+        if(alive.current&&call===sequence.current){setState(normalize(data));setLoadedUid(uid);setNotice(message||'');}
+      }
+    }catch(e){if(alive.current&&call===sequence.current)setNotice(uiError(e))}
+    finally{if(alive.current&&call===sequence.current){lock.current=false;setBusy(false)}}
+  }
+  function equip(id){
+    if(!verified||!active.owned.includes(id))return;
+    void run(async()=>{await ask({op:'premiumGuardianEquip',sku:id});return ui('تم تحديث المظهر');});
+  }
+  function buy(id){
+    const item=guardianAircraftById(id),pendingId=active.pending.find(p=>p.sku===id)?.payment;
+    const price=active.prices?.[id];
+    if(!verified||item.id!==id||item.price<=0||active.owned.includes(id)||(!active.enabled&&!pendingId)||price!==item.price)return;
+    // The server must both enable this catalog and quote the exact price first.
+    // Verified payment reconciliation remains available for an existing receipt.
+    const call=sequence.current;
+    void run(async()=>{
+      const {purchasePremium}=await import('./premium-payment');
+      return purchasePremium({uid,sku:id,price,pendingId,memo:'Clipi · Sky Guardian aircraft · '+ui(item.label),
+        notify:message=>{if(alive.current&&call===sequence.current)setNotice(ui(message))}});
+    });
+  }
+  return {...active,loading,busy,notice,verified,equip,buy};
+}
+
+export default function GuardianHangar({hangar,onBack}){
+  const amount=price=>new Intl.NumberFormat(interfaceLocale(),{maximumFractionDigits:6}).format(price/1e6)+' Pi';
+  return <section className="clipi-sky-dialog clipi-hangar">
+    <p className="clipi-sky-kicker">CLIPI SKY GUARDIAN</p>
+    <h1>{ui('حظيرة الطائرات')}</h1>
+    <p className="clipi-hangar-sub">{ui('مظاهر تجميلية فقط، قدرات الطيران متساوية.')}</p>
+    <div className="clipi-hangar-grid">
+      {guardianAircraft.map(item=>{
+        const owned=hangar.owned.includes(item.id),selected=hangar.selected===item.id;
+        const pending=hangar.pending.find(p=>p.sku===item.id);
+        const price=hangar.prices[item.id]??item.price;
+        return <article key={item.id} className={'clipi-hangar-card'+(selected?' selected':'')} style={{'--craft':item.color}}>
+          <div className="clipi-hangar-art"><img src={GUARDIAN_SPRITES[item.art]} alt={ui(item.label)}/><i/></div>
+          <strong>{ui(item.label)}</strong>
+          <bdi>{item.price===0?ui('مجاني'):amount(price)}</bdi>
+          {selected?<span className="clipi-hangar-selected">{ui('مفعّلة')}</span>:owned?
+            <button type="button" disabled={hangar.busy||!hangar.verified} onClick={()=>hangar.equip(item.id)}>{ui('استخدام')}</button>:
+            <button type="button" disabled={hangar.busy||hangar.loading||(!hangar.enabled&&!pending)} onClick={()=>hangar.buy(item.id)}>
+              {ui(pending?'التحقق من الدفعة السابقة':hangar.enabled?'الدفع بمحفظة Pi':'قريبًا')}
+            </button>}
+        </article>;
+      })}
+    </div>
+    {!hangar.enabled&&<p className="clipi-hangar-notice">{ui('الأسعار مقترحة والشراء لم يُفعّل بعد.')}</p>}
+    {hangar.notice&&<p className="clipi-hangar-status" role="status">{hangar.notice}</p>}
+    <button type="button" className="clipi-sky-primary" disabled={hangar.busy} onClick={onBack}>{ui('العودة')}</button>
+  </section>;
+}
