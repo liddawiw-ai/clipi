@@ -6,6 +6,7 @@ import LanguageDropdown from './LanguageDropdown';
 import SecretInput from './SecretInput';
 import {useSocialNotifications} from './SocialNotifications';
 import {useMicrophoneRecovery} from './room-microphone';
+import {useAndroidLiveForegroundService} from './useAndroidLiveForegroundService';
 import {enforceAccountSuspension} from './account-suspension';
 import AccountModeration from './AccountModeration';
 import AndroidAppUpdate,{getAndroidUpdates,useAutomaticAndroidUpdates} from './AndroidAppUpdate';
@@ -925,6 +926,13 @@ function ConnectedMedia({audioIntent,cameraIntent,startupAttempted,onGiftPacket,
     (!permissions.canPublish||!!sources?.length&&!sources.includes(Track.sourceToProto(Track.Source.Camera)));
   const micAllowed=!localSeat?.muted&&!micLocked;
   const cameraAllowed=!cameraLocked;
+  const backgroundUnavailable=useAndroidLiveForegroundService({
+    connected:state===ConnectionState.Connected,
+    recovering:state===ConnectionState.Reconnecting,
+    playback:!speakerMuted,
+    camera:canPublish&&cameraAllowed&&isCameraEnabled,
+    microphone:canPublish&&micAllowed&&isMicrophoneEnabled,
+  });
   const [connectionQuality,setConnectionQuality]=useState(null);
   useEffect(()=>{
     if(audio||!localParticipant)return;
@@ -1167,6 +1175,7 @@ function ConnectedMedia({audioIntent,cameraIntent,startupAttempted,onGiftPacket,
   },[onMediaControls,canControl,microphoneReady,isCameraEnabled,busy,cameraBusy,micLocked,cameraLocked,localSpeaking]);
   const {RTCView}=loadRoomMediaRuntime();
   return <>
+    {backgroundUnavailable&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{appText('لا يمكن ضمان استمرار البث في الخلفية دون السماح بالإشعارات وأذونات البث.')}</Text>}
     {cameraProbe&&<View pointerEvents="none" style={mediaStyles.cameraProbe}>
       <RTCView streamURL={cameraProbe.url} style={StyleSheet.absoluteFill}
         onDimensionsChange={({nativeEvent:{width,height}})=>{

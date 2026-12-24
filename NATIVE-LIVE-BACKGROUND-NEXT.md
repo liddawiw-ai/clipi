@@ -1,0 +1,14 @@
+# Future Android native live-room background service
+
+This is an isolated **unbuilt** future branch. The public runtime 1.1.0(74) cannot gain Android foreground service types via OTA. Do not dispatch an OTA from this branch. The proposed next native-only EAS profile is `playBackground75` (verify Google Play's highest versionCode first). No build, upload, API subscription, or store submission is included.
+
+The Android SDK requires foreground service notification and declared camera, microphone and media-playback service types for a user-opened live room. The config plugin copies a private, nonexported Android service and React Native module into a generated native project. The app starts it only after the user is inside an actual connected room, current media is playing/published, permissions are granted, and the activity is visible/resumed. It does not publish or turn on a mic/camera. If notification permission is declined or Android refuses service start, the room continues in foreground and displays a warning. The service is stopped when no room media is active, on room/logout unmount and on app task removal. A transient LiveKit reconnect does not stop the foreground service. It uses no additional provider or ongoing costs.
+
+## Before authorizing a native build
+
+1. Verify actual next versionCode and that the production Facebook/environment/configuration continue to match the current signed release.
+2. Review Play Console foreground-service camera, microphone and media-playback declarations and foreground service demonstration requirements. Prior release 74 blocked mediaPlayback permission; this profile explicitly allows it solely for user-opened live rooms. Do not start foreground service for ordinary clips.
+3. Compile/sign exactly one native candidate when owner authorizes it, then test on real Android 13–16 devices: host video and voice, listener, invited guest, screen home/switch app, screen lock, Bluetooth/headset, explicit mute/camera-off, moderation, return from background, disconnect/reconnect, OS stop, leave/close/logout. Verify notification visible while live; capture indicator matches enabled mic/camera; no unexpected restart or notification on ordinary feed; no Play policy violation.
+4. Test actual room membership heartbeat after OS/background throttling. A native foreground service can help retain process and capture but cannot guarantee uninterrupted connectivity, battery restrictions, force-stop, or carrier transitions. Remote device verification is required.
+
+Official references: [LiveKit React Native SDK background processing](https://docs.livekit.io/reference/client-sdk-react-native/), [Android service types](https://developer.android.com/develop/background-work/services/fgs/service-types), [Android launch restrictions](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start).

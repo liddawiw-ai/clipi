@@ -36,7 +36,8 @@
       "env":{"CLIPI_DISTRIBUTION":"internal"}
     },
     "production":{"android":{"buildType":"app-bundle","channel":"production"}},
-    "playAuth74":{"extends":"production","environment":"production"}
+    "playAuth74":{"extends":"production","environment":"production"},
+    "playBackground75":{"extends":"production","environment":"production"}
   },
   "submit":{"production":{"android":{"track":"internal"}}}
 }

@@ -2,6 +2,7 @@
 // Never pass account names, comments, imported media titles or other user text here.
 export const androidCopy = {
   "انضم":"Join",
+  "لا يمكن ضمان استمرار البث في الخلفية دون السماح بالإشعارات وأذونات البث.":"Background live streaming may stop without notification and live media permissions.",
   "إجمالي ماسات هذا البث":"Total diamonds gifted in this broadcast",
   "هدايا البث":"Broadcast gifts",
   "إجمالي دعم الغرفة":"Room support history total",

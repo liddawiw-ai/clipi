@@ -1,5 +1,6 @@
 const buildProfile = process.env.EAS_BUILD_PROFILE;
-const androidAuthTest = buildProfile === 'playAuth74';
+const androidBackgroundNative = buildProfile === 'playBackground75';
+const androidAuthTest = buildProfile === 'playAuth74' || androidBackgroundNative;
 const playStore = androidAuthTest || buildProfile === 'production' || process.env.CLIPI_DISTRIBUTION === 'store';
 const androidRelease = process.env.EAS_BUILD_PLATFORM !== 'ios' &&
   (playStore ||
@@ -52,6 +53,7 @@ const plugins = [
     ...(playStore ? {android: {compileSdkVersion: 36, targetSdkVersion: 36}} : {})
   }]
 ];
+if (androidBackgroundNative) plugins.push('./plugins/withClipiLiveService');
 if (playStore) plugins.push(androidAuthTest
   ? ['./plugins/withPlayAndroidGradle', {firebaseAuthVersion: '24.2.0'}]
   : './plugins/withPlayAndroidGradle');
@@ -88,7 +90,7 @@ module.exports = {
     },
     android: {
       package: androidPackage,
-      versionCode: playStore ? (androidAuthTest ? 74 : 73) : directFacebook63 ? 63 : directWallet62 ? 62 : directWallet61 ? 61 : directWallet60 ? 60 : apk57Ota ? 57 : 59,
+      versionCode: playStore ? (androidBackgroundNative ? 75 : androidAuthTest ? 74 : 73) : directFacebook63 ? 63 : directWallet62 ? 62 : directWallet61 ? 61 : directWallet60 ? 60 : apk57Ota ? 57 : 59,
       runtimeVersion: {policy: 'nativeVersion'},
       googleServicesFile: './google-services.json',
       permissions: ['CAMERA', 'RECORD_AUDIO'],
@@ -98,8 +100,8 @@ module.exports = {
         'android.permission.WRITE_EXTERNAL_STORAGE',
         'android.permission.READ_MEDIA_IMAGES',
         'android.permission.READ_MEDIA_VIDEO',
-        // Expo Video adds this permission even when background media playback is off.
-        'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+        // Existing runtime 74 remains unchanged. The future explicit background profile declares legitimate live playback.
+        ...(!androidBackgroundNative?['android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK']:[]),
         'android.permission.ACCESS_ADSERVICES_AD_ID',
         'com.google.android.gms.permission.AD_ID'
       ]} : {})
@@ -108,6 +110,7 @@ module.exports = {
       internalIosCheckout: ['development','preview'].includes(process.env.EAS_BUILD_PROFILE) ||
         process.env.CLIPI_DISTRIBUTION === 'internal',
       directCheckout, internalAndroidApk, playStore, googleWebClientId,
+      clipiLiveServiceNative:androidBackgroundNative,
       androidBannerUnitId: playStore && process.env.CLIPI_ADMOB_LIVE === '1'
         ? 'ca-app-pub-2822782804433613/8800821183' : null,
       facebookConfigured: facebookConfigured || apk57Ota,
