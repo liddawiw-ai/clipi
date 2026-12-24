@@ -14,6 +14,10 @@ FIREBASE_PROJECT_ID = "clipi-f67c0"
 CLIPI_APP_CHECK_PROJECT_NUMBER = "108915209910"
 CLIPI_ANDROID_APP_CHECK_ID = "1:108915209910:android:2826e33aea61dd223fd817"
 PI_GIFTS_NETWORK = "mainnet"
+# Approved 1/2/3 Pi aircraft cosmetics. This flag is scoped to verified Pi
+# accounts by premiumAccount. Set explicitly to "0" to pause new purchases;
+# keep_vars preserves previously deployed variables if an entry is removed.
+CLIPI_GUARDIAN_PURCHASES = "1"
 CLIPI_WEB_ENTRY = "room"
 PI_SHORTS_ORIGIN = "https://clipi-mainnet.liddawiw.workers.dev"
 # Leave space for the encoded MP4 and temporary files on the 20 GB encoder disk.
