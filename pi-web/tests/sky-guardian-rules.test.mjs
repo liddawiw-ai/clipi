@@ -1,19 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {canClearStage,nextCombo,shotPattern,stageProgress,stageRules,upgradeLevel,waveCount,movePlayer,playerBounds,projectileSpeed,fireInterval,circlesOverlap,segmentHits,aidDurations,pickupKinds,waveAidKind,applyPickup,tickAids,enemyMotionFactor,movePickup} from '../sky-guardian-rules.mjs';
+import {canClearStage,nextCombo,shotPattern,stageProgress,stageRules,upgradeLevel,waveCount,movePlayer,playerBounds,projectileSpeed,fireInterval,circlesOverlap,segmentHits,aidDurations,pickupKinds,waveAidKind,applyPickup,tickAids,enemyMotionFactor,movePickup,formationRow,shouldSpawnFinalBoss,bossDimensions,bossHitSegment} from '../sky-guardian-rules.mjs';
 
 test('weapon progression fires the specified fan patterns and stays capped',()=>{
-  assert.deepEqual(shotPattern(1),[0]);
-  assert.equal(shotPattern(2).length,2);
-  assert.equal(shotPattern(3).length,3);
+  assert.deepEqual(shotPattern(1),[-7,7]);
+  assert.equal(shotPattern(2).length,3);
+  assert.equal(shotPattern(3).length,4);
   assert.equal(shotPattern(4).length,5);
   assert.deepEqual(shotPattern(99),shotPattern(4));
   assert.equal(upgradeLevel(3),4);
   assert.equal(upgradeLevel(4),4);
 });
 
-test('stages scale enemies and schedule a stronger boss every third stage',()=>{
-  assert.equal(stageRules(1).boss,false);
+test('stages scale enemies and always schedule a stronger final boss',()=>{
+  assert.equal(stageRules(1).boss,true);
   assert.equal(stageRules(3).boss,true);
   assert.equal(stageRules(6).boss,true);
   assert.ok(stageRules(8).spawnInterval<stageRules(2).spawnInterval);
@@ -35,7 +35,8 @@ test('an empty arena cannot end a stage early and a boss must be defeated',()=>{
   const alive={hearts:1,enemies:[],bossDefeated:false};
   assert.equal(canClearStage(first,{...alive,elapsed:10}),false);
   assert.equal(canClearStage(first,{...alive,elapsed:119.99}),false);
-  assert.equal(canClearStage(first,{...alive,elapsed:120}),true);
+  assert.equal(canClearStage(first,{...alive,elapsed:120}),false);
+  assert.equal(canClearStage(first,{...alive,elapsed:120,bossDefeated:true}),true);
   assert.equal(canClearStage(boss,{...alive,elapsed:70,bossDefeated:true}),false);
   assert.equal(canClearStage(boss,{...alive,elapsed:156}),false);
   assert.equal(canClearStage(boss,{...alive,elapsed:156,bossDefeated:true}),true);
@@ -74,9 +75,9 @@ test('faster auto fire keeps power-up progression, and swept collisions prevent 
 test('two new aid drops alternate and coexist with all original collectible upgrades',()=>{
   assert.deepEqual([1,2,3].map(w=>waveAidKind(1,w)),['magnet','slow','magnet']);
   assert.deepEqual([1,2,3].map(w=>waveAidKind(2,w)),['slow','magnet','slow']);
-  assert.equal(pickupKinds.length,7);
+  assert.equal(pickupKinds.length,8);
   const s={hearts:3,weapon:1,power:1,fireSpeed:1,shield:0,aids:{magnet:0,slow:0}};
-  for(const kind of pickupKinds)applyPickup(s,kind);
+  for(const kind of pickupKinds.filter(kind=>kind!=='pulse'))applyPickup(s,kind);
   assert.deepEqual(s,{hearts:4,weapon:2,power:2,fireSpeed:2,shield:5,aids:{magnet:aidDurations.magnet,slow:aidDurations.slow}});
   applyPickup(s,'magnet');assert.equal(s.aids.magnet,8);
   tickAids(s.aids,6);
@@ -96,4 +97,33 @@ test('magnet draws nearby supplies only and slow field only modifies hostile mot
   assert.equal(enemyMotionFactor({slow:0}),1);
   movePlayer(p,{right:true},.1,390,844);
   assert.equal(p.x,131.5);
+});
+
+test('every stage ends with one boss only after the organized enemy rows clear',()=>{
+  for(const stage of [1,2,3,25]){
+    const rules=stageRules(stage),duration=rules.waveDuration*waveCount;
+    assert.equal(shouldSpawnFinalBoss(rules,{elapsed:duration-.01,enemies:[],boss:null,bossDefeated:false}),false);
+    assert.equal(shouldSpawnFinalBoss(rules,{elapsed:duration,enemies:[{}],boss:null,bossDefeated:false}),false);
+    assert.equal(shouldSpawnFinalBoss(rules,{elapsed:duration,enemies:[],boss:null,bossDefeated:false}),true);
+    assert.equal(shouldSpawnFinalBoss(rules,{elapsed:duration,enemies:[],boss:{},bossDefeated:false}),false);
+    assert.equal(shouldSpawnFinalBoss(rules,{elapsed:duration,enemies:[],boss:null,bossDefeated:true}),false);
+  }
+  const boss={x:195,y:180},d=bossDimensions(390);
+  assert.ok(d.width>245&&d.width<330);
+  assert.equal(bossHitSegment(195,250,195,150,boss,390),true);
+  assert.equal(bossHitSegment(380,250,380,150,boss,390),false);
+});
+test('formation rows share speed and type and preserve ordered equal spacing on mobile',()=>{
+  for(const width of [320,390,844])for(const wave of [1,2,3]){
+    const row=formationRow(1,wave,0,width);
+    assert.ok(row.count>=2&&row.count<=5);assert.equal(row.lanes.length,row.count);
+    let spacing=row.lanes[1]-row.lanes[0];
+    for(let i=2;i<row.count;i++)assert.ok(Math.abs(row.lanes[i]-row.lanes[i-1]-spacing)<1e-8);
+    assert.ok(row.lanes[0]*width>=28&&(1-row.lanes.at(-1))*width>=28);assert.ok(row.speedScale>=1);
+  }
+});
+test('pulse is earned support and only clears nearby hostile orbs',()=>{
+  const state={player:{x:100,y:200},hostile:[{x:130,y:200},{x:300,y:200}],pulse:0,score:44,hearts:2,weapon:2};
+  applyPickup(state,'pulse');assert.deepEqual(state.hostile,[{x:300,y:200}]);assert.equal(state.pulse,.75);
+  assert.equal(state.score,44);assert.equal(state.hearts,2);assert.equal(state.weapon,2);
 });
