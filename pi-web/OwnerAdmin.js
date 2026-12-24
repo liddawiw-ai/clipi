@@ -280,8 +280,8 @@ function OwnerUsers({request,t}){
       {row.name||row.number} · {row.number}{row.verified?' ✓':''}
     </Button>)}
     {user&&<View style={styles.card}>
-      <Text style={styles.title}>{user.name||user.number}{user.verified?' ✓':''}</Text>
-      <Text selectable style={styles.label}>{user.number} · {user.uid}</Text>
+      <Text style={styles.title}><Text selectable dataSet={{clipiSelectable:'true'}}>{user.name||user.number}</Text>{user.verified?' ✓':''}</Text>
+      <Text selectable dataSet={{clipiSelectable:'true'}} style={styles.label}>{user.number} · {user.uid}</Text>
       <Text style={styles.label}>{t('رصيد الماس')} · {user.balance}</Text>
       <View style={styles.row}>{Object.entries(labels).filter(([key])=>
         (key!=='verify'||!user.verified)&&(key!=='unverify'||user.verified)&&
@@ -392,7 +392,7 @@ export default function OwnerAdmin({request,t,links,credentials,endpoint,onBack}
       {data?.cases?.filter(row=>match(row.id,row.detail,row.kind,row.target)).map(row=><View key={row.id} style={styles.card}>
         <Text style={styles.title}>{row.kind} · {new Date(row.created*1000).toLocaleString()}</Text>
         <Text style={styles.label}>{row.detail}</Text>
-        {!!row.target&&<Text selectable style={styles.label}>{row.target}</Text>}
+        {!!row.target&&<Text selectable dataSet={{clipiSelectable:'true'}} style={styles.label}>{row.target}</Text>}
         <View style={styles.row}>{(row.decision==='pending'?[['accept','قبول البلاغ'],['reject','رفض البلاغ']]:[['archive','حذف البلاغ من اللوحة']])
           .map(([action,label])=><Button key={action} disabled={busy} danger={action==='archive'} onPress={()=>
             setConfirmation({name:row.kind,label,apply:()=>execute(()=>call('ownerAdminCaseDecision',{id:row.id,revision:row.revision,action}))})}
@@ -400,7 +400,7 @@ export default function OwnerAdmin({request,t,links,credentials,endpoint,onBack}
       </View>)}
       {data?.history?.filter(row=>match(row.actor,row.section,row.id,row.operation)).map(row=><View key={row.section+row.id+row.revision} style={styles.card}>
         <Text style={styles.title}>{row.operation} · {t(ownerSections[row.section]?.label??'الغرف')}</Text>
-        <Text selectable style={styles.label}>{row.actor} · {new Date(row.changedAt).toLocaleString()} · {row.id}</Text>
+        <Text selectable dataSet={{clipiSelectable:'true'}} style={styles.label}>{row.actor} · {new Date(row.changedAt).toLocaleString()} · {row.id}</Text>
       </View>)}
       {data?.totals&&<Text style={styles.label}>{t('التقارير تحتسب العمليات منذ تفعيل التسجيل على السيرفر.')}</Text>}
       {data?.totals?.filter(row=>match(metricLabels[row.kind])).map(row=><View key={row.kind} style={styles.card}>

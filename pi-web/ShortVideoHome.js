@@ -243,8 +243,8 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
       <FeedAction icon="download" label={appText(isPhotoPost?"تنزيل الصورة":"تنزيل الفيديو")} onClick={()=>run(()=>saveShort(item.id,isPhotoPost?photoUrl:source,isPhotoPost))}/>
       <FeedAction icon="more" label={translate('المزيد')} onClick={()=>{setViewMode('more');setDialog('more')}}/>
     </div>
-    <div className="clipi-caption">{!!caption&&<span dir="auto" style={{alignSelf:"flex-start",background:"#111b",color:"white",padding:"2px 6px",whiteSpace:"pre-wrap"}}>{caption}</span>}
-      <h2 dir="auto">{authorName}</h2>{!!item.title&&<p dir="auto">{item.title}</p>}
+    <div className="clipi-caption">{!!caption&&<span data-clipi-selectable="true" dir="auto" style={{alignSelf:"flex-start",background:"#111b",color:"white",padding:"2px 6px",whiteSpace:"pre-wrap"}}>{caption}</span>}
+      <h2 data-clipi-selectable={stats?.authorName?'true':undefined} dir="auto">{authorName}</h2>{!!item.title&&<p data-clipi-selectable="true" dir="auto">{item.title}</p>}
       <div className="clipi-caption-meta">
 
         {isPhotoPost?<span className="clipi-feed-photo-label">{translate('منشور صور')}</span>:<SoundControl {...{playerRef,muted,setMuted}}/>}

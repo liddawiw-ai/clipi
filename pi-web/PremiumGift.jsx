@@ -40,8 +40,8 @@ export default function PremiumGift({uid}){
       </label>
       {recipient&&<div className="premium-gift-recipient">
         {recipient.avatar?.startsWith('data:image/')&&<img src={recipient.avatar} alt=""/>}
-        <strong dir="auto">{recipient.name||ui('المستخدم')}</strong>
-        <bdi>{recipient.number}</bdi>
+        <strong data-clipi-selectable={recipient.name?'true':undefined} dir="auto">{recipient.name||ui('المستخدم')}</strong>
+        <bdi data-clipi-selectable="true">{recipient.number}</bdi>
         {premiumItemDays(sku)&&<small>{ui('أسبوع واحد')}</small>}
       </div>}
       <button type="submit" className="premium-primary" disabled={busy||!sku||!number}>

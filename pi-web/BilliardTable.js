@@ -289,7 +289,7 @@ export default function BilliardTable({game, me, locked, send,theme,kit,roomBoar
         onPress={()=>setShowLicense(v=>!v)} style={{alignSelf:'center',paddingHorizontal:10,paddingVertical:7}}>
         <Text style={{color:'#b6d3c5',fontSize:12}}>Matter.js · MIT</Text>
       </Pressable>
-      {showLicense&&<Text selectable style={{direction:'ltr',textAlign:'left',color:light,fontSize:13}}>{matterLicense}</Text>}
+      {showLicense&&<Text selectable dataSet={{clipiSelectable:'true'}} style={{direction:'ltr',textAlign:'left',color:light,fontSize:13}}>{matterLicense}</Text>}
     </View>;
   if(roomBoard)return roomBoard(game,
     <div className="clipi-pool-room-console">

@@ -21,7 +21,7 @@ export default function CopyableId({value,textStyle}){
     }
   }
   return <View>
-    <Text selectable style={textStyle}>{'ID · '+(value??'…')}</Text>
+    <Text style={textStyle}>ID · {value==null?'…':<Text selectable dataSet={{clipiSelectable:'true'}}>{String(value)}</Text>}</Text>
     {value!=null&&<TouchableOpacity accessibilityRole="button" onPress={copy} style={{minHeight:36,justifyContent:'center'}}>
       <Text style={textStyle}>{ui('نسخ المعرف')}</Text>
     </TouchableOpacity>}

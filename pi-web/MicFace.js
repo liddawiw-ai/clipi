@@ -8,7 +8,7 @@ import {theme} from './ClipiTheme';
 export default function MicFace({main, compact, person, host, locked, approvalOnly, speaking}) {
   const frame=person?.premiumFrame,ornate=hasRoyalFrame(frame);
   const portrait=person?.avatar?.startsWith('data:image/');
-  const face=portrait?<img alt="" src={person.avatar} className="clipi-mic-portrait"/>:
+  const face=portrait?<img alt="" src={person.avatar} data-clipi-shareable-image className="clipi-mic-portrait"/>:
     person?.avatar?<Text style={[s.avatar,ornate&&s.frameText]}>{person.avatar}</Text>:
     person?.name?<Text style={[s.initial,ornate&&s.frameText]}>{Array.from(person.name.trim())[0]}</Text>:
     (locked||approvalOnly?<Text style={s.emptyGlyph}>{locked?'🔒':'🛋️'}</Text>:

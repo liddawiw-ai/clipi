@@ -212,7 +212,7 @@ export function Table({kind,uid,name,request,onBack,invitedCode='',guest=false})
     </View>
     {!game&&<Text style={styles.heading}>{appText(games[kind])}</Text>}{showRules&&<GameOverlay onClose={()=>setShowRules(false)}><><Text style={styles.text}>{appText(rules[kind])}</Text>
       {!!credits[kind]&&<Action onPress={()=>setCreditsOpen(v=>!v)}>{appText("حقوق ملفات اللعبة")}</Action>}
-      {creditsOpen&&!!credits[kind]&&<Text selectable style={[styles.text,{fontSize:12,textAlign:'left',writingDirection:'ltr'}]}>{'Kenney Boardgame Pack (CC0)\n'+credits[kind]}</Text>}</></GameOverlay>}
+      {creditsOpen&&!!credits[kind]&&<Text selectable dataSet={{clipiSelectable:'true'}} style={[styles.text,{fontSize:12,textAlign:'left',writingDirection:'ltr'}]}>{'Kenney Boardgame Pack (CC0)\n'+credits[kind]}</Text>}</></GameOverlay>}
     {shopOpen&&<GameOverlay onClose={()=>setShopOpen(false)}><View style={{gap:8,padding:12,backgroundColor:'#18283b',borderRadius:12}}>
       {!!shopError&&<Text style={styles.text}>{shopError}</Text>}
       {shop&&<><Text style={styles.heading}>💎 {shop.diamonds}</Text>
@@ -252,7 +252,7 @@ export function Table({kind,uid,name,request,onBack,invitedCode='',guest=false})
     </>}
     {invitedCode&&table&&table.code!==invitedCode&&<Text style={styles.text}>{appText('غادر طاولتك الحالية للانضمام إلى الدعوة.')}</Text>}
     {!!table&&!local&&!game&&<>
-      <Text selectable style={styles.text}>{appText('رمز الطاولة · ')+table.code}</Text>
+      <Text selectable dataSet={{clipiSelectable:'true'}} style={styles.text}>{appText('رمز الطاولة · ')+table.code}</Text>
       <Text style={styles.text}>{names.join('  ·  ')}</Text>
       <Action onPress={shareTable}>{appText('مشاركة رابط الطاولة')}</Action>
       {shareLink===inviteUrl&&shareLink&&<><TextInput ref={linkInput} accessibilityLabel={appText('رابط الطاولة')} editable={false} selectTextOnFocus value={shareLink} style={styles.input}/>

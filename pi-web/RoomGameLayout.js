@@ -23,7 +23,7 @@ export function GamePlayerMic({person,viewer,host,act,onPress,micOn,secured}){
   return <TouchableOpacity ref={anchor} accessibilityRole="button" accessibilityLabel={person.name}
     onPress={()=>onPress(anchor.current)} style={{minWidth:40,alignItems:'center',gap:1}}>
     <MicFace compact person={{...person,avatar:person.avatar||portrait}} host={host} speaking={person.uid===viewer&&micOn&&!person.muted}/>
-    <Text numberOfLines={1} style={{maxWidth:'100%',color:'#fff',fontSize:11,textAlign:'center'}}>{person.name}</Text>
+    <Text selectable dataSet={{clipiSelectable:'true'}} numberOfLines={1} style={{maxWidth:'100%',color:'#fff',fontSize:11,textAlign:'center'}}>{person.name}</Text>
     {secured!=null&&<Text style={{color:'#f5d693',fontSize:9}}>{secured}/4</Text>}
     {(person.muted||localMuted)&&<Text accessibilityLabel={ui('الميكروفون مكتوم')} style={{fontSize:9,position:'absolute',top:13,right:0}}>🔇</Text>}
   </TouchableOpacity>;

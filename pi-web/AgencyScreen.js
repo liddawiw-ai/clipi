@@ -74,8 +74,8 @@ export default function AgencyScreen({request}){
         <Text accessibilityRole="header" style={s.heading}>{appText('طلبات إنشاء الوكالات')}</Text>
         {!data.pendingRequests.length&&<Text style={s.label}>{appText('لا توجد طلبات بانتظار قرارك')}</Text>}
         {data.pendingRequests.map(r=><View key={r.id} style={s.field}>
-          <Text style={s.label}>{r.name} · {appText('رقم الطلب')} {r.id}</Text>
-          {r.number!=null&&<Text selectable style={s.label}>{appText('رقم حساب المضيف')} · {r.number}</Text>}
+          <Text style={s.label}><Text selectable dataSet={{clipiSelectable:'true'}}>{r.name}</Text> · {appText('رقم الطلب')} <Text selectable dataSet={{clipiSelectable:'true'}}>{r.id}</Text></Text>
+          {r.number!=null&&<Text selectable dataSet={{clipiSelectable:'true'}} style={s.label}>{appText('رقم حساب المضيف')} · {r.number}</Text>}
           <View style={s.row}><Action title={appText('موافقة')} disabled={busy} onPress={()=>mutate('agencyDecide',{requestId:r.id,decision:'approved'})}/>
             <Action title={appText('رفض')} danger disabled={busy} onPress={()=>mutate('agencyDecide',{requestId:r.id,decision:'rejected'})}/></View>
         </View>)}
