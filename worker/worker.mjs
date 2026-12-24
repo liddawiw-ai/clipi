@@ -430,8 +430,8 @@ export default {
         return putAndroidMusic(request,qAccount,uid,env,androidMusic[1],json);
       }
       if(music)return putMusic(request,qAccount,uid,env,music[1],json);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&['dmInbox','dmThread','dmSend','dmBlock','dmBlockSync'].includes(input?.op))
-        return directMessages(qAccount,uid,input,json);
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&['dmInbox','dmThread','dmSend','dmPhoto','dmBlock','dmBlockSync'].includes(input?.op))
+        return directMessages(qAccount,uid,input,json,{env,mobile});
       if(['pushRegister','pushUnregister'].includes(input?.op))
         return mobile?registerSocialPush(qAccount,uid,input,json):json({error:'الإشعارات متاحة في تطبيق الهاتف'},403);
       if(['piNotificationStatus','piNotificationEnable','piNotificationDisable'].includes(input?.op))

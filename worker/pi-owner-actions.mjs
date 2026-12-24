@@ -1,3 +1,4 @@
+import {deleteChatPhoto} from './chat-photos.mjs';
 import {isAppOwner,appOwnerSql} from './app-owners.mjs';
 import {piDisplayNumber} from './pi-number-store.mjs';
 import {googleAccess} from './pi-login.mjs';
@@ -60,13 +61,22 @@ export async function piOwnerAction(q,actor,input,env,json){
       ...['short_profile','pi_profile_photo','gift_avatar'].map(table=>
         q(`DELETE FROM ${table} WHERE uid=? AND ${deletionAuthorized}`,uid,uid,actor,token)),
       q(`DELETE FROM short_follow WHERE (viewer=? OR owner=?) AND ${deletionAuthorized}`,uid,uid,uid,actor,token),
-      q(`DELETE FROM short_friend_request WHERE (sender=? OR recipient=?) AND ${deletionAuthorized}`,uid,uid,uid,actor,token)
+      q(`DELETE FROM short_friend_request WHERE (sender=? OR recipient=?) AND ${deletionAuthorized}`,uid,uid,uid,actor,token),
+      q(`UPDATE chat_photo SET deleted=1 WHERE owner=? AND scope='pi' AND ${deletionAuthorized}`,uid,uid,actor,token)
     ]);
     removal=await q('SELECT * FROM pi_account_deletion WHERE uid=?',uid).first();
   }
   if(!removal||removal.number!==number)return json({error:'تعذّر تأكيد الحساب.'},409);
   if(removal.completed)return json({deleted:true});
   try{
+    // Only remove new private photo objects uploaded by this already blocked Pi
+    // account; do not delete another participant's messages or phone media.
+    const {results:photos}=await q("SELECT id FROM chat_photo WHERE owner=? AND scope='pi' AND deleted=1",uid).all();
+    if(photos.length&&!env.CLIP_MEDIA)throw Error('Chat media unavailable');
+    for(const {id} of photos){
+      await deleteChatPhoto(env,id);
+      await q("DELETE FROM chat_photo WHERE id=? AND owner=? AND scope='pi' AND deleted=1",id,uid).run();
+    }
     const auth=await googleAccess(env,'https://www.googleapis.com/auth/identitytoolkit');
     if(!auth)throw Error('Account service unavailable');
     const profileAccess=await googleAccess(env,'https://www.googleapis.com/auth/datastore');

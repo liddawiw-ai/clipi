@@ -1,3 +1,4 @@
+import {chatPhotoId,parseChatPhoto,photoScope,validPhotoAccount,photoInputError,photoQuotaError,photoUnavailable,photoQuotaAvailable,reservePhoto,storeChatPhoto,deleteChatPhoto,getChatPhoto,upgradeChatPhotos} from './chat-photos.mjs';
 import {managedGiftEligibility,ownerAdminSchema,ownerCosmeticLooks} from './owner-admin.mjs';
 import {socialPushSchema} from './social-push.mjs';
 import {marketplaceSchema,upgradeMarketplace} from './marketplace.mjs';
@@ -118,7 +119,7 @@ const tables = [
   "CREATE UNIQUE INDEX IF NOT EXISTS pending_account_deletion ON support_case(uid) WHERE kind='deletion' AND state='open'",
   'CREATE INDEX IF NOT EXISTS case_by_user ON support_case(uid,created)',
   'CREATE TABLE IF NOT EXISTS room_chat_activity(room TEXT PRIMARY KEY,revision INTEGER NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS room_chat (id INTEGER PRIMARY KEY,room TEXT,uid TEXT,name TEXT,text TEXT)',
+  'CREATE TABLE IF NOT EXISTS room_chat (id INTEGER PRIMARY KEY,room TEXT,uid TEXT,name TEXT,text TEXT,photoId TEXT)',
   'CREATE TABLE IF NOT EXISTS support_gift (sender TEXT, nonce TEXT, room TEXT NOT NULL, recipient TEXT NOT NULL, cost INTEGER NOT NULL CHECK(cost IN (10,50,100)), PRIMARY KEY(sender,nonce))',
   `CREATE TRIGGER IF NOT EXISTS announce_support_gift AFTER INSERT ON support_gift BEGIN
     INSERT INTO room_chat(room,uid,name,text) VALUES(NEW.room,NEW.sender,
@@ -228,6 +229,7 @@ async function scopeDiamondSpending(db,query) {
 export const roomStore=schemaStore(tables,async(db,query)=>{
   await scopeDiamondSpending(db,query);
   await upgradeMarketplace(db,query);
+  await upgradeChatPhotos(db,query);
 });
 export const loginStore=schemaStore([appOwnerSchema,publicNumbersSchema,...moderationSchema,...registrationSchema]);
 // Existing audio rooms use seat 0 for the owner's main mic and for listeners.
@@ -301,8 +303,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const op=input.op;
   const trialGifts=mobile&&input.trialGifts===true;
   const dualGifts=trialGifts&&input.dualGifts===true;
-  if(![...audioOps,'ludoSync','roomMusic','supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','videoGuestControl','videoGuestEnd','videoCommentMute','message','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','moralGift','phoneTrialGift','luckGiftTest','giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
-  if(room!==helpRoomId&&!host&&['join','poll','hostCard','giftRecipient','micPortraits'].includes(op)&&!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND seen>=?',room,ownerUid,cutoff).first())return json({error:'انتهى البث'},404);
+  if(![...audioOps,'ludoSync','roomMusic','supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','videoGuestControl','videoGuestEnd','videoCommentMute','message','roomPhoto','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','moralGift','phoneTrialGift','luckGiftTest','giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
+  if(room!==helpRoomId&&!host&&['join','poll','hostCard','giftRecipient','micPortraits','roomPhoto'].includes(op)&&!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND seen>=?',room,ownerUid,cutoff).first())return json({error:'انتهى البث'},404);
   if(op==='join'){
     const name=String(input.name||'ضيف').trim().slice(0,35)||'ضيف';
     if(!host&&policy?.pin && !(member?.visit===visit && member.seen>=cutoff)){
@@ -333,6 +335,18 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(look.ribbon)await q('INSERT INTO room_entry_ribbon(room,uid,sku) VALUES(?,?,?) ON CONFLICT(room,uid) DO UPDATE SET sku=excluded.sku',room,user,look.ribbon).run();
     else await q('DELETE FROM room_entry_ribbon WHERE room=? AND uid=?',room,user).run();
   } else if(!member||member.visit!==visit||member.seen<cutoff)return json({error:'انتهت جلسة الغرفة'},403);
+  if(op==='roomPhoto'){
+    const scope=photoScope(mobile);
+    if(!validPhotoAccount(user,scope)||!chatPhotoId.test(input.photoId||''))return json({error:photoUnavailable},404);
+    const permitted=await q(`SELECT p.id FROM room_chat m JOIN chat_photo p ON p.id=m.photoId
+      WHERE m.room=? AND p.id=? AND p.scope=? AND p.kind='room' AND p.deleted=0
+      AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND visit=? AND banned=0 AND seen>=?)
+      AND NOT EXISTS(SELECT 1 FROM direct_block WHERE blocked=1 AND ((uid=? AND peer=m.uid) OR (uid=m.uid AND peer=?)))`,
+      room,input.photoId,scope,room,user,visit,cutoff,user,user).first();
+    if(!permitted)return json({error:photoUnavailable},404);
+    const photo=await getChatPhoto(env,permitted.id);
+    return photo?json({photo}):json({error:photoUnavailable},404);
+  }
   if((mobile||sampleParticipant)&&room!==helpRoomId&&(op==='join'||(op==='poll'&&sampleParticipant))){
     const activity=op==='join'
       ?recordAgencyRoomEntry(q,{uid:user,kind:type,time:now,host})
@@ -687,26 +701,48 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   if(op==='message'){
     if(await hasLimit(q,user,'limitComment',appOwner))return json({error:limitedComment},403);
     if(type==='video'&&(await limitsFor(user))?.comments)return json({error:'المضيف أوقف تعليقاتك في هذا البث'},403);
-    const text=String(input.text||'').trim();
-    if(!text||text.length>500)return json({error:'تعليق غير صالح'},400);
+    const text=typeof input.text==='string'?input.text.trim():'';
+    const hasPhoto=input.photo!==undefined;
+    if((!text&&!hasPhoto)||text.length>500)return json({error:'تعليق غير صالح'},400);
     const filter=await q('SELECT (SELECT words FROM room_chat_filter WHERE room=?) AS words, EXISTS(SELECT 1 FROM room_shield WHERE room=?) AS shield',room,room).first();
     const normalized=text.normalize('NFKC').toLowerCase();
     const words=JSON.parse(filter?.words||'[]');
     if(filter?.shield)words.push('كلمة السر الخاصة بك','send your password','أرسل رمز التحقق','send your verification code');
     if(!host&&words.some(word=>normalized.includes(word)))return json({error:'تتضمن الرسالة عبارة محظورة في هذه الغرفة'},422);
-    const token=crypto.randomUUID();
+    let stored=null;
+    const scope=photoScope(mobile),ms=Date.now();
+    if(hasPhoto){
+      if(!validPhotoAccount(user,scope))return json({error:'غير مصرح'},403);
+      const photo=parseChatPhoto(input.photo);
+      if(!photo)return json({error:photoInputError},400);
+      if(!env.CLIP_MEDIA)return json({error:photoUnavailable},503);
+      if(!await photoQuotaAvailable(q,user,scope,photo.bytes.length,ms))return json({error:photoQuotaError},429);
+      stored=await storeChatPhoto(env,photo);
+    }
+    const token=crypto.randomUUID(),photoId=stored?.id??null;
     const accepted='EXISTS(SELECT 1 FROM room_chat_clock WHERE room=? AND uid=? AND token=?)';
-    const results=await env.PI_GIFTS_DB.batch([
-      q(`INSERT INTO room_chat_clock(room,uid,stamp,token) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND visit=? AND banned=0)
-        AND (?=0 OR NOT EXISTS(SELECT 1 FROM room_video_limits WHERE room=? AND uid=? AND comments=1 AND NOT ${ownerVideo}))
-        ON CONFLICT(room,uid) DO UPDATE SET stamp=excluded.stamp,token=excluded.token
-        WHERE ? OR excluded.stamp-room_chat_clock.stamp>=MAX(COALESCE((SELECT slow FROM room_chat_config WHERE room=?),0),10*EXISTS(SELECT 1 FROM room_shield WHERE room=?))
-        RETURNING stamp`,room,user,now,token,room,user,visit,Number(type==='video'),room,user,appOwner,Number(moderator),room,room),
-      q('INSERT INTO room_chat(room,uid,name,text) SELECT ?,?,?,? WHERE '+accepted,room,user,member.name,text,room,user,token),
-      q('INSERT INTO room_chat_activity(room,revision) SELECT ?,1 WHERE '+accepted+
-        ' ON CONFLICT(room) DO UPDATE SET revision=revision+1',room,room,user,token)
-    ]);
-    if(!results[0].results.length)return json({error:'الوضع البطيء مفعّل. انتظر قبل إرسال رسالة أخرى.'},429);
+    let linked=false,parts=[];
+    try{
+      if(stored)parts.push(reservePhoto(q,{...stored,owner:user,scope,kind:'room',now:ms}));
+      parts.push(
+        q(`INSERT INTO room_chat_clock(room,uid,stamp,token) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND visit=? AND banned=0 AND seen>=?)
+          AND (?=0 OR NOT EXISTS(SELECT 1 FROM room_video_limits WHERE room=? AND uid=? AND comments=1 AND NOT ${ownerVideo}))
+          AND (? IS NULL OR EXISTS(SELECT 1 FROM chat_photo WHERE id=?))
+          ON CONFLICT(room,uid) DO UPDATE SET stamp=excluded.stamp,token=excluded.token
+          WHERE ? OR excluded.stamp-room_chat_clock.stamp>=MAX(COALESCE((SELECT slow FROM room_chat_config WHERE room=?),0),10*EXISTS(SELECT 1 FROM room_shield WHERE room=?))
+          RETURNING stamp`,room,user,now,token,room,user,visit,cutoff,Number(type==='video'),room,user,appOwner,photoId,photoId,Number(moderator),room,room),
+        q('INSERT INTO room_chat(room,uid,name,text,photoId) SELECT ?,?,?,?,? WHERE '+accepted,room,user,member.name,text,photoId,room,user,token),
+        q('INSERT INTO room_chat_activity(room,revision) SELECT ?,1 WHERE '+accepted+
+          ' ON CONFLICT(room) DO UPDATE SET revision=revision+1',room,room,user,token));
+      if(stored)parts.push(q('DELETE FROM chat_photo WHERE id=? AND NOT EXISTS(SELECT 1 FROM room_chat WHERE photoId=?)',photoId,photoId));
+      const results=await env.PI_GIFTS_DB.batch(parts);
+      const clockResult=results[stored?1:0];
+      if(!clockResult.results.length)return json({error:stored&&!results[0].meta?.changes?photoQuotaError:'الوضع البطيء مفعّل. انتظر قبل إرسال رسالة أخرى.'},429);
+      linked=true;
+    }finally{
+      if(stored&&!linked){const attached=await q('SELECT 1 FROM room_chat WHERE photoId=?',photoId).first();
+        if(!attached)await deleteChatPhoto(env,photoId).catch(()=>{});}
+    }
   }
   if(op==='pinMessage'){
     if(!moderator)return json({error:'للمضيف فقط'},403);
@@ -727,9 +763,14 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     const args=[user,Number(moderator),ownerUid,Number(appStaff),appOwner];
     const [,deleted]=await env.PI_GIFTS_DB.batch([
       q(`UPDATE room_chat_config SET pin=NULL WHERE room=? AND pin=? AND EXISTS(SELECT 1 FROM room_chat WHERE room=? AND id=? AND ${allowed})`,room,input.id,room,input.id,...args),
-      q(`DELETE FROM room_chat WHERE room=? AND id=? AND ${allowed} RETURNING id`,room,input.id,...args)
+      q(`DELETE FROM room_chat WHERE room=? AND id=? AND ${allowed} RETURNING id,photoId`,room,input.id,...args)
     ]);
     if(!deleted.results.length&&await q('SELECT 1 FROM room_chat WHERE room=? AND id=?',room,input.id).first())return json({error:'غير مسموح'},403);
+    if(deleted.results[0]?.photoId){
+      const id=deleted.results[0].photoId;
+      await q('UPDATE chat_photo SET deleted=1 WHERE id=?',id).run();
+      await deleteChatPhoto(env,id).catch(()=>{});
+    }
   }
   if(member&&now-member.seen>=20)await q('UPDATE room_member SET seen=? WHERE room=? AND uid=? AND visit=?',now,room,user,visit).run();
   const [people,settings,history,pinned,events,wallet,theme,locks,challenge,micFrames,moralBalance,moralEvents,paidWallet,paidEvents]=await Promise.all([
@@ -738,8 +779,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     q(`SELECT COALESCE((SELECT free FROM room_mic_mode WHERE room=r.room),1) AS micFree,p.locked,length(p.pin)>0 AS protected,COALESCE(a.revision,0) AS chatRevision,MAX(COALESCE(c.slow,0),10*EXISTS(SELECT 1 FROM room_shield WHERE room=r.room)) AS slow,EXISTS(SELECT 1 FROM room_shield WHERE room=r.room) AS shield,f.words
       FROM (SELECT ? AS room) r LEFT JOIN room_policy p ON p.room=r.room
       LEFT JOIN room_chat_activity a ON a.room=r.room LEFT JOIN room_chat_config c ON c.room=r.room LEFT JOIN room_chat_filter f ON f.room=r.room`,room).first(),
-    q('SELECT id,uid AS userUid,name AS userName,text FROM room_chat WHERE room=? ORDER BY id DESC LIMIT 100',room).all(),
-    q('SELECT m.id,m.uid AS userUid,m.name AS userName,m.text FROM room_chat_config c JOIN room_chat m ON m.id=c.pin AND m.room=c.room WHERE c.room=?',room).first(),
+    q(`SELECT id,uid AS userUid,name AS userName,text,photoId FROM room_chat m WHERE room=? AND (photoId IS NULL OR EXISTS(SELECT 1 FROM chat_photo p WHERE p.id=m.photoId AND p.scope=? AND p.deleted=0)) ORDER BY id DESC LIMIT 100`,room,photoScope(mobile)).all(),
+    q(`SELECT m.id,m.uid AS userUid,m.name AS userName,m.text,m.photoId FROM room_chat_config c JOIN room_chat m ON m.id=c.pin AND m.room=c.room WHERE c.room=? AND (m.photoId IS NULL OR EXISTS(SELECT 1 FROM chat_photo p WHERE p.id=m.photoId AND p.scope=? AND p.deleted=0))`,room,photoScope(mobile)).first(),
     trialGifts?q(`SELECT ${trialGiftEvent} FROM phone_trial_gift g WHERE g.room=? ORDER BY g.rowid DESC LIMIT 80`,room).all()
       :q(`SELECT ${paidGiftEvent(mobile)} FROM paid_room_gift g WHERE g.room=? AND (${giftWalletScope})=? ORDER BY g.rowid DESC LIMIT 80`,room,walletScope(mobile)).all(),
     trialGifts?q('SELECT '+phoneTrialBalance+' AS diamonds',user,user,user).first():q('SELECT '+balanceSql+' AS diamonds',user,user).first(),

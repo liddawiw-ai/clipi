@@ -15,6 +15,7 @@ import OwnerProfileActions from './OwnerProfileActions';
 import AccountModeration from './AccountModeration';
 import {nameColors,nameSizes,validNameStyle,defaultNameStyle} from './profile-name-style.mjs';
 import DirectMessages from './DirectMessages';
+import ChatPhoto,{chooseChatPhoto,useChatPhotoCache} from './ChatPhoto';
 import Marketplace,{RoomMarketActions} from './Marketplace';
 import {GamePlayerMic} from './RoomGameLayout';
 import LiveRoomMusic from './LiveRoomMusic';
@@ -587,6 +588,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const isHost=!officialHelp&&room.ownerUid===userId;
   const canChangeRoomType=audio&&isHost;
   const [message,setMessage]=useState(''),[sending,setSending]=useState(false);
+  const [messagePhoto,setMessagePhoto]=useState(null),[pickingPhoto,setPickingPhoto]=useState(false);
+  const photoPickerLock=useRef(false);
   const [pin,setPin]=useState('');
   const [roomActionPending,setRoomActionPending]=useState(false);
   const updatingCover=useRef(false);
@@ -652,6 +655,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   function finishGift(){setEffects(queue=>queue.slice(1))}
   const entrance=useRoomEntrances(minimized,blocked);
   const membership=useRoomSession(room.id,isHost?(room.ownerName||username):username,equipped,entrance.add,reason=>{Alert.alert(ui("الغرفة"),uiError(reason));exitRoomOnce()},avatar,isHost?room.initialGame:null,minimized);
+  const roomPhotoCache=useChatPhotoCache(room.id+'|'+membership.session,photoId=>membership.act('roomPhoto',{photoId}));
   const pk=useActivePk(membership.state?.pk);
   const mediaMinimized=minimized&&!visitingProfile;
   const split=!!pk&&primaryConnected&&!mediaMinimized;
@@ -1031,17 +1035,25 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     const h=Keyboard.addListener('keyboardDidHide',()=>setKeyboardOn(false));
     return ()=>{s.remove();h.remove()};
   },[]);
+  async function attachRoomPhoto(){
+    if(photoPickerLock.current||sendingRef.current||commentsLocked||roomClosedRef.current)return;
+    photoPickerLock.current=true;setPickingPhoto(true);
+    try{const selected=await chooseChatPhoto();if(selected&&!roomClosedRef.current)setMessagePhoto(selected);}
+    catch(e){Alert.alert(ui('تعذّر إرسال الصورة'),uiError(e));}
+    finally{photoPickerLock.current=false;setPickingPhoto(false);}
+  }
   async function sendMessage(){
-    const text=message.trim();
-    if(!text||!userId||!room?.id||sendingRef.current||commentsLocked)return;
+    const text=message.trim(),photo=messagePhoto;
+    if((!text&&!photo)||!userId||!room?.id||sendingRef.current||photoPickerLock.current||commentsLocked)return;
     if(roomClosedRef.current)return Alert.alert(ui("الغرفة مغلقة"),ui("لا يمكن إرسال رسائل بعد إغلاق الغرفة"));
     if(text.length>500)return Alert.alert(ui("الرسالة طويلة"),ui("الحد الأقصى 500 حرف"));
     sendingRef.current=true;
     setSending(true);
     try{
-      await membership.act('message',{text});
+      await membership.act('message',{text,...(photo?{photo}:{})});
       // Do not erase edits typed while the network request was in flight.
       setMessage(current=>current.trim()===text?'':current);
+      setMessagePhoto(current=>current===photo?null:current);
       setTimeout(()=>chatRef.current?.scrollToEnd?.({animated:true}),40);
     }catch(e){Alert.alert(ui("تعذر إرسال الرسالة"),uiError(e))}
     finally{sendingRef.current=false;setSending(false)}
@@ -1311,18 +1323,24 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     </ScrollView>}
     {!keyboardOn&&!isHost&&<Text style={[S.tiny,!audio&&S.videoTag]}>{ui('👤 أنت مشاهد')}</Text>}
     {chatVisible&&membership.state.pinned&&!blocked.includes(membership.state.pinned.userUid)&&
-      <TouchableOpacity accessibilityRole="button" onPress={()=>moderateMessage(membership.state.pinned)} style={{paddingHorizontal:8,paddingVertical:4}}>
-        <Text style={S.roomChatAuthor} numberOfLines={2}>{ui('رسالة مثبّتة')} · {membership.state.pinned.text}</Text>
-      </TouchableOpacity>}
+      <View style={{paddingHorizontal:8,paddingVertical:4}}>
+        <TouchableOpacity accessibilityRole="button" onPress={()=>moderateMessage(membership.state.pinned)}>
+          <Text style={S.roomChatAuthor} numberOfLines={2}>{ui('رسالة مثبّتة')} · <Text selectable dataSet={{clipiSelectable:'true'}}>{membership.state.pinned.text||membership.state.pinned.userName}</Text></Text>
+        </TouchableOpacity>
+        {membership.state.pinned.photoId&&<ChatPhoto key={membership.state.pinned.photoId} photoId={membership.state.pinned.photoId} cache={roomPhotoCache} compact/>}
+      </View>}
     {chatVisible&&membership.state.slow>0&&<Text style={S.tiny}>{ui('مهلة الدردشة')} · {membership.state.slow} {ui('ثانية')}</Text>}
     {chatVisible&&!keyboardOn&&<ScrollView ref={chatRef} testID="room-chat-feed" style={S.chat}
       contentContainerStyle={{padding:7,flexGrow:1,justifyContent:'flex-end'}}
       onContentSizeChange={()=>chatRef.current?.scrollToEnd?.({animated:false})}>
       <Text style={[S.roomChatMessage,{fontSize:11}]}>{ui("اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.")}</Text>
       {roomChatRows(audio?legacyChat:[],membership.state.chat,giftComments,blocked).map(({key,message,text})=>message?
-        <TouchableOpacity key={key} onLongPress={()=>moderateMessage(message)} style={{paddingVertical:3}}>
-          <Text style={S.roomChatMessage}><Text style={S.roomChatAuthor}>{message.userName||ui("مستخدم")}: </Text>{message.text}</Text>
-        </TouchableOpacity>:
+        <View key={key} style={{paddingVertical:3}}>
+          <TouchableOpacity onLongPress={()=>moderateMessage(message)}>
+            <Text style={S.roomChatMessage}><Text selectable dataSet={{clipiSelectable:'true'}} style={S.roomChatAuthor}>{message.userName||ui("مستخدم")}: </Text><Text selectable dataSet={{clipiSelectable:'true'}}>{message.text}</Text></Text>
+          </TouchableOpacity>
+          {message.photoId&&<ChatPhoto key={message.photoId} photoId={message.photoId} cache={roomPhotoCache}/>}
+        </View>:
         <Text key={key} accessibilityLiveRegion="polite" style={[S.roomChatMessage,S.roomChatGift]}>🎁 {text}</Text>)}
     </ScrollView>}
     </View>
@@ -1365,12 +1383,17 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       </View>}
       <View style={S.roomDock}>
         <View style={S.roomComment}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui(messagePhoto?'حذف المرفق':'إرفاق صورة')}
+            disabled={commentsLocked||sending||pickingPhoto} style={{width:36,height:39,alignItems:'center',justifyContent:'center',marginEnd:3}}
+            onPress={messagePhoto?()=>setMessagePhoto(null):attachRoomPhoto}>
+            {messagePhoto?<><Image source={{uri:messagePhoto}} style={{width:30,height:30,borderRadius:6}} accessible={false}/><Text style={{position:'absolute',top:-1,right:-1,color:'#fff',backgroundColor:'#633',fontSize:12}}>×</Text></>:<Text style={{fontSize:20,color:theme.ink}}>🖼</Text>}
+          </TouchableOpacity>
           <TextInput style={S.messageInput} value={message} maxLength={500} onChangeText={setMessage} editable={!commentsLocked}
             accessibilityLabel={ui("تعليق الغرفة")} placeholder={ui(commentsLocked?"المضيف أوقف تعليقاتك في هذا البث":"اكتب تعليقًا...")} placeholderTextColor={theme.secondary}
             onFocus={()=>setGiftOpen(false)} returnKeyType="send" onSubmitEditing={sendMessage}/>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("إرسال التعليق")}
-            style={[S.sendButton,(commentsLocked||sending||!message.trim())&&{opacity:.5}]}
-            disabled={commentsLocked||sending||!message.trim()} onPress={sendMessage}><Text style={S.white}>➤</Text></TouchableOpacity>
+            style={[S.sendButton,(commentsLocked||sending||pickingPhoto||(!message.trim()&&!messagePhoto))&&{opacity:.5}]}
+            disabled={commentsLocked||sending||pickingPhoto||(!message.trim()&&!messagePhoto)} onPress={sendMessage}><Text style={S.white}>➤</Text></TouchableOpacity>
           {audio&&stagePanel()}
 
         </View>
