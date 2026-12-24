@@ -1,3 +1,5 @@
+import ChatStickerPicker,{StickerImage,StickerDraft} from './ChatStickers';
+import {appendEmoji,stickerCaption,validSticker} from '../chat-stickers.mjs';
 import {ui as localizeRaw} from './interface-language.mjs';
 import {OwnerHomeContent,OwnerMaintenance,useOwnerPublicContent} from './OwnerPublicContent';
 import OwnerConsole from './OwnerConsole';
@@ -598,6 +600,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const isHost=!officialHelp&&room.ownerUid===userId;
   const canChangeRoomType=audio&&isHost;
   const [message,setMessage]=useState(''),[sending,setSending]=useState(false);
+  const [messageSticker,setMessageSticker]=useState(null);
   const [messagePhoto,setMessagePhoto]=useState(null),[pickingPhoto,setPickingPhoto]=useState(false);
   const photoPickerLock=useRef(false);
   const [pin,setPin]=useState('');
@@ -1061,17 +1064,18 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     finally{picker.value='';photoPickerLock.current=false;setPickingPhoto(false);}
   }
   async function sendMessage(){
-    const text=message.trim(),photo=messagePhoto;
-    if((!text&&!photo)||!userId||!room?.id||sendingRef.current||photoPickerLock.current||commentsLocked)return;
+    const text=message.trim(),photo=messagePhoto,stickerId=messageSticker;
+    if((!text&&!photo&&!stickerId)||!userId||!room?.id||sendingRef.current||photoPickerLock.current||commentsLocked)return;
     if(roomClosedRef.current)return Alert.alert(ui("الغرفة مغلقة"),ui("لا يمكن إرسال رسائل بعد إغلاق الغرفة"));
     if(text.length>500)return Alert.alert(ui("الرسالة طويلة"),ui("الحد الأقصى 500 حرف"));
     sendingRef.current=true;
     setSending(true);
     try{
-      await membership.act('message',{text,...(photo?{photo}:{})});
+      await membership.act('message',{text,...(photo?{photo}:{}),...(stickerId?{stickerId}:{})});
       // Do not erase edits typed while the network request was in flight.
       setMessage(current=>current.trim()===text?'':current);
       setMessagePhoto(current=>current===photo?null:current);
+      setMessageSticker(current=>current===stickerId?null:current);
       setTimeout(()=>chatRef.current?.scrollToEnd?.({animated:true}),40);
     }catch(e){Alert.alert(ui("تعذر إرسال الرسالة"),uiError(e))}
     finally{sendingRef.current=false;setSending(false)}
@@ -1351,6 +1355,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
             <Text style={S.roomChatAuthor}>⋮</Text>
           </TouchableOpacity>
         </View>
+        {validSticker(membership.state.pinned.stickerId)&&<StickerImage id={membership.state.pinned.stickerId} size={48}/>}
         {membership.state.pinned.photoId&&<ChatPhoto key={membership.state.pinned.photoId} photoId={membership.state.pinned.photoId} cache={roomPhotoCache} compact/>}
       </View>}
     {chatVisible&&membership.state.slow>0&&<Text style={S.tiny}>{ui('مهلة الدردشة')} · {membership.state.slow} {ui('ثانية')}</Text>}
@@ -1361,7 +1366,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       {roomChatRows(audio?legacyChat:[],membership.state.chat,giftComments,blocked).map(({key,message,text})=>message?
         <View key={key} style={{paddingVertical:3}}>
           <TouchableOpacity dataSet={{clipiContentSurface:'true'}} onLongPress={()=>moderateMessage(message)}>
-            <Text style={S.roomChatMessage}><Text selectable dataSet={{clipiSelectable:'true'}} style={S.roomChatAuthor}>{message.userName||ui("مستخدم")}: </Text><Text selectable dataSet={{clipiSelectable:'true'}}>{message.text}</Text></Text>
+            <Text style={S.roomChatMessage}><Text selectable dataSet={{clipiSelectable:'true'}} style={S.roomChatAuthor}>{message.userName||ui("مستخدم")}: </Text><Text selectable dataSet={{clipiSelectable:'true'}}>{stickerCaption(message.text,message.stickerId)}</Text></Text>
+            {validSticker(message.stickerId)&&<StickerImage id={message.stickerId} size={64}/>}
           </TouchableOpacity>
           {message.photoId&&<ChatPhoto key={message.photoId} photoId={message.photoId} cache={roomPhotoCache}/>}
         </View>:
@@ -1406,7 +1412,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
           }}/>}
       </View>}
       <View style={S.roomDock}>
+        {!minimized&&!commentsLocked&&<StickerDraft id={messageSticker} disabled={sending} onRemove={()=>setMessageSticker(null)}/>}
         <View style={S.roomComment}>
+          <ChatStickerPicker disabled={commentsLocked||sending||pickingPhoto} onEmoji={emoji=>setMessage(t=>appendEmoji(t,emoji,500))} onSticker={setMessageSticker}/>
           {messagePhoto?<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('حذف المرفق')}
             disabled={commentsLocked||sending||pickingPhoto} style={{width:36,height:39,alignItems:'center',justifyContent:'center',marginEnd:3}}
             onPress={()=>setMessagePhoto(null)}>
@@ -1419,8 +1427,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
             accessibilityLabel={ui("تعليق الغرفة")} placeholder={ui(commentsLocked?"المضيف أوقف تعليقاتك في هذا البث":"اكتب تعليقًا...")} placeholderTextColor={'#b3d0c6'}
             onFocus={()=>setGiftOpen(false)} returnKeyType="send" onSubmitEditing={sendMessage}/>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("إرسال التعليق")}
-            style={[S.sendButton,(commentsLocked||sending||pickingPhoto||(!message.trim()&&!messagePhoto))&&{opacity:.5}]}
-            disabled={commentsLocked||sending||pickingPhoto||(!message.trim()&&!messagePhoto)} onPress={sendMessage}><Text style={S.white}>➤</Text></TouchableOpacity>
+            style={[S.sendButton,(commentsLocked||sending||pickingPhoto||(!message.trim()&&!messagePhoto&&!messageSticker))&&{opacity:.5}]}
+            disabled={commentsLocked||sending||pickingPhoto||(!message.trim()&&!messagePhoto&&!messageSticker)} onPress={sendMessage}><Text style={S.white}>➤</Text></TouchableOpacity>
           {audio&&stagePanel()}
 
         </View>

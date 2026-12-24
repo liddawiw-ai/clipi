@@ -1,3 +1,4 @@
+import {validSticker,stickerText} from '../chat-stickers.mjs';
 import {chatPhotoId,parseChatPhoto,photoScope,validPhotoAccount,photoInputError,photoQuotaError,photoUnavailable,photoQuotaAvailable,reservePhoto,storeChatPhoto,deleteChatPhoto,getChatPhoto,upgradeChatPhotos} from './chat-photos.mjs';
 import {managedGiftEligibility,ownerAdminSchema,ownerCosmeticLooks} from './owner-admin.mjs';
 import {socialPushSchema} from './social-push.mjs';
@@ -119,7 +120,7 @@ const tables = [
   "CREATE UNIQUE INDEX IF NOT EXISTS pending_account_deletion ON support_case(uid) WHERE kind='deletion' AND state='open'",
   'CREATE INDEX IF NOT EXISTS case_by_user ON support_case(uid,created)',
   'CREATE TABLE IF NOT EXISTS room_chat_activity(room TEXT PRIMARY KEY,revision INTEGER NOT NULL)',
-  'CREATE TABLE IF NOT EXISTS room_chat (id INTEGER PRIMARY KEY,room TEXT,uid TEXT,name TEXT,text TEXT,photoId TEXT)',
+  'CREATE TABLE IF NOT EXISTS room_chat (id INTEGER PRIMARY KEY,room TEXT,uid TEXT,name TEXT,text TEXT,photoId TEXT,stickerId TEXT)',
   'CREATE TABLE IF NOT EXISTS support_gift (sender TEXT, nonce TEXT, room TEXT NOT NULL, recipient TEXT NOT NULL, cost INTEGER NOT NULL CHECK(cost IN (10,50,100)), PRIMARY KEY(sender,nonce))',
   `CREATE TRIGGER IF NOT EXISTS announce_support_gift AFTER INSERT ON support_gift BEGIN
     INSERT INTO room_chat(room,uid,name,text) VALUES(NEW.room,NEW.sender,
@@ -230,6 +231,11 @@ export const roomStore=schemaStore(tables,async(db,query)=>{
   await scopeDiamondSpending(db,query);
   await upgradeMarketplace(db,query);
   await upgradeChatPhotos(db,query);
+  for(const table of ['direct_message','room_chat']){
+    const has=async()=>(await query(`PRAGMA table_info(${table})`).all()).results.some(c=>c.name==='stickerId');
+    if(!await has())try{await db.batch([db.prepare(`ALTER TABLE ${table} ADD COLUMN stickerId TEXT`)]);}
+    catch(error){if(!/duplicate column name: stickerId/i.test(error.message)||!await has())throw error;}
+  }
 });
 export const loginStore=schemaStore([appOwnerSchema,publicNumbersSchema,...moderationSchema,...registrationSchema]);
 // Existing audio rooms use seat 0 for the owner's main mic and for listeners.
@@ -734,7 +740,10 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   if(op==='message'){
     if(await hasLimit(q,user,'limitComment',appOwner))return json({error:limitedComment},403);
     if(type==='video'&&(await limitsFor(user))?.comments)return json({error:'المضيف أوقف تعليقاتك في هذا البث'},403);
-    const text=typeof input.text==='string'?input.text.trim():'';
+    const stickerId=input.stickerId??null;
+    if(input.stickerId!==undefined&&!validSticker(input.stickerId))return json({error:'طلب غير صالح'},400);
+    if(stickerId&&!validPhotoAccount(user,photoScope(mobile)))return json({error:'غير مصرح'},403);
+    const text=stickerText(typeof input.text==='string'?input.text.trim():'',stickerId);
     const hasPhoto=input.photo!==undefined;
     if((!text&&!hasPhoto)||text.length>500)return json({error:'تعليق غير صالح'},400);
     const filter=await q('SELECT (SELECT words FROM room_chat_filter WHERE room=?) AS words, EXISTS(SELECT 1 FROM room_shield WHERE room=?) AS shield',room,room).first();
@@ -764,7 +773,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
           ON CONFLICT(room,uid) DO UPDATE SET stamp=excluded.stamp,token=excluded.token
           WHERE ? OR excluded.stamp-room_chat_clock.stamp>=MAX(COALESCE((SELECT slow FROM room_chat_config WHERE room=?),0),10*EXISTS(SELECT 1 FROM room_shield WHERE room=?))
           RETURNING stamp`,room,user,now,token,room,user,visit,cutoff,Number(type==='video'),room,user,appOwner,photoId,photoId,Number(moderator),room,room),
-        q('INSERT INTO room_chat(room,uid,name,text,photoId) SELECT ?,?,?,?,? WHERE '+accepted,room,user,member.name,text,photoId,room,user,token),
+        q('INSERT INTO room_chat(room,uid,name,text,photoId,stickerId) SELECT ?,?,?,?,?,? WHERE '+accepted,room,user,member.name,text,photoId,stickerId,room,user,token),
         q('INSERT INTO room_chat_activity(room,revision) SELECT ?,1 WHERE '+accepted+
           ' ON CONFLICT(room) DO UPDATE SET revision=revision+1',room,room,user,token));
       if(stored)parts.push(q('DELETE FROM chat_photo WHERE id=? AND NOT EXISTS(SELECT 1 FROM room_chat WHERE photoId=?)',photoId,photoId));
@@ -812,8 +821,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     q(`SELECT COALESCE((SELECT free FROM room_mic_mode WHERE room=r.room),1) AS micFree,p.locked,length(p.pin)>0 AS protected,COALESCE(a.revision,0) AS chatRevision,MAX(COALESCE(c.slow,0),10*EXISTS(SELECT 1 FROM room_shield WHERE room=r.room)) AS slow,EXISTS(SELECT 1 FROM room_shield WHERE room=r.room) AS shield,f.words
       FROM (SELECT ? AS room) r LEFT JOIN room_policy p ON p.room=r.room
       LEFT JOIN room_chat_activity a ON a.room=r.room LEFT JOIN room_chat_config c ON c.room=r.room LEFT JOIN room_chat_filter f ON f.room=r.room`,room).first(),
-    q(`SELECT id,uid AS userUid,name AS userName,text,photoId FROM room_chat m WHERE room=? AND (photoId IS NULL OR EXISTS(SELECT 1 FROM chat_photo p WHERE p.id=m.photoId AND p.scope=? AND p.deleted=0)) ORDER BY id DESC LIMIT 100`,room,photoScope(mobile)).all(),
-    q(`SELECT m.id,m.uid AS userUid,m.name AS userName,m.text,m.photoId FROM room_chat_config c JOIN room_chat m ON m.id=c.pin AND m.room=c.room WHERE c.room=? AND (m.photoId IS NULL OR EXISTS(SELECT 1 FROM chat_photo p WHERE p.id=m.photoId AND p.scope=? AND p.deleted=0))`,room,photoScope(mobile)).first(),
+    q(`SELECT id,uid AS userUid,name AS userName,text,photoId,stickerId FROM room_chat m WHERE room=? AND (photoId IS NULL OR EXISTS(SELECT 1 FROM chat_photo p WHERE p.id=m.photoId AND p.scope=? AND p.deleted=0)) ORDER BY id DESC LIMIT 100`,room,photoScope(mobile)).all(),
+    q(`SELECT m.id,m.uid AS userUid,m.name AS userName,m.text,m.photoId,m.stickerId FROM room_chat_config c JOIN room_chat m ON m.id=c.pin AND m.room=c.room WHERE c.room=? AND (m.photoId IS NULL OR EXISTS(SELECT 1 FROM chat_photo p WHERE p.id=m.photoId AND p.scope=? AND p.deleted=0))`,room,photoScope(mobile)).first(),
     trialGifts?q(`SELECT ${trialGiftEvent} FROM phone_trial_gift g WHERE g.room=? ORDER BY g.rowid DESC LIMIT 80`,room).all()
       :q(`SELECT ${paidGiftEvent(mobile)} FROM paid_room_gift g WHERE g.room=? AND (${giftWalletScope})=? ORDER BY g.rowid DESC LIMIT 80`,room,walletScope(mobile)).all(),
     trialGifts?q('SELECT '+phoneTrialBalance+' AS diamonds',user,user,user).first():q('SELECT '+balanceSql+' AS diamonds',user,user).first(),
