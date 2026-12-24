@@ -1,6 +1,5 @@
 import {wealthGateId} from '../wealth-gate-media.mjs';
 import {faresId} from '../fares-media.mjs';
-import {astronautId} from '../astronaut-media.mjs';
 // Use the actual verified owner gift identifier. Never match an entrance or
 // another person's look-alike name, and don't alter other small gifts.
 export function isWealthGateGift(gift,inRoomGift){
@@ -10,7 +9,6 @@ export function framedGiftId(gift,inRoomGift){
   if(!inRoomGift)return null;
   if(gift?.[3]===wealthGateId)return 'wealth-gate';
   if(gift?.[3]===faresId)return 'fares';
-  if(gift?.[3]===astronautId)return 'astronaut';
   return null;
 }
 export function wealthGateFrame(roomHeight,footerTop,headerBottom=0){
