@@ -88,7 +88,7 @@ function FamilyPanel({data,change,busy,rooms,enterRoom,refresh}){
       <Action label={localizeRaw("تحديث العائلات والطلبات")} disabled={busy} press={refresh}/>
       {!family.requests?.length&&<Note>{t('لا توجد طلبات انضمام قيد الانتظار')}</Note>}
       {family.requests?.map(item=><View key={item.id} style={s.request}>
-        <Note>{[item.name||t('مستخدم كليبي'),item.number].filter(Boolean).join(' · ')}</Note>
+        <Text selectable dataSet={{clipiSelectable:'true'}} style={s.note}>{[item.name||t('مستخدم كليبي'),item.number].filter(Boolean).join(' · ')}</Text>
         <View style={s.requestActions}>
           <Action label={localizeRaw("قبول الطلب")} disabled={busy||family.memberCount>=memberLimit}
             press={()=>change('familyDecision',{id:item.id,decision:'accepted'})}/>
@@ -99,7 +99,7 @@ function FamilyPanel({data,change,busy,rooms,enterRoom,refresh}){
       {family.memberCount>=memberLimit&&<Note>{t('العائلة ممتلئة')}</Note>}
     </View>}
     <View style={s.card}><Heading>{t('إعلان العائلة')}</Heading>
-      <Note>{family.notice||t('لا يوجد إعلان حاليًا')}</Note>
+      <Text selectable={!!family.notice} dataSet={family.notice?{clipiSelectable:'true'}:undefined} style={s.note}>{family.notice||t('لا يوجد إعلان حاليًا')}</Text>
       {family.canEdit&&<>
         <Field label={localizeRaw("إعلان العائلة")} value={notice??family.notice} change={setNotice}/>
         <Action label={localizeRaw("حفظ الإعلان")} disabled={busy||notice===null} press={()=>change('familyNotice',{notice})}/>
@@ -120,7 +120,7 @@ function ProfileDetails({data,save,busy,edit,isOwn,openFamily,openBadges,openInv
     <ProfileTabs tabs={[[ 'about','النبذة'],['achievements','الإنجازات'],['moments','لحظات']]} value={tab}
       onChange={id=>id==='moments'?onMoments():setTab(id)}/>
     {tab==='about'?<View style={s.card}>
-      <Heading>{t('نبذة شخصية')}</Heading><Note>{data.bio||t('لا توجد نبذة بعد')}</Note>
+      <Heading>{t('نبذة شخصية')}</Heading><Text selectable={!!data.bio} dataSet={data.bio?{clipiSelectable:'true'}:undefined} style={s.note}>{data.bio||t('لا توجد نبذة بعد')}</Text>
       {isOwn&&<>
         <Field label={localizeRaw("نبذة شخصية")} value={bio??data.bio} change={setBio}/>
         <Action label={localizeRaw("حفظ النبذة")} disabled={busy||bio===null} press={()=>save('bio',{bio})}/>

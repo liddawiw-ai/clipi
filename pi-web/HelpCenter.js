@@ -54,7 +54,7 @@ export function HelpCenter({request,newId,lang='ar',initialKind=null,initialSubj
  }
  return <ScrollView style={s.page} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
    <View style={s.row}><Text accessibilityRole="header" style={s.title}>{t('دعم كليبي')}</Text>{button(appText('رجوع'),onBack)}</View>
-   <Text selectable style={s.text}>Liddawiw@gmail.com</Text>
+   <Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>Liddawiw@gmail.com</Text>
    {kind?<View style={s.card}><Text style={s.title}>{t(caseLabels[kind])}</Text>
      {kind==='deletion'?<Text style={s.text}>{t('سيُرسل طلب حذف حسابك وبياناته المرتبطة إلى فريق كليبي للمراجعة.')}</Text>:<>
        {kind==='purchase'&&<Text style={s.text}>{t('لا ترسل كلمة مرور أو معلومات البطاقة.')}</Text>}
@@ -68,21 +68,21 @@ export function HelpCenter({request,newId,lang='ar',initialKind=null,initialSubj
      {button(kind==='deletion'?appText('تأكيد طلب الحذف'):appText('إرسال الطلب'),submit,busy||(kind!=='deletion'&&!detail.trim()))}
      {button(appText('إلغاء'),()=>choose(null),busy)}
    </View>:<View style={s.row}>{button(appText('مشكلة في عملية شراء'),()=>choose('purchase'))}{button(appText('طلب حذف الحساب'),()=>choose('deletion'))}</View>}
-   {!!message&&<Text selectable accessibilityLiveRegion="polite" style={s.text}>{appText(message)}</Text>}
+   {!!message&&<Text selectable dataSet={{clipiSelectable:'true'}} accessibilityLiveRegion="polite" style={s.text}>{appText(message)}</Text>}
    <View style={s.row}><Text style={s.title}>{t(queue?'طلبات بانتظار المراجعة':'صندوق الوارد وطلباتي')}</Text>
      {button(appText('تحديث'),()=>refresh(queue!==null))}
      {data?.staff&&button(queue?appText('طلباتي'):appText('طلبات بانتظار المراجعة'),()=>refresh(queue===null))}
    </View>
    {(queue||data?.cases)?.map(item=><View key={item.id} style={s.card}>
      <Text style={s.text}>{t(caseLabels[item.kind])} · {t(item.reply?'رد الإدارة':item.state==='open'?'جديد':item.state==='reviewed'?'تمت المراجعة':'تمت المعالجة')}</Text>
-     <Text selectable style={s.text}>{t('رقم الطلب')} · {item.id}</Text>
-     {!queue&&item.question&&<Text style={s.text}>{item.question}</Text>}
-     {!!item.reply&&<Text selectable style={s.text}>{t('رد الإدارة')} · {item.reply}</Text>}
-     {queue&&<><Text selectable style={s.text}>{t('مقدّم الطلب')} · {item.uid}</Text>
-       {!!item.subject&&<Text selectable style={s.text}>{item.kind==='comment'?formatComment(item.subject):item.subject}</Text>}{!!item.detail&&<Text selectable style={s.text}>{item.detail}</Text>}
+     <Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{t('رقم الطلب')} · {item.id}</Text>
+     {!queue&&item.question&&<Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{item.question}</Text>}
+     {!!item.reply&&<Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{t('رد الإدارة')} · {item.reply}</Text>}
+     {queue&&<><Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{t('مقدّم الطلب')} · {item.uid}</Text>
+       {!!item.subject&&<Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{item.kind==='comment'?formatComment(item.subject):item.subject}</Text>}{!!item.detail&&<Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{item.detail}</Text>}
        {ownerAccess&&item.target&&<View style={{gap:6}}>
-         <Text selectable style={s.text}>{t('الحساب المعني')} · {item.target}</Text>
-         {!!item.excerpt&&<Text selectable style={s.text}>{item.excerpt}</Text>}
+         <Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{t('الحساب المعني')} · {item.target}</Text>
+         {!!item.excerpt&&<Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{item.excerpt}</Text>}
          {item.media?.startsWith('data:image/jpeg;base64,')&&<img alt={t('صورة التعليق')} src={item.media} style={{maxWidth:'100%',maxHeight:240,objectFit:'contain'}}/>}
          {item.media&&['heart','spark','clap'].includes(item.media)&&<Text>{({heart:'❤️',spark:'✨',clap:'👏'})[item.media]}</Text>}
          {item.kind==='video'&&item.clip&&!item.decidedHide&&<video src={'/shorts/media/'+encodeURIComponent(item.clip)} controls preload="none" playsInline style={{width:'100%',maxHeight:260}}/>}
@@ -99,8 +99,8 @@ export function HelpCenter({request,newId,lang='ar',initialKind=null,initialSubj
      </>}
    </View>)}
    {queue&&ownerAccess&&actions.length>0&&<><Text style={s.title}>{t('إجراءات الإشراف السارية')}</Text>
-      {actions.map(a=><View key={a.case_id+a.action} style={s.card}><Text selectable style={s.text}>{t('الحساب المعني')} · {a.target}</Text>
-        <Text selectable style={s.text}>{t('رقم الطلب')} · {a.case_id}</Text>
+      {actions.map(a=><View key={a.case_id+a.action} style={s.card}><Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{t('الحساب المعني')} · {a.target}</Text>
+        <Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{t('رقم الطلب')} · {a.case_id}</Text>
         {a.action==='suspend'&&!a.sessions_synced&&button('إعادة محاولة إنهاء الجلسات',()=>decision(a,'suspend'),busy)}
         {button(a.action==='hide'?'إعادة إظهار المحتوى':'رفع إيقاف الحساب',()=>decision(a,a.action,true),busy)}</View>)}
    </>}

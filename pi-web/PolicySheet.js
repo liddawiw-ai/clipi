@@ -34,13 +34,13 @@ export function PolicySheet({page,endpoint,onClose}){
       </View>
       <ScrollView key={page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         {['en','ar'].map(lang=><View key={lang} style={[s.section,lang==='ar'&&{borderTopWidth:1,borderTopColor:theme.line,paddingTop:18}]}>
-          {document[lang].map((line,index)=><Text key={index} selectable accessibilityRole={index===0?'header':undefined}
+          {document[lang].map((line,index)=><Text key={index} selectable dataSet={{clipiSelectable:'true'}} accessibilityRole={index===0?'header':undefined}
             style={[index===0?s.title:s.text,{textAlign:lang==='ar'?'right':'left',writingDirection:lang==='ar'?'rtl':'ltr',direction:lang==='ar'?'rtl':'ltr'}]}>{line}</Text>)}
         </View>)}
       </ScrollView>
       <View style={s.actions}>{[['مشاركة',share],['نسخ الرابط',copy]].map(([label,press])=>
         <TouchableOpacity key={label} accessibilityRole="button" onPress={press} style={s.action}><Text style={s.actionText}>{appText(label)}</Text></TouchableOpacity>)}</View>
-      {!!status&&<Text selectable accessibilityLiveRegion="polite" style={s.text}>{appText(status)}</Text>}
+      {!!status&&<Text selectable={status===url} dataSet={status===url?{clipiSelectable:'true'}:undefined} accessibilityLiveRegion="polite" style={s.text}>{appText(status)}</Text>}
     </View>
   </View>;
 }

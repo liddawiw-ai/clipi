@@ -90,7 +90,7 @@ export function RoomDiscovery({extraDiscovery,helpRoom,helpImage,hostField,copy,
             </View>
             <View style={s.cardText}>
               <Text numberOfLines={2} style={s.cardTitle}>{room.name||copy.untitled}</Text>
-              {!!(room.ownerName||room.host)&&<Text numberOfLines={1} style={s.secondary}>{room.ownerName||room.host}</Text>}
+              {!!(room.ownerName||room.host)&&<Text selectable dataSet={{clipiSelectable:'true'}} numberOfLines={1} style={s.secondary}>{room.ownerName||room.host}</Text>}
             </View>
           </TouchableOpacity>
           {room.ownerUid===userId&&<TouchableOpacity accessibilityRole="button" style={s.manage} onPress={()=>onClose(room)}>
@@ -103,7 +103,7 @@ export function RoomDiscovery({extraDiscovery,helpRoom,helpImage,hostField,copy,
 }
 
 export function AccountPhoto({avatar,label,onPress}){
-  const image=avatar?.startsWith('data:image/')?<img alt="" src={avatar} className="clipi-account-portrait"/>
+  const image=avatar?.startsWith('data:image/')?<img alt="" src={avatar} data-clipi-shareable-image className="clipi-account-portrait"/>
     :<View style={s.avatar}><Text style={s.avatarIcon}>{avatar||'👤'}</Text></View>;
   if(!onPress)return <View accessible accessibilityLabel={label} style={s.photoButton}>{image}</View>;
   return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={s.photoButton}>
@@ -123,7 +123,7 @@ function IdentityCard({name,nameStyle,avatar,number,numberActions,onPhoto,photoL
         {followAction}
       </View>
       <View style={{flex:1}}>
-        <Text style={[s.profileName,nameStyle]} numberOfLines={2}>{name}</Text>
+        <Text selectable dataSet={{clipiSelectable:'true'}} style={[s.profileName,nameStyle]} numberOfLines={2}>{name}</Text>
         {premium?.vip&&<span className="clipi-vip-badge">{appText('الشارة الملكية')} · VIP</span>}
         {(number!=null||onPhoto)&&<CopyableId key={number??''} value={number} textStyle={s.profileId}/>}
         {numberActions}

@@ -1,5 +1,18 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
+  "تعذّر النسخ": "Could not copy",
+  "الصورة غير متاحة": "Photo unavailable",
+  "وصلت إلى الحد اليومي لإرسال الصور": "Daily photo sending limit reached",
+  "اختر صورة JPEG صالحة وأصغر": "Choose a valid smaller JPEG photo",
+  "تعذّر إرسال الصورة": "Could not send photo",
+  "نسخ الاسم": "Copy name",
+  "تعذّر نسخ الرسالة": "Could not copy message",
+  "تم نسخ الرسالة": "Message copied",
+  "نسخ الرسالة": "Copy message",
+  "أعد محاولة تحميل الصورة": "Retry loading photo",
+  "جارٍ تحميل الصورة…": "Loading photo…",
+  "تحميل الصورة": "Load photo",
+  "حذف المرفق": "Remove attachment",
   "رابط التحدّي": "Challenge link",
   "‹ قسم الألعاب": "‹ Games",
   "سباق سيارات · تحدّي الأصدقاء": "Car racing · Friend challenges",

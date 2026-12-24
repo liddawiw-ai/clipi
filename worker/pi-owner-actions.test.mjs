@@ -52,6 +52,10 @@ test('Pi owner deletion protects owners and phones; a failed deletion blocks Pi 
   const {privateKey}=generateKeyPairSync('rsa',{modulusLength:2048});
   env.PI_FIREBASE_SIGNER_EMAIL='fixture@example.test';
   env.PI_FIREBASE_SIGNER_KEY=privateKey.export({type:'pkcs8',format:'pem'});
+  const targetPhoto=crypto.randomUUID(),phonePhoto=crypto.randomUUID(),otherPhoto=crypto.randomUUID(),removedObjects=[];
+  for(const [id,owner,scope] of [[targetPhoto,'pi:member','pi'],[phonePhoto,'phone-user','phone'],[otherPhoto,'pi:owner','pi']])
+    await q("INSERT INTO chat_photo(id,owner,scope,kind,bytes,sha,created) VALUES(?,?,?,'dm',100,'fixture',?)",id,owner,scope,Date.now()).run();
+  env.CLIP_MEDIA={getByName(key){return {async fetch(url,options){assert.equal(options.method,'DELETE');removedObjects.push(key);return new Response(null,{status:204});}}}};
   let deletes=0;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const body=typeof opts.body==='string'?JSON.parse(opts.body):{};
@@ -84,4 +88,9 @@ test('Pi owner deletion protects owners and phones; a failed deletion blocks Pi 
   assert.equal((await action(input)).deleted,true);
   assert.equal((await action(input)).deleted,true);
   assert.equal(deletes,2);
+  assert.ok(removedObjects.every(key=>key==='chat-photo/'+targetPhoto));
+  assert.equal(removedObjects.length,1);
+  assert.equal(await q('SELECT deleted FROM chat_photo WHERE id=?',targetPhoto).first(),undefined);
+  assert.equal((await q('SELECT deleted FROM chat_photo WHERE id=?',phonePhoto).first()).deleted,0);
+  assert.equal((await q('SELECT deleted FROM chat_photo WHERE id=?',otherPhoto).first()).deleted,0);
 });

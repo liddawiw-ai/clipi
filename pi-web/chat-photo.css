@@ -1,0 +1,13 @@
+.clipi-chat-photo{display:block;max-width:160px;margin-block:3px;min-width:100px;}
+.clipi-chat-photo.compact{max-width:92px;min-width:72px;}
+.clipi-chat-photo button.clipi-chat-photo-open{border:0;background:#30534a;color:white;display:grid;place-items:center;width:100%;padding:0;min-height:64px;border-radius:9px;overflow:hidden;text-align:center;font-size:11px;cursor:pointer;}
+.clipi-chat-photo.compact button.clipi-chat-photo-open{min-height:44px;max-height:72px;}
+.clipi-chat-photo button.clipi-chat-photo-open img,.clipi-direct .clipi-chat-photo button.clipi-chat-photo-open img{display:block;max-width:160px;width:100%;height:auto;max-height:125px;object-fit:contain;border-radius:8px;background:transparent;}
+.clipi-chat-photo.compact button.clipi-chat-photo-open img{max-height:70px;}
+.clipi-chat-photo-dialog{max-width:min(92vw,760px);max-height:88dvh;padding:10px;background:#142c26;color:#fff;border:1px solid #7eb5a0;border-radius:12px;}
+.clipi-chat-photo-dialog::backdrop{background:#000b;}
+.clipi-chat-photo-dialog button{display:block;margin:0 0 7px auto;background:#294e43;color:#fff;border:0;border-radius:9px;padding:8px 12px;}
+.clipi-chat-photo-dialog img{display:block;width:auto;max-width:100%;height:auto;max-height:75dvh;object-fit:contain;}
+.clipi-direct .clipi-chat-photo-pending{display:flex;gap:6px;align-items:center;padding:4px 10px;background:#dceee4;}
+.clipi-direct .clipi-chat-photo-pending img{width:42px;height:42px;border-radius:8px;object-fit:contain;}
+.clipi-direct .clipi-chat-photo-pending button{padding:6px;border-radius:8px;border:0;background:#205d4d;color:white;}

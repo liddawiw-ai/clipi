@@ -101,7 +101,7 @@ export default function PayoutPicker({data,call,reload,request,verifyEmail}){
  {manual&&funded&&<Text style={S.label}>{appText('النقاط المتاحة')} · {funded.availableUsdMinor.toLocaleString(locale)} {appText('نقطة')}</Text>}
  {funded?.withdrawal&&<Text style={S.label}>{appText('حالة طلب السحب')} · {appText(({pending:'قيد المعالجة',issued:'صدر رابط الاستلام',canceled:'ملغى'})[funded.withdrawal.state]||'قيد المعالجة')} · ${(funded.withdrawal.points/100).toFixed(2)}</Text>}
  <Text style={S.label}>{appText("الرصيد المتاح للسحب ")}{funded?'$'+(funded.availableUsdMinor/100).toFixed(2):appText('تعذّر تأكيد الرصيد')}</Text>
- {review&&<Text selectable style={S.label}>{appText('مراجعة سحب الأرباح')} · {review.detail} · {review.reply||appText('قيد المراجعة')}</Text>}
+ {review&&<Text selectable dataSet={{clipiSelectable:'true'}} style={S.label}>{appText('مراجعة سحب الأرباح')} · {review.detail} · {review.reply||appText('قيد المراجعة')}</Text>}
  {manual?<View style={{gap:8}}>
    <Text style={S.label}>{appText('يراجع المالك الطلب ويرسل الرد إلى صندوق الوارد. إرسال الطلب لا يحوّل المال.')}</Text>
    <TextInput accessibilityLabel={appText('مبلغ السحب بالدولار')} keyboardType="decimal-pad" placeholder={appText('المبلغ بالدولار')} value={amount} onChangeText={setAmount} style={S.input}/>

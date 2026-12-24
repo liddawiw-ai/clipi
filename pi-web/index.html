@@ -20,11 +20,30 @@
     #clipi-startup p{margin:16px 0;line-height:1.5}
     #clipi-startup button{min-height:44px;border:0;border-radius:12px;padding:8px 20px;background:#11685b;color:#fff;font:inherit;font-weight:700}
     #clipi-startup [hidden]{display:none}
+    /* Clipi interface labels are controls, not text documents. This body class
+       exists only in the Pi web app, never on standalone legal pages. RN Web
+       portals render into the body too. No touch/contextmenu handlers are needed. */
+    body.clipi-web-app{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+    body.clipi-web-app :where(button,[role="button"],[role="tab"],[role="menuitem"],nav,summary,label){
+      user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
+    }
+    /* Only explicit user/content fields can override the UI default. In RN Web
+       Text, selectable + dataSet emits the same leaf marker as HTML content. */
+    body.clipi-web-app :is([data-clipi-selectable="true"],[data-clipi-selectable="true"] *),
+    body.clipi-web-app :is(textarea,input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]),[contenteditable="true"],[contenteditable="plaintext-only"]){
+      user-select:text;-webkit-user-select:text;-webkit-touch-callout:default
+    }
+    body.clipi-web-app .clipi-caption [data-clipi-selectable="true"]{pointer-events:auto}
+    /* Never remove image long-press save/share behavior on real user photos.
+       Existing graphical buttons/icons remain covered by the UI default. */
+    body.clipi-web-app :is([data-clipi-shareable-image],[data-clipi-shareable-image] img,img.clipi-account-portrait,img.clipi-mic-portrait,.clipi-photo-frame img,img[src^="data:image/jpeg"],img[src^="data:image/png"],img[src^="data:image/webp"],img[src^="/shorts/photo/"]){
+      -webkit-touch-callout:default
+    }
   </style>
   <link id="clipi-app-style" rel="stylesheet" href="/clipi-app.css" media="print" onload="this.media='all'">
   <script id="clipi-pi-sdk" src="https://sdk.minepi.com/pi-sdk.js" async data-status="loading" onload="this.dataset.status='ready'" onerror="this.dataset.status='failed'"></script>
 </head>
-<body>
+<body class="clipi-web-app">
   <div id="app"><main id="clipi-startup" aria-label="Clipi"><strong>clipi</strong><p id="clipi-startup-status" role="status">Loading Clipi…</p><button id="clipi-startup-retry" type="button" hidden>Try again</button><noscript><a href="/play">كليبي · الألعاب والمقاطع</a></noscript></main></div>
   <script>
     (function () {

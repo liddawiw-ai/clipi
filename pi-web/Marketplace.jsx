@@ -101,9 +101,9 @@ function OrderCard({order,uid,onAction,onMessage,onPay,onDownload,owner,busy}){
     <h3>{order.title}</h3>
     <p>{offered&&ui('عرض السعر')+' · '}<bdi>{priceLabel(order.price)}</bdi> · {ui(state)}</p>
     {offered&&<p>{ui('السعر المعلن')} · <bdi>{priceLabel(order.listed_price)}</bdi></p>}
-    <p>{ui(selling?'المشتري':'البائع')} · <bdi>{selling?order.buyer_name:order.seller_name}</bdi></p>
+    <p>{ui(selling?'المشتري':'البائع')} · <bdi data-clipi-selectable="true">{selling?order.buyer_name:order.seller_name}</bdi></p>
     {selling&&order.digital&&order.paid&&!owner&&<p>{ui(order.settled?'تم تحويل المبلغ للبائع':'مستحقات البائع بانتظار التحويل')}</p>}
-    {order.buyer_number&&<p>{ui('آي دي المشتري')} · <bdi>{order.buyer_number}</bdi></p>}
+    {order.buyer_number&&<p>{ui('آي دي المشتري')} · <bdi data-clipi-selectable="true">{order.buyer_number}</bdi></p>}
     <div className="clipi-market-actions">
       <button onClick={()=>onMessage({uid:selling?order.buyer:order.seller,name:selling?order.buyer_name:order.seller_name})}>{ui('مراسلة')}</button>
       {selling&&status==='requested'&&<button disabled={busy} onClick={()=>onAction(id,'accept')}>{ui(offered?'قبول العرض':'قبول الطلب')}</button>}
@@ -323,7 +323,7 @@ export default function Marketplace({uid,seller,productId,request,rooms,onMessag
           <p className="clipi-market-description">{ui('استخدام الملف وطريقة تعديله')} · <bdi>{product.file_purpose}</bdi></p>
         </>:<p>{ui('طريقة التوصيل')} · {ui(deliveryLabels[product.delivery]||'اتفق مع البائع على التوصيل')}</p>}
         <p className="clipi-market-description"><bdi>{product.description}</bdi></p>
-        <p>{ui('البائع')} · <bdi>{product.seller_name}</bdi></p>
+        <p>{ui('البائع')} · <bdi data-clipi-selectable="true">{product.seller_name}</bdi></p>
         <div className="clipi-market-actions">
           {product.downloadable&&<button className="clipi-market-primary" disabled={busy}
             onClick={()=>download(product.id,product.file_name)}>{ui('تنزيل الملف')}</button>}
@@ -360,7 +360,7 @@ export default function Marketplace({uid,seller,productId,request,rooms,onMessag
       {data?.sales&&<>
         {data.sales.length?data.sales.map(sale=><article className="clipi-market-card" key={sale.id}>
           <h3><bdi>{sale.title}</bdi></h3>
-          <p><bdi>{sale.seller_name} · {priceLabel(sale.price)}</bdi> · {ui(sale.settled?'تم تحويل المبلغ للبائع':'مستحقات البائع بانتظار التحويل')}</p>
+          <p><bdi><span data-clipi-selectable="true">{sale.seller_name}</span> · {priceLabel(sale.price)}</bdi> · {ui(sale.settled?'تم تحويل المبلغ للبائع':'مستحقات البائع بانتظار التحويل')}</p>
           {!sale.settled&&(settling===sale.id?<form className="clipi-market-actions" onSubmit={event=>{
             event.preventDefault();void act('marketRecordSettlement',{id:sale.id,receipt},()=>{setSettling(null);setReceipt('')},'تم تسجيل التسوية');
           }}>

@@ -52,20 +52,20 @@ export function useStartInvites(enabled,act){
     return ()=>{active=false;clearTimeout(timer)};
   },[enabled]);
 }
-export function CircleChoice({label,checked,onPress,disabled}){
+export function CircleChoice({label,checked,onPress,disabled,contentName}){
   return <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel={label} aria-checked={checked}
     accessibilityState={{checked,disabled:!!disabled}} disabled={disabled} onPress={onPress} style={s.row}>
     <View style={[s.circle,checked&&s.selected]}>{checked&&<Text style={s.mark}>✓</Text>}</View>
-    <Text style={s.text}>{label}</Text>
+    <Text style={s.text}>{contentName?<><Text selectable dataSet={{clipiSelectable:'true'}}>{contentName}</Text>{label.slice(contentName.length)}</>:label}</Text>
   </TouchableOpacity>;
 }
 export function MicFreedom({label,value,onChange,disabled}){
   return <View style={s.row}><Text style={s.text}>{label}</Text><Switch accessibilityLabel={label}
     disabled={disabled} value={value} onValueChange={onChange}/></View>;
 }
-function Action({label,onPress,disabled}){
+function Action({label,onPress,disabled,contentName}){
   return <TouchableOpacity accessibilityRole="button" disabled={disabled} onPress={onPress} style={s.action}>
-    <Text style={[s.text,{color:disabled?theme.secondary:theme.accent}]}>{label}</Text></TouchableOpacity>;
+    <Text style={[s.text,{color:disabled?theme.secondary:theme.accent}]}>{contentName?<><Text selectable dataSet={{clipiSelectable:'true'}}>{contentName}</Text>{label}</>:label}</Text></TouchableOpacity>;
 }
 export function RoomBans({act}){
   const [rows,setRows]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -81,7 +81,7 @@ export function RoomBans({act}){
   }
   useEffect(()=>{active.current=true;void load();return ()=>{active.current=false}},[]);
   return <View style={{gap:8}}>
-    {rows?.map(row=><Action key={row.uid} disabled={busy} label={row.name+' · '+appText('رفع حظر الغرفة')} onPress={()=>load(row.uid)}/>)}
+    {rows?.map(row=><Action key={row.uid} disabled={busy} contentName={row.name} label={' · '+appText('رفع حظر الغرفة')} onPress={()=>load(row.uid)}/>)}
     {rows?.length===0&&<Text style={s.text}>{appText('لا يوجد محظورون في الغرفة')}</Text>}
     {!!error&&<><Text style={s.text}>{error}</Text><Action label={appText('إعادة المحاولة')} onPress={()=>load()}/></>}
   </View>;
@@ -103,9 +103,9 @@ export function RoomAdmins({act}){
   const ids=new Set(data.admins.map(row=>row.uid));
   return <View style={{gap:8}}>
     <Text style={s.text}>{appText('أدمن الغرفة')}</Text>
-    {data.admins.map(row=><Action key={row.uid} disabled={busy} label={row.name+' · '+appText('إزالة الصلاحية')} onPress={()=>load(null,{uid:row.uid,enabled:false})}/>)}
+    {data.admins.map(row=><Action key={row.uid} disabled={busy} contentName={row.name} label={' · '+appText('إزالة الصلاحية')} onPress={()=>load(null,{uid:row.uid,enabled:false})}/>)}
     <Text style={s.text}>{appText('تعيين أدمن')}</Text>
-    {data.friends.filter(row=>!ids.has(row.uid)).map(row=><Action key={row.uid} disabled={busy} label={row.name} onPress={()=>load(null,{uid:row.uid,enabled:true})}/>)}
+    {data.friends.filter(row=>!ids.has(row.uid)).map(row=><Action key={row.uid} disabled={busy} contentName={row.name} label={''} onPress={()=>load(null,{uid:row.uid,enabled:true})}/>)}
     {!busy&&!error&&!data.next&&data.friends.every(row=>ids.has(row.uid))&&<Text style={s.text}>{appText('ليس لديك أصدقاء متاحون للتعيين')}</Text>}
     {!!error&&<Text accessibilityLiveRegion="polite" style={s.text}>{appText(error)}</Text>}
     {(data.next||error)&&<Action disabled={busy} label={appText(data.next?'عرض المزيد':'إعادة المحاولة')} onPress={()=>load(data.next)}/>}
@@ -140,7 +140,7 @@ export function FriendPicker({act,locale}){
     finally{lock.current=false;if(mounted.current)setBusy(false)}
   }
   return <View>{loaded&&!rows.length&&<Text style={s.text}>{copy.empty}</Text>}
-    {rows.map(p=><CircleChoice key={p.uid} label={p.name+(p.invited?' · '+copy.sent:'')} checked={!!p.invited||selected.includes(p.uid)}
+    {rows.map(p=><CircleChoice key={p.uid} contentName={p.name} label={p.name+(p.invited?' · '+copy.sent:'')} checked={!!p.invited||selected.includes(p.uid)}
       disabled={busy||!!p.invited} onPress={()=>setSelected(list=>list.includes(p.uid)?list.filter(uid=>uid!==p.uid):[...list,p.uid])}/>)}
     {!!error&&<Text accessibilityLiveRegion="polite" style={s.text}>{appText(error)}</Text>}
     {busy&&<ActivityIndicator/>}
@@ -174,7 +174,7 @@ export function InviteInbox({request,onJoin,locale,blocked,roomId}){
     finally{lock.current=false;if(mounted.current)setBusy(false)}
   }
   if(!current)return null;
-  return <View style={s.inbox}><Text accessibilityLiveRegion="polite" style={s.text}>{copy.invite} · {current.name} · {current.title}</Text>
+  return <View style={s.inbox}><Text accessibilityLiveRegion="polite" style={s.text}>{copy.invite} · <Text selectable dataSet={{clipiSelectable:'true'}}>{current.name}</Text> · {current.title}</Text>
     {!!error&&<Text style={s.text}>{appText(error)}</Text>}<View style={s.row}>
     <Action label={copy.join} disabled={busy} onPress={()=>respond(true)}/>
     <Action label={menu.back} disabled={busy} onPress={()=>respond(false)}/></View></View>;

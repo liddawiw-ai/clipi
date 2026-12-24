@@ -7,7 +7,7 @@ function Person({person,children}){
  const {name,avatar}=person;
  return <div className="pk-person">
   {avatar?.startsWith('data:image/')?<img src={avatar} alt=""/>:<span className="pk-avatar">{avatar||Array.from(name||'•')[0]}</span>}
-  <span className="pk-name" dir="auto">{name}</span>{children}
+  <span data-clipi-selectable="true" className="pk-name" dir="auto">{name}</span>{children}
  </div>;
 }
 export default function PkHostPicker({anchor,close,hosts,incoming,challenge,uid,command,busy,error,ready,serverTime,query,setQuery}){

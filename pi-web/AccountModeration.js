@@ -101,7 +101,7 @@ export default function AccountModeration({target,request,newId,onPhotoRemoved})
     </>}
     {target&&!person&&<Action label={localizeRaw("تحديث حالة الحساب")} disabled={busy} onPress={()=>void run(()=>read({uid}))}/>}
     {!!person&&<>
-      <Text selectable style={styles.label}>{[person.name||target?.name,person.number].filter(Boolean).join(' · ')}</Text>
+      <Text selectable dataSet={{clipiSelectable:'true'}} style={styles.label}>{[person.name||target?.name,person.number].filter(Boolean).join(' · ')}</Text>
       <Text style={styles.label}>{ui(data.deleted?'حُذف حساب Pi':data.deletionPending?'الحذف بانتظار الإكمال':person.freezeId?'الحساب مجمّد':person.reportSuspended?'الحساب موقوف بقرار بلاغ':'الحساب نشط')}
         {person.expires?' · '+new Date(person.expires*1000).toLocaleString():person.freezeId?' · '+ui('تجميد دائم'):''}</Text>
       {data.canManagePi&&<>

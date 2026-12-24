@@ -34,18 +34,18 @@ function relativeTime(value) {
 function Media({value}) {
   if(!value)return null;
   const source=stickers[value]||{uri:value};
-  return <Image accessibilityLabel={appText(stickerNames[value]||'صورة التعليق')} resizeMode="contain" style={stickers[value]?s.sticker:s.picture} source={source}/>;
+  return <Image dataSet={!stickers[value]?{clipiShareableImage:'true'}:undefined} accessibilityLabel={appText(stickerNames[value]||'صورة التعليق')} resizeMode="contain" style={stickers[value]?s.sticker:s.picture} source={source}/>;
 }
 function CommentRow({row,owner,nested,social,onReply,onLike,onToggle,open,onFlag}) {
   const author=row.name||appText('مستخدم كليبي');
   return <View style={[s.row,nested&&s.nested]}>
     <ShortAvatar name={author} avatar={row.avatar} size={nested?29:36}/>
     <View style={s.copy}>
-      <Text style={s.author}>{author}{row.uid&&row.uid===owner?appText(' · المنشئ'):''}</Text>
+      <Text style={s.author}><Text selectable={!!row.name} dataSet={row.name?{clipiSelectable:'true'}:undefined}>{author}</Text>{row.uid&&row.uid===owner?appText(' · المنشئ'):''}</Text>
       <Pressable disabled={!onFlag} onLongPress={onFlag}
         accessibilityActions={onFlag?[{name:'longpress',label:appText('إبلاغ')}]:[]}
         onAccessibilityAction={e=>{if(e.nativeEvent.actionName==='longpress')onFlag?.()}}>
-        {!!row.body&&<Text style={s.body}>{row.body}</Text>}<Media value={row.media}/>
+        {!!row.body&&<Text selectable dataSet={{clipiSelectable:'true'}} style={s.body}>{row.body}</Text>}<Media value={row.media}/>
       </Pressable>
       <View style={s.meta}>{row.pending&&<Text accessibilityLiveRegion="polite" style={s.metaText}>{appText("جارٍ الإرسال…")}</Text>}{!!row.created&&<Text style={s.metaText}>{relativeTime(row.created)}</Text>}
         {social&&<Action label={appText('رد على ')+author} onPress={onReply} style={s.inline}><Text style={s.metaText}>{appText("رد")}</Text></Action>}

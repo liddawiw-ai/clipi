@@ -34,7 +34,7 @@ export function ProfilePeople({kind,title,owner,request,onClose,onOpen,onMessage
         return <View style={s.listRow}><TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('فتح حساب')+' '+name}
           style={s.row} onPress={()=>{onClose();onOpen({...item,name});}}>
           {item.avatar?.startsWith('data:image/')?<Image source={{uri:item.avatar}} style={s.photo}/>:<Text style={s.icon}>{item.avatar||'👤'}</Text>}
-          <View style={s.identity}><Text style={s.name}>{name}</Text>{item.number!=null&&item.name&&<Text style={s.sub}>ID · {item.number}</Text>}</View>
+          <View style={s.identity}><Text selectable={!!(item.name||item.number)} dataSet={item.name||item.number?{clipiSelectable:'true'}:undefined} style={s.name}>{name}</Text>{item.number!=null&&item.name&&<Text style={s.sub}>ID · <Text selectable dataSet={{clipiSelectable:'true'}}>{item.number}</Text></Text>}</View>
         </TouchableOpacity>{onMessages&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('الرسائل')+' · '+name}
           style={s.action} onPress={()=>onMessages({...item,name})}><Text style={s.link}>{ui('الرسائل')}</Text></TouchableOpacity>}</View>;
       }} ListEmptyComponent={!loading&&!error&&!next?<Text style={s.status}>{ui('لا يوجد أشخاص في هذه القائمة بعد')}</Text>:null}

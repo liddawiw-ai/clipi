@@ -105,7 +105,7 @@ function SupporterList({act,lastGiftId,menu,onClose}){
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={menu.back} onPress={onClose} style={s.close}>
           <Text style={s.closeGlyph}>×</Text></TouchableOpacity></View>
       <ScrollView contentContainerStyle={s.content}>
-        {items.map(person=><Text key={person.uid} style={s.heading}>{person.name||'—'}</Text>)}
+        {items.map(person=><Text key={person.uid} selectable={!!person.name} dataSet={person.name?{clipiSelectable:'true'}:undefined} style={s.heading}>{person.name||'—'}</Text>)}
         {!items.length&&!busy&&!error&&<Text style={s.detail}>{menu.hostCard.empty}</Text>}
         {busy?<ActivityIndicator/>:error?<TouchableOpacity accessibilityRole="button" onPress={()=>load(cursor.current,!cursor.current)}><Text style={s.retry}>{menu.retry}</Text></TouchableOpacity>:
           next&&<TouchableOpacity accessibilityRole="button" onPress={()=>load(next,false)}><Text style={s.retry}>{menu.more}</Text></TouchableOpacity>}
@@ -124,7 +124,7 @@ export default function RoomHostCard({hostName,portrait,total,locale,act,lastGif
       {portrait?.startsWith('data:image/')?<Image style={s.photo} source={{uri:portrait}}/>:
         <Text style={[s.initial,textStyle]}>{portrait||Array.from(hostName||'👤')[0]}</Text>}
       </View>
-      {!!hostName&&<Text testID="room-host-name" numberOfLines={1} style={[s.hostName,textStyle]}>{hostName}</Text>}
+      {!!hostName&&<Text selectable dataSet={{clipiSelectable:'true'}} testID="room-host-name" numberOfLines={1} style={[s.hostName,textStyle]}>{hostName}</Text>}
     </TouchableOpacity>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={menu.roomSupporters+' · '+count} onPress={()=>setOpen(true)} style={s.counter}>
       <Text style={[s.count,textStyle]}>{count} 💎</Text>

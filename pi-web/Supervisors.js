@@ -13,7 +13,7 @@ function Field({label,...props}){
 }
 function Person({p}){
   return <View style={s.row}>{p.avatar?.startsWith('data:image/')?<Image source={{uri:p.avatar}} style={s.photo}/>:<Text>{p.avatar||'👤'}</Text>}
-    <Text selectable style={s.text}>{[p.name,p.number].filter(Boolean).join(' · ')||ui('مستخدم كليبي')}</Text></View>;
+    <Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{[p.name,p.number].filter(Boolean).join(' · ')||ui('مستخدم كليبي')}</Text></View>;
 }
 export function useSupervisorAccess(uid,page,request){
   const [status,setStatus]=useState(null),[tryAgain,retry]=useState(0);
@@ -52,8 +52,8 @@ function CaseCard({item,request,newId,reload,preview}){
     await request('supervisorDecision',{...fields,token:token.get(fields)});
     token.clear();setReason('');await reload();
   })}
-  return <View style={s.card}><Text selectable style={s.heading}>{ui(({video:'فيديو',comment:'تعليق',message:'رسالة',room:'غرفة',participant:'مشارك'})[item.kind])}</Text>
-    <Text selectable style={s.text}>{item.detail}</Text>{!!item.excerpt&&<Text selectable style={s.text}>{item.excerpt}</Text>}
+  return <View style={s.card}><Text style={s.heading}>{ui(({video:'فيديو',comment:'تعليق',message:'رسالة',room:'غرفة',participant:'مشارك'})[item.kind])}</Text>
+    <Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{item.detail}</Text>{!!item.excerpt&&<Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{item.excerpt}</Text>}
     {item.media?.startsWith('data:image/')&&<Image resizeMode="contain" source={{uri:item.media}} style={{width:'100%',height:150}}/>}
     {item.kind==='video'&&item.clip&&!item.hidden&&preview?.(item.clip)}
     {!!item.reply&&<Text style={s.text}>{ui('رد الإدارة')} · {item.reply}</Text>}
@@ -90,15 +90,15 @@ export function Supervisors({manage,request,newId,preview}){
     <Text style={s.heading}>{ui('مشرفو التطبيق')}</Text>{roster?.people.length===0&&<Text style={s.text}>{ui('لا يوجد مشرفون معيّنون')}</Text>}
     {roster?.people.map(p=><View key={p.uid} style={s.card}><Person p={p}/><Button label={localizeRaw("سحب الإشراف")} disabled={busy} press={()=>{setPerson({...p,assigned:true});setNumber(p.number);setNotice('')}}/></View>)}
     {roster?.pending?.map(c=><View key={c.id} style={s.card}><Text style={s.heading}>{ui('بانتظار مراجعة المالك')}</Text>
-      <Text selectable style={s.text}>{c.excerpt||c.detail}</Text><Text selectable style={s.text}>{c.reason}</Text>
+      <Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{c.excerpt||c.detail}</Text><Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{c.reason}</Text>
       {['restore','uphold'].map(action=><Button key={action} label={labels[action]} disabled={busy} press={()=>run(async()=>{
         const fields={id:c.id,action};await request('supervisorResolve',{...fields,token:token.get(fields)});token.clear();await refresh();
       })}/>)}</View>)}
     <Text style={s.heading}>{ui('سجل قرارات الإشراف')}</Text>
     {roster?.events.map(e=><View key={e.id} style={s.card}><Text style={s.heading}>{ui(labels[e.action])}</Text>
-      <Text selectable style={s.text}>{ui('بواسطة')} {e.actorName||e.actorNumber||e.actor} · {ui('الحساب المعني')} {e.targetName||e.targetNumber||e.target}</Text>
+      <Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{ui('بواسطة')} {e.actorName||e.actorNumber||e.actor} · {ui('الحساب المعني')} {e.targetName||e.targetNumber||e.target}</Text>
       <Text style={s.text}>{new Date(e.created*1000).toLocaleString(interfaceLocale())}{e.expires?' · '+ui('ينتهي')+' '+new Date(e.expires*1000).toLocaleString(interfaceLocale()):''}</Text>
-      {!!e.reason&&<Text selectable style={s.text}>{e.reason}</Text>}</View>)}
+      {!!e.reason&&<Text selectable dataSet={{clipiSelectable:'true'}} style={s.text}>{e.reason}</Text>}</View>)}
     {roster?.next&&<Button label={localizeRaw("تحميل المزيد")} disabled={busy} press={()=>run(async()=>{const more=await request('supervisorRoster',{before:roster.next});setRoster({...more,events:[...roster.events,...more.events]})})}/>}
   </>}
     {!manage&&cases?.length===0&&<Text style={s.text}>{ui('لا توجد بلاغات إساءة مفتوحة')}</Text>}

@@ -48,7 +48,7 @@ export function RoomParticipantButton({person,own,act,onPress,testID}){
   return <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText('خيارات المشارك')+' · '+person.name}
     testID={testID} style={s.participant} onPress={()=>onPress({...person,avatar:portrait})}>
     <ParticipantPortrait portrait={portrait} name={person.name}/>
-    <Text numberOfLines={1} style={s.participantName}>{person.name}</Text>
+    <Text selectable dataSet={{clipiSelectable:'true'}} numberOfLines={1} style={s.participantName}>{person.name}</Text>
   </TouchableOpacity>;
 }
 
@@ -58,7 +58,7 @@ function GiftRecipientChoice({person,selected,own,onSelect,request}) {
     aria-pressed={selected} accessibilityState={{selected,disabled:own}} disabled={own} onPress={()=>onSelect(person.uid)}
     style={s.recipientChoice}>
     <ParticipantPortrait portrait={portrait} name={person.name} selected={selected}/>
-    <Text numberOfLines={1} style={[s.recipientName,selected&&s.chosenName]}>{person.name}</Text>
+    <Text selectable dataSet={{clipiSelectable:'true'}} numberOfLines={1} style={[s.recipientName,selected&&s.chosenName]}>{person.name}</Text>
   </TouchableOpacity>;
 }
 

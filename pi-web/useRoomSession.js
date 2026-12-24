@@ -50,7 +50,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
       lastApplied.current=Math.max(lastApplied.current,index);
       setState(previous=>previous?.pk?.id===extra.id?{...previous,pk:null}:previous);
     }
-    if(['giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return data;
+    if(['roomPhoto','giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return data;
     if(alive.current&&index>lastMoralResponse.current&&Number.isSafeInteger(data.moralBalance)){
       lastMoralResponse.current=index;
       setMoralBalance(data.moralBalance);

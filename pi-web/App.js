@@ -8,6 +8,7 @@ import {prepareRoomCamera} from './room-camera-preview.mjs';
 import {useCaptureRecovery} from './room-microphone';
 import {keepScreenAwake} from './screen-wake-lock.mjs';
 import CopyableId from './CopyableId';
+import {copySelectedContent} from './copy-content.mjs';
 import ProfileCommunity from './ProfileCommunity';
 import ProfileMoments from './ProfileMoments';
 import PracticeWheel from './PracticeWheel';
@@ -15,6 +16,7 @@ import OwnerProfileActions from './OwnerProfileActions';
 import AccountModeration from './AccountModeration';
 import {nameColors,nameSizes,validNameStyle,defaultNameStyle} from './profile-name-style.mjs';
 import DirectMessages from './DirectMessages';
+import ChatPhoto,{chooseChatPhoto,useChatPhotoCache} from './ChatPhoto';
 import Marketplace,{RoomMarketActions} from './Marketplace';
 import {GamePlayerMic} from './RoomGameLayout';
 import LiveRoomMusic from './LiveRoomMusic';
@@ -258,7 +260,7 @@ function RoomMicrophones({room,people=[],participants=[],lockedSlots=[],allMicsL
       style={compact?{alignItems:'center',minWidth:48,maxWidth:70,flexShrink:0}:main?S.hostSeat:S.seatItem} disabled={!onSeat} onPress={()=>press(false)} onLongPress={()=>press(true)}>
       <MicFace compact={compact} main={main} person={person} host={!!person&&person.uid===room.ownerUid}
         locked={locked} approvalOnly={micFree===false} speaking={!!live?.isMicrophoneEnabled&&!person?.muted}/>
-      <Text numberOfLines={1} style={[!compact&&main?S.hostSeatName:S.tiny,S.micCaption,compact&&{fontSize:10},!caption&&{opacity:0}]}>{caption||'\u00A0'}</Text>
+      <Text selectable={!!person?.name} dataSet={person?.name?{clipiSelectable:'true'}:undefined} numberOfLines={1} style={[!compact&&main?S.hostSeatName:S.tiny,S.micCaption,compact&&{fontSize:10},!caption&&{opacity:0}]}>{caption||'\u00A0'}</Text>
     </TouchableOpacity>;
   }
   if(gameSeats){
@@ -587,6 +589,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const isHost=!officialHelp&&room.ownerUid===userId;
   const canChangeRoomType=audio&&isHost;
   const [message,setMessage]=useState(''),[sending,setSending]=useState(false);
+  const [messagePhoto,setMessagePhoto]=useState(null),[pickingPhoto,setPickingPhoto]=useState(false);
+  const photoPickerLock=useRef(false);
   const [pin,setPin]=useState('');
   const [roomActionPending,setRoomActionPending]=useState(false);
   const updatingCover=useRef(false);
@@ -652,6 +656,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   function finishGift(){setEffects(queue=>queue.slice(1))}
   const entrance=useRoomEntrances(minimized,blocked);
   const membership=useRoomSession(room.id,isHost?(room.ownerName||username):username,equipped,entrance.add,reason=>{Alert.alert(ui("الغرفة"),uiError(reason));exitRoomOnce()},avatar,isHost?room.initialGame:null,minimized);
+  const roomPhotoCache=useChatPhotoCache(room.id+'|'+membership.session,photoId=>membership.act('roomPhoto',{photoId}));
   const pk=useActivePk(membership.state?.pk);
   const mediaMinimized=minimized&&!visitingProfile;
   const split=!!pk&&primaryConnected&&!mediaMinimized;
@@ -1009,6 +1014,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     if(!m?.id||!userId)return;
     const own=m.userUid===userId;
     const options=[];
+    if(typeof m.text==='string'&&m.text.trim())options.push({text:ui('نسخ الرسالة'),onPress:async()=>{
+      if(!await copySelectedContent(navigator,document,m.text))Alert.alert(ui('تعذّر نسخ الرسالة'));
+    }});
+    if(typeof m.userName==='string'&&m.userName.trim())options.push({text:ui('نسخ الاسم'),onPress:async()=>{
+      if(!await copySelectedContent(navigator,document,m.userName))Alert.alert(ui('تعذّر إتمام العملية. حاول مجددًا.'));
+    }});
     if(canApprove&&!m.legacy&&(m.userUid!==room.ownerUid||isHost||membership.state.appStaff)){
       const pinned=membership.state?.pinned?.id===m.id;
       options.push({text:pinned?ui('إلغاء التثبيت'):ui('تثبيت الرسالة'),onPress:()=>act('pinMessage',{id:pinned?null:m.id})});
@@ -1031,17 +1042,25 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     const h=Keyboard.addListener('keyboardDidHide',()=>setKeyboardOn(false));
     return ()=>{s.remove();h.remove()};
   },[]);
+  async function attachRoomPhoto(){
+    if(photoPickerLock.current||sendingRef.current||commentsLocked||roomClosedRef.current)return;
+    photoPickerLock.current=true;setPickingPhoto(true);
+    try{const selected=await chooseChatPhoto();if(selected&&!roomClosedRef.current)setMessagePhoto(selected);}
+    catch(e){Alert.alert(ui('تعذّر إرسال الصورة'),uiError(e));}
+    finally{photoPickerLock.current=false;setPickingPhoto(false);}
+  }
   async function sendMessage(){
-    const text=message.trim();
-    if(!text||!userId||!room?.id||sendingRef.current||commentsLocked)return;
+    const text=message.trim(),photo=messagePhoto;
+    if((!text&&!photo)||!userId||!room?.id||sendingRef.current||photoPickerLock.current||commentsLocked)return;
     if(roomClosedRef.current)return Alert.alert(ui("الغرفة مغلقة"),ui("لا يمكن إرسال رسائل بعد إغلاق الغرفة"));
     if(text.length>500)return Alert.alert(ui("الرسالة طويلة"),ui("الحد الأقصى 500 حرف"));
     sendingRef.current=true;
     setSending(true);
     try{
-      await membership.act('message',{text});
+      await membership.act('message',{text,...(photo?{photo}:{})});
       // Do not erase edits typed while the network request was in flight.
       setMessage(current=>current.trim()===text?'':current);
+      setMessagePhoto(current=>current===photo?null:current);
       setTimeout(()=>chatRef.current?.scrollToEnd?.({animated:true}),40);
     }catch(e){Alert.alert(ui("تعذر إرسال الرسالة"),uiError(e))}
     finally{sendingRef.current=false;setSending(false)}
@@ -1095,12 +1114,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
           {roomMenu==='callRequests'&&!pk?<>
             {(!canApprove||!requests.length)&&<Text style={S.muted}>{ui('لا توجد طلبات اتصال')}</Text>}
             {canApprove&&requests.map(item=><View key={item.uid} style={S.seatRequest}>
-              <Text numberOfLines={2} style={[S.white,{flex:1}]}>{item.name}{item.callMode?' · '+ui(item.callMode==='video'?'صوت وكاميرا':'صوت فقط'):''}</Text>
+              <Text numberOfLines={2} style={[S.white,{flex:1}]}><Text selectable dataSet={{clipiSelectable:'true'}}>{item.name}</Text>{item.callMode?' · '+ui(item.callMode==='video'?'صوت وكاميرا':'صوت فقط'):''}</Text>
               <Small title={ui('قبول')} onPress={()=>act('approve',{uid:item.uid})}/>
               <Small title={ui('رفض')} onPress={()=>act('reject',{uid:item.uid})}/>
             </View>)}
           </>:roomMenu==='roomGames'&&canChangeRoomType?<RoomGamePicker kind={roomGame} choose={changeGame}/>:roomMenu==='guest'&&!audio&&canApprove?<View>
-            {activeVideoGuest&&<Text style={S.white}>{activeVideoGuest.name}</Text>}
+            {activeVideoGuest&&<Text selectable dataSet={{clipiSelectable:'true'}} style={S.white}>{activeVideoGuest.name}</Text>}
             {videoGuestActions(activeVideoGuest).map(option=><RoomOption key={option.text} title={option.text} onPress={option.onPress}/>)}
             {!activeVideoGuest&&<Text style={S.white}>{ui('المشارك غير متاح')}</Text>}
           </View>:roomMenu==='bans'&&canApprove?<RoomBans act={membership.act}/>:roomMenu==='admins'&&canAssignAdmin?<RoomAdmins act={membership.act}/>:roomMenu==='friends'&&canApprove?<FriendPicker act={membership.act} locale={locale}/>:roomMenu==='cover'&&canEditCover?<>
@@ -1112,7 +1131,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
             <RoomOption title={ui('حفظ')} disabled={roomActionPending} onPress={()=>updateRoomSettings({words:filterDraft.split(/[,،\n]/).map(v=>v.trim()).filter(Boolean)},true)}/>
           </>:roomMenu==='people'?<>
             {people.map(p=><View key={p.uid} style={{width:'100%',paddingVertical:6}}>
-              {canVisitParticipant(p)?<RoomParticipantButton person={p} own={p.uid===userId} onPress={openParticipantMenu}/>:<Text style={S.white}>{p.name}</Text>}
+              {canVisitParticipant(p)?<RoomParticipantButton person={p} own={p.uid===userId} onPress={openParticipantMenu}/>:<Text selectable dataSet={{clipiSelectable:'true'}} style={S.white}>{p.name}</Text>}
               {membership.state?.platformSupervisor&&p.uid!==userId&&<LiveSupervision uid={p.uid} request={membership.act} newId={()=>crypto.randomUUID()}/>}
               {p.uid!==userId&&<View style={S.row}><Small plain title={ui('إبلاغ')} onPress={()=>startReport('participant',JSON.stringify([room.id,p.uid]))}/>
                 {audio&&canModerate(p.uid)&&<><Small plain title={p.muted?ui('إلغاء الكتم'):ui('كتم')} onPress={()=>act(p.muted?'unmute':'mute',{uid:p.uid})}/>
@@ -1304,25 +1323,31 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     {audio&&canApprove&&stagePanelVisible&&requests.length>0&&!minimized&&<ScrollView accessibilityLiveRegion="polite" style={mediaStyles.requests}>
       <Text style={S.white}>{ui("طلبات المقاعد")} ({requests.length})</Text>
       {requests.map(item=><View key={item.uid} style={S.seatRequest}>
-        <Text numberOfLines={2} style={[S.white,{flex:1}]}>{item.name}{item.callMode?' · '+ui('اتصال بالمضيف')+' · '+ui(item.callMode==='video'?'صوت وكاميرا':'صوت فقط'):''}</Text>
+        <Text numberOfLines={2} style={[S.white,{flex:1}]}><Text selectable dataSet={{clipiSelectable:'true'}}>{item.name}</Text>{item.callMode?' · '+ui('اتصال بالمضيف')+' · '+ui(item.callMode==='video'?'صوت وكاميرا':'صوت فقط'):''}</Text>
         <Small title={ui("قبول")} onPress={()=>act('approve',{uid:item.uid})}/>
         <Small title={ui("رفض")} onPress={()=>act('reject',{uid:item.uid})}/>
       </View>)}
     </ScrollView>}
     {!keyboardOn&&!isHost&&<Text style={[S.tiny,!audio&&S.videoTag]}>{ui('👤 أنت مشاهد')}</Text>}
     {chatVisible&&membership.state.pinned&&!blocked.includes(membership.state.pinned.userUid)&&
-      <TouchableOpacity accessibilityRole="button" onPress={()=>moderateMessage(membership.state.pinned)} style={{paddingHorizontal:8,paddingVertical:4}}>
-        <Text style={S.roomChatAuthor} numberOfLines={2}>{ui('رسالة مثبّتة')} · {membership.state.pinned.text}</Text>
-      </TouchableOpacity>}
+      <View style={{paddingHorizontal:8,paddingVertical:4}}>
+        <TouchableOpacity accessibilityRole="button" onPress={()=>moderateMessage(membership.state.pinned)}>
+          <Text style={S.roomChatAuthor} numberOfLines={2}>{ui('رسالة مثبّتة')} · <Text selectable dataSet={{clipiSelectable:'true'}}>{membership.state.pinned.text||membership.state.pinned.userName}</Text></Text>
+        </TouchableOpacity>
+        {membership.state.pinned.photoId&&<ChatPhoto key={membership.state.pinned.photoId} photoId={membership.state.pinned.photoId} cache={roomPhotoCache} compact/>}
+      </View>}
     {chatVisible&&membership.state.slow>0&&<Text style={S.tiny}>{ui('مهلة الدردشة')} · {membership.state.slow} {ui('ثانية')}</Text>}
     {chatVisible&&!keyboardOn&&<ScrollView ref={chatRef} testID="room-chat-feed" style={S.chat}
       contentContainerStyle={{padding:7,flexGrow:1,justifyContent:'flex-end'}}
       onContentSizeChange={()=>chatRef.current?.scrollToEnd?.({animated:false})}>
       <Text style={[S.roomChatMessage,{fontSize:11}]}>{ui("اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.")}</Text>
       {roomChatRows(audio?legacyChat:[],membership.state.chat,giftComments,blocked).map(({key,message,text})=>message?
-        <TouchableOpacity key={key} onLongPress={()=>moderateMessage(message)} style={{paddingVertical:3}}>
-          <Text style={S.roomChatMessage}><Text style={S.roomChatAuthor}>{message.userName||ui("مستخدم")}: </Text>{message.text}</Text>
-        </TouchableOpacity>:
+        <View key={key} style={{paddingVertical:3}}>
+          <TouchableOpacity onLongPress={()=>moderateMessage(message)}>
+            <Text style={S.roomChatMessage}><Text selectable dataSet={{clipiSelectable:'true'}} style={S.roomChatAuthor}>{message.userName||ui("مستخدم")}: </Text><Text selectable dataSet={{clipiSelectable:'true'}}>{message.text}</Text></Text>
+          </TouchableOpacity>
+          {message.photoId&&<ChatPhoto key={message.photoId} photoId={message.photoId} cache={roomPhotoCache}/>}
+        </View>:
         <Text key={key} accessibilityLiveRegion="polite" style={[S.roomChatMessage,S.roomChatGift]}>🎁 {text}</Text>)}
     </ScrollView>}
     </View>
@@ -1365,12 +1390,17 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       </View>}
       <View style={S.roomDock}>
         <View style={S.roomComment}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui(messagePhoto?'حذف المرفق':'إرفاق صورة')}
+            disabled={commentsLocked||sending||pickingPhoto} style={{width:36,height:39,alignItems:'center',justifyContent:'center',marginEnd:3}}
+            onPress={messagePhoto?()=>setMessagePhoto(null):attachRoomPhoto}>
+            {messagePhoto?<><Image source={{uri:messagePhoto}} style={{width:30,height:30,borderRadius:6}} accessible={false}/><Text style={{position:'absolute',top:-1,right:-1,color:'#fff',backgroundColor:'#633',fontSize:12}}>×</Text></>:<Text style={{fontSize:20,color:theme.ink}}>🖼</Text>}
+          </TouchableOpacity>
           <TextInput style={S.messageInput} value={message} maxLength={500} onChangeText={setMessage} editable={!commentsLocked}
             accessibilityLabel={ui("تعليق الغرفة")} placeholder={ui(commentsLocked?"المضيف أوقف تعليقاتك في هذا البث":"اكتب تعليقًا...")} placeholderTextColor={theme.secondary}
             onFocus={()=>setGiftOpen(false)} returnKeyType="send" onSubmitEditing={sendMessage}/>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("إرسال التعليق")}
-            style={[S.sendButton,(commentsLocked||sending||!message.trim())&&{opacity:.5}]}
-            disabled={commentsLocked||sending||!message.trim()} onPress={sendMessage}><Text style={S.white}>➤</Text></TouchableOpacity>
+            style={[S.sendButton,(commentsLocked||sending||pickingPhoto||(!message.trim()&&!messagePhoto))&&{opacity:.5}]}
+            disabled={commentsLocked||sending||pickingPhoto||(!message.trim()&&!messagePhoto)} onPress={sendMessage}><Text style={S.white}>➤</Text></TouchableOpacity>
           {audio&&stagePanel()}
 
         </View>
@@ -1404,7 +1434,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
           <View pointerEvents="none" style={{position:'absolute',top:-3,start:seatMenu.tip-3,width:6,height:6,
             backgroundColor:GOLD,transform:[{rotate:'45deg'}]}}/>
           <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
-            <Text numberOfLines={1} style={S.micPopoverTitle}>{seatMenu.micName}{menuPerson?' · '+menuPerson.name:''}</Text>
+            <Text numberOfLines={1} style={S.micPopoverTitle}>{seatMenu.micName}{menuPerson&&<> · <Text selectable dataSet={{clipiSelectable:'true'}}>{menuPerson.name}</Text></>}</Text>
             {micOptions().map(option=><TouchableOpacity key={option.key||option.text} accessibilityRole="button"
               disabled={option.disabled} style={[S.micPopoverAction,option.disabled&&{opacity:.45}]}
               onPress={()=>{setSeatMenu(null);option.onPress()}}><Text style={S.white}>{option.text}</Text></TouchableOpacity>)}
@@ -2284,7 +2314,7 @@ export default function App(){
     playable:!activeRoom,gifts:roomVideoGifts,onWallet:()=>go('wallet'),onShop:()=>go('wallet'),
     onReport:(id,comment=null)=>{setReportComment(comment);setInitialShort(id);go('reportShort');}
   };
-  const myProfile=(draft,style)=><View style={S.card}><AccountPhoto avatar={emojiDraft||avatar} onPress={pickAccountPhoto} label={ui("اختيار صورة من الاستوديو")}/><Text style={[S.title,{backgroundColor:"#28163F",padding:8,borderRadius:8},style]}>{draft||ui("مستخدم")} {ownerDemo?'👑':''}</Text><Text style={S.gold}>{appText('معرّف الحساب')}: {visibleNumber?.number||'…'}</Text>{SHOW_UNRELEASED_DEMOS&&<Text style={S.big}>💎 {fmt(total)}</Text>}<Text style={S.white}>{ui(equipped.frame)}</Text><Text style={S.white}>{ui(equipped.ride)}</Text>{SHOW_UNRELEASED_DEMOS&&<Text style={S.muted}>{appText("دعم تجريبي تم إرساله: ")}{fmt(spent)}{ui(" ماسة")}</Text>}</View>;
+  const myProfile=(draft,style)=><View style={S.card}><AccountPhoto avatar={emojiDraft||avatar} onPress={pickAccountPhoto} label={ui("اختيار صورة من الاستوديو")}/><Text style={[S.title,{backgroundColor:"#28163F",padding:8,borderRadius:8},style]}><Text selectable={!!draft} dataSet={draft?{clipiSelectable:'true'}:undefined}>{draft||ui("مستخدم")}</Text> {ownerDemo?'👑':''}</Text><Text style={S.gold}>{appText('معرّف الحساب')}: {visibleNumber?.number?<Text selectable dataSet={{clipiSelectable:'true'}}>{visibleNumber.number}</Text>:'…'}</Text>{SHOW_UNRELEASED_DEMOS&&<Text style={S.big}>💎 {fmt(total)}</Text>}<Text style={S.white}>{ui(equipped.frame)}</Text><Text style={S.white}>{ui(equipped.ride)}</Text>{SHOW_UNRELEASED_DEMOS&&<Text style={S.muted}>{appText("دعم تجريبي تم إرساله: ")}{fmt(spent)}{ui(" ماسة")}</Text>}</View>;
 
   function policyLinks(privacy,terms){return <View style={S.row}>
     <Small title={privacy} onPress={()=>setPolicy('privacy')}/>
