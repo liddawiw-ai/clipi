@@ -115,7 +115,7 @@ export default function AgencyScreen({request}){
         <Action title={appText("حفظ الإعدادات")} disabled={busy} onPress={()=>mutate('agencyEdit',{...form,host_pct:Number(form.host_pct),agent_pct:Number(form.agent_pct)})}/>
       </>}
       {data.roster&&<><Text style={s.heading}>{appText("أعضاء الوكالة · ")}{data.roster.length}</Text>
-        {data.roster.map(({number:n})=><Text key={n} selectable style={s.label}>{n}</Text>)}
+        {data.roster.map(({number:n})=><Text key={n} selectable dataSet={{clipiSelectable:'true'}} style={s.label}>{n}</Text>)}
         <Field numeric label={appText("رقم العضو في كليبي")} value={number} onChangeText={setNumber}/>
         <View style={s.row}><Action title={appText("إضافة عضو")} disabled={busy||!number} onPress={()=>mutate('agencyMemberAdd',{number})}/>
         <Action title={appText("إزالة عضو")} disabled={busy||!number} onPress={()=>mutate('agencyMemberRemove',{number})}/></View></>}

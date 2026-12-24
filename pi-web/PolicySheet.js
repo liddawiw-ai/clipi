@@ -33,7 +33,7 @@ export function PolicySheet({page,endpoint,onClose}){
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText('إغلاق')} onPress={onClose} style={s.close}><Text style={s.cross}>×</Text></TouchableOpacity>
       </View>
       <ScrollView key={page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        {['en','ar'].map(lang=><View key={lang} style={[s.section,lang==='ar'&&{borderTopWidth:1,borderTopColor:theme.line,paddingTop:18}]}>
+        {['en','ar'].map(lang=><View key={lang} dataSet={{clipiSelectionScope:'true'}} style={[s.section,lang==='ar'&&{borderTopWidth:1,borderTopColor:theme.line,paddingTop:18}]}>
           {document[lang].map((line,index)=><Text key={index} selectable dataSet={{clipiSelectable:'true'}} accessibilityRole={index===0?'header':undefined}
             style={[index===0?s.title:s.text,{textAlign:lang==='ar'?'right':'left',writingDirection:lang==='ar'?'rtl':'ltr',direction:lang==='ar'?'rtl':'ltr'}]}>{line}</Text>)}
         </View>)}

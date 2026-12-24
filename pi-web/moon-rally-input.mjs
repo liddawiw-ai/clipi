@@ -13,6 +13,9 @@ export class RallyInputs {
     if(event.pointerType==='mouse'&&event.button!==0)return;
     event.preventDefault();
     const {pointerId,currentTarget}=event;
+    // Remove any lingering WebKit native selection before steering.
+    const selection=currentTarget.ownerDocument?.getSelection?.();
+    if(selection&&!selection.isCollapsed)selection.removeAllRanges();
     this.delete(pointerId);
     this.targets.set(pointerId,currentTarget);
     this.actions.set(pointerId,action);
@@ -26,5 +29,5 @@ export class RallyInputs {
 }
 export function suppressGameCallout(event){
   // Keep challenge import and readonly share-link fields completely selectable.
-  if(event.target?.closest?.('.moon-rally button,.rally-race > canvas,.rally-hud,.rally-dash,.rally-countdown,.rally-event'))event.preventDefault();
+  if(event.target?.closest?.('.moon-rally')&&!event.target?.closest?.('input:not([type=checkbox]),textarea,[contenteditable=true]'))event.preventDefault();
 }

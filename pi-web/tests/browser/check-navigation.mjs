@@ -629,7 +629,7 @@ export async function checkButtonSelection(browser){
         return route.fulfill({json:state});
       }
       if(input?.op==='shortProfileSocial')return route.fulfill({json:{displayName:'Room Guest',number:'7654321'}});
-      const fixtures={profilePhotoRead:{avatar:null},read:{number:'1234567'},shortList:{clips:[]},shortProfileList:{clips:[]}};
+      const fixtures={profilePhotoRead:{avatar:null},read:{number:'1234567',offers:[{number:'7777777',cost:600,days:7}],owned:['1234567'],balance:5000},shortList:{clips:[]},shortProfileList:{clips:[]}};
       return route.fulfill({json:pathname==='/active-rooms'?{rooms:['cover-audio']}:(fixtures[input?.op]??{})});
     });
     await page.goto('https://clipi.local/room?room=cover-audio');
@@ -683,6 +683,54 @@ export async function checkButtonSelection(browser){
     await profile.waitFor();assert.equal(await computed(profile.getByText('Room Guest',{exact:true}).last()),'text');
     const number=profile.getByText('7654321',{exact:true});await number.waitFor();assert.equal(await computed(number),'text');
     assert.equal(await computed(profile.getByRole('button',{name:'Copy ID',exact:true})),'none');
+    // A valid explicitly marked identity and whole-document/cross-surface
+    // WebKit-style ranges are deliberately different.
+    await number.evaluate(el=>window.getSelection().selectAllChildren(el));
+    await page.waitForFunction(()=>window.getSelection().toString()==='7654321');
+    await page.evaluate(()=>window.getSelection().selectAllChildren(document.getElementById('app')));
+    await page.waitForFunction(()=>window.getSelection().isCollapsed);
+    await page.goto('https://clipi.local/room?open=account');
+    await page.getByText('Special IDs',{exact:true}).last().click();
+    const premium=page.getByLabel('Premium number',{exact:true});
+    await premium.waitFor();
+    await premium.fill('7654321');
+    await premium.evaluate(el=>{el.focus();el.setSelectionRange(0,4)});
+    assert.equal(await premium.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'7654');
+    await premium.blur();
+    const offer=page.getByText('7777777',{exact:true});await offer.waitFor();
+    assert.equal(await computed(offer),'none');
+    for(let i=0;i<4;i++)await offer.tap();
+    assert.equal(await prevented(offer,'selectstart'),true);
+    await offer.evaluate(el=>window.getSelection().selectAllChildren(document.getElementById('app')));
+    // WebKit may retain an empty geometric range when all descendant text is
+    // unselectable; only actual visible/copied content matters.
+    await page.waitForFunction(()=>window.getSelection().isCollapsed||!window.getSelection().toString());
+    await page.goto('https://clipi.local/room?open=games');
+    await page.getByText('Moon Valley Rally',{exact:true}).click();
+    const garage=page.locator('.rally-garage');await garage.waitFor();
+    await garage.getByRole('button',{name:'Import challenge',exact:true}).click();
+    const challenge=garage.locator('.rally-import input');await challenge.fill('selectable-test');
+    await challenge.evaluate(el=>{el.focus();el.setSelectionRange(0,10)});
+    assert.equal(await challenge.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'selectable');
+    await challenge.blur();
+    await garage.locator('button.rally-primary').first().click();
+    const race=page.locator('.rally-race');await race.waitFor();
+    const left=race.locator('.rally-control-row button').nth(0),right=race.locator('.rally-control-row button').nth(1);
+    for(const key of [left,right]){
+      assert.equal(await computed(key),'none');
+      for(let i=0;i<4;i++)await key.tap();
+      assert.equal(await prevented(key,'contextmenu'),true);
+      const pos=await key.boundingBox();await page.mouse.move(pos.x+pos.width/2,pos.y+pos.height/2);
+      await page.mouse.down();await key.waitFor();
+      assert.equal(await key.getAttribute('data-held'),'true');
+      await page.waitForTimeout(750);
+      await page.mouse.up();
+      await page.waitForFunction(()=>!document.querySelector('.rally-control-row button[data-held=true]'));
+      assert.equal(await page.evaluate(()=>window.getSelection().toString()),'');
+    }
+    await race.locator('.rally-hud').evaluate(el=>window.getSelection().selectAllChildren(el));
+    await page.waitForFunction(()=>window.getSelection().isCollapsed||!window.getSelection().toString());
+    console.log('PASS actual Special IDs and Rally entry, repeated taps, holds/releases, native select/callout guard, challenge edits and range containment');
     assert.equal(errors.length,0,errors.join('\n'));
     console.log('PASS complete Pi entry: repeated touch and keyboard actions, nested labels/images protected, room and pinned content, moderation, photo viewer, editor, policy and identity copy preserved');
   }finally{await page.close();}

@@ -32,7 +32,10 @@
        exists only in the Pi web app, never on standalone legal pages. RN Web
        portals render into the body too. The action guard never intercepts taps. */
     body.clipi-web-app{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-    body.clipi-web-app :where(nav,label){user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+    /* RN Web Text emits its own user-select declarations. In WebKit, putting
+       none on body alone does not reliably protect descendants. */
+    body.clipi-web-app :where(*){user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none!important}
+
     /* Normal button gestures may still scroll/pinch. A later specific game
        rule or inline touch-action:none continues to control game pads. */
     body.clipi-web-app :where(button,a[href],summary,label,select,[role="button"],[role="tab"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],[role="checkbox"],[role="radio"],[role="switch"],[role="link"],[role="option"],[role="combobox"],[data-clipi-control="true"],:is(div,span)[tabindex="0"]:not([role]):not([data-clipi-content-surface="true"]),:is(div,span)[aria-disabled="true"]:not([role]):not([data-clipi-content-surface="true"]),input:is([type="button"],[type="submit"],[type="reset"],[type="checkbox"],[type="radio"],[type="file"],[type="image"])){touch-action:manipulation}
@@ -40,13 +43,13 @@
        Text, selectable + dataSet emits the same leaf marker as HTML content. */
     body.clipi-web-app :is([data-clipi-selectable="true"],[data-clipi-selectable="true"] *),
     body.clipi-web-app :is(textarea,input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="image"]):not([type="hidden"]),[contenteditable="true"],[contenteditable="plaintext-only"]){
-      user-select:text;-webkit-user-select:text;-webkit-touch-callout:default
+      user-select:text!important;-webkit-user-select:text!important;-webkit-touch-callout:default!important
     }
     body.clipi-web-app .clipi-caption [data-clipi-selectable="true"]{pointer-events:auto}
     /* Never remove image long-press save/share behavior on real user photos.
        Existing graphical buttons/icons remain covered by the UI default. */
     body.clipi-web-app :is([data-clipi-shareable-image],[data-clipi-shareable-image] img,img.clipi-account-portrait,img.clipi-mic-portrait,.clipi-photo-frame img,img[src^="data:image/jpeg"],img[src^="data:image/png"],img[src^="data:image/webp"],img[src^="/shorts/photo/"]){
-      -webkit-touch-callout:default
+      -webkit-touch-callout:default!important
     }
     /* LAST action-subtree rule: a nested username/ID, image, glyph, SVG or
        explicit selectable marker never overrides a control's protection. */

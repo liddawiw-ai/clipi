@@ -165,9 +165,10 @@ test('multitouch hold and release remains independent even without pointer captu
   press(4,boost,'boost');controls.clear();assert.equal([...controls.values()].length,0);assert.ok(!boost.attrs.has('data-held'));
 });
 test('blocks callout only on Rally controls, keeps challenge URL input selectable',()=>{
-  let prevented=0;const event={preventDefault(){prevented++},target:{closest:()=>({})}};
+  let prevented=0;const event={preventDefault(){prevented++},target:{closest:selector=>selector==='.moon-rally'?{}:null}};
   suppressGameCallout(event);assert.equal(prevented,1);
   suppressGameCallout({...event,target:{closest:()=>null}});assert.equal(prevented,1);
+  suppressGameCallout({...event,target:{closest:()=>({})}});assert.equal(prevented,1); // editable challenge input
 });
 test('traffic contact slows and separates a player without affecting time trials',()=>{
   const player=newRace(0),rival=newRace(0,1);Object.assign(player,{time:5,distance:120,speed:43,lane:0});
