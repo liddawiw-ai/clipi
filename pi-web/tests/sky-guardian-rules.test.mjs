@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {canClearStage,nextCombo,shotPattern,stageProgress,stageRules,upgradeLevel,waveCount,movePlayer,playerBounds,projectileSpeed,fireInterval,circlesOverlap,segmentHits,aidDurations,pickupKinds,waveAidKind,applyPickup,tickAids,enemyMotionFactor,movePickup,formationRow,shouldSpawnFinalBoss,bossDimensions,bossHitSegment} from '../sky-guardian-rules.mjs';
+import {canClearStage,nextCombo,shotPattern,stageProgress,stageRules,upgradeLevel,waveCount,movePlayer,playerBounds,projectileSpeed,fireInterval,circlesOverlap,segmentHits,aidDurations,pickupKinds,waveAidKind,applyPickup,tickAids,enemyMotionFactor,movePickup,formationRow,shouldSpawnFinalBoss,bossDimensions,bossHitSegment,bossPhase,bossHealthForLoadout,createFinalBoss,applyBossHit,bossArcadePattern,rockForStage,moveRock,rockCollision,lossAnimationSeconds,bossVictorySeconds,tickFinale} from '../sky-guardian-rules.mjs';
 
 test('weapon progression fires the specified fan patterns and stays capped',()=>{
   assert.deepEqual(shotPattern(1),[-7,7]);
@@ -126,4 +126,61 @@ test('pulse is earned support and only clears nearby hostile orbs',()=>{
   const state={player:{x:100,y:200},hostile:[{x:130,y:200},{x:300,y:200}],pulse:0,score:44,hearts:2,weapon:2};
   applyPickup(state,'pulse');assert.deepEqual(state.hostile,[{x:300,y:200}]);assert.equal(state.pulse,.75);
   assert.equal(state.score,44);assert.equal(state.hearts,2);assert.equal(state.weapon,2);
+});
+
+test('bosses start substantially tougher, scale each stage, and earned upgrades help without cosmetic advantage',()=>{
+  const first=stageRules(1),second=stageRules(2);
+  assert.ok(first.bossHealth>=160);assert.ok(second.bossHealth>first.bossHealth);
+  const normal={weapon:1,power:1,fireSpeed:1,aircraft:'guardian-aurora'};
+  const paid={...normal,aircraft:'guardian-gold'};
+  assert.equal(bossHealthForLoadout(first,normal),bossHealthForLoadout(first,paid));
+  assert.ok(bossHealthForLoadout(first,{weapon:4,power:3,fireSpeed:4})>first.bossHealth);
+  const boss=createFinalBoss(first,normal,390,844);
+  assert.equal(boss.phase,1);assert.ok(boss.shieldFor>0);assert.equal(boss.hp,boss.max);
+  assert.equal(applyBossHit(boss,3).hit,false);
+  boss.shieldFor=0;
+  assert.deepEqual(applyBossHit(boss,1),{hit:true,defeated:false,phaseChanged:false});
+  boss.hp=Math.floor(boss.max*2/3)+1;
+  assert.equal(applyBossHit(boss,3).phaseChanged,true);assert.equal(boss.phase,2);assert.ok(boss.shieldFor>0);
+  const hp=boss.hp;assert.equal(applyBossHit(boss,3).hit,false);assert.equal(boss.hp,hp);
+  boss.shieldFor=0;boss.hp=Math.floor(boss.max/3)+1;
+  assert.equal(applyBossHit(boss,3).phaseChanged,true);assert.equal(boss.phase,3);
+  boss.shieldFor=0;boss.hp=2;assert.equal(applyBossHit(boss,3).defeated,true);
+  assert.equal(boss.hp,0);
+  assert.equal(bossPhase(90,100),1);assert.equal(bossPhase(50,100),2);assert.equal(bossPhase(15,100),3);
+});
+test('scripted arcade boss fans escalate while retaining visible warnings, speed limits, and openings',()=>{
+  const early=bossArcadePattern(1,1,0),middle=bossArcadePattern(1,2,0),late=bossArcadePattern(7,3,0);
+  assert.ok(early.angles.length<middle.angles.length&&middle.angles.length<late.angles.length);
+  assert.ok(early.interval>middle.interval&&middle.interval>late.interval);
+  assert.ok(early.speed<middle.speed&&middle.speed<late.speed);
+  assert.notDeepEqual(bossArcadePattern(1,3,0).angles,bossArcadePattern(1,3,1).angles);
+  for(const stage of [1,3,10,100])for(const phase of [1,2,3])for(const cycle of [0,1]){
+    const p=bossArcadePattern(stage,phase,cycle);
+    assert.ok(p.warning>=.3&&p.warning<p.interval&&p.speed<315&&p.interval>=.67);
+    assert.ok(p.angles.length<=6&&p.angles.every(a=>Math.abs(a)<1));
+    for(let i=1;i<p.angles.length;i++)assert.ok(p.angles[i]-p.angles[i-1]>=.28);
+  }
+});
+test('asteroids spawn in distinct lanes above the arena and their difficulty remains bounded',()=>{
+  const a=stageRules(1),b=stageRules(6);
+  assert.ok(b.rockInterval<a.rockInterval&&b.rockSpeed>a.rockSpeed&&b.rockLimit>=a.rockLimit);
+  const rocks=Array.from({length:7},(_,i)=>rockForStage(a,1,i,390));
+  assert.equal(new Set(rocks.map(r=>r.x)).size,7);
+  assert.equal(new Set(rocks.map(r=>r.kind)).size,4);
+  assert.ok(rocks.every(r=>r.y<-r.radius&&r.x>=r.radius&&r.x<=390-r.radius&&r.hp>=1));
+  const rock=rocks[0],before=rock.y;
+  moveRock(rock,1,390);assert.ok(rock.y>before&&rock.angle!==0);
+  assert.equal(rockCollision(rock,{x:rock.x,y:rock.y}),true);
+  assert.equal(rockCollision(rock,{x:rock.x+rock.radius+60,y:rock.y}),false);
+  rock.x=389;rock.vx=30;moveRock(rock,.2,390);
+  assert.ok(rock.x<=390-rock.radius&&rock.vx<0);
+});
+test('fatal and boss explosions get a full visual finale before results; restart state is not affected',()=>{
+  assert.ok(lossAnimationSeconds>=1.3&&bossVictorySeconds>=1);
+  const loser={hearts:0,deathTimer:lossAnimationSeconds,bossDefeated:false};
+  assert.equal(tickFinale(loser,.4),'animating');assert.equal(tickFinale(loser,2),'gameover');
+  const winner={hearts:1,bossDefeated:true,victoryTimer:bossVictorySeconds};
+  assert.equal(tickFinale(winner,.4),'animating');assert.equal(tickFinale(winner,2),'stage-clear');
+  assert.equal(tickFinale({hearts:3,bossDefeated:false},1),null);
 });

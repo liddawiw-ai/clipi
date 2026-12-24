@@ -17,8 +17,11 @@ export function stageRules(stage){
     enemySpeed:Math.min(270,118+level*12),
     enemyHealth:Math.min(6,1+Math.floor((level-1)/2)),
     boss:true,
-    bossHealth:Math.min(180,30+level*10),
-    bossSpeed:Math.min(135,65+level*6),
+    bossHealth:Math.min(900,170+(level-1)*60),
+    bossSpeed:Math.min(182,96+level*9),
+    rockInterval:Math.max(2.3,5.2-(level-1)*.31),
+    rockSpeed:Math.min(178,76+(level-1)*7),
+    rockLimit:Math.min(5,2+Math.floor((level-1)/2)),
   };
 }
 
@@ -119,4 +122,77 @@ export function bossDimensions(width){
 export function bossHitSegment(x1,y1,x2,y2,boss,width){
   const {hitRx,hitRy}=bossDimensions(width);
   return segmentHits((x1-boss.x)/hitRx,(y1-boss.y)/hitRy,(x2-boss.x)/hitRx,(y2-boss.y)/hitRy,0,0,1);
+}
+
+// Fictional arcade difficulty is independent of the selected cosmetic aircraft.
+export const lossAnimationSeconds=1.45;
+export const bossVictorySeconds=1.08;
+export function bossPhase(hp,max){
+  const fraction=hp/Math.max(1,max);
+  return fraction>2/3?1:fraction>1/3?2:3;
+}
+export function bossHealthForLoadout(rules,loadout){
+  // More powerful earned upgrades still help, while no loadout erases a boss
+  // in one short volley. Purchased skins never enter this calculation.
+  const weapon=clamp(Math.floor(loadout.weapon)||1,1,4);
+  const power=clamp(Math.floor(loadout.power)||1,1,3);
+  const speed=clamp(Math.floor(loadout.fireSpeed)||1,1,4);
+  return Math.round(rules.bossHealth*(1+.16*(weapon-1)+.17*(power-1)+.10*(speed-1)));
+}
+export function createFinalBoss(rules,loadout,width,height){
+  const hp=bossHealthForLoadout(rules,loadout);
+  return {x:width/2,y:Math.max(169,height*.24),hp,max:hp,speed:rules.bossSpeed,direction:1,
+    phase:1,shieldFor:.9,cycle:0,warning:null};
+}
+export function applyBossHit(boss,damage){
+  if(boss.shieldFor>0||boss.hp<=0)return {hit:false,defeated:false,phaseChanged:false};
+  boss.hp=Math.max(0,boss.hp-Math.max(0,damage));
+  const next=bossPhase(boss.hp,boss.max),phaseChanged=boss.hp>0&&next!==boss.phase;
+  if(phaseChanged){boss.phase=next;boss.shieldFor=.95;}
+  return {hit:true,defeated:boss.hp===0,phaseChanged};
+}
+// Readable, preset fantastical orb patterns. Each fan leaves wide spaces and
+// gives a visible wind-up before release; stage/phase gradually increase pace.
+const arcadeFans=[
+  [[-.48,0,.48],[-.68,-.23,.23,.68]],
+  [[-.72,-.36,0,.36,.72],[-.60,-.19,.19,.60]],
+  [[-.82,-.49,-.16,.16,.49,.82],[-.70,-.35,0,.35,.70]]
+];
+export function bossArcadePattern(stage,phase,cycle){
+  const tier=clamp(Math.floor(phase)||1,1,3),level=Math.max(1,Math.floor(stage)||1);
+  const angles=arcadeFans[tier-1][Math.abs(Math.floor(cycle)||0)%2];
+  return {angles:[...angles],speed:Math.min(268,155+level*9+tier*17),
+    interval:Math.max(.67,1.42-(level-1)*.045-(tier-1)*.16),
+    warning:Math.max(.30,.46-(level-1)*.012-(tier-1)*.035)};
+}
+export function rockForStage(rules,stage,sequence,width,{boss=false}={}){
+  const i=Math.max(0,Math.floor(sequence)||0),level=Math.max(1,Math.floor(stage)||1);
+  const sizes=boss?[15,20,16,24]:level===1?[17,22,14,27,19]:[18,25,16,30,22,28];
+  const radius=sizes[i%sizes.length];
+  const lanes=[.18,.76,.40,.89,.58,.12,.67];
+  const min=radius+6,max=Math.max(min,width-radius-6);
+  const hp=Math.min(4,1+(radius>=24?1:0)+Math.floor((level-1)/4));
+  return {x:clamp(width*lanes[i%lanes.length],min,max),y:-radius-12,
+    radius,kind:i%4,hp,maxHp:hp,angle:(i%12)*.49,spin:(i%2===0?1:-1)*(.35+(i%3)*.17),
+    vx:(i%2===0?1:-1)*(12+(i%4)*6),vy:rules.rockSpeed*(boss ? .84 : 1)+(i%3)*8};
+}
+export function moveRock(rock,dt,width){
+  rock.x+=rock.vx*dt;rock.y+=rock.vy*dt;rock.angle+=rock.spin*dt;
+  const min=rock.radius+3,max=Math.max(min,width-rock.radius-3);
+  if(rock.x<min||rock.x>max){rock.x=clamp(rock.x,min,max);rock.vx*=-1;}
+}
+export function rockCollision(rock,player){
+  return circlesOverlap(rock.x,rock.y,player.x,player.y,rock.radius+15);
+}
+
+export function tickFinale(state,dt){
+  if(state.hearts<=0){
+    state.deathTimer=Math.max(0,(state.deathTimer||0)-dt);
+    return state.deathTimer>0?'animating':'gameover';
+  }
+  if(state.bossDefeated){
+    state.victoryTimer=Math.max(0,(state.victoryTimer||0)-dt);
+    return state.victoryTimer>0?'animating':'stage-clear';
+  }
+  return null;
 }
