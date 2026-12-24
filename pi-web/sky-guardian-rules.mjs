@@ -181,8 +181,8 @@ export function moveRock(rock,dt,width){
   const min=rock.radius+3,max=Math.max(min,width-rock.radius-3);
   if(rock.x<min||rock.x>max){rock.x=clamp(rock.x,min,max);rock.vx*=-1;}
 }
-export function rockCollision(rock,player){
-  return circlesOverlap(rock.x,rock.y,player.x,player.y,rock.radius+15);
+export function rockCollision(rock,player,previousPlayer=player){
+  return segmentHits(previousPlayer.x,previousPlayer.y,player.x,player.y,rock.x,rock.y,rock.radius+15);
 }
 
 export function tickFinale(state,dt){

@@ -173,6 +173,7 @@ test('asteroids spawn in distinct lanes above the arena and their difficulty rem
   moveRock(rock,1,390);assert.ok(rock.y>before&&rock.angle!==0);
   assert.equal(rockCollision(rock,{x:rock.x,y:rock.y}),true);
   assert.equal(rockCollision(rock,{x:rock.x+rock.radius+60,y:rock.y}),false);
+  assert.equal(rockCollision(rock,{x:rock.x+100,y:rock.y},{x:rock.x-100,y:rock.y}),true);
   rock.x=389;rock.vx=30;moveRock(rock,.2,390);
   assert.ok(rock.x<=390-rock.radius&&rock.vx<0);
 });
