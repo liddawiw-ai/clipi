@@ -1,6 +1,12 @@
 import {ui as localizeRaw,isRTL,interfaceLocale} from './interface-language.mjs';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import './clipi-sky-guardian.css';
+import {createGuardianAudio} from './sky-guardian-audio.mjs';
+import hitSound from './assets/guardian-audio/hit.mp3';
+import bossSound from './assets/guardian-audio/boss.mp3';
+import defeatSound from './assets/guardian-audio/defeat.mp3';
+import engineSound from './assets/guardian-audio/engine.mp3';
+const guardianSoundUrls={hit:hitSound,boss:bossSound,defeat:defeatSound,engine:engineSound};
 import GuardianHangar,{useGuardianHangar} from './GuardianHangar';
 import {defaultAircraft,guardianAircraftById} from './sky-guardian-catalog.mjs';
 import {drawCitadel,drawGuardian,drawDrone,drawCapitalShip,drawPowerCell,drawAidField,drawArcadeBolt,drawHostileOrb,preloadGuardianSprites,drawAsteroid,drawBlast,drawDebris,drawBossWarning} from './sky-guardian-scene.mjs';
@@ -115,8 +121,13 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
     const AudioContextClass=window.AudioContext||window.webkitAudioContext;
     if(AudioContextClass){
       try{
-        if(!audioRef.current)audioRef.current={context:new AudioContextClass(),muted};
-        audioRef.current.muted=muted;void audioRef.current.context.resume();
+        if(!audioRef.current){
+          const context=new AudioContextClass();
+          audioRef.current={context,muted,effects:createGuardianAudio(context,guardianSoundUrls)};
+        }
+        const audio=audioRef.current;
+        audio.muted=muted;audio.effects.setMuted(muted);
+        audio.effects.setActive(false);audio.effects.setEngine(true);audio.effects.resume();
       }catch(error){console.warn('Sky Guardian sound is unavailable:',error.message);}
     }
     tone(audioRef.current,'pickup');
@@ -124,11 +135,11 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
 
   const togglePause=useCallback(()=>{
     if(phase==='playing'&&stateRef.current.hearts>0&&!stateRef.current.bossDefeated){
-      controls.current=blankControls();stateRef.current.player.targetX=null;stateRef.current.player.targetY=null;setPhase('paused');void audioRef.current?.context.suspend();
-    }else if(phase==='paused'){setPhase('playing');void audioRef.current?.context.resume();}
+      controls.current=blankControls();stateRef.current.player.targetX=null;stateRef.current.player.targetY=null;setPhase('paused');audioRef.current?.effects.setActive(false);void audioRef.current?.context.suspend().catch(()=>{});
+    }else if(phase==='paused'){setPhase('playing');audioRef.current?.effects.setEngine(true);audioRef.current?.effects.resume();}
   },[phase]);
 
-  useEffect(()=>{const audio=audioRef.current;if(audio)audio.muted=muted},[muted]);
+  useEffect(()=>{const audio=audioRef.current;if(audio){audio.muted=muted;audio.effects.setMuted(muted)}},[muted]);
   useEffect(()=>preloadGuardianSprites(),[]);
 
   useEffect(()=>{
@@ -166,7 +177,10 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
     const release=()=>{buttonPointers.current.clear();controls.current=blankControls();stateRef.current.player.targetX=null;stateRef.current.player.targetY=null;dragId=null};
     const releaseButton=event=>{const direction=buttonPointers.current.get(event.pointerId);if(!direction)return;buttonPointers.current.delete(event.pointerId);if(![...buttonPointers.current.values()].includes(direction))controls.current[direction]=false;};
     const onVisibility=()=>{
-      if(document.hidden&&phase==='playing'&&stateRef.current.hearts>0&&!stateRef.current.bossDefeated){release();setPhase('paused');void audioRef.current?.context.suspend();}
+      if(document.hidden){
+        audioRef.current?.effects.setActive(false);void audioRef.current?.context.suspend().catch(()=>{});
+        if(phase==='playing'&&stateRef.current.hearts>0&&!stateRef.current.bossDefeated){release();setPhase('paused');}
+      }
     };
     const keyDirections={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',a:'left',d:'right',w:'up',s:'down'};
     const keyboard=event=>{
@@ -183,7 +197,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
     function award(state,enemy){
       state.combo=nextCombo(state.combo,state.comboAge);state.comboAge=0;
       state.score+=10+Math.min(state.combo,20)*2+state.stage;
-      addExplosion(state,enemy.x,enemy.y,'enemy',enemy.type==='glitch'?'#d7a3ff':'#ffd08c');tone(audioRef.current,'burst');
+      addExplosion(state,enemy.x,enemy.y,'enemy',enemy.type==='glitch'?'#d7a3ff':'#ffd08c');audioRef.current?.effects.play('hit');
       if(Math.random()<.17){
         state.drops.push({x:enemy.x,y:enemy.y,kind:pickupKinds[Math.floor(Math.random()*pickupKinds.length)],vy:55});
       }
@@ -192,14 +206,12 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
       if(state.hearts<=0||state.invulnerable>0)return;
       if(state.shield>0){addExplosion(state,state.player.x,state.player.y,'impact');return;}
       state.hearts=Math.max(0,state.hearts-1);state.invulnerable=2;
-      tone(audioRef.current,'hurt');
       if(state.hearts===0){
         state.deathTimer=lossAnimationSeconds;
         release();
         addExplosion(state,state.player.x,state.player.y,'player');
-        // Keep the pre-existing defeat audio event; no new synthesized audio.
-        tone(audioRef.current,'defeat');
-      }else addExplosion(state,state.player.x,state.player.y,'impact','#ffa7b3');
+        audioRef.current?.effects.play('defeat');
+      }else {addExplosion(state,state.player.x,state.player.y,'impact','#ffa7b3');tone(audioRef.current,'hurt');}
     }
     function finishLoss(state){
       const top=Math.max(best,state.score);setBest(top);
@@ -281,6 +293,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
             rock.hp-=shot.damage;hit=true;
             if(rock.hp<=0){s.rocks.splice(j,1);addExplosion(s,rock.x,rock.y,'rock');}
             else addExplosion(s,shot.x,shot.y,'hit','#d7c4ab');
+            audioRef.current?.effects.play('hit');
             break;
           }
         }
@@ -291,13 +304,13 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
           if(result.defeated){
             addExplosion(s,s.boss.x,s.boss.y,'boss');s.score+=100+s.stage*20;
             s.boss=null;s.bossDefeated=true;s.victoryTimer=bossVictorySeconds;
-            tone(audioRef.current,'burst');
-          }else if(result.hit)tone(audioRef.current,'hit');
+            audioRef.current?.effects.play('boss');
+          }else if(result.hit)audioRef.current?.effects.play('hit');
         }else if(!hit)for(let j=s.enemies.length-1;j>=0;j--){
           const enemy=s.enemies[j];
           if(segmentHits(previousX,previousY,shot.x,shot.y,enemy.x,enemy.y,enemy.radius+6)){
             enemy.hp-=shot.damage;hit=true;addExplosion(s,shot.x,shot.y,'hit');
-            if(enemy.hp<=0){s.enemies.splice(j,1);award(s,enemy)}else tone(audioRef.current,'hit');
+            if(enemy.hp<=0){s.enemies.splice(j,1);award(s,enemy)}else audioRef.current?.effects.play('hit');
             break;
           }
         }
@@ -380,7 +393,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
     };
   },[phase,best,userName,announce]);
 
-  useEffect(()=>()=>{const audio=audioRef.current;if(audio){void audio.context.close();audioRef.current=null}},[]);
+  useEffect(()=>()=>{const audio=audioRef.current;if(audio){audio.effects.dispose();void audio.context.close().catch(()=>{});audioRef.current=null}},[]);
   useEffect(()=>{
     const update=()=>setLandscape(window.innerWidth>window.innerHeight);
     update();window.addEventListener('resize',update);return ()=>window.removeEventListener('resize',update);
@@ -391,7 +404,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
     next.hearts=old.hearts;next.weapon=old.weapon;next.power=old.power;next.fireSpeed=old.fireSpeed;
     const box=canvasRef.current?.getBoundingClientRect();
     if(box){next.player.x=box.width/2;next.player.y=playerBounds(box.width,box.height).bottom;}
-    stateRef.current=next;announce(next);setPhase('playing');void audioRef.current?.context.resume();
+    stateRef.current=next;announce(next);setPhase('playing');audioRef.current?.effects.setEngine(true);audioRef.current?.effects.resume();
   }
   const moveStart=direction=>event=>{if(phase!=='playing'||stateRef.current.hearts<=0||stateRef.current.bossDefeated)return;event.preventDefault();try{event.currentTarget.setPointerCapture(event.pointerId)}catch{}buttonPointers.current.set(event.pointerId,direction);controls.current[direction]=true;stateRef.current.player.targetX=null;stateRef.current.player.targetY=null;};
   const moveEnd=direction=>event=>{buttonPointers.current.delete(event.pointerId);if(![...buttonPointers.current.values()].includes(direction))controls.current[direction]=false;};
@@ -405,7 +418,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
       <div className="clipi-sky-score"><span>{localizeRaw("المرحلة ")}{hud.stage}</span><strong>{hud.score.toLocaleString(interfaceLocale())}</strong><span>{localizeRaw("النقاط")}</span></div>
       <div className="clipi-sky-hearts" aria-label={localizeRaw('القلوب')+' '+hud.hearts}>{'♥'.repeat(hud.hearts)}<span>{'♡'.repeat(Math.max(0,3-hud.hearts))}</span></div>
       <button className="clipi-sky-icon" type="button" onClick={()=>setMuted(value=>!value)} aria-label={muted?localizeRaw('تشغيل الصوت'):localizeRaw('كتم الصوت')}>{muted?'◌':'♫'}</button>
-      <button className="clipi-sky-exit" type="button" onClick={()=>{setPhase('paused');void audioRef.current?.context.suspend();onExit()}}>{localizeRaw("خروج")}</button>
+      <button className="clipi-sky-exit" type="button" onClick={()=>{setPhase('paused');audioRef.current?.effects.setActive(false);void audioRef.current?.context.suspend().catch(()=>{});onExit()}}>{localizeRaw("خروج")}</button>
     </header>
     <div className="clipi-sky-stats">
       <span>{localizeRaw("موجة ")}<bdi>{hud.wave}/{waveCount}</bdi></span>
