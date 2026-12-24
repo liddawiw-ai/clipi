@@ -7,6 +7,7 @@ import {appOwnerSql,isAppOwner} from './app-owners.mjs';
 import {parseManagedCosmeticSku} from '../pi-web/owner-admin-catalog.mjs';
 import {linkedPi,linkStore} from './pi-account-link.mjs';
 import {profileByPublicNumber} from './pi-number-store.mjs';
+import {guardianAircraft,paidAircraft,aircraftById,isPaidAircraft,defaultAircraft,activeAircraft} from '../pi-web/sky-guardian-catalog.mjs';
 
 const premiumItems={...sharedPremiumItems,...recordedEntrances,...shopNewPremium};
 const vip=serviceCatalog.find(p=>p.id==='vip');
@@ -42,7 +43,7 @@ export const premiumSchema=[
 ];
 const activeSql=`granted IS NOT NULL AND (sku<>'vip' OR granted+${week}>unixepoch())
   AND NOT EXISTS(SELECT 1 FROM premium_order_expiry e WHERE e.order_id=premium_order.id AND e.expires<=unixepoch())`;
-function validSku(sku){return sku==='vip'||sku===limitedOffer.id||sku===shopBundle.id||sku===formerShopBundleId||sku===formerLimitedOfferId||Object.hasOwn(premiumItems,sku)||!!parseManagedCosmeticSku(sku)}
+function validSku(sku){return sku==='vip'||sku===limitedOffer.id||sku===shopBundle.id||sku===formerShopBundleId||sku===formerLimitedOfferId||Object.hasOwn(premiumItems,sku)||isPaidAircraft(sku)||!!parseManagedCosmeticSku(sku)}
 function canUse(sku,access,ownerAccess){
   if(isRetiredCarEntrance(premiumItems[sku]?.ride))return false;
   return ownerAccess||access.has(sku)||shopBundleIncludes(shopBundle.id,sku)&&access.has(shopBundle.id)||
@@ -114,10 +115,37 @@ export async function premiumMicFrames(q,room,ownerUid,cutoff,configuredOwnerUid
 export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS_NETWORK==='mainnet',mobile=false){
   const {op,sku}=input, net=network(env);
   const piOwnerAccess=piNumbers&&!mobile&&env.PI_GIFTS_NETWORK==='mainnet';
+  // Private Pi-only hangar. Real checkout stays disabled until the operator
+  // explicitly enables it after pricing approval. Existing receipts can still
+  // finish/recover if sales are later paused.
+  const guardianAccess=!mobile&&uid.startsWith('pi:')&&(piNumbers||net==='Pi Testnet');
+  const guardianSales=guardianAccess&&env.CLIPI_GUARDIAN_PURCHASES==='1'&&!!env.PI_NETWORK_API_KEY;
+  const aircraftList=paidAircraft.map(item=>item.id);
+  async function guardianState(){
+    const [receipts,look,pending]=await Promise.all([
+      q(`SELECT DISTINCT sku FROM premium_order WHERE uid=? AND network=? AND sku IN (?,?,?) AND ${activeSql}`,uid,net,...aircraftList).all(),
+      q("SELECT sku FROM premium_look WHERE uid=? AND slot='guardian_aircraft'",uid).first(),
+      q('SELECT sku,payment FROM premium_order WHERE uid=? AND network=? AND sku IN (?,?,?) AND payment IS NOT NULL AND granted IS NULL AND closed=0',uid,net,...aircraftList).all()
+    ]);
+    const owned=[defaultAircraft,...receipts.results.map(row=>row.sku)];
+    return {network:net,enabled:guardianSales,owned,selected:activeAircraft(look?.sku,owned),
+      prices:Object.fromEntries(guardianAircraft.map(item=>[item.id,item.price])),pending:pending.results};
+  }
+  if(op==='premiumGuardianState'||op==='premiumGuardianEquip'){
+    if(!guardianAccess)return json({error:'غير مصرح'},403);
+    if(op==='premiumGuardianState')return json(await guardianState());
+    const item=aircraftById(sku);
+    if(!item)return json({error:'طلب غير صالح'},400);
+    const state=await guardianState();
+    if(!state.owned.includes(sku))return json({error:'يتطلب امتلاك المقتنى'},403);
+    await q("INSERT INTO premium_look(uid,slot,sku) VALUES(?,'guardian_aircraft',?) ON CONFLICT(uid,slot) DO UPDATE SET sku=excluded.sku",uid,sku).run();
+    return json({...state,selected:sku});
+  }
   if(!net)return json({error:'الدفع غير متاح حالياً.'},503);
   const allowedPrice=(key,price)=>!Object.hasOwn(shopItems,key)||(price>=5_000_000&&price<=30_000_000);
   const salePrices=Object.fromEntries(Object.values(shopItems).map(item=>[item.sku,item.pi]));
   const priceFor=async key=>{
+    if(isPaidAircraft(key))return aircraftById(key).price;
     if(key===shopBundle.id)return shopBundle.price;
     if(key==='vip'||key===limitedOffer.id)return key==='vip'?vip.price:limitedOffer.price;
     const price=(await q('SELECT price FROM premium_price WHERE sku=?',key).first())?.price;
@@ -133,7 +161,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
     return json({network:net,enabled:!!env.PI_NETWORK_API_KEY,owner,ownerAccess:!!ownerAccess,
       appearance:appearanceFor(looks.results,benefits.access,!!ownerAccess),pending:pending.results,
       prices:{...defaultPrices,...salePrices,...Object.fromEntries(prices.results.filter(p=>allowedPrice(p.sku,p.price)).map(p=>[p.sku,p.price])),vip:vip.price,[limitedOffer.id]:limitedOffer.price,[shopBundle.id]:shopBundle.price},
-      owned:benefits.owned,gifted:benefits.gifted});
+      owned:benefits.owned.filter(item=>!isPaidAircraft(item.sku)),gifted:benefits.gifted.filter(item=>!isPaidAircraft(item.sku))});
   }
   if(op==='premiumPhoneBuy'){
     if(!mobile)return json({error:'غير مصرح'},403);
@@ -153,7 +181,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
     const {number,requestId,recipient}=input;
     if(typeof number!=='string'||!/^\d{1,15}$/.test(number))return json({error:'معرّف غير صالح'},400);
     if(op==='premiumGift'){
-      if(!validSku(sku)||isRetiredCarEntrance(premiumItems[sku]?.ride)||typeof requestId!=='string'||!/^[a-f0-9-]{36}$/.test(requestId)||typeof recipient!=='string')
+      if(!validSku(sku)||isPaidAircraft(sku)||isRetiredCarEntrance(premiumItems[sku]?.ride)||typeof requestId!=='string'||!/^[a-f0-9-]{36}$/.test(requestId)||typeof recipient!=='string')
         return json({error:'طلب غير صالح'},400);
       const prior=await q('SELECT sender,recipient,sku,expires FROM premium_gift WHERE id=?',requestId).first();
       if(prior)return prior.sender===uid&&prior.recipient===recipient&&prior.sku===sku?
@@ -192,6 +220,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
   }
   if(!env.PI_NETWORK_API_KEY)return json({error:'الدفع غير متاح حالياً.'},503);
   if(op==='premiumQuote'){
+    if(isPaidAircraft(sku)&&!guardianSales)return json({error:'الدفع غير متاح حالياً.'},403);
     if(mobile)return json({error:'غير مصرح'},403);
     if(!validSku(sku)||isRetiredShopFrame(sku)||sku===formerShopBundleId||sku===formerLimitedOfferId||isRetiredCarEntrance(premiumItems[sku]?.ride)||premiumItems[sku]?.limitedOnly)return json({error:'طلب غير صالح'},400);
     const managed=parseManagedCosmeticSku(sku);
@@ -222,7 +251,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
     if(!price||price!==input.price)return json({error:'تغيّر السعر. حدّث العرض.'},409);
     const id=crypto.randomUUID();
     await q(`INSERT OR IGNORE INTO premium_order(id,uid,sku,network,price,created)
-      SELECT ?,?,?,?,?,unixepoch() WHERE NOT EXISTS(SELECT 1 FROM premium_order WHERE uid=? AND sku=? AND ${activeSql})`,id,uid,sku,net,price,uid,sku).run();
+      SELECT ?,?,?,?,?,unixepoch() WHERE NOT EXISTS(SELECT 1 FROM premium_order WHERE uid=? AND sku=? AND (?=0 OR network=?) AND ${activeSql})`,id,uid,sku,net,price,uid,sku,Number(isPaidAircraft(sku)),net).run();
     await q('UPDATE premium_order SET price=?,created=unixepoch() WHERE uid=? AND sku=? AND network=? AND closed=0 AND granted IS NULL AND payment IS NULL',price,uid,sku,net).run();
     const order=await q('SELECT id,price,payment FROM premium_order WHERE uid=? AND sku=? AND network=? AND granted IS NULL AND closed=0',uid,sku,net).first();
     return order?json(order):json({error:'مملوكة'},409);
@@ -251,6 +280,12 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
     const order=await q('SELECT * FROM premium_order WHERE id=? AND uid=? AND network=?',m.order,uid,net).first();
     if(!order||order.sku!==m.sku||order.price/1000000!==p.amount||!validSku(order.sku)||!p.status)
       return json({error:'الدفعة لا تطابق الطلب'},403);
+    if(isPaidAircraft(order.sku)){
+      if(!guardianAccess)return json({error:'غير مصرح'},403);
+      if(op==='premiumApprove'&&!order.payment&&order.price!==aircraftById(order.sku).price)return json({error:'الدفعة لا تطابق الطلب'},403);
+      if(op==='premiumApprove'&&!guardianSales&&!(p.status.developer_approved&&order.payment===paymentId))
+        return json({error:'الدفع غير متاح حالياً.'},403);
+    }
     if(parseManagedCosmeticSku(order.sku)&&!piOwnerAccess)return json({error:'غير مصرح'},403);
     if(isCancelled(p)){
       if(!hasNoTransaction(p))return json({error:'الدفعة بانتظار التأكيد'},409);
