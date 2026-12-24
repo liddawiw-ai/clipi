@@ -121,11 +121,14 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
   const guardianAccess=!mobile&&uid.startsWith('pi:')&&(piNumbers||net==='Pi Testnet');
   const guardianSales=guardianAccess&&env.CLIPI_GUARDIAN_PURCHASES==='1'&&!!env.PI_NETWORK_API_KEY;
   const aircraftList=paidAircraft.map(item=>item.id);
+  // Generate SQL placeholders from the trusted catalog, not request input, so
+  // future sequentially priced additions are covered without schema changes.
+  const aircraftPlaceholders=aircraftList.map(()=>'?').join(',');
   async function guardianState(){
     const [receipts,look,pending]=await Promise.all([
-      q(`SELECT DISTINCT sku FROM premium_order WHERE uid=? AND network=? AND sku IN (?,?,?) AND ${activeSql}`,uid,net,...aircraftList).all(),
+      q(`SELECT DISTINCT sku FROM premium_order WHERE uid=? AND network=? AND sku IN (${aircraftPlaceholders}) AND ${activeSql}`,uid,net,...aircraftList).all(),
       q("SELECT sku FROM premium_look WHERE uid=? AND slot='guardian_aircraft'",uid).first(),
-      q('SELECT sku,payment FROM premium_order WHERE uid=? AND network=? AND sku IN (?,?,?) AND payment IS NOT NULL AND granted IS NULL AND closed=0',uid,net,...aircraftList).all()
+      q(`SELECT sku,payment FROM premium_order WHERE uid=? AND network=? AND sku IN (${aircraftPlaceholders}) AND payment IS NOT NULL AND granted IS NULL AND closed=0`,uid,net,...aircraftList).all()
     ]);
     const owned=[defaultAircraft,...receipts.results.map(row=>row.sku)];
     return {network:net,enabled:guardianSales,owned,selected:activeAircraft(look?.sku,owned),
