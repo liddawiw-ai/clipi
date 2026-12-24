@@ -713,6 +713,26 @@ export async function checkButtonSelection(browser){
     assert.equal(sent[1].text,'Still works after cancelling');
     assert.equal(sent[1].photo,undefined);
     console.log('PASS room native single-file selection, late import, remove/reselect, actual photo send and cancel/text send');
+    const stickerPicker=page.getByTestId('chat-sticker-picker');
+    await stickerPicker.tap();
+    await page.getByRole('button',{name:'😂',exact:true}).tap();
+    assert.equal(await input.inputValue(),'😂');
+    await input.fill('');
+    await stickerPicker.tap();
+    await page.getByRole('tab',{name:'Stickers',exact:true}).tap();
+    const stickerButton=page.locator('[data-testid^="sticker-"]').first();
+    const stickerId=(await stickerButton.getAttribute('data-testid')).slice(8);
+    await stickerButton.tap();
+    const stickerDraft=page.getByRole('button',{name:'Remove sticker',exact:true});
+    await stickerDraft.waitFor();
+    await page.getByRole('button',{name:'Send comment',exact:true}).tap();
+    await stickerDraft.waitFor({state:'detached'});
+    assert.equal(sent.length,3);
+    assert.equal(sent[2].text,'');
+    assert.equal(sent[2].stickerId,stickerId);
+    assert.equal(sent[2].photo,undefined);
+    console.log('PASS real Pi room emoji selection and sticker preview/send after photo and text sends');
+
     // Pinned message has a separate action to preserve native selection.
     await page.getByRole('button',{name:'More',exact:true}).click();
     await page.getByRole('button',{name:'Copy message',exact:true}).waitFor();

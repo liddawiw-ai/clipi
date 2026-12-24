@@ -40,7 +40,7 @@ const server=createServer((req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const browser=await chromium.launch({headless:true,...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{channel:'chrome'})});
 try{
-  await checkFirstFeed(browser,{touchSwipe:true});
+  await checkFirstFeed(browser,{touchSwipe:true,reactions:true});
   await checkProfilePlayback(browser, 'http://127.0.0.1:'+server.address().port);
   for(const locale of ['ar','en'])for(const role of ['host','admin','user']){
     const page=await browser.newPage({viewport:{width:390,height:844}});
