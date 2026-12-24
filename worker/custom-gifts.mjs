@@ -6,7 +6,6 @@ import {appOwnerSql,isAppOwner} from './app-owners.mjs';
 import {readBoundedBytes,RequestBodyTooLarge} from './http-safety.mjs';
 import {wealthGateId,wealthGateVersion,wealthGateVersionedPath,wealthGateAssetPath,isOriginalWealthGate} from '../wealth-gate-media.mjs';
 import {faresId,faresVersion,faresVersionedPath,faresAssetPath,isOriginalFares} from '../fares-media.mjs';
-import {astronautId,astronautName,astronautAlphaPath,astronautMattePath,isOriginalAstronaut} from '../astronaut-media.mjs';
 import {serveEntranceFilm} from './entrance-film.mjs';
 
 export const customGiftSchema=`CREATE TABLE IF NOT EXISTS custom_gift(
@@ -73,8 +72,7 @@ export function customGiftTile({id,key,name,category,price,mime,path='/custom-gi
     {path:video||image,mime:video?'video/mp4':'image/png',audio,size,seconds,nameAr:name,nameEn}];
   if(id===wealthGateId&&mime==='video/mp4')path=wealthGateVersionedPath;
   if(id===faresId&&mime==='video/mp4')path=faresVersionedPath;
-  const astro=id===astronautId&&name===astronautName&&mime==='video/mp4';
-  return [id===dreamShipGift.id?'🚢':'🎁',name,price,id,category,null,mime.startsWith('image/')?path:null,{path,mime,...(astro?{alphaPath:astronautAlphaPath,mattePath:astronautMattePath}:{})}];
+  return [id===dreamShipGift.id?'🚢':'🎁',name,price,id,category,null,mime.startsWith('image/')?path:null,{path,mime}];
 }
 
 export async function customGiftCatalog(q,mobile){
@@ -185,16 +183,3 @@ export async function serveCustomGift(q,media,request,id,json,assets){
   return new Response(original.body,{status:original.status,headers});
 }
 
-
-// Do not serve an old matte over a later owner upload. Native original media
-// remains the authoritative source on every platform and on derivative failure.
-export async function serveAstronautDerivative(q,assets,request,json){
-  const path=new URL(request.url).pathname;
-  if(!assets||![astronautAlphaPath,astronautMattePath].includes(path))return json({error:'الملف غير متاح'},404);
-  const row=await q('SELECT * FROM custom_gift WHERE id=?',astronautId).first();
-  if(!isOriginalAstronaut(row))return json({error:'الملف غير متاح'},404);
-  const response=await assets.fetch(request);
-  if(![200,206,304,416].includes(response.status))return json({error:'الملف غير متاح'},404);
-  const headers=new Headers(response.headers);headers.set('Cache-Control','no-cache');
-  return new Response(response.body,{status:response.status,headers});
-}

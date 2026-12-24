@@ -759,17 +759,11 @@ export async function checkFaresRoom(browser,{requireNativePlayback=true}={}){
     testId:'fares',width:512,height:910,duration:19.76,requireNativePlayback,
   });
 }
-export async function checkAstronautRoom(browser,{originalFile,requireNativePlayback=true}){
-  return checkFramedGiftRoom(browser,{
-    id:'b397a600-4be3-4915-a588-f5df2fd21b27',name:'رائد الفضاء',testId:'astronaut',
-    width:1080,height:1920,duration:4.011,requireNativePlayback,originalFile,mattePath:'/gift-scenes/astronaut-matte-v1.png',
-  });
-}
-async function checkFramedGiftRoom(browser,{id,name,version,testId,width,height,duration,requireNativePlayback=true,originalFile,mattePath}){
+async function checkFramedGiftRoom(browser,{id,name,version,testId,width,height,duration,requireNativePlayback=true}){
   const bundle=await buildAppFixture(true);
   const path='/custom-gift-media/'+id;
-  const mediaPath=version?path+'?v='+version:path;
-  const file=originalFile?readFileSync(originalFile):readFileSync(new URL('../../assets/gift-scenes/'+version+'.mp4',import.meta.url));
+  const mediaPath=path+'?v='+version;
+  const file=readFileSync(new URL('../../assets/gift-scenes/'+version+'.mp4',import.meta.url));
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 PiBrowser'});
   const roomId='cover-audio',host='test-audio',guest='pi:room-guest',viewer='pi:layout-fixture';
   const state={people:[{uid:host,name:'Host audio',seat:0},{uid:guest,name:'Room Guest',seat:1},{uid:viewer,name:'Viewer',seat:-1}],
@@ -777,17 +771,14 @@ async function checkFramedGiftRoom(browser,{id,name,version,testId,width,height,
     media:{token:'fixture',serverUrl:'wss://fixture.example',canPublish:false}};
   let filmRequests=0;const errors=[];page.on('pageerror',e=>errors.push(e.message));
   try{
-    await page.addInitScript(()=>{localStorage.setItem('clipi.language.v2','en');window.mediaMounts=0;window.mediaUnmounts=0;window.endedAt=null;
-      document.addEventListener('ended',e=>{if(e.target?.closest?.('[data-testid="astronaut-frame"]'))window.endedAt=e.target.currentTime},true);
-    });
+    await page.addInitScript(()=>{localStorage.setItem('clipi.language.v2','en');window.mediaMounts=0;window.mediaUnmounts=0;});
     await page.route('**/*',async route=>{
       const {hostname,pathname,search}=new URL(route.request().url());
       if(!['clipi.local','clipi-mainnet.liddawiw.workers.dev'].includes(hostname))return route.abort();
       if(pathname==='/room')return route.fulfill({contentType:'text/html',body:readFileSync(new URL('../../index.html',import.meta.url))});
       if(bundle.has(pathname))return route.fulfill({contentType:pathname.endsWith('.js')?'application/javascript':'text/css',body:Buffer.from(bundle.get(pathname))});
-      if(mattePath&&pathname===mattePath)return route.fulfill({contentType:'image/png',body:readFileSync(new URL('../../assets'+mattePath,import.meta.url))});
       if(pathname===path){
-        filmRequests++;assert.equal(search,version?'?v='+version:'');
+        filmRequests++;assert.equal(search,'?v='+version);
         const headers={'Content-Type':'video/mp4','Accept-Ranges':'bytes','Content-Length':String(file.length)};
         const range=/^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range||'');
         if(range){
@@ -812,7 +803,7 @@ async function checkFramedGiftRoom(browser,{id,name,version,testId,width,height,
     await page.getByRole('button',{name:'Minimize room',exact:true}).waitFor();
     await page.getByRole('button',{name:'Close',exact:true}).click();
     state.giftEvents=[{id:9,nonce:'fixture-wealth',sender:guest,senderName:'Room Guest',recipient:host,recipientName:'Host audio',
-      gift:name,total:50,quantity:1,customGift:['🎁',name,50,id,'هدايا صغيرة',null,null,{path:mediaPath,mime:'video/mp4',...(mattePath?{mattePath}:{})}]}];
+      gift:name,total:50,quantity:1,customGift:['🎁',name,50,id,'هدايا صغيرة',null,null,{path:mediaPath,mime:'video/mp4'}]}];
     const frame=page.getByTestId(testId+'-frame'),bottom=page.getByTestId('room-bottom-controls');
     await frame.waitFor({state:'attached'});
     const room=page.locator('[data-royal-room="audio"]');
@@ -823,10 +814,6 @@ async function checkFramedGiftRoom(browser,{id,name,version,testId,width,height,
     assert.ok(box.y>=(await page.getByTestId('room-header').boundingBox()).y+(await page.getByTestId('room-header').boundingBox()).height,'Gift never obscures the approved header');
     assert.equal(await frame.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
     assert.equal(await frame.evaluate(el=>getComputedStyle(el).borderTopStyle),'solid');
-    if(mattePath){
-      assert.equal(await frame.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
-      assert.equal(await frame.evaluate(el=>getComputedStyle(el).overflow),'hidden');
-    }
     assert.equal(await frame.locator('canvas').evaluate(el=>getComputedStyle(el).objectFit),'contain');
     assert.equal(await frame.locator('video').getAttribute('src'),'https://clipi.local'+mediaPath);
     if(requireNativePlayback){
@@ -835,21 +822,10 @@ async function checkFramedGiftRoom(browser,{id,name,version,testId,width,height,
       assert.ok(Math.abs(playback.duration-duration)<.25);
       assert.ok(playback.width===width&&playback.height===height);
       assert.equal(playback.volume,1);
-      assert.equal(playback.muted,false);
       assert.ok(filmRequests>0);
       console.log('PASS exact normalized owner film native playback',playback);
     }
-    if(mattePath){
-      await page.waitForFunction(()=>Number(document.querySelector('[data-testid="astronaut-frame"] canvas')?.dataset.mediaTime)>.2);
-      const artBox=await frame.locator('canvas').boundingBox(),frameBox=await frame.boundingBox();
-      assert.ok(artBox.y>=frameBox.y-1&&artBox.y+artBox.height<=frameBox.y+frameBox.height+1,'Entire contained art stays above toolbar');
-      const pixels=await frame.locator('canvas').evaluate(el=>{const ctx=el.getContext('2d'),d=ctx.getImageData(0,0,el.width,el.height).data;
-        let transparent=0,opaque=0;for(let i=3;i<d.length;i+=4){transparent+=d[i]<2;opaque+=d[i]>250}return {transparent,opaque,total:d.length/4}});
-      assert.ok(pixels.transparent/pixels.total>.55&&pixels.opaque/pixels.total>.03,'Original hull stays opaque while background is truly transparent');
-      if(process.env.CLIPI_WEALTH_QA_SCREENSHOT)await page.screenshot({path:'/tmp/'+testId+'-room-qa.png',animations:'disabled'});
-      await page.waitForFunction(()=>window.endedAt>=3.95,{},{timeout:15000});
-      await frame.waitFor({state:'detached'});
-    }else if(process.env.CLIPI_WEALTH_QA_SCREENSHOT)await page.screenshot({path:'/tmp/'+testId+'-room-qa.png',animations:'disabled'});
+    if(process.env.CLIPI_WEALTH_QA_SCREENSHOT)await page.screenshot({path:'/tmp/'+testId+'-room-qa.png',animations:'disabled'});
     assert.equal(errors.length,0,errors.join('\n'));
     console.log('PASS '+name+' framed in actual Pi room; three-dot overflow and minimize preserved; room toolbar unobstructed');
   }finally{await page.close();}

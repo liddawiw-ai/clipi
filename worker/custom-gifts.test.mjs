@@ -3,12 +3,10 @@ import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import worker from './worker.mjs';
 import {roomStore,roomControls} from './room-controls.mjs';
-import {customGiftTile,serveCustomGift,serveAstronautDerivative} from './custom-gifts.mjs';
+import {customGiftTile,serveCustomGift} from './custom-gifts.mjs';
 import {wealthGateId,wealthGateOriginalPath,wealthGateVersionedPath,wealthGateAssetPath,isOriginalWealthGate} from '../wealth-gate-media.mjs';
 import {isWealthGateGift,wealthGateFrame,framedGiftId} from '../pi-web/wealth-gate-presentation.mjs';
 import {faresId,faresOriginalPath,faresVersionedPath,faresAssetPath,isOriginalFares} from '../fares-media.mjs';
-import {astronautId,astronautName,astronautOriginalPath,astronautAlphaPath,astronautMattePath,isOriginalAstronaut} from '../astronaut-media.mjs';
-import {astronautMatteFrame,astronautFrameRect} from '../pi-web/astronaut-room-matte.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
@@ -172,41 +170,11 @@ test('Fares receives only its verified current revision 1 normalized native movi
   assert.equal(assetHits,3);assert.equal(originalHits,6);
 });
 
-test('astronaut uses only original revision and exact existing four-second alpha animation/matte',async()=>{
-  const row={id:astronautId,name:astronautName,mime:'video/mp4',revision:0,media_id:null,price:90,category:'فاخر'};
-  const tile=customGiftTile(row);
-  assert.equal(tile[2],90);assert.equal(tile[3],astronautId);assert.equal(tile[7].path,astronautOriginalPath);
-  assert.equal(tile[7].alphaPath,astronautAlphaPath);assert.equal(tile[7].mattePath,astronautMattePath);
-  assert.equal(framedGiftId(tile,true),'astronaut');assert.equal(framedGiftId(tile,false),null);
-  assert.equal(customGiftTile({...row,id:'different-id'})[7].alphaPath,undefined);
-  assert.equal(framedGiftId(customGiftTile({...row,id:'different-id'}),true),null);
-  assert.ok(isOriginalAstronaut(row));assert.equal(isOriginalAstronaut({...row,revision:1}),false);
-  assert.equal(astronautMatteFrame(0),0);assert.equal(astronautMatteFrame(2.5),60);
-  assert.equal(astronautMatteFrame(4.011),95);
-  assert.deepEqual(astronautFrameRect(2.5),{x:0,y:1600,width:180,height:320});
-  const file=readFileSync(new URL('../pi-web/assets'+astronautAlphaPath,import.meta.url));
-  const matte=readFileSync(new URL('../pi-web/assets'+astronautMattePath,import.meta.url));
-  assert.equal(matte.readUInt32BE(16),2160);assert.equal(matte.readUInt32BE(20),2560);
-  assert.equal(file.toString('ascii',0,4),'RIFF');assert.equal(file.toString('ascii',8,12),'WEBP');
-  let frames=0,duration=0,loops=-1;
-  for(let i=12;i+8<=file.length;){
-    const type=file.toString('ascii',i,i+4),size=file.readUInt32LE(i+4),data=i+8;
-    if(type==='ANIM')loops=file.readUInt16LE(data+4);
-    if(type==='ANMF'){frames++;duration+=file.readUIntLE(data+12,3);}
-    i=data+size+(size%2);
-  }
-  assert.equal(frames,96);assert.equal(duration,4000);assert.equal(loops,1);
-  let current=row,hits=0;
-  const q=(sql,id)=>({first:async()=>id===astronautId?current:null});
-  const assets={fetch:async request=>{hits++;const path=new URL(request.url).pathname;
-    return new Response(path===astronautAlphaPath?file:matte,{headers:{'Content-Type':path===astronautAlphaPath?'image/webp':'image/png'}})}};
-  const json=(body,status)=>Response.json(body,{status});
-  const serve=path=>serveAstronautDerivative(q,assets,new Request('https://clipi.test'+path),json);
-  const actual=await serve(astronautAlphaPath);assert.equal(actual.status,200);assert.equal(actual.headers.get('Cache-Control'),'no-cache');
-  assert.deepEqual(Buffer.from(await actual.arrayBuffer()),file);
-  assert.equal((await serve(astronautMattePath)).status,200);
-  current={...row,revision:1};assert.equal((await serve(astronautMattePath)).status,404);
-  current={...row,media_id:'new-media'};assert.equal((await serve(astronautAlphaPath)).status,404);
-  current=null;assert.equal((await serve(astronautAlphaPath)).status,404);
-  assert.equal(hits,2);
+test('deferred astronaut keeps the existing original media and standard presentation',()=>{
+  const id='b397a600-4be3-4915-a588-f5df2fd21b27';
+  const gift=customGiftTile({id,name:'رائد الفضاء',mime:'video/mp4',revision:0,media_id:null,price:90,category:'فاخر'});
+  assert.equal(gift[7].path,'/custom-gift-media/'+id);
+  assert.equal(gift[7].alphaPath,undefined);
+  assert.equal(gift[7].mattePath,undefined);
+  assert.equal(framedGiftId(gift,true),null);
 });

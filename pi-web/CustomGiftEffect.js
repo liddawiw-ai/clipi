@@ -2,24 +2,23 @@ import React,{useEffect,useRef,useState} from 'react';
 import {createLuminanceKeyRenderer,videoSafetyTimeoutMs} from './chroma-key-video.mjs';
 import GiftAudio from './GiftAudio';
 import {framedGiftId,wealthGateFrame} from './wealth-gate-presentation.mjs';
-import {createAstronautRoomMatteRenderer} from './astronaut-room-matte.mjs';
 import './wealth-gate.css';
 
 export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=false}){
-  const {path,mime,audio,size,seconds,mattePath}=gift[7];
-  const movie=mime==='video/mp4',framedGift=framedGiftId(gift,inRoomGift),astro=framedGift==='astronaut';
+  const {path,mime,audio,size,seconds}=gift[7];
+  const movie=mime==='video/mp4',framedGift=framedGiftId(gift,inRoomGift);
   const done=useRef(onDone),ended=useRef(false),videoRef=useRef(null),canvasRef=useRef(null),rendererRef=useRef(null);
   const [startedAt,setStartedAt]=useState(()=>movie?null:performance.now());
   const [embeddedFallback,setEmbeddedFallback]=useState(false);
   const [separateFallback,setSeparateFallback]=useState(false);
-  const frameRef=useRef(null),matteReady=useRef(!astro),playPending=useRef(false),progressTimer=useRef(null);
+  const frameRef=useRef(null);
   const [showNativePicture,setShowNativePicture]=useState(false);
   done.current=onDone;
   const source=endpoint+path;
   function finish(){
     if(ended.current)return;
     ended.current=true;
-    clearTimeout(safety.current);clearInterval(progressTimer.current);
+    clearTimeout(safety.current);
     rendererRef.current?.stop();
     videoRef.current?.pause();
     done.current();
@@ -32,14 +31,7 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
     }
     const video=videoRef.current,canvas=canvasRef.current;
     // A drawing failure must never stop the media element or its audio.
-    matteReady.current=!astro;
-    const releaseVideo=()=>{matteReady.current=true;if(video.readyState>=2)void playVideoElement(video)};
-    const matteError=()=>{setShowNativePicture(true);releaseVideo()};
-    // The original astronaut film has a space/Earth background, so a
-    // global black-key cannot isolate it. Use exact tracked alpha per frame.
-    const renderer=astro?(mattePath?createAstronautRoomMatteRenderer(canvas,endpoint+mattePath,{onReady:releaseVideo,onError:matteError}):(queueMicrotask(matteError),null)):
-      createLuminanceKeyRenderer(canvas,{onError:()=>{if(framedGift)setShowNativePicture(true)}});
-
+    const renderer=createLuminanceKeyRenderer(canvas,{onError:()=>{if(framedGift)setShowNativePicture(true)}});
     rendererRef.current=renderer;
     const fallbackDuration=seconds?seconds*1000:25000;
     safety.current=setTimeout(finish,videoSafetyTimeoutMs(fallbackDuration));
@@ -47,18 +39,7 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
       setStartedAt(performance.now()-video.currentTime*1000);
       const duration=Number.isFinite(video.duration)&&video.duration>0?video.duration*1000:undefined;
       clearTimeout(safety.current);
-      if(!astro)safety.current=setTimeout(finish,videoSafetyTimeoutMs(duration,fallbackDuration));
-      else {
-        // Full existing film follows native ended or actual media progress.
-        // A buffering/suspended WebView must not cut off a playing ending.
-        clearInterval(progressTimer.current);
-        let lastTime=video.currentTime,lastProgress=performance.now();
-        progressTimer.current=setInterval(()=>{
-          if(document.hidden||video.paused){lastProgress=performance.now();return;}
-          if(video.currentTime>lastTime+.02){lastTime=video.currentTime;lastProgress=performance.now();}
-          else if(performance.now()-lastProgress>12000)finish();
-        },500);
-      }
+      safety.current=setTimeout(finish,videoSafetyTimeoutMs(duration,fallbackDuration));
     };
     const ended=()=>finish();
     video.loop=false;
@@ -66,18 +47,15 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
     video.addEventListener('ended',ended);
     video.addEventListener('error',finish);
     renderer?.animate(video);
-    const resume=()=>{if(astro&&!document.hidden&&!ended.current&&video.paused)void playVideoElement(video)};
-    if(astro){document.addEventListener('visibilitychange',resume);window.addEventListener('pageshow',resume)}
     return ()=>{
-      clearTimeout(safety.current);clearInterval(progressTimer.current);
-      if(astro){document.removeEventListener('visibilitychange',resume);window.removeEventListener('pageshow',resume)}
+      clearTimeout(safety.current);
       video.removeEventListener('playing',started);
       video.removeEventListener('ended',ended);
       video.removeEventListener('error',finish);
       renderer?.stop();
       if(rendererRef.current===renderer)rendererRef.current=null;
     };
-  },[movie,seconds,source,framedGift,mattePath,endpoint]);
+  },[movie,seconds,source,framedGift]);
   useEffect(()=>{
     const frame=frameRef.current,overlay=frame?.parentElement,room=overlay?.parentElement;
     if(!framedGift||!room||!frame)return;
@@ -91,10 +69,9 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
     observer?.observe(room);if(footer)observer?.observe(footer);if(header)observer?.observe(header);position();
     return ()=>observer?.disconnect();
   },[framedGift]);
-  function playVideo(event){void playVideoElement(event.currentTarget)}
-  async function playVideoElement(video){
-    if(ended.current||!video.paused||playPending.current||!matteReady.current)return;
-    playPending.current=true;
+  async function playVideo(event){
+    const video=event.currentTarget;
+    if(ended.current||!video.paused)return;
     try{await video.play();}
     catch(error){
       if(ended.current||videoRef.current!==video||error.name==='AbortError')return;
@@ -102,7 +79,7 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
       video.muted=true;
       setEmbeddedFallback(true);
       try{await video.play();}catch{finish();}
-    }finally{playPending.current=false;}
+    }
   }
   function playSeparateAudio(event){
     const player=event.currentTarget;
@@ -120,7 +97,7 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
     {!muted&&startedAt!==null&&(sound?<GiftAudio source={sound} startedAt={startedAt} volume={1}/>:
       audio&&<audio src={endpoint+audio} onCanPlay={playSeparateAudio}/>)}
   </>;
-  if(framedGift)return <div aria-hidden="true" className="wealth-gate-effect" data-testid={framedGift+'-effect'}><div ref={frameRef} className={'wealth-gate-frame'+(astro?' astronaut-room-frame':'')} data-testid={framedGift+'-frame'}>{content}</div></div>;
+  if(framedGift)return <div aria-hidden="true" className="wealth-gate-effect" data-testid={framedGift+'-effect'}><div ref={frameRef} className="wealth-gate-frame" data-testid={framedGift+'-frame'}>{content}</div></div>;
   return <div aria-hidden="true" style={{position:'absolute',inset:size==='mic'?'28% 38% 50%':size==='medium'?'24% 18%':size==='large'?'10% 8%':size==='full'||gift[4]==='فاخر'?0:'29% 19%',zIndex:95,pointerEvents:'none',
     display:'grid',placeItems:'center'}}>
     {content}
