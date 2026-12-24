@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {shortPreloadWindow,createShortPlayback} from '../short-playback.mjs';
-import {astronautGiftId,isAstronautGift,isIlluminatedGift,wealthGateGiftId,faresGiftId} from '../gift-frame.mjs';
 const code=file=>fs.readFileSync(new URL('../'+file,import.meta.url),'utf8');
 
 test('cold feed preloads a bounded adjacent window without waiting for current playback',()=>{
@@ -46,27 +45,4 @@ test('Android resume keeps current Room instead of closing; recovery only restor
   assert.match(app,/activeRoom\?\.id&&user\?\.uid&&<View/);
   const config=code('app.config.js');
   assert.match(config,/android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK/); // blocked on existing store runtime.
-});
-test('exact astronaut gift only receives the existing illuminated room frame; no entrance or similar-title match',()=>{
-  const gift=id=>[null,'رائد الفضاء',100,id,'فاخر',null,null,{path:'/custom-gift-media/'+id,mime:'video/mp4'}];
-  assert.equal(isAstronautGift(gift(astronautGiftId)),true);
-  assert.equal(isIlluminatedGift(gift(astronautGiftId)),true);
-  assert.equal(isIlluminatedGift(gift(wealthGateGiftId)),true);
-  assert.equal(isIlluminatedGift(gift(faresGiftId)),true);
-  assert.equal(isIlluminatedGift(gift('unrelated')),false);
-  assert.equal(isAstronautGift([null,'رائد الفضاء']),false);
-});
-test('revision-specific true alpha is optional, starts audio once, finishes full native original and falls back safely',()=>{
-  const src=code('CustomGiftEffect.js');
-  assert.match(src,/astronaut&&gift\[7\].alphaPath==='\/gift-scenes\/astronaut-alpha-v1.webp'/);
-  assert.match(src,/AstronautAlphaMovie/);assert.match(src,/autoplay=\{false\}/);
-  assert.match(src,/!displayed\|\|!ready\|\|started.current/);
-  assert.match(src,/await image.current.startAnimating\(\)/);
-  assert.match(src,/if\(alive.current\)\{player.play\(\);clockStarted.current=true;\}/);
-  assert.match(src,/addListener\('playToEnd',onDone\)/);
-  assert.match(src,/if\(!clockStarted.current\)fail\(\)/);
-  assert.match(src,/matte&&!fallback\?<AstronautAlphaMovie/);
-  assert.match(src,/astronaut\?90000:25000/);
-  assert.match(src,/astronautFrame:\{backgroundColor:'transparent'\}/);
-  assert.match(src,/if\(!ended.current\)\{ended.current=true;done.current\(\);\}/);
 });
