@@ -1,7 +1,7 @@
 import React,{useEffect,useRef} from 'react';
 import {Image,StyleSheet,View} from 'react-native';
 import {useVideoPlayer,VideoView} from 'expo-video';
-import {isWealthGateGift,wealthGateFrameInset} from './gift-frame.mjs';
+import {isIlluminatedGift,wealthGateFrameInset} from './gift-frame.mjs';
 
 function GiftMovie({source,muted,onDone}){
   const player=useVideoPlayer(source,p=>{p.audioMixingMode='mixWithOthers';p.volume=1;p.muted=muted;p.play();});
@@ -15,8 +15,8 @@ function GiftMovie({source,muted,onDone}){
   return <VideoView player={player} nativeControls={false} contentFit="contain" surfaceType="textureView" style={s.art}/>;
 }
 
-function WealthFrameLights(){
-  return <View pointerEvents="none" accessible={false} style={s.lights} testID="wealth-gate-frame-lights">
+function IlluminatedGiftFrameLights(){
+  return <View pointerEvents="none" accessible={false} style={s.lights} testID="illuminated-gift-frame-lights">
     {['top','bottom'].map(edge=><View key={edge} style={[s.lightRail,{[edge]:0}]}>
       {Array.from({length:9},(_,i)=><View key={i} style={[s.light,i%2===0&&s.lightBright]}/>)}
     </View>)}
@@ -38,11 +38,11 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone}){
     return ()=>clearTimeout(timer);
   },[movie]);
   const source=endpoint+path;
-  const wealth=isWealthGateGift(gift);
-  return <View accessible={false} pointerEvents="none" testID="custom-gift-overlay" style={[s.overlay,wealth?s.wealthFrame:gift[4]!=='فاخر'&&s.compact]}>
+  const illuminated=isIlluminatedGift(gift);
+  return <View accessible={false} pointerEvents="none" testID="custom-gift-overlay" style={[s.overlay,illuminated?s.wealthFrame:gift[4]!=='فاخر'&&s.compact]}>
     {movie?<GiftMovie source={source} muted={muted} onDone={finish}/>:
       <Image accessible={false} source={{uri:source}} resizeMode="contain" style={s.art} onError={finish}/>}
-    {wealth&&<WealthFrameLights/>}
+    {illuminated&&<IlluminatedGiftFrameLights/>}
   </View>;
 }
 
