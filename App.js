@@ -1,3 +1,4 @@
+import {retryOpening,createReservedRoom,transientOpeningError} from './android-room-opening.mjs';
 import {canRetryAdmission,definitivelyInvalidAccount,observePlayAuthSession,recoverableAdmission,verifyWithRecovery} from './android-admission-retry.mjs';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
@@ -761,7 +762,7 @@ function BroadcastPreview({startup}){
   return <VideoView videoTrack={track} style={StyleSheet.absoluteFillObject}/>;
 }
 
-function OpeningRoomStage({room,onBack,error}){
+function OpeningRoomStage({room,onBack,error,onRetry}){
   const audio=room.type==='audio';
     return <View testID="room-opening-stage" style={[S.room,{backgroundColor:royal.canvas}]}>
       <StatusBar barStyle="light-content" translucent={Platform.OS==='android'} backgroundColor="transparent"/>
@@ -774,6 +775,7 @@ function OpeningRoomStage({room,onBack,error}){
       </RoomHeader>
       {audio&&<RoomMicrophones room={room}/>}
       {(error||!audio)&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{error||appText('جارٍ الاتصال بالبث…')}</Text>}
+      {error&&onRetry&&<Small title={appText('إعادة المحاولة')} onPress={onRetry}/>}
     </View>;
 }
 
@@ -3076,12 +3078,12 @@ export default function App(){
     return {owner:old.owner-next.owner,welcome:old.welcome-next.welcome,purchased:old.purchased-next.purchased};
   }
 
-  async function createRoom(kind,title,previous=null,event=null){
+  async function createRoom(kind,title,previous=null,event=null,reservation=null){
     if(creatingRoom.current)return;
     if(!user?.uid)return Alert.alert(appText('الحساب'),appText('سجّل الدخول أولًا'));
     const host=(broadcastName.trim()||name?.trim()||user.displayName?.trim()||'Clipi').slice(0,35);
     const label=(title.trim()||host).slice(0,55);
-    const opening={name:label,type:kind,cancelled:false};
+    const opening={name:label,type:kind,cancelled:false,reservation};
     if(Platform.OS==='android'&&kind==='video'&&!activeRoom&&MEDIA_CONFIGURED){
       opening.startup=startVideoPreview(androidVideoPermissions,
         ()=>loadRoomMediaRuntime().createLocalVideoTrack({facingMode:'user'}),
@@ -3090,15 +3092,17 @@ export default function App(){
     let entered=false;
     creatingRoom.current=opening;setOpeningRoom(opening);setBusy(true);
     try{
-      await supportRequest('supervisorStart');
+      const isCurrent=()=>!opening.cancelled&&auth().currentUser?.uid===user.uid;
+      await retryOpening(()=>supportRequest('supervisorStart'),isCurrent);
       if(opening.cancelled||auth().currentUser?.uid!==user.uid)return;
       let room;
       if(previous){
         room=await openPreviousBroadcast(firestore(),mediaRequest,previous,user.uid,host,firestore.FieldValue.serverTimestamp());
       }else{
         const data={name:label,type:kind,ownerUid:user.uid,ownerName:host,createdAt:firestore.FieldValue.serverTimestamp(),status:'open'};
-        const doc=await firestore().collection('rooms').add(data);
-        room={id:doc.id,...data};
+        const ref=opening.reservation??firestore().collection('rooms').doc();
+        opening.reservation=ref;
+        room=await retryOpening(()=>createReservedRoom(firestore(),ref,data),isCurrent);
       }
       if(opening.cancelled||auth().currentUser?.uid!==user.uid){
         if(!previous&&auth().currentUser?.uid===user.uid)await firestore().collection('rooms').doc(room.id).update({status:'closed'});
@@ -3115,7 +3119,7 @@ export default function App(){
           .then(()=>setEventRevision(v=>v+1)).catch(()=>notice(appText('تعذّر حفظ إعدادات البث')));
       }
     }catch(e){
-      if(!opening.cancelled&&auth().currentUser?.uid===user.uid)setOpeningRoom({...opening,error:uiError(e)});
+      if(!opening.cancelled&&auth().currentUser?.uid===user.uid)setOpeningRoom({...opening,startup:null,error:uiError(e),retry:transientOpeningError(e)?()=>createRoom(kind,title,previous,event,opening.reservation):null});
     }finally{
       if(!entered)opening.startup?.close();
       creatingRoom.current=null;setBusy(false);
@@ -3279,7 +3283,7 @@ export default function App(){
 
   const languageButton=<LanguageDropdown locale={locale} label={menu.changeLanguage} onSelect={selectLanguage}/>;
   function renderPage(){
-    if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error}/>;
+    if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error} onRetry={openingRoom.retry}/>;
   if(registrationAge.form)return registrationAge.form;
   if(admissionRecovery&&!user)return <View testID="account-session-recovery" style={[S.page,{padding:24,justifyContent:'center'}]}>
     <Text accessibilityRole="header" style={S.title}>{appText('استعادة جلسة الدخول')}</Text>
