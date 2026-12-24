@@ -41,7 +41,7 @@ export async function checkFirstFeed(browser,{touchSwipe=false,reactions=false}=
       if(input?.op==='shortList'){markCatalogStarted();await catalog;return route.fulfill({json:{clips}});}
       if(reactions&&input?.op==='shortReactions'){assert.equal(input.clip,'feed-0');identityReads++;return route.fulfill({json:{items:[{uid:'phone-person',name:'Phone friend',reaction:'love',number:'7654321'}],nextCursor:null}});}
       if(reactions&&input?.op==='shortReaction'){ownReaction=input.reaction;return route.fulfill({json:{reaction:ownReaction,liked:ownReaction!==null,reactions:Number(ownReaction!==null)+1,likes:Number(ownReaction!==null)+1,reactionCounts:{love:1+Number(ownReaction==='love'),wow:Number(ownReaction==='wow')}}});}
-      const fixtures={shortState:{social:true,likes:0,commentCount:0},shortProfileList:{clips:[],nextCursor:null},roomInviteInbox:{invites:[]},read:{number:'1234567'},wallet:{diamonds:0,history:[]},profilePhotoRead:{avatar:null},dmInbox:{threads:[],next:null}};
+      const fixtures={shortState:{social:true,likes:reactions?1:0,commentCount:0,...(reactions?{reaction:null,reactions:1,reactionCounts:{love:1}}:{})},shortProfileList:{clips:[],nextCursor:null},roomInviteInbox:{invites:[]},read:{number:'1234567'},wallet:{diamonds:0,history:[]},profilePhotoRead:{avatar:null},dmInbox:{threads:[],next:null}};
       return route.fulfill({json:path==='/active-rooms'?{rooms:[]}:fixtures[input?.op]??{}});
     });
     await page.goto('https://clipi.local/room');
@@ -66,7 +66,7 @@ export async function checkFirstFeed(browser,{touchSwipe=false,reactions=false}=
       await page.getByRole('button',{name:'Reactions',exact:true}).click();
       const sheet=page.getByRole('dialog',{name:'Reactions',exact:true});
       await sheet.getByText('Phone friend',{exact:false}).waitFor();
-      assert.equal(identityReads,1);
+      assert.equal(identityReads,1);if(process.env.CLIPI_REACTION_QA_SCREENSHOT)await page.screenshot({path:'/tmp/clipi-short-reactions-preview.png',animations:'disabled'});
       await sheet.getByRole('button',{name:'Love',exact:true}).click();
       await page.waitForFunction(()=>!document.querySelector('.clipi-reaction-sheet'));
       assert.equal(ownReaction,'love');

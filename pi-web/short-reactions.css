@@ -9,5 +9,5 @@
 .clipi-reaction-person{display:flex;align-items:center;gap:9px;width:100%;border:0;border-bottom:1px solid #ffffff22;background:transparent;color:white;text-align:start;padding:8px 0}
 .clipi-reaction-person span{flex:1;min-width:0;overflow-wrap:anywhere}.clipi-reaction-person small{display:block;color:#a9c8b9;font-size:11px}.clipi-reaction-person b{font-size:21px}
 .clipi-video-settings .clipi-reaction-sheet{background:#142c26;color:#fff;border-color:#476b62;max-height:min(75dvh,560px)}
-.clipi-reaction-sheet header button{color:inherit}
+.clipi-video-settings .clipi-reaction-sheet header button{color:#fff;background:#315c4e;border-radius:12px;font-size:21px;min-width:36px;min-height:36px}
 .clipi-reaction-people>button:not(.clipi-reaction-person){background:#315c4e;color:white;border:1px solid #729786;border-radius:9px;padding:7px 12px}
