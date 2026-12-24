@@ -446,6 +446,25 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
         (SELECT COALESCE(SUM(cost),0) FROM room_level_gifts WHERE recipient=?) AS received,
         (SELECT COALESCE(SUM(cost),0) FROM room_level_gifts WHERE sender=?) AS sent`,ownerUid,ownerUid).first()};
     }
+    // Count successful immutable receipt debits for this broadcast, not the
+    // continuing room's historical score or anybody's wallet balance.
+    if(input.sessionTotal===true){
+      const extra=mobile
+        ? 'SELECT cost FROM phone_trial_gift WHERE room=?'
+        : 'SELECT -delta AS cost FROM moral_support_activity WHERE room=? AND delta<0';
+      const row=await q(`SELECT COALESCE(SUM(cost),0) AS total FROM (
+        SELECT g.cost FROM paid_room_gift g WHERE g.room=? AND g.host<>'' AND (${giftWalletScope})=?
+        UNION ALL ${extra}
+        UNION ALL SELECT d.cost FROM diamond_gift d WHERE d.room=? AND
+          (d.sender GLOB 'pi:*')=? AND NOT EXISTS
+          (SELECT 1 FROM paid_room_gift p WHERE p.sender=d.sender AND p.nonce=d.nonce)
+        UNION ALL SELECT s.cost FROM support_gift s WHERE s.room=? AND
+          (s.sender GLOB 'pi:*')=? AND NOT EXISTS
+          (SELECT 1 FROM paid_room_gift p WHERE p.sender=s.sender AND p.nonce=s.nonce) AND NOT EXISTS
+          (SELECT 1 FROM diamond_gift d WHERE d.sender=s.sender AND d.nonce=s.nonce)
+      )`,room,walletScope(mobile),room,room,Number(!mobile),room,Number(!mobile)).first();
+      result.sessionTotal=row.total;
+    }
     if(input.supporters===true){
       if(input.after!==undefined&&(typeof input.after!=='string'||input.after.length>128))return json({error:'طلب غير صالح'},400);
       result.supporters=await roomSupporters(q,await rootFor(q,room),input.after);

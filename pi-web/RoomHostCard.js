@@ -64,7 +64,7 @@ export function useRoomHost(act,enabled,lastGiftId){
     async function refresh(){
       try{
         const first=!knownPortrait.current;
-        const data=await request.current('hostCard',{includeAvatar:first,profileName:first,roomTotal:true});
+        const data=await request.current('hostCard',{includeAvatar:first,profileName:first,roomTotal:true,sessionTotal:true});
         if(active){
           if(typeof data.avatar==='string')knownPortrait.current=true;
           setSummary(old=>({...old,...data}));
@@ -114,10 +114,11 @@ function SupporterList({act,lastGiftId,menu,onClose}){
   </Modal>;
 }
 
-export default function RoomHostCard({hostName,portrait,total,locale,act,lastGiftId,onProfile,textStyle}){
+export default function RoomHostCard({hostName,portrait,total,sessionTotal,locale,act,lastGiftId,onProfile,textStyle}){
   const menu=accountLabels[locale]||accountLabels.en;
   const [open,setOpen]=useState(false);
   const count=Number.isSafeInteger(total)?total.toLocaleString(locale):'…';
+  const sessionCount=Number.isSafeInteger(sessionTotal)?sessionTotal.toLocaleString(locale):'…';
   return <View style={s.roomHost}>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={menu.hostCard.title+' · '+(hostName||'')} onPress={onProfile} style={s.hostProfile}>
       <View style={s.portrait}>
@@ -126,17 +127,20 @@ export default function RoomHostCard({hostName,portrait,total,locale,act,lastGif
       </View>
       {!!hostName&&<Text selectable dataSet={{clipiSelectable:'true'}} testID="room-host-name" numberOfLines={1} style={[s.hostName,textStyle]}>{hostName}</Text>}
     </TouchableOpacity>
+    <View testID="room-session-diamonds" accessibilityLabel={appText('الإجمالي')+' · '+sessionCount+' 💎'} style={s.sessionCounter}>
+      <Text style={s.sessionCount}>{appText('الإجمالي')} · 💎 {sessionCount}</Text>
+    </View>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={menu.roomSupporters+' · '+count} onPress={()=>setOpen(true)} style={s.counter}>
-      <Text style={[s.count,textStyle]}>{count} 💎</Text>
+      <Text style={[s.count,textStyle]}>{menu.roomSupporters} ♡</Text>
     </TouchableOpacity>
     {open&&<SupporterList act={act} lastGiftId={lastGiftId} menu={menu} onClose={()=>setOpen(false)}/>}
   </View>;
 }
 
 const s=StyleSheet.create({
-  roomHost:{alignItems:'center',flexShrink:0,maxWidth:'28%'},hostProfile:{alignItems:'center',maxWidth:'100%'},
-  hostName:{fontSize:12,fontWeight:'700',color:theme.ink,backgroundColor:'transparent',textAlign:'center',maxWidth:'100%'},counter:{alignItems:'center',justifyContent:'center',minHeight:24},count:{fontSize:12,fontWeight:'700',color:theme.ink},
-  levels:{marginTop:10,gap:10},portrait:{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:theme.brass,overflow:'hidden'},
+  roomHost:{alignItems:'flex-end',flex:1,minWidth:0,maxWidth:'100%'},hostProfile:{flexDirection:'row-reverse',alignItems:'center',gap:6,maxWidth:'100%'},
+  hostName:{fontSize:13,fontWeight:'800',color:'#f6f4e7',backgroundColor:'transparent',textAlign:'right',flexShrink:1},counter:{alignItems:'center',justifyContent:'center',minHeight:22},count:{fontSize:11,fontWeight:'600',color:'#b8d8cc'},sessionCounter:{borderRadius:12,borderColor:'#947f49',borderWidth:1,paddingHorizontal:8,paddingVertical:3,backgroundColor:'#14352f'},sessionCount:{fontSize:12,color:'#ffe2a1',fontWeight:'800'},
+  levels:{marginTop:10,gap:10},portrait:{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#d9bf77',overflow:'hidden'},
   photo:{height:'100%',width:'100%'},initial:{fontSize:19,fontWeight:'700',color:theme.ink},
   scrim:{flex:1,justifyContent:'center',alignItems:'center',padding:20,backgroundColor:'rgba(12,29,27,0.45)'},
   panel:{width:'100%',maxWidth:430,maxHeight:'85%',padding:20,borderRadius:18,backgroundColor:theme.canvas},

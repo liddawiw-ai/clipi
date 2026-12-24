@@ -713,11 +713,34 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.equal(await reserveBroadcast(q,root,owner),next);
     await act(next,owner,'join');
     assert.equal(await total(next),750);
+    const session=async (room,uid=owner,mobile=false)=>(await call(uid,'hostCard',{sessionTotal:true},'/room-control',room,owner,'audio',{mobile})).sessionTotal;
+    assert.equal(await session(next),0);
+
     assert.equal((await act(next,'bob','join')).status,403);
     assert.equal((await act(next,'bob','join',{pin:'2468',name:'Bob'})).locked,true);
     gift.run('bob','g3',next,owner,'rose',50);
     gift.run('bob','g3',next,owner,'rose',50);
     assert.equal(await total(next),800);
+    // All recipients count, duplicate paid nonces do not, and the live
+    // current-session metric never includes earlier broadcasts or balances.
+    gift.run('alice','session-peer',next,'bob','rose',75);
+    sql.prepare('INSERT INTO moral_support_activity(uid,nonce,room,recipient,gift,delta) VALUES(?,?,?,?,?,?)').run('alice','session-moral',next,'bob','rose',-25);
+    sql.prepare('INSERT INTO moral_support_activity(uid,nonce,delta) VALUES(?,?,?)').run('alice','session-grant',9000);
+    assert.equal(await session(next),150);
+    assert.equal(await session(next,'bob'),150);
+    sql.prepare("INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits,wallet_scope) VALUES(?,?,?,?,?,?,0,'phone')").run('phone','session-phone',next,owner,'rose',90);
+    sql.prepare('INSERT INTO phone_trial_gift(sender,nonce,room,recipient,gift,cost) VALUES(?,?,?,?,?,?)').run('phone','session-trial',next,'bob','rose',30);
+    assert.equal(await session(next),150);
+    assert.equal(await session(next,owner,true),120);
+    sql.prepare('INSERT INTO diamond_gift(sender,nonce,room,recipient,gift,cost) VALUES(?,?,?,?,?,?)').run('pi:legacy','legacy-pi',next,'bob','rose',20);
+    sql.prepare('INSERT INTO support_gift(sender,nonce,room,recipient,cost) VALUES(?,?,?,?,?)').run('pi:legacy','legacy-pi',next,'bob',10);
+    assert.equal(await session(next),170); // Old duplicate receipt counted only once.
+    assert.equal(await session(next,owner,true),120);
+    sql.exec("DELETE FROM diamond_gift WHERE nonce='legacy-pi'; DELETE FROM support_gift WHERE nonce='legacy-pi'");
+
+    // Roll back extra rows before existing historical room assertions.
+    sql.exec("DELETE FROM paid_room_gift WHERE nonce IN ('session-peer','session-phone'); DELETE FROM moral_support_activity WHERE nonce IN ('session-moral','session-grant'); DELETE FROM phone_trial_gift WHERE nonce='session-trial'");
+
     assert.deepEqual((await act(next,owner,'hostCard',{supporters:true})).supporters.people.map(p=>p.name),['Alice','Bob']);
     const third=await reserveBroadcast(q,next,owner);
     await act(third,owner,'join');

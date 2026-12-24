@@ -7,10 +7,10 @@ import {theme} from './ClipiTheme';
 import React, {useEffect, useRef, useState} from 'react';
 import {FlatList, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 
-export function RoomAction({icon, label, active, onPress,children}) {
+export function RoomAction({icon, label, active, onPress,children,gold=false,disabled=false}) {
   return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label}
-    accessibilityState={active==null?undefined:{selected:active}} onPress={onPress}
-    style={[s.action,active&&s.active]}>
+    accessibilityState={{selected:!!active,disabled}} disabled={disabled} onPress={onPress}
+    style={[s.action,active&&s.active,gold&&s.goldAction,disabled&&s.disabled]}>
     {children||<Text style={[s.glyph,active&&s.activeGlyph]}>{icon}</Text>}
   </TouchableOpacity>;
 }
@@ -184,10 +184,11 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
 }
 
 const s=StyleSheet.create({
-  action:{width:40,height:42,borderRadius:13,backgroundColor:'transparent',alignItems:'center',justifyContent:'center'},
-  glyph:{fontSize:19,fontWeight:'800',color:theme.accent,},
-  active:{backgroundColor:'transparent',borderBottomColor:theme.accent},
-  activeGlyph:{color:theme.accent,fontWeight:'800'},
+  action:{width:36,height:38,borderRadius:19,backgroundColor:'rgba(31,65,61,.65)',borderWidth:1,borderColor:'rgba(200,181,125,.36)',alignItems:'center',justifyContent:'center'},
+  goldAction:{backgroundColor:'#dcb66a',borderColor:'#fbe3a1',borderWidth:1},
+  glyph:{fontSize:17,fontWeight:'800',color:'#f7e6b6',},
+  active:{backgroundColor:'#2c6051',borderColor:'#7fe2b5'},
+  activeGlyph:{color:'#c4ffdc',fontWeight:'800'},
   option:{width:'100%',minHeight:44,padding:8,borderRadius:0,backgroundColor:'transparent',justifyContent:"center",borderBottomWidth:1,borderBottomColor:theme.line,alignItems:'stretch',paddingHorizontal:4,paddingVertical:8},
   optionText:{color:theme.ink,fontSize:15,fontWeight:'600',textAlign:'auto'},
   overlay:{flex:1,justifyContent:'flex-end',backgroundColor:theme.scrim},

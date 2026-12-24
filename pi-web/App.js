@@ -182,9 +182,9 @@ function Btn({title,onPress,color=ORANGE,disabled=false}){
     <Text style={[S.white,color===ORANGE&&!disabled&&S.orangeInk]}>{title}</Text>
   </TouchableOpacity>;
 }
-function Small({title,onPress,color=ORANGE,plain=false}){
+function Small({title,onPress,color=ORANGE,plain=false,textStyle}){
   return <TouchableOpacity accessibilityRole="button" onPress={onPress} style={[S.small,S.compact,{backgroundColor:plain?'transparent':color}]}>
-    <Text style={[S.white,color===ORANGE&&S.orangeInk]}>{title}</Text>
+    <Text style={[S.white,color===ORANGE&&S.orangeInk,textStyle]}>{title}</Text>
   </TouchableOpacity>;
 }
 function WindowControl({label,icon,onPress,style}){
@@ -251,7 +251,7 @@ function RoomMicrophones({room,people=[],participants=[],lockedSlots=[],allMicsL
     const main=slot===0;
     const locked=lockedSlots.includes(slot)||allMicsLocked;
     const micName=main?ui('المايك الرئيسي'):ui('المايك');
-    const caption=person?.name||(main?micName:'');
+    const caption=person?.name||(main?micName:locked?ui('مقفل'):'');
     const live=participants.find(p=>p.identity===person?.uid);
     const press=showMenu=>onSeat({slot,person,anchor:seatRefs.current[slot],micName,showMenu,
       toggleMic,micOn});
@@ -259,7 +259,7 @@ function RoomMicrophones({room,people=[],participants=[],lockedSlots=[],allMicsL
       testID={'room-mic-'+slot} accessibilityRole="button" accessibilityLabel={micName+(person?' · '+person.name:locked?' · '+ui('مقفل'):micFree===false?' · '+ui('طلب مايك'):'')}
       style={compact?{alignItems:'center',minWidth:48,maxWidth:70,flexShrink:0}:main?S.hostSeat:S.seatItem} disabled={!onSeat} onPress={()=>press(false)} onLongPress={()=>press(true)}>
       <MicFace compact={compact} main={main} person={person} host={!!person&&person.uid===room.ownerUid}
-        locked={locked} approvalOnly={micFree===false} speaking={!!live?.isMicrophoneEnabled&&!person?.muted}/>
+        locked={locked} approvalOnly={micFree===false} speaking={!!live?.isSpeaking&&!!live?.isMicrophoneEnabled&&!person?.muted} micEnabled={!!live?.isMicrophoneEnabled&&!person?.muted}/>
       <Text selectable={!!person?.name} dataSet={person?.name?{clipiSelectable:'true'}:undefined} numberOfLines={1} style={[!compact&&main?S.hostSeatName:S.tiny,S.micCaption,compact&&{fontSize:10},!caption&&{opacity:0}]}>{caption||'\u00A0'}</Text>
     </TouchableOpacity>;
   }
@@ -296,7 +296,7 @@ function RoomCameraPreview({cameraPreview}){
 
 function OpeningRoomStage({room,onBack,error}){
   const audio=room.type==='audio';
-    return <View testID="room-opening-stage" style={[S.room,{backgroundColor:audio?theme.canvas:theme.ink}]}>
+    return <View testID="room-opening-stage" dataSet={{royalRoom:audio?'audio':'video'}} style={[S.room,{backgroundColor:'#0c2829'}]}>
       {audio&&<GoldFrame stage tone="audioRoom"/>}
       {!audio&&<RoomCameraPreview cameraPreview={room.cameraPreview}/>}
       <View style={S.roomTopRow}>
@@ -559,7 +559,7 @@ export function ConnectedMedia({musicControl,gameSeats,onMediaControls,room,canP
 }
 
 const mediaStyles=StyleSheet.create({
-  status:{textAlign:'center',color:theme.ink,padding:10},
+  status:{textAlign:'center',color:'#dbf4e8',padding:10},
   videoStatus:{marginTop:140,color:'#FFF',textShadowColor:'#10241D',textShadowOffset:{width:0,height:1},textShadowRadius:3},
   notice:{alignItems:'center'},
   requests:{maxHeight:110,backgroundColor:theme.paper},
@@ -680,7 +680,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   },[membership.state]);
   useEffect(()=>{if(minimized)setEffects([])},[minimized]);
   const paidBalance=membership.supportBalance;
-  const lastGiftId=membership.state?.giftEvents?.slice(-1)[0]?.id;
+  const lastGiftId=[membership.state?.giftEvents?.at(-1)?.id,membership.state?.moralGiftEvents?.at(-1)?.id].join(':');
   const hostSummary=useRoomHost(membership.act,!officialHelp&&!!membership.state&&!minimized,lastGiftId);
   const hostPhoto=isHost?avatar:hostSummary.avatar;
   const displayHostName=room.ownerName||room.host||hostSummary.profileName||'';
@@ -1224,7 +1224,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   </Modal>;
   const selectedTheme=membership.state?.theme;
   const roomTheme=selectedTheme&&selectedTheme!=='default'?selectedTheme:null;
-  const headerOnImage=!audio||!!roomTheme;
+  const headerOnImage=true;
   const roomSettingsButton=<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("إعدادات الغرفة")}
     accessibilityState={{expanded:roomMenu!==null}} style={S.roomMenuTrigger}
     onPress={()=>{Keyboard.dismiss();setRoomMenu('settings')}}>
@@ -1256,13 +1256,14 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   }
   const gameChatHeight=chatVisible?Math.max(44,Math.min(78,roomViewport*.12))
     :canApprove&&stagePanelVisible&&requests.length?88:22;
-  return <KeyboardAvoidingView style={[S.room,{backgroundColor:audio?theme.canvas:theme.ink}]} behavior={Platform.OS==='ios'?'padding':undefined}>
-    <StatusBar barStyle="dark-content"/>
-    {audio&&(!roomTheme||officialHelp)&&<GoldFrame stage tone="audioRoom"/>}
+  return <KeyboardAvoidingView dataSet={{royalRoom:audio?'audio':'video'}} style={[S.room,{backgroundColor:'#0c2829'}]} behavior={Platform.OS==='ios'?'padding':undefined}>
+    <StatusBar barStyle="light-content"/>
+    {audio&&(!roomTheme||officialHelp)&&<div className="clipi-royal-room-backdrop" aria-hidden="true"><svg viewBox="0 0 400 540" preserveAspectRatio="none"><path d="M14 530V228Q14 100 200 26Q386 100 386 228V530M34 515V238Q34 120 200 54Q366 120 366 238V515M58 465V251Q58 142 200 86Q342 142 342 251V465" fill="none" stroke="#c4a963" strokeOpacity=".42" strokeWidth="1.2"/></svg></div>}
     {officialHelp&&<Image accessible={false} pointerEvents="none" source={helpCoverImage} resizeMode="contain" style={{position:'absolute',width:'72%',height:'45%',left:'14%',top:'33%'}}/>}
     {roomTheme&&!officialHelp&&<Image pointerEvents="none" resizeMode="cover" style={[StyleSheet.absoluteFillObject,{width:'100%',height:'100%'}]} source={{uri:MEDIA_ENDPOINT+'/themes/'+(['palace','aurora','dunes'].includes(roomTheme)?roomTheme+'.jpg':encodeURIComponent(room.id)+'/'+roomTheme)}}/>}
     {!audio&&<View style={split?{position:'absolute',top:0,left:0,width:'50%',height:pkHeight,overflow:'hidden'}:StyleSheet.absoluteFillObject}><RoomMedia onGiftPacket={onGiftPacket} musicControl={mediaMinimized?null:musicControl} onConnectionChange={setPrimaryConnected} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={videoCanPublish} autoCamera={!mediaMinimized&&(isHost?hostWantsCamera:onStage&&(guestWantsCamera??(guestCallMode!=='audio')))} onCameraIntent={isHost?setHostWantsCamera:setGuestWantsCamera} autoMic={!mediaMinimized&&videoMicWanted&&(isHost||onStage)} promptMic onMicIntent={setVideoMicWanted} guestMount={pk?null:guestMount} mutedSources={mutedSources} audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} key={String(videoCanPublish)+String(!!self?.muted)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted}/></View>}
     {!audio&&split&&<View style={{position:'absolute',top:0,right:0,width:'50%',height:pkHeight,overflow:'hidden'}}><PkOpponent key={pk.id} pk={pk} request={mediaRequest} roomId={room.id} session={membership.session} blocked={blocked} speakerMuted={speakerMuted} onVisit={onVisitLive}/></View>}
+    {!audio&&<div aria-hidden="true" className="clipi-royal-video-shade"/>}
     {!audio&&split&&!keyboardOn&&<View pointerEvents="none" style={{position:'absolute',top:pkHeight,left:0,right:0,zIndex:1}}><PkScore pk={pk} roomId={room.id}/></View>}
     <Modal visible={!!(report||messageMenu)&&!minimized} transparent animationType="fade"
       onRequestClose={()=>{setReport(null);setMessageMenu(null)}}>
@@ -1289,21 +1290,22 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     <View collapsable={false} testID="room-mic-stage" onLayout={e=>setMicStageHeight(Math.round(e.nativeEvent.layout.height))}>
     <View style={S.roomTop} testID="room-header">
       <View style={S.roomTopRow}>
-        {roomSettingsButton}
-        {audio&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("تصغير الغرفة")} style={S.roomMenuTrigger} onPress={onMinimize}>
-          <Text style={[S.roomControlGlyph,headerOnImage&&S.onVideo]}>−</Text>
-        </TouchableOpacity>}
-        <View style={S.roomIdentity}>
-          {!!room.name&&room.name.trim()!==displayHostName.trim()&&<Text style={[S.roomName,headerOnImage&&S.onVideo]} numberOfLines={1}>{room.name}</Text>}
-          <Text style={[S.roomType,headerOnImage&&S.onVideo]}>{audio?ui("🎙 غرفة صوتية"):ui("📹 بث فيديو")}</Text>
-        </View>
         {closeRoomButton}
+        <View testID="room-viewers" style={S.roomViewerPill}><Text style={S.roomViewerText}>{audio?'♟':'◉'} {people.filter(p=>p.uid!==room.ownerUid&&!(p.seat>0)).length.toLocaleString(locale)}</Text></View>
+        {!audio&&<View testID="room-live-badge" style={S.liveBadge}><Text style={S.liveBadgeText}>LIVE</Text></View>}
+        <View style={S.roomIdentity}>
+          {!!room.name&&room.name.trim()!==displayHostName.trim()&&<Text style={[S.roomName,S.onVideo]} numberOfLines={1}>{room.name}</Text>}
+          {!minimized&&(officialHelp?<Image accessible accessibilityLabel={appText(helpRoom.name)} source={helpCoverImage} resizeMode="contain" style={{width:38,height:38,borderRadius:10}}/>:
+            <RoomHostCard textStyle={S.onVideo} hostName={displayHostName} portrait={hostPhoto} total={hostSummary.roomTotal}
+              sessionTotal={hostSummary.sessionTotal} locale={locale} act={membership.act} lastGiftId={lastGiftId}
+              onProfile={()=>openParticipantMenu({uid:room.ownerUid,name:hostSummary.profileName||displayHostName,avatar:hostPhoto})}/>)}
+        </View>
       </View>
       {!minimized&&<View style={S.roomHeaderDetails}>
-        {officialHelp?<Image accessible accessibilityLabel={appText(helpRoom.name)} source={helpCoverImage} resizeMode="contain" style={{width:38,height:38,borderRadius:10}}/>:
-          <RoomHostCard textStyle={headerOnImage&&S.onVideo} hostName={displayHostName} portrait={hostPhoto} total={hostSummary.roomTotal}
-            locale={locale} act={membership.act} lastGiftId={lastGiftId}
-            onProfile={()=>openParticipantMenu({uid:room.ownerUid,name:hostSummary.profileName||displayHostName,avatar:hostPhoto})}/>}
+        {roomSettingsButton}
+        {audio&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("تصغير الغرفة")} style={S.roomMenuTrigger} onPress={onMinimize}>
+          <Text style={[S.roomControlGlyph,S.onVideo]}>−</Text>
+        </TouchableOpacity>}
         {officialHelp&&<Small plain title={ui('اترك طلب مساعدة')} onPress={()=>startReport('help',room.id)}/>}
         {userId.startsWith('pi:')&&<RoomMarketActions seller={room.ownerUid} uid={userId} request={mediaRequest} onOpen={onOpenMarket}/>}
       </View>}
@@ -1328,9 +1330,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
         <Small title={ui("رفض")} onPress={()=>act('reject',{uid:item.uid})}/>
       </View>)}
     </ScrollView>}
-    {!keyboardOn&&!isHost&&<Text style={[S.tiny,!audio&&S.videoTag]}>{ui('👤 أنت مشاهد')}</Text>}
+    {!keyboardOn&&!isHost&&<Text style={[S.tiny,S.onVideo,!audio&&S.videoTag]}>{ui('👤 أنت مشاهد')}</Text>}
     {chatVisible&&membership.state.pinned&&!blocked.includes(membership.state.pinned.userUid)&&
-      <View style={{paddingHorizontal:8,paddingVertical:4}}>
+      <View style={S.royalPinned}>
         <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
           <TouchableOpacity dataSet={{clipiContentSurface:'true'}} style={{flex:1}} onLongPress={()=>moderateMessage(membership.state.pinned)}>
             <Text style={S.roomChatAuthor} numberOfLines={2}>{ui('رسالة مثبّتة')} · <Text selectable dataSet={{clipiSelectable:'true'}}>{membership.state.pinned.text||membership.state.pinned.userName}</Text></Text>
@@ -1342,7 +1344,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
         {membership.state.pinned.photoId&&<ChatPhoto key={membership.state.pinned.photoId} photoId={membership.state.pinned.photoId} cache={roomPhotoCache} compact/>}
       </View>}
     {chatVisible&&membership.state.slow>0&&<Text style={S.tiny}>{ui('مهلة الدردشة')} · {membership.state.slow} {ui('ثانية')}</Text>}
-    {chatVisible&&!keyboardOn&&<ScrollView ref={chatRef} testID="room-chat-feed" style={S.chat}
+    {chatVisible&&!keyboardOn&&<ScrollView ref={chatRef} testID="room-chat-feed" style={[S.chat,audio&&S.royalChat]}
       contentContainerStyle={{padding:7,flexGrow:1,justifyContent:'flex-end'}}
       onContentSizeChange={()=>chatRef.current?.scrollToEnd?.({animated:false})}>
       <Text style={[S.roomChatMessage,{fontSize:11}]}>{ui("اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.")}</Text>
@@ -1378,8 +1380,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     <View style={[S.roomBottom,!audio&&S.videoChrome]}>
       {!keyboardOn&&!minimized&&<View style={S.roomQuickLinks}>
         {!audio&&!pk&&canApprove&&requests.length>0&&<Small title={ui('طلبات الاتصال')+' · '+requests.length} onPress={()=>setRoomMenu('callRequests')}/>}
-        <Small plain title={ui('شروط الخدمة')} onPress={()=>setRoomMenu('terms')}/>
-        <Small plain title={ui('سياسة الخصوصية')} onPress={()=>setRoomMenu('privacy')}/>
+        <Small plain textStyle={S.onVideo} title={ui('شروط الخدمة')} onPress={()=>setRoomMenu('terms')}/>
+        <Small plain textStyle={S.onVideo} title={ui('سياسة الخصوصية')} onPress={()=>setRoomMenu('privacy')}/>
       </View>}
       {!audio&&!pk&&!keyboardOn&&!minimized&&canApprove&&activeVideoGuest&&<View style={S.roomSeatAction}>
         <Small title={ui('إدارة الضيف')} onPress={()=>setRoomMenu('guest')}/>
@@ -1398,10 +1400,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui(messagePhoto?'حذف المرفق':'إرفاق صورة')}
             disabled={commentsLocked||sending||pickingPhoto} style={{width:36,height:39,alignItems:'center',justifyContent:'center',marginEnd:3}}
             onPress={messagePhoto?()=>setMessagePhoto(null):attachRoomPhoto}>
-            {messagePhoto?<><Image source={{uri:messagePhoto}} style={{width:30,height:30,borderRadius:6}} accessible={false}/><Text style={{position:'absolute',top:-1,right:-1,color:'#fff',backgroundColor:'#633',fontSize:12}}>×</Text></>:<Text style={{fontSize:20,color:theme.ink}}>🖼</Text>}
+            {messagePhoto?<><Image source={{uri:messagePhoto}} style={{width:30,height:30,borderRadius:6}} accessible={false}/><Text style={{position:'absolute',top:-1,right:-1,color:'#fff',backgroundColor:'#633',fontSize:12}}>×</Text></>:<Text style={{fontSize:20,color:'#f2dab0'}}>🖼</Text>}
           </TouchableOpacity>
           <TextInput style={S.messageInput} value={message} maxLength={500} onChangeText={setMessage} editable={!commentsLocked}
-            accessibilityLabel={ui("تعليق الغرفة")} placeholder={ui(commentsLocked?"المضيف أوقف تعليقاتك في هذا البث":"اكتب تعليقًا...")} placeholderTextColor={theme.secondary}
+            accessibilityLabel={ui("تعليق الغرفة")} placeholder={ui(commentsLocked?"المضيف أوقف تعليقاتك في هذا البث":"اكتب تعليقًا...")} placeholderTextColor={'#b3d0c6'}
             onFocus={()=>setGiftOpen(false)} returnKeyType="send" onSubmitEditing={sendMessage}/>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui("إرسال التعليق")}
             style={[S.sendButton,(commentsLocked||sending||pickingPhoto||(!message.trim()&&!messagePhoto))&&{opacity:.5}]}
@@ -1409,7 +1411,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
           {audio&&stagePanel()}
 
         </View>
+      </View>
+      <View style={S.roomActions}>
         {!keyboardOn&&<>
+          {mediaControls&&!self?.muted&&!micLocked&&<RoomAction icon={mediaControls.micOn?'🎙':'⊘'} label={ui(mediaControls.micOn?'كتم الميكروفون':'تشغيل الميكروفون')} active={mediaControls.micOn} disabled={mediaControls.busy} onPress={mediaControls.mic}/>}
+          {!audio&&mediaControls&&!cameraLocked&&<RoomAction icon={mediaControls.cameraOn?'📹':'⊘'} label={ui(mediaControls.cameraOn?'إغلاق الكاميرا':'تشغيل الكاميرا')} active={mediaControls.cameraOn} disabled={mediaControls.busy} onPress={mediaControls.camera}/>}
           {canChangeRoomType&&<RoomAction icon="🎮" label={appText('نوع الغرفة')} active={!!roomGame} onPress={()=>setRoomMenu('roomGames')}/>}
           {audio&&!officialHelp&&<RoomAction icon="🍎" label={ui('عجلة الفواكه التدريبية')} onPress={()=>setPracticeWheelOpen(true)}/>}
           {!audio&&isHost&&<PkChallenges act={membership.act} uid={userId} count={membership.pkInvitationCount} activePk={pk}/>}
@@ -1420,7 +1426,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
           <RoomAction icon="▤" label={chatVisible?ui("إخفاء الدردشة"):ui("إظهار الدردشة")} active={chatVisible}
             onPress={()=>setChatVisible(value=>!value)}/>
         </>}
-        <RoomAction icon="🎁" label={ui("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
+        <RoomAction gold icon="🎁" label={ui("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
     {fx?.gift[7]&&!minimized?<CustomGiftEffect key={fx.key} gift={fx.gift}
@@ -2734,38 +2740,38 @@ export default function App(){
 }
 
 const S=StyleSheet.create({
-  roomChatMessage:{color:'#fff',fontSize:15,lineHeight:22,fontWeight:'700',textShadowColor:'#071713',textShadowOffset:{width:0,height:1},textShadowRadius:4},
+  roomChatMessage:{color:'#fff',fontSize:14,lineHeight:21,fontWeight:'500',textShadowColor:'#071713',textShadowOffset:{width:0,height:1},textShadowRadius:4},
   roomChatAuthor:{color:'#c3ffe4',fontSize:15,fontWeight:'800',textShadowColor:'#071713',textShadowOffset:{width:0,height:1},textShadowRadius:4},
   roomChatGift:{color:'#ffe27d',fontWeight:'900'},
   hostSeat:{alignSelf:'stretch',width:'100%',alignItems:'center',paddingVertical:5},
 
-  micCaption:{color:'#123747',backgroundColor:'#F4FDFF',borderRadius:6,overflow:'hidden',paddingHorizontal:4},
-  hostSeatName:{fontWeight:'900',color:theme.ink,marginTop:2,fontSize:15},
-  videoTag:{backgroundColor:theme.glass,paddingHorizontal:6,borderRadius:8},
-  videoChrome:{backgroundColor:theme.glass},
+  micCaption:{color:'#e6e8d8',backgroundColor:'transparent',borderRadius:6,overflow:'hidden',paddingHorizontal:4},
+  hostSeatName:{fontWeight:'900',color:'#ffdf93',marginTop:2,fontSize:15},
+  videoTag:{backgroundColor:'rgba(14,43,43,.68)',paddingHorizontal:8,borderRadius:12,alignSelf:'center',marginVertical:2},
+  videoChrome:{backgroundColor:'rgba(7,26,29,.88)'},
   roomTop:{direction:'ltr',paddingLeft:'max(8px, env(safe-area-inset-left, 0px))',paddingRight:'max(8px, env(safe-area-inset-right, 0px))',paddingTop:'env(safe-area-inset-top, 0px)',paddingBottom:3,backgroundColor:'transparent'},
   onVideo:{color:'#FFF',textShadowColor:'#10241D',textShadowOffset:{width:0,height:1},textShadowRadius:3},
-  roomHeaderDetails:{flexDirection:'row',alignItems:'flex-start',justifyContent:'space-between',gap:6,minWidth:0},
-  roomTopRow:{direction:'ltr',flexDirection:'row',alignItems:'center',gap:2},roomIdentity:{flex:1,minWidth:0,alignItems:'center',paddingHorizontal:3},roomName:{fontSize:19,fontWeight:'900',color:theme.ink},roomType:{color:theme.secondary,fontSize:11},
+  roomHeaderDetails:{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:6,minWidth:0},
+  roomTopRow:{direction:'ltr',flexDirection:'row',alignItems:'center',gap:2},roomIdentity:{flex:1,minWidth:0,alignItems:'flex-end',paddingHorizontal:3},roomViewerPill:{paddingHorizontal:9,paddingVertical:7,borderRadius:18,borderWidth:1,borderColor:'#8b805b',backgroundColor:'rgba(13,43,44,.85)'},roomViewerText:{color:'#f7f5e8',fontWeight:'800',fontSize:13},liveBadge:{paddingHorizontal:7,paddingVertical:5,borderRadius:7,backgroundColor:'#e64c5a'},liveBadgeText:{color:'#fff',fontWeight:'900',fontSize:11},royalPinned:{marginHorizontal:8,paddingHorizontal:8,paddingVertical:4,borderRadius:12,borderWidth:1,borderColor:'#82744c',backgroundColor:'rgba(14,43,43,.84)'},royalChat:{maxHeight:180,borderRadius:16,borderWidth:1,borderColor:'rgba(197,169,101,.35)',backgroundColor:'rgba(12,42,43,.58)'},roomName:{fontSize:19,fontWeight:'900',color:theme.ink},roomType:{color:theme.secondary,fontSize:11},
   compact:{alignSelf:"center",maxWidth:"100%",paddingVertical:8,paddingHorizontal:13,borderRadius:12},
   orangeInk:{color:theme.ink,textAlign:"center"},
-  roomMenuTrigger:{width:44,height:44,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:'transparent'},
+  roomMenuTrigger:{width:40,height:40,borderRadius:20,alignItems:'center',justifyContent:'center',backgroundColor:'rgba(15,43,43,.84)',borderWidth:1,borderColor:'#766b4c'},
   roomControlGlyph:{fontSize:23,color:theme.ink,fontWeight:'800',},
-  roomCloseGlyph:{fontSize:14,color:theme.ink,fontWeight:'800'},
+  roomCloseGlyph:{fontSize:22,color:theme.ink,fontWeight:'800'},
   roomMenuDots:{color:theme.ink,fontSize:30,fontWeight:'700'},
   roomMenuOverlay:{flex:1,alignItems:'flex-end',paddingHorizontal:10,paddingTop:12,backgroundColor:theme.scrim},
   roomMenuPanel:{width:'92%',maxWidth:360,maxHeight:'88%',backgroundColor:theme.glass,padding:18,borderRadius:22,borderWidth:1,borderColor:theme.line},
   roomMenuItems:{flexDirection:'column',flexWrap:'nowrap',justifyContent:'flex-start',gap:0,paddingBottom:8,alignItems:'stretch'},
-  roomBottom:{backgroundColor:theme.glass,paddingHorizontal:7,paddingTop:6,paddingBottom:Platform.OS==='ios'?16:9,borderTopLeftRadius:16,borderTopRightRadius:16},
+  roomBottom:{backgroundColor:'rgba(7,29,32,.94)',paddingHorizontal:7,paddingTop:6,paddingBottom:Platform.OS==='ios'?16:9,borderTopLeftRadius:16,borderTopRightRadius:16},
   micPopover:{position:'absolute',width:156,padding:6,borderWidth:1,borderColor:theme.line,borderRadius:16,backgroundColor:theme.glass,elevation:3},
   micPopoverTitle:{color:theme.accent,textAlign:'center',fontSize:13,padding:6,fontWeight:'800'},
   micPopoverAction:{minHeight:40,justifyContent:'center',alignItems:'center',borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.line,backgroundColor:'transparent'},
   joinButton:{width:44,height:44,justifyContent:'center',alignItems:'center',borderRadius:22,marginLeft:4,backgroundColor:'rgba(0,0,0,0.48)'},
-  roomDock:{flexDirection:'row',alignItems:'center',gap:4,paddingBottom:2},
+  roomActions:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:3,flexWrap:'wrap',paddingTop:4},roomDock:{flexDirection:'row',alignItems:'center',gap:4,paddingBottom:2},
   roomComment:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',paddingEnd:3},
   roomQuickLinks:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'center'},
   roomSeatAction:{alignSelf:'flex-end',marginBottom:5},
 
   choiceWrap:{flexDirection:'row',flexWrap:'wrap',marginVertical:5},choice:{paddingHorizontal:10,paddingVertical:10,borderRadius:12,backgroundColor:theme.paper,margin:3,borderWidth:1,borderColor:theme.line},choiceActive:{backgroundColor:theme.mint,borderColor:GOLD},
-  page:{flex:1,backgroundColor:theme.canvas},content:{padding:16,paddingBottom:40},white:{color:theme.ink,fontWeight:'700'},gold:{color:GOLD,fontWeight:'900'},muted:{color:theme.secondary,marginVertical:8,lineHeight:19},title:{color:theme.ink,fontSize:19,fontWeight:'900',marginVertical:10},label:{color:theme.secondary,fontWeight:'800',marginTop:13,marginBottom:6},big:{color:GOLD,fontSize:28,fontWeight:'900',marginVertical:9},input:{backgroundColor:theme.paper,color:theme.ink,padding:13,borderRadius:12,marginVertical:5,borderColor:theme.line,borderWidth:1},btn:{padding:13,borderRadius:12,alignItems:'center',marginVertical:6,minWidth:82},small:{paddingVertical:8,paddingHorizontal:10,borderRadius:10,marginHorizontal:3,alignItems:'center',justifyContent:'center'},header:{paddingTop:48,paddingBottom:15,paddingHorizontal:12,backgroundColor:theme.paper,flexDirection:'row',justifyContent:'space-between',alignItems:'center',borderBottomColor:theme.line,borderBottomWidth:1},headerTitle:{color:theme.ink,fontWeight:'900',fontSize:19},card:{backgroundColor:theme.paper,padding:18,borderRadius:16,alignItems:'center',marginVertical:9,borderColor:theme.line,borderWidth:1},panel:{backgroundColor:theme.paper,padding:14,borderRadius:13,marginVertical:9,borderColor:theme.line,borderWidth:1},row:{flexDirection:'row',alignItems:'center',justifyContent:'space-around',flexWrap:'wrap'},shop:{backgroundColor:theme.paper,padding:12,borderRadius:12,marginBottom:8,flexDirection:'row',alignItems:'center'},avatarChoice:{backgroundColor:theme.paper,padding:10,margin:5,borderRadius:10},hostSettingsShade:{flex:1,backgroundColor:theme.scrim,justifyContent:'flex-end'},hostSettingsPanel:{backgroundColor:theme.paper,padding:18,paddingBottom:34,borderTopLeftRadius:24,borderTopRightRadius:24},hostSettingsHeading:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:12,borderBottomColor:theme.line,borderBottomWidth:1,paddingBottom:5},room:{flex:1,minWidth:0,overflow:'hidden'},tiny:{color:theme.secondary,fontSize:10,textAlign:'center',fontWeight:'600'},seatGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',paddingHorizontal:12},seatItem:{width:'24%',alignItems:'center',marginBottom:10},seatRequest:{flexDirection:'row',alignItems:'center',justifyContent:'space-around',backgroundColor:theme.paper,padding:8,marginHorizontal:12,marginBottom:5,borderRadius:12},chat:{flex:1,minHeight:0,overflow:'hidden',marginHorizontal:9,marginBottom:5,borderRadius:10},bubble:{backgroundColor:theme.glass,borderRadius:10,padding:8,alignSelf:'flex-start',marginTop:4},messageInput:{flex:1,minWidth:0,height:42,borderRadius:16,backgroundColor:theme.paper,color:theme.ink,paddingHorizontal:14,textAlign:'right',borderWidth:1,borderColor:theme.line},sendButton:{width:34,height:39,borderRadius:12,backgroundColor:theme.mint,justifyContent:'center',alignItems:'center',marginLeft:7},giftGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',paddingBottom:10},giftTile:{width:'19%',height:72,marginBottom:7,borderRadius:9,backgroundColor:theme.sea,alignItems:'center',justifyContent:'center',padding:2},giftName:{color:theme.ink,fontSize:9,fontWeight:'800',textAlign:'center'},giftCost:{color:GOLD,fontSize:9},
+  page:{flex:1,backgroundColor:theme.canvas},content:{padding:16,paddingBottom:40},white:{color:theme.ink,fontWeight:'700'},gold:{color:GOLD,fontWeight:'900'},muted:{color:theme.secondary,marginVertical:8,lineHeight:19},title:{color:theme.ink,fontSize:19,fontWeight:'900',marginVertical:10},label:{color:theme.secondary,fontWeight:'800',marginTop:13,marginBottom:6},big:{color:GOLD,fontSize:28,fontWeight:'900',marginVertical:9},input:{backgroundColor:theme.paper,color:theme.ink,padding:13,borderRadius:12,marginVertical:5,borderColor:theme.line,borderWidth:1},btn:{padding:13,borderRadius:12,alignItems:'center',marginVertical:6,minWidth:82},small:{paddingVertical:8,paddingHorizontal:10,borderRadius:10,marginHorizontal:3,alignItems:'center',justifyContent:'center'},header:{paddingTop:48,paddingBottom:15,paddingHorizontal:12,backgroundColor:theme.paper,flexDirection:'row',justifyContent:'space-between',alignItems:'center',borderBottomColor:theme.line,borderBottomWidth:1},headerTitle:{color:theme.ink,fontWeight:'900',fontSize:19},card:{backgroundColor:theme.paper,padding:18,borderRadius:16,alignItems:'center',marginVertical:9,borderColor:theme.line,borderWidth:1},panel:{backgroundColor:theme.paper,padding:14,borderRadius:13,marginVertical:9,borderColor:theme.line,borderWidth:1},row:{flexDirection:'row',alignItems:'center',justifyContent:'space-around',flexWrap:'wrap'},shop:{backgroundColor:theme.paper,padding:12,borderRadius:12,marginBottom:8,flexDirection:'row',alignItems:'center'},avatarChoice:{backgroundColor:theme.paper,padding:10,margin:5,borderRadius:10},hostSettingsShade:{flex:1,backgroundColor:theme.scrim,justifyContent:'flex-end'},hostSettingsPanel:{backgroundColor:theme.paper,padding:18,paddingBottom:34,borderTopLeftRadius:24,borderTopRightRadius:24},hostSettingsHeading:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:12,borderBottomColor:theme.line,borderBottomWidth:1,paddingBottom:5},room:{flex:1,minWidth:0,overflow:'hidden'},tiny:{color:theme.secondary,fontSize:10,textAlign:'center',fontWeight:'600'},seatGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',paddingHorizontal:12},seatItem:{width:'24%',alignItems:'center',marginBottom:10},seatRequest:{flexDirection:'row',alignItems:'center',justifyContent:'space-around',backgroundColor:theme.paper,padding:8,marginHorizontal:12,marginBottom:5,borderRadius:12},chat:{flex:1,minHeight:0,overflow:'hidden',marginHorizontal:9,marginBottom:5,borderRadius:10},bubble:{backgroundColor:theme.glass,borderRadius:10,padding:8,alignSelf:'flex-start',marginTop:4},messageInput:{flex:1,minWidth:0,height:42,borderRadius:22,backgroundColor:'rgba(32,65,63,.83)',color:'#f5f6eb',paddingHorizontal:14,textAlign:'right',borderWidth:1,borderColor:theme.line},sendButton:{width:34,height:39,borderRadius:12,backgroundColor:theme.mint,justifyContent:'center',alignItems:'center',marginLeft:7},giftGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',paddingBottom:10},giftTile:{width:'19%',height:72,marginBottom:7,borderRadius:9,backgroundColor:theme.sea,alignItems:'center',justifyContent:'center',padding:2},giftName:{color:theme.ink,fontSize:9,fontWeight:'800',textAlign:'center'},giftCost:{color:GOLD,fontSize:9},
 });

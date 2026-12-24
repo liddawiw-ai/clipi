@@ -193,12 +193,13 @@ async function checkSavedPhoto(browser,bundle){
   }finally{await page.close();}
 }
 
-async function checkRoomParticipantVisits(browser){
+export async function checkRoomParticipantVisits(browser,{verifyEntrance=true}={}){
   const bundle=await buildAppFixture(true);
   for(const [type,withPk] of [['audio',false],['video',false],['video',true]]){
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,userAgent:'Mozilla/5.0 PiBrowser'});
     const host='test-'+type,roomId='cover-'+type,guest='pi:room-guest',viewer='pi:layout-fixture';
     const calls=[],profiles=[],marketCalls=[];
+    let sessionTotal=125;
     const people=[{uid:host,name:'Host '+type,seat:0},{uid:guest,name:'Room Guest',seat:1},{uid:viewer,name:'Viewer',seat:0,ride:17}];
     const pk=withPk?{id:'pk',state:'active',fromRoom:roomId,toRoom:'other',fromUid:host,toUid:'opponent',
       expires:130,serverTime:10,firstName:'Host video',secondName:'Opponent'}:null;
@@ -220,7 +221,7 @@ async function checkRoomParticipantVisits(browser){
           calls.push(input);
           if(input.op==='micPortraits')return route.fulfill({json:{portraits:[{uid:guest,avatar:'🦊'}]}});
           if(input.op==='giftRecipient')return route.fulfill({json:{recipient:{uid:guest,avatar:'🦊'}}});
-          if(input.op==='hostCard')return route.fulfill({json:{profileName:'Host '+type,roomTotal:0}});
+          if(input.op==='hostCard')return route.fulfill({json:{profileName:'Host '+type,roomTotal:900,sessionTotal}});
           if(input.op==='pkMedia')return route.fulfill({json:{...state.media,uid:'opponent'}});
           return route.fulfill({json:state});
         }
@@ -244,13 +245,30 @@ async function checkRoomParticipantVisits(browser){
       await page.waitForFunction(count=>window.mediaMounts===count,expectedMounts);
       const shop=page.getByTestId('room-header').getByRole('button',{name:'Shop',exact:true});
       assert.equal(await shop.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(20, 93, 72)');
-      const close=await page.getByTestId('room-close').boundingBox();
-      assert.ok(close.x>=390-close.width-12,'Exit must be in the upper-right corner');
+      if(verifyEntrance){
       const ship=page.locator('.clipi-entry-in-room[data-ride="17"][data-playing]');
       await ship.waitFor();
       assert.equal(await ship.locator('.clipi-entry-backdrop,.clipi-entry-scenery,video').count(),0);
       assert.equal(await ship.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+      }
       await page.getByTestId('room-chat-feed').getByText(/Visible during the entrance/).waitFor();
+      const close=await page.getByTestId('room-close').boundingBox();
+      assert.ok(close.x<=12,'Exit must be at the left edge');
+      const viewers=await page.getByTestId('room-viewers').boundingBox();
+      assert.ok(viewers.x>close.x,'Viewer count follows exit');
+      assert.equal(await page.getByTestId('room-live-badge').count(),type==='video'?1:0);
+      if(type==='video')assert.ok((await page.getByTestId('room-live-badge').boundingBox()).x>viewers.x);
+      await page.getByTestId('room-session-diamonds').getByText(/💎 125/).waitFor();
+      if(type==='audio')assert.equal(await page.locator('[data-testid^="room-mic-"][role="button"]').filter({has:page.locator('[data-royal-mic]')}).count(),9);
+
+      if(process.env.CLIPI_ROYAL_QA_SCREENSHOTS&&!withPk)await page.screenshot({path:'/tmp/royal-'+type+'.png',animations:'disabled'});
+      assert.ok(calls.some(call=>call.op==='hostCard'&&call.sessionTotal===true));
+      if(!withPk){
+        sessionTotal=175;
+        state.giftEvents=[{id:2,nonce:'fixture-next-gift',sender:guest,recipient:host,gift:'rose',total:50}];
+        await page.getByTestId('room-session-diamonds').getByText(/💎 175/).waitFor();
+      }
+
       await shop.click();
       const market=page.locator('[data-clipi-page="marketplace"]');
       await market.getByRole('button',{name:/Community listing/}).waitFor();
