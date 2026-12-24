@@ -69,6 +69,7 @@ import {languages, readLocale, saveLocale} from './languages.mjs';
 import {choosePhoto} from './photo';
 import {Image} from 'react-native';
 import {useRoomSession} from './useRoomSession';
+import {retryOpeningStep,createReservedRoom} from './room-opening.mjs';
 import {copyRoomInvitation,roomInvitationId,roomInvitationUrl,shareRoomInvitation} from './room-invitations.mjs';
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {View,Text,TextInput,TouchableOpacity,ScrollView,StyleSheet,Animated,Keyboard,KeyboardAvoidingView,Platform,StatusBar,useWindowDimensions,Easing,Share,Modal} from 'react-native';
@@ -294,7 +295,7 @@ function RoomCameraPreview({cameraPreview}){
     style={{position:'absolute',inset:0,width:'100%',height:'100%',objectFit:'cover',transform:'scaleX(-1)',pointerEvents:'none'}}/>;
 }
 
-function OpeningRoomStage({room,onBack,error}){
+function OpeningRoomStage({room,onBack,error,onRetry}){
   const audio=room.type==='audio';
     return <View testID="room-opening-stage" dataSet={{royalRoom:audio?'audio':'video'}} style={[S.room,{backgroundColor:'#0c2829'}]}>
       {audio&&<GoldFrame stage tone="audioRoom"/>}
@@ -304,7 +305,7 @@ function OpeningRoomStage({room,onBack,error}){
         <Text numberOfLines={1} style={[S.roomName,!audio&&S.onVideo]}>{room.name}</Text>
       </View>
       {audio&&<RoomMicrophones room={room}/>}
-      {!!error&&<Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{error}</Text>}
+      {!!error&&<View style={{alignItems:'center',gap:12}}><Text accessibilityLiveRegion="polite" style={[mediaStyles.status,!audio&&mediaStyles.videoStatus]}>{error}</Text>{onRetry&&<Btn title={ui('إعادة المحاولة')} onPress={onRetry}/>}</View>}
     </View>;
 }
 
@@ -2089,27 +2090,29 @@ export default function App(){
     catch(e){Alert.alert(ui("تعذر الخروج"),uiError(e))}
   }
 
-  async function createRoom(kind,title,previous=null,event=null){
+  async function createRoom(kind,title,previous=null,event=null,reservedRef=null){
     if(creatingRoom.current)return;
     if(!user?.uid)return Alert.alert(ui("الحساب"),ui("سجّل الدخول أولًا"));
     const host=(broadcastName.trim()||name?.trim()||user.displayName?.trim()||'Clipi').slice(0,35);
     const label=(title.trim()||host).slice(0,55);
     const cameraPreview=kind==='video'&&!document.hidden?prepareRoomCamera(loadRoomMediaRuntime().createLocalVideoTrack):null;
     const opening={name:label,type:kind,cancelled:false,cameraPreview};
+    const active=()=>!opening.cancelled&&auth().currentUser?.uid===user.uid;
+    const ref=previous?null:(reservedRef||firestore().collection('rooms').doc());
     let handedOff=false;
     creatingRoom.current=opening;setOpeningRoom(opening);setBusy(true);
     try{
-      await supportRequest('supervisorStart');
-      if(opening.cancelled||auth().currentUser?.uid!==user.uid)return;
+      await retryOpeningStep(()=>supportRequest('supervisorStart'),active);
+      if(!active())return;
       let room;
       if(previous){
-        room=await openPreviousBroadcast(firestore(),mediaRequest,previous,user.uid,host,firestore.FieldValue.serverTimestamp());
+        room=await retryOpeningStep(()=>openPreviousBroadcast(firestore(),mediaRequest,previous,user.uid,host,firestore.FieldValue.serverTimestamp()),active);
       }else{
         const data={name:label,type:kind,ownerUid:user.uid,ownerName:host,createdAt:firestore.FieldValue.serverTimestamp(),status:'open'};
-        const doc=await firestore().collection('rooms').add(data);
-        room={id:doc.id,...data};
+        room=await retryOpeningStep(()=>createReservedRoom(firestore(),ref,data),active);
       }
-      if(opening.cancelled||auth().currentUser?.uid!==user.uid){
+      if(!room)return;
+      if(!active()){
         if(!previous&&auth().currentUser?.uid===user.uid)await firestore().collection('rooms').doc(room.id).update({status:'closed'});
         return;
       }
@@ -2123,7 +2126,7 @@ export default function App(){
           .then(()=>setEventRevision(v=>v+1)).catch(()=>notice(appText('تعذّر حفظ إعدادات البث')));
       }
     }catch(e){
-      if(!opening.cancelled&&auth().currentUser?.uid===user.uid)setOpeningRoom({...opening,error:uiError(e)});
+      if(!opening.cancelled&&auth().currentUser?.uid===user.uid)setOpeningRoom({...opening,error:uiError(e),retry:()=>createRoom(kind,title,previous,event,ref)});
     }finally{if(!handedOff)cameraPreview?.stop();creatingRoom.current=null;setBusy(false)}
   }
   useEffect(()=>{
@@ -2372,7 +2375,7 @@ export default function App(){
     else void visitLiveRoom(target);
   },[user?.uid,page,registrationAge.form]);
   function renderPage(){
-    if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error}/>;
+    if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error} onRetry={openingRoom.retry}/>;
   if(registrationAge.form)return registrationAge.form;
   if(page==='earningsWallet')return <EarningsWalletScreen key={user.uid} request={supportRequest} onBack={()=>go('wallet')}/>;
   if(page==='loading')return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>clipi · {appText(words.wait)}</Text></View>;
