@@ -1,6 +1,15 @@
 // Android-specific, app-owned labels omitted from the original translation catalog.
 // Never pass account names, comments, imported media titles or other user text here.
 export const androidCopy = {
+  "الأشخاص الذين تفاعلوا":"People who reacted",
+  "لا توجد تفاعلات بعد":"No reactions yet",
+  "اختيار تفاعل":"Choose reaction",
+  "إلغاء التفاعل":"Remove reaction",
+  "أحببته":"Love",
+  "ضحك":"Laugh",
+  "مذهل":"Wow",
+  "حزين":"Sad",
+  "غاضب":"Angry",
   "انضم":"Join",
   "إجمالي ماسات هذا البث":"Total diamonds gifted in this broadcast",
   "هدايا البث":"Broadcast gifts",
