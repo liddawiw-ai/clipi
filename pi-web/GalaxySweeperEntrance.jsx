@@ -5,6 +5,7 @@ import {boostEntranceVideo} from './effect-audio.mjs';
 import {videoSafetyTimeoutMs} from './chroma-key-video.mjs';
 import {createGalaxySweeperMatte} from './galaxy-sweeper-matte.mjs';
 import {isGalaxyWingFilm,applyGalaxyWingFilmMatte} from './galaxy-wing-film-matte.mjs';
+import {galaxyWingFilmDurationMs,createGalaxyFilmProgressTracker} from './galaxy-film-playback.mjs';
 
 export const galaxySweeperId='276d8637-a061-4a16-93cf-7dd037ac6c5d';
 
@@ -40,6 +41,10 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
     if(observer)observer.observe(overlay);
     position();
     const output=canvas.getContext('2d',{willReadFrequently:true});
+    // Read from a separate canvas. If an iOS decoder temporarily supplies an
+    // empty frame or drawImage throws, never clear the displayed last good frame.
+    const sourceCanvas=document.createElement('canvas');
+    const sourceContext=sourceCanvas.getContext('2d',{willReadFrequently:true});
     const sound=soundRef.current;
     const audioElement=sound||video;
     // Reuse Clipi's already-unlocked effect audio with safe gain/limiting.
@@ -47,7 +52,8 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
     if(audioElement)audioElement.volume=1;
     const releaseBoost=wingFilm&&audioElement?boostEntranceVideo(audioElement):()=>{};
     let active=true,raf=0,frameCallback=0,lastTime=-1,started=false,showingImage=false,animationTimer;
-    let poster,loadingTimer;
+    let poster,loadingTimer,progressTimer,lastNativeFrame=-Infinity;
+    const trackProgress=createGalaxyFilmProgressTracker(performance.now());
     const finish=()=>{
       if(!active)return;
       active=false;
@@ -56,15 +62,27 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
       if(frameCallback)video?.cancelVideoFrameCallback?.(frameCallback);
       clearTimeout(loadingTimer);
       clearTimeout(animationTimer);
+      clearInterval(progressTimer);
       video?.pause();
       sound?.pause();
       releaseBoost();
       done.current();
     };
-    if(!output){observer?.disconnect();finish();return;}
+    if(!output||!sourceContext){observer?.disconnect();finish();return;}
     delete canvas.dataset.ready;
+    delete canvas.dataset.mediaTime;
     if(glow)delete glow.dataset.ready;
-    loadingTimer=setTimeout(showPoster,wingFilm?10000:4000);
+    loadingTimer=setTimeout(()=>{
+      if(!wingFilm||!video||video.currentTime<.1)showPoster();
+    },wingFilm?10000:4000);
+    if(wingFilm&&video)progressTimer=setInterval(()=>{
+      if(!active||showingImage)return;
+      const state=trackProgress(video,performance.now());
+      if(state==='ended')finish();
+      else if(state==='stalled'){
+        if(started)finish();else showPoster();
+      }
+    },500);
     const startAnimation=(durationMs=duration)=>{
       if(started)return;
       started=true;
@@ -73,7 +91,10 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
       canvas.dataset.mode=showingImage?'poster':'film';
       position();
       canvas.style.animationDuration=durationMs+'ms';
-      animationTimer=setTimeout(finish,videoSafetyTimeoutMs(durationMs,duration));
+      // The exact film ends by media progress, not a guessed seven-second
+      // timeout or wall time that continues while the video is buffering.
+      if(!wingFilm||showingImage)
+        animationTimer=setTimeout(finish,videoSafetyTimeoutMs(durationMs,duration));
       if(glowOutput&&!showingImage){glow.dataset.ready='true';glow.dataset.mode='film';}
       setStartedAt(performance.now()-(showingImage?0:(video?.currentTime||0)*1000));
       if(sound&&!sound.muted){
@@ -88,35 +109,40 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
       const scale=Math.min(1,(wingFilm&&source===video?720:960)/Math.max(width,height));
       const frameWidth=Math.max(1,Math.round(width*scale));
       const frameHeight=Math.max(1,Math.round(height*scale));
-      if(canvas.width!==frameWidth||canvas.height!==frameHeight){
-        canvas.width=frameWidth;
-        canvas.height=frameHeight;
-      }
-      if(glowOutput&&(glow.width!==frameWidth||glow.height!==frameHeight)){
-        glow.width=frameWidth;glow.height=frameHeight;glowFrame=null;
+      if(sourceCanvas.width!==frameWidth||sourceCanvas.height!==frameHeight){
+        sourceCanvas.width=frameWidth;
+        sourceCanvas.height=frameHeight;
       }
       try{
-        output.clearRect(0,0,frameWidth,frameHeight);
-        output.drawImage(source,0,0,frameWidth,frameHeight);
-        const frame=output.getImageData(0,0,frameWidth,frameHeight);
+        sourceContext.clearRect(0,0,frameWidth,frameHeight);
+        sourceContext.drawImage(source,0,0,frameWidth,frameHeight);
+        const frame=sourceContext.getImageData(0,0,frameWidth,frameHeight);
         if(wingFilm&&source===video){
-          if(glowOutput){
-            glowFrame??=glowOutput.createImageData(frameWidth,frameHeight);
-            applyGalaxyWingFilmMatte(frame.data,frameWidth,frameHeight,mediaTime,glowFrame.data);
-            glowOutput.putImageData(glowFrame,0,0);
-          }else applyGalaxyWingFilmMatte(frame.data,frameWidth,frameHeight,mediaTime);
+          if(glowOutput&&(!glowFrame||glowFrame.width!==frameWidth||glowFrame.height!==frameHeight))
+            glowFrame=glowOutput.createImageData(frameWidth,frameHeight);
+          const result=applyGalaxyWingFilmMatte(frame.data,frameWidth,frameHeight,mediaTime,glowOutput?glowFrame.data:undefined);
+          if(result&&!result.valid)return false;
+        }else removeMatte(frame.data,frameWidth,frameHeight);
+        // Only resize or update the public canvas after a frame is validated.
+        if(canvas.width!==frameWidth||canvas.height!==frameHeight){
+          canvas.width=frameWidth;
+          canvas.height=frameHeight;
         }
-        else removeMatte(frame.data,frameWidth,frameHeight);
         output.putImageData(frame,0,0);
+        if(glowOutput&&glowFrame&&wingFilm&&source===video){
+          if(glow.width!==frameWidth||glow.height!==frameHeight){
+            glow.width=frameWidth;
+            glow.height=frameHeight;
+          }
+          glowOutput.putImageData(glowFrame,0,0);
+        }
         return true;
-      }catch{
-        output.clearRect(0,0,frameWidth,frameHeight);
-        return false;
-      }
+      }catch{return false;}
     }
     function showPoster(){
       if(!active||showingImage)return;
       showingImage=true;
+      clearInterval(progressTimer);
       if(glow)delete glow.dataset.ready;
       video?.pause();
       if(!media.image){finish();return;}
@@ -131,25 +157,33 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
       poster.src=media.image;
     }
     function drawVideoFrame(mediaTime){
-      if(!active||showingImage||video.paused||video.readyState<2||!video.videoWidth)return;
+      if(!active||showingImage||video.paused||video.readyState<2||!video.videoWidth)return false;
       if(!draw(video,mediaTime)){
-        if(!wingFilm){showPoster();return;}
-        // A transient canvas problem must not interrupt the original soundtrack.
-        if(!started)startAnimation(Number.isFinite(video.duration)?video.duration*1000:duration);
-        return;
+        if(!wingFilm)showPoster();
+        // Never replace a valid hull frame with a blank decoder surface or
+        // interrupt the original video/audio on a transient canvas failure.
+        return false;
       }
-      startAnimation(Number.isFinite(video.duration)&&video.duration>0?video.duration*1000/playbackRate:duration);
+      lastTime=mediaTime;
+      // Allows a local playback acceptance check to distinguish the audio
+      // playhead from the last decoded frame actually painted on screen.
+      canvas.dataset.mediaTime=String(mediaTime);
+      startAnimation(Number.isFinite(video.duration)&&video.duration>0?video.duration*1000/playbackRate:wingFilm?galaxyWingFilmDurationMs:duration);
+      return true;
     }
-    function render(){
+    function render(now){
       if(!active||showingImage)return;
-      if(video.currentTime-lastTime>=1/30){
-        lastTime=video.currentTime;drawVideoFrame(video.currentTime);
+      // Some WebViews stop delivering video frame callbacks for hidden
+      // source elements. Keep a throttled playhead-driven backup in Pi.
+      if((!video.requestVideoFrameCallback||now-lastNativeFrame>180)&&
+        (lastTime<0||video.currentTime-lastTime>=1/30)){
+        drawVideoFrame(wingFilm?Math.floor(video.currentTime*24+0.001)/24:video.currentTime);
       }
       if(active)raf=requestAnimationFrame(render);
     }
-    function renderDecodedFrame(_now,metadata){
+    function renderDecodedFrame(now,metadata){
       if(!active||showingImage)return;
-      drawVideoFrame(metadata.mediaTime);
+      if(drawVideoFrame(metadata.mediaTime))lastNativeFrame=now;
       if(active&&!showingImage)frameCallback=video.requestVideoFrameCallback(renderDecodedFrame);
     }
     function play(){
@@ -161,13 +195,18 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
         try{await video.play();}catch{showPoster();}
       });
     }
+    function onVideoError(){
+      // An actual media error is terminal; don't replace a moving film with
+      // a seven-second static animation midway through it.
+      if(wingFilm&&started)finish();else showPoster();
+    }
     if(video){
       video.addEventListener('canplay',play,{once:true});
       video.addEventListener('ended',finish);
-      video.addEventListener('error',showPoster);
+      video.addEventListener('error',onVideoError);
       if(video.readyState>=2)play();
       if(video.requestVideoFrameCallback)frameCallback=video.requestVideoFrameCallback(renderDecodedFrame);
-      else raf=requestAnimationFrame(render);
+      if(wingFilm||!video.requestVideoFrameCallback)raf=requestAnimationFrame(render);
     }else showPoster();
     return()=>{
       active=false;
@@ -176,9 +215,10 @@ export default function GalaxySweeperEntrance({media,muted,onDone,inRoom=false})
       if(frameCallback)video?.cancelVideoFrameCallback?.(frameCallback);
       clearTimeout(loadingTimer);
       clearTimeout(animationTimer);
+      clearInterval(progressTimer);
       video?.removeEventListener('canplay',play);
       video?.removeEventListener('ended',finish);
-      video?.removeEventListener('error',showPoster);
+      video?.removeEventListener('error',onVideoError);
       video?.pause();
       sound?.pause();
       releaseBoost();
