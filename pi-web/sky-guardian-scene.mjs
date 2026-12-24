@@ -1,6 +1,32 @@
+import {GUARDIAN_SPRITES} from './sky-guardian-sprites.mjs';
 // Original hardware-inspired sci-fi arcade artwork. Canvas-native gradients keep
 // the game lightweight and sharp on phones without downloading external sprites.
 const backgroundCache=new WeakMap();
+const sprites=new Map();
+function spriteFor(kind){
+  if(typeof Image==='undefined'||!GUARDIAN_SPRITES[kind])return null;
+  if(!sprites.has(kind)){
+    const img=new Image();img.decoding='async';img.src=GUARDIAN_SPRITES[kind];sprites.set(kind,img);
+  }
+  const img=sprites.get(kind);
+  return img.complete&&img.naturalWidth>0?img:null;
+}
+export function preloadGuardianSprites(){
+  for(const kind of Object.keys(GUARDIAN_SPRITES))spriteFor(kind);
+}
+function drawSprite(ctx,kind,width){
+  const img=spriteFor(kind);
+  if(!img)return false;
+  const height=width*img.naturalHeight/img.naturalWidth;
+  ctx.drawImage(img,-width/2,-height/2,width,height);
+  return true;
+}
+function droneHealth(ctx,enemy,accent){
+  if(enemy.maxHp>1){
+    ctx.fillStyle='#101824';ctx.fillRect(-13,-27,26,4);ctx.fillStyle=accent;
+    ctx.fillRect(-13,-27,26*clamp(enemy.hp/enemy.maxHp,0,1),4);
+  }
+}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const path=(ctx,points)=>{
   ctx.beginPath();ctx.moveTo(...points[0]);for(const p of points.slice(1))ctx.lineTo(...p);ctx.closePath();
@@ -131,7 +157,12 @@ export function drawDrone(ctx,enemy,time){
   const glow=enemy.type==='bat'?'#fa926779':enemy.type==='glitch'?'#d47bff99':'#fae27e77',accent=enemy.type==='bat'?'#ff9965':enemy.type==='glitch'?'#dd85ff':'#efd377';
   const hull=linear(ctx,-27,-17,23,21,[[0,'#b6bdc4'],[.27,'#626b80'],[.48,'#202936'],[.63,'#959da5'],[1,'#343242']]);
   const carbon=linear(ctx,-12,-17,8,17,[[0,'#485365'],[.5,'#111a29'],[1,'#292a3d']]);
-  light(ctx,0,8,37,glow);
+  light(ctx,0,-4,38,glow);
+  // Authentic beveled, lit geometry is used once the local transparent sprite is
+  // decoded. The original vector drone remains a safe immediate fallback.
+  if(drawSprite(ctx,enemy.type,61)){
+    droneHealth(ctx,enemy,accent);ctx.restore();return;
+  }
   for(const direction of [-1,1]){
     ctx.save();ctx.scale(direction,1);
     const wing=enemy.type==='bat'?[[5,-10],[21,-18],[29,-9],[21,2],[12,12],[4,6]]:enemy.type==='fuzz'?[[5,-10],[16,-15],[24,-4],[24,11],[13,17],[5,9]]:[[4,-12],[17,-21],[26,-15],[22,1],[28,9],[11,16],[4,7]];
@@ -145,7 +176,7 @@ export function drawDrone(ctx,enemy,time){
   armour(ctx,[[-9,-9],[9,-9],[10,1],[0,9],[-10,1]],carbon);
   panel(ctx,[[-6,-5],[6,-5],[5,0],[0,5],[-5,0]],accent,'#fff4e2',.65);
   light(ctx,0,0,12,glow);
-  if(enemy.maxHp>1){ctx.fillStyle='#101824';ctx.fillRect(-13,-26,26,3);ctx.fillStyle=accent;ctx.fillRect(-13,-26,26*clamp(enemy.hp/enemy.maxHp,0,1),3);}
+  droneHealth(ctx,enemy,accent);
   ctx.restore();
 }
 export function drawCapitalShip(ctx,boss,time){
@@ -155,6 +186,7 @@ export function drawCapitalShip(ctx,boss,time){
   const hull=linear(ctx,-80,-40,64,55,[[0,'#c7bdc3'],[.20,'#7e5465'],[.38,'#392e42'],[.55,'#a18a93'],[.73,'#593748'],[1,'#251e32']]);
   const darkPanel=linear(ctx,-30,-45,20,45,[[0,'#78606a'],[.45,'#211d2c'],[1,'#3b283b']]);
   light(ctx,0,2,114,'#d34f7470');
+  if(drawSprite(ctx,'boss',208)){ctx.restore();return;}
   for(const direction of [-1,1]){
     ctx.save();ctx.scale(direction,1);
     armour(ctx,[[12,-31],[37,-55],[64,-47],[102,-15],[69,-2],[57,24],[33,40],[12,25]],hull);
@@ -173,4 +205,77 @@ export function drawCapitalShip(ctx,boss,time){
   armour(ctx,[[-17,9],[0,19],[17,9],[13,30],[0,39],[-13,30]],darkPanel);
   ctx.fillStyle='#e3ab94';for(let i=0;i<5;i++)ctx.fillRect(-11+i*5,22,3,8);
   ctx.restore();
+}
+
+// Bright jade bolts are never confused with the warm hostile orbs. The dual
+// outline and white core preserve contrast on very bright mobile displays.
+export function drawArcadeBolt(ctx,shot){
+  ctx.save();ctx.translate(shot.x,shot.y);
+  ctx.rotate(Math.atan2(shot.vx,-shot.vy));
+  const gradient=linear(ctx,0,14,0,-13,[[0,'#1cae4000'],[.38,'#42e45f'],[.82,'#9dfd82'],[1,'#effff1']]);
+  ctx.strokeStyle=gradient;ctx.lineWidth=5;ctx.lineCap='round';
+  ctx.shadowColor='#4bff63';ctx.shadowBlur=11;ctx.beginPath();ctx.moveTo(0,15);ctx.lineTo(0,-10);ctx.stroke();
+  ctx.shadowBlur=0;ctx.strokeStyle='#f1ffeb';ctx.lineWidth=2.1;ctx.beginPath();ctx.moveTo(0,-3);ctx.lineTo(0,-11);ctx.stroke();ctx.restore();
+}
+export function drawHostileOrb(ctx,shot){
+  ctx.save();ctx.translate(shot.x,shot.y);
+  light(ctx,0,0,12,'#ff4d407b');ellipse(ctx,0,0,6.7,6.7,'#661823');
+  ellipse(ctx,0,0,5.1,5.1,radial(ctx,-1.6,-1.6,7,[[0,'#fff4d9'],[.34,'#ffb075'],[.68,'#ff624b'],[1,'#9e213e']]));
+  ctx.restore();
+}
+const cells={
+  heart:{color:'#ff8898',shape:'heart'},shield:{color:'#55dcff',shape:'shield'},
+  power:{color:'#ffcf6e',shape:'power'},speed:{color:'#e3efff',shape:'speed'},
+  spread:{color:'#f9a356',shape:'spread'},magnet:{color:'#f4a3e0',shape:'magnet'},
+  slow:{color:'#9faeff',shape:'slow'}
+};
+function cellIcon(ctx,kind,color){
+  ctx.fillStyle=color;ctx.strokeStyle=color;ctx.lineWidth=2;ctx.lineJoin='round';ctx.lineCap='round';
+  switch(kind){
+    case 'heart':
+      ctx.beginPath();ctx.moveTo(0,7);ctx.bezierCurveTo(-13,-1,-8,-9,0,-4);ctx.bezierCurveTo(8,-9,13,-1,0,7);ctx.fill();break;
+    case 'shield':
+      path(ctx,[[-7,-6],[0,-9],[7,-6],[6,1],[0,8],[-6,1]]);ctx.stroke();ctx.beginPath();ctx.moveTo(-3,0);ctx.lineTo(0,3);ctx.lineTo(3,-2);ctx.stroke();break;
+    case 'power':
+      path(ctx,[[2,-9],[-6,1],[-1,1],[-3,9],[7,-2],[1,-2]]);ctx.fill();break;
+    case 'speed':
+      for(const x of [-4,3]){ctx.beginPath();ctx.moveTo(x-3,-6);ctx.lineTo(x+3,0);ctx.lineTo(x-3,6);ctx.stroke();}break;
+    case 'spread':
+      ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(0,-8);ctx.moveTo(0,7);ctx.lineTo(-7,-5);ctx.moveTo(0,7);ctx.lineTo(7,-5);ctx.stroke();
+      for(const x of [-7,0,7])ellipse(ctx,x,x===0?-8:-5,2.2,2.2,color);break;
+    case 'magnet':
+      ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-6,6);ctx.lineTo(-6,-1);ctx.arc(0,-1,6,Math.PI,0);ctx.lineTo(6,6);ctx.stroke();
+      ctx.strokeStyle='#fff0fc';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-6,4);ctx.lineTo(-6,7);ctx.moveTo(6,4);ctx.lineTo(6,7);ctx.stroke();break;
+    case 'slow':
+      ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(0,0,7.4,0,Math.PI*2);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(0,-5);ctx.lineTo(0,0);ctx.lineTo(4,2);ctx.stroke();
+      break;
+  }
+}
+export function drawPowerCell(ctx,drop,time){
+  const kind=drop.kind,design=cells[kind]||cells.power;
+  ctx.save();ctx.translate(drop.x,drop.y+Math.sin(time*5+drop.x*.04)*1.5);
+  light(ctx,0,0,26,design.color+'70');
+  // Beveled octagonal capsule, legible fixed symbol, rotating orbital dashes.
+  panel(ctx,[[-9,-15],[9,-15],[15,-9],[15,9],[9,15],[-9,15],[-15,9],[-15,-9]],linear(ctx,-13,-14,13,14,[[0,'#e5edf1'],[.22,'#53667b'],[.43,'#192d43'],[.70,'#728292'],[1,'#0c1421']]),'#122134',1);
+  panel(ctx,[[-8,-12],[8,-12],[12,-8],[12,8],[8,12],[-8,12],[-12,8],[-12,-8]],'#0c1a2d',design.color,1.1);
+  ctx.save();ctx.rotate(time*1.4);ctx.strokeStyle=design.color;ctx.lineWidth=1;ctx.setLineDash([8,9]);ctx.beginPath();ctx.arc(0,0,18.3,0,Math.PI*2);ctx.stroke();ctx.restore();
+  cellIcon(ctx,design.shape,design.color);
+  ctx.restore();
+}
+export function drawAidField(ctx,state,width,height,time){
+  const {player,aids}=state;
+  if(aids?.slow>0){
+    const g=radial(ctx,width*.5,height*.52,Math.max(width,height)*.57,[[0,'#7890ff00'],[.78,'#849cff0c'],[1,'#9ca4ff38']]);
+    ctx.fillStyle=g;ctx.fillRect(0,0,width,height);
+    ctx.save();ctx.strokeStyle='#a4bcff55';ctx.lineWidth=2;ctx.setLineDash([14,18]);ctx.lineDashOffset=-time*22;
+    ctx.strokeRect(5,5,width-10,height-10);ctx.restore();
+  }
+  if(aids?.magnet>0){
+    ctx.save();ctx.translate(player.x,player.y);ctx.strokeStyle='#f5a8df52';ctx.lineWidth=1.6;
+    ctx.setLineDash([6,10]);ctx.lineDashOffset=time*28;
+    ctx.beginPath();ctx.arc(0,0,150,0,Math.PI*2);ctx.stroke();
+    ctx.strokeStyle='#f7b0e3a0';ctx.beginPath();ctx.arc(0,0,43+Math.sin(time*4)*3,0,Math.PI*2);ctx.stroke();
+    ctx.restore();
+  }
 }
