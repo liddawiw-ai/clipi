@@ -6,6 +6,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import anatomy from './assets/arena/real3d/human-anatomy.json';
 import {ACTOR_HEIGHT_M,ACTOR_SHOULDER_M} from './arena-world.mjs';
+import {gaitFoot,advanceGait} from './arena-gait.mjs';
 import {arenaAppearance} from './arena-catalog.mjs';
 import {adultFacialPoint,adultTorsoPoint} from './arena-anatomy-detail.mjs';
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),from=a=>V(...a);
@@ -190,24 +191,45 @@ export function makeHumanKit(textures){
  }
  for(let j=0;j<6;j++)add(footwear,box(.09,.009,.009,.002),sole,0,-.073,-.16+j*.025);
 
- const pickupProp=new THREE.Group();
- // Purely fictional visually representational game item, no actual firearm
- // engineering or reproduction. Shape changes distinguish game cosmetics.
- add(pickupProp,box(.070,.115,.390,.015),prop,0,.018,-.16);
- add(pickupProp,box(.045,.043,.085,.008),propAccent,0,.043,-.385);
- add(pickupProp,box(.048,.077,.072,.009),prop,0,-.050,-.176);
- add(pickupProp,box(.060,.039,.098,.008),propAccent,0,.073,-.12);
- function batch(group){
+ // Original fictional game props, with readable silhouettes and contrasting
+ // surface materials. Artistic shapes only; no functional mechanisms.
+ const propDark=MAT('#20292c',.45,{metalness:.42}),propGlow=MAT('#93b7ab',.32,{metalness:.35});
+ const propVariants={};
+ function artProp(kind){
+  const g=new THREE.Group(),small=kind==='pistol',long=kind==='scout',heavy=kind==='shotgun';
+  const body=small?.23:long?.48:heavy?.39:.36,front=small?.24:long?.59:heavy?.48:.43;
+  add(g,box(small?.077:.085,.094,body,.018),prop,0,.015,-body*.30);
+  add(g,box(small?.064:.073,.047,body*.85,.012),propDark,0,.066,-body*.32);
+  add(g,box(.055,.118,.084,.016),propDark,0,-.081,.028,[.28,0,0]);
+  add(g,box(.035,.039,.085,.009),propAccent,0,.047,-front*.89);
+  // Contrasting trim, chamfered dark nose, and decorative illuminated strip.
+  add(g,box(.053,.052,.084,.013),propDark,0,.018,-front);
+  for(const side of [-1,1]){
+   add(g,box(.010,.030,body*.48,.004),propAccent,side*.043,.024,-body*.30);
+   add(g,box(.011,.010,body*.18,.003),propGlow,side*.049,.026,-body*.42);
+  }
+  if(!small){
+   add(g,box(.070,.087,.12,.017),propDark,0,-.003,.13);
+   add(g,box(.060,.14,.095,.014),propAccent,0,-.085,-.095,[.16,0,0]);
+   add(g,box(.073,.069,.17,.018),propDark,0,.0,-front*.64);
+   for(let i=0;i<4;i++)for(const side of [-1,1])add(g,box(.012,.030,.016,.004),propAccent,side*.039,.002,-front*.48-i*.030);
+  }
+  if(long){add(g,box(.055,.038,.15,.011),propDark,0,.105,-.10);add(g,box(.068,.052,.052,.014),propAccent,0,.105,-.16);add(g,box(.062,.052,.053,.014),propAccent,0,.105,-.035);}
+  else add(g,box(.047,.034,.065,.008),propAccent,0,.092,-body*.24);
+  return g;
+ }
+ for(const kind of ['pistol','auto','shotgun','scout'])propVariants[kind]=artProp(kind);
+ function batch(group,disposeSource=false){
   const byMaterial=new Map();
   for(const obj of [...group.children]){
     obj.updateMatrix();let g=obj.geometry.clone().applyMatrix4(obj.matrix);
     if(g.index)g=g.toNonIndexed();
     const list=byMaterial.get(obj.material)||[];list.push(g);byMaterial.set(obj.material,list);
-    group.remove(obj);
+    group.remove(obj);if(disposeSource)obj.geometry.dispose();
   }
   for(const [mat,list] of byMaterial){const g=mergeGeometries(list,false);for(const item of list)item.dispose();if(g){const obj=new THREE.Mesh(g,mat);obj.castShadow=true;obj.receiveShadow=true;group.add(obj);}}
  }
- batch(accessories);batch(footwear);batch(pickupProp);
+ batch(accessories);batch(footwear);for(const group of Object.values(propVariants))batch(group,true);
  const restDirs=bonesData.map(b=>b.b.clone().sub(b.a).normalize());
  const restLengths=bonesData.map(b=>b.a.distanceTo(b.b));
  function boneSeg(skeleton,name,a,b){
@@ -237,8 +259,8 @@ export function makeHumanKit(textures){
   cloth.castShadow=true;cloth.receiveShadow=true;cloth.frustumCulled=false;
   for(const b of bonesData){const bn=new THREE.Bone();bn.name=b.name;bn.position.copy(b.a);cloth.add(bn);bones.push(bn);}
   root.add(cloth);cloth.bind(new THREE.Skeleton(bones));
-  for(const m of accessories.children)coloredCopy(root,m);
-  const propObject=new THREE.Group();for(const m of pickupProp.children)coloredCopy(propObject,m);root.add(propObject);propObject.visible=false;
+  const upperBody=new THREE.Group();root.add(upperBody);for(const m of accessories.children)coloredCopy(upperBody,m);
+  const props={};for(const [kind,source] of Object.entries(propVariants)){const g=new THREE.Group();for(const m of source.children)coloredCopy(g,m);upperBody.add(g);g.visible=false;props[kind]=g;}
   for(const prefix of ['l','r']){
    const foot=bones[boneIndex[prefix+'Foot']],hand=bones[boneIndex[prefix+'Hand']];
    for(const m of footwear.children)coloredCopy(foot,m);
@@ -270,34 +292,54 @@ export function makeHumanKit(textures){
    ctx.fillStyle='#172b23';ctx.fillRect(65,40,126,7);ctx.fillStyle=p.health<30?'#e56859':'#77c18c';ctx.fillRect(65,40,126*p.health/100,7);
    if(p.shield){ctx.fillStyle='#8bd9ef';ctx.fillRect(65,48,126*p.shield/60,4);}labelTex.needsUpdate=true;
   };
+  let previousTravel=null,phase=0;
+  const torsoPivot=V(0,.94,0),bodyQ=new THREE.Quaternion(),bodyOffset=V(0,0,0);
+  const bodyPoint=v=>v.applyQuaternion(bodyQ).add(bodyOffset);
   function pose(p,t,own){
    const next=updateAppearance(p.appearance);if(next)appearance=next;
-   const movement=p.motionBlend??(Math.hypot(p.vx||0,p.vy||0)>7?1:0),phase=(p.travel||0)/44*Math.PI*2;
-   const yaw=-Math.PI/2-(p.aim||0);root.rotation.y=yaw;
-   root.position.y=0;const armed=!!p.weapon,hipBob=movement*.012*Math.cos(phase*2);
+   const movement=clamp(p.motionBlend??(Math.hypot(p.vx||0,p.vy||0)>7?1:0),0,1);
+   phase=advanceGait(phase,previousTravel,p.travel||0,movement);previousTravel=p.travel||0;
+   const yaw=-Math.PI/2-(p.aim||0);root.rotation.y=yaw;root.position.y=0;
+   const velocity=V(p.vx||0,0,p.vy||0).applyAxisAngle(V(0,1,0),-yaw);
+   if(velocity.lengthSq()<.01)velocity.set(0,0,-1);else velocity.normalize();
+   const swing=Math.sin(phase*Math.PI*2),double=Math.cos(phase*Math.PI*4);
+   const hipBob=movement*(-.062-.012*double),armed=!!props[p.weapon];
+   // Torso, head and fitted gear move together around the pelvis; hands use
+   // the same body transform so they stay on the held fictional game prop.
+   bodyQ.setFromEuler(new THREE.Euler(movement*.045*(-velocity.z),movement*.055*swing*(armed?.35:1),movement*.021*swing,'YXZ'));
+   bodyOffset.copy(torsoPivot).sub(torsoPivot.clone().applyQuaternion(bodyQ));bodyOffset.y+=hipBob;
+   upperBody.position.copy(bodyOffset);upperBody.quaternion.copy(bodyQ);
+   const torso=bones[boneIndex.torso];torso.position.copy(bodyOffset);torso.quaternion.copy(bodyQ);
    for(const [prefix,side] of [['l',1],['r',-1]]){
     const i=boneIndex[prefix+'Thigh'],j=boneIndex[prefix+'Shin'],k=boneIndex[prefix+'Foot'];
-    const hip=bonesData[i].a.clone();hip.y+=hipBob;
-    const stride=movement*side*Math.cos(phase)*.235,raised=movement*Math.max(0,side*Math.sin(phase))*.14;
-    const target=V(side*.124,.075+raised,-stride+(1-movement)*side*.027);
-    const [knee,ankle]=twoBone(hip,target,restLengths[i],restLengths[j],V(0,0,-1));
+    const hip=bodyPoint(bonesData[i].a.clone());
+    const foot=gaitFoot(phase,side,movement);
+    const target=V(side*.145+velocity.x*foot.reach,.075+foot.lift,velocity.z*foot.reach+(1-movement)*side*.018);
+    const [knee,ankle]=twoBone(hip,target,restLengths[i],restLengths[j],V(side*.11,0,-1));
     boneSeg(bones,prefix+'Thigh',hip,knee);boneSeg(bones,prefix+'Shin',knee,ankle);
-    bones[k].position.copy(ankle);bones[k].quaternion.setFromAxisAngle(V(1,0,0),movement*.20*side*Math.sin(phase));
-    const u=boneIndex[prefix+'UpperArm'],f=boneIndex[prefix+'Forearm'],h=boneIndex[prefix+'Hand'],shoulder=bonesData[u].a.clone();
-    shoulder.y+=hipBob*.45;
+    bones[k].position.copy(ankle);bones[k].quaternion.setFromAxisAngle(V(1,0,0),foot.pitch);
+    const u=boneIndex[prefix+'UpperArm'],f=boneIndex[prefix+'Forearm'],h=boneIndex[prefix+'Hand'];
+    const shoulder=bodyPoint(bonesData[u].a.clone());
     let wrist;
-    if(armed)wrist=V(side*.078,1.215,-.365);
-    else wrist=V(side*.213,.925+movement*(.06+.035*Math.abs(Math.cos(phase))),stride*.85+(1-movement)*(-.016+side*.022+Math.sin(t*.0018)*.008));
-    const [elbow,wristFinal]=twoBone(shoulder,wrist,restLengths[u],restLengths[f],V(side*.8,-.30,.56));
+    if(armed){
+      // One hand wraps the rear grip silhouette, the other supports the
+      // front or meets it on the smaller prop, with elbows naturally bent.
+      wrist=side<0?V(-.052,1.207,-.264):p.weapon==='pistol'?V(.043,1.195,-.325):V(.055,1.238,p.weapon==='scout'?-.49:-.436);
+    }else{
+      const opposite=-foot.reach*.60;
+      wrist=V(side*(.205+movement*.022),.95+movement*(.065+.025*Math.abs(swing)),opposite*velocity.z-.018);
+    }
+    wrist=bodyPoint(wrist);
+    const [elbow,wristFinal]=twoBone(shoulder,wrist,restLengths[u],restLengths[f],V(side*.78,-.45,.48));
     boneSeg(bones,prefix+'UpperArm',shoulder,elbow);boneSeg(bones,prefix+'Forearm',elbow,wristFinal);
     bones[h].position.copy(wristFinal);bones[h].quaternion.setFromUnitVectors(restDirs[h],wristFinal.clone().sub(elbow).normalize());
    }
-   propObject.visible=armed;
-   if(armed){propObject.position.set(0,1.225,-.37);propObject.scale.set(p.weapon==='shotgun'?1.15:1,p.weapon==='pistol'?.80:1,p.weapon==='scout'?1.28:p.weapon==='shotgun'?1.10:p.weapon==='pistol'?.48:.94);const w=appearance?.[p.weapon];if(w?.body)cloneMaterial(prop).color.set(w.body);if(w?.accent)cloneMaterial(propAccent).color.set(w.accent);}
+   for(const [kind,g] of Object.entries(props))g.visible=armed&&kind===p.weapon;
+   if(armed){const g=props[p.weapon];g.position.set(-.025,1.263,-.29);const w=appearance?.[p.weapon];if(w?.body)cloneMaterial(prop).color.set(w.body);if(w?.accent)cloneMaterial(propAccent).color.set(w.accent);}
    marker.visible=own&&!p.preview;label.visible=!p.preview;marker.material.color.set('#8ef3c9');if(!p.preview)updateLabel(p,own);
   }
   function dispose(){labelTex.dispose();label.material.dispose();marker.geometry.dispose();marker.material.dispose();cloth.skeleton.dispose();for(const m of ownedMaterials.values())m.dispose();root.removeFromParent();}
   return {root,pose,dispose};
  }
- return {make,dimensions:{height:ACTOR_HEIGHT_M,shoulders:ACTOR_SHOULDER_M},dispose(){for(const m of [shirt,pants,skin,glove,helmet,nylon,pack,strap,sole,boot,buckle,prop,propAccent,patch,patchDark,vis,eyeWhite,iris,pupil])m.dispose();clothGeometry.dispose();headGeometry.dispose();handGeometries.l.dispose();handGeometries.r.dispose();for(const g of [accessories,footwear,pickupProp])for(const m of g.children)if(m.geometry&&m.geometry!==headGeometry)m.geometry.dispose();}};
+ return {make,dimensions:{height:ACTOR_HEIGHT_M,shoulders:ACTOR_SHOULDER_M},dispose(){for(const m of [shirt,pants,skin,glove,helmet,nylon,pack,strap,sole,boot,buckle,prop,propAccent,propDark,propGlow,patch,patchDark,vis,eyeWhite,iris,pupil])m.dispose();clothGeometry.dispose();headGeometry.dispose();handGeometries.l.dispose();handGeometries.r.dispose();for(const g of [accessories,footwear,...Object.values(propVariants)])for(const m of g.children)if(m.geometry&&m.geometry!==headGeometry)m.geometry.dispose();}};
 }

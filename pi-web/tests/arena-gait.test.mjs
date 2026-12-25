@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {gaitFoot,advanceGait,GAIT_CYCLE_METERS} from '../arena-gait.mjs';
+test('alternating planted feet have ground contact and swing clearance',()=>{for(let i=0;i<100;i++){const p=i/100,a=gaitFoot(p,1),b=gaitFoot(p,-1);assert.ok(a.planted||b.planted);for(const f of [a,b]){assert.ok(f.lift>=0&&f.lift<=.131);if(f.planted)assert.equal(f.lift,0);assert.ok(Math.abs(f.reach)<=.36)}}assert.ok(gaitFoot(.775,1).lift>.12);});
+test('distance drives stance foot back by actual travel, stationary gait stays still',()=>{const a=gaitFoot(.12,1),b=gaitFoot(.22,1);assert.ok(Math.abs((a.reach-b.reach)-GAIT_CYCLE_METERS*.10)<1e-9);assert.equal(advanceGait(.2,30,30,1),.2);assert.equal(advanceGait(.2,30,60,0),.2);assert.equal(Math.abs(gaitFoot(.4,-1,0).reach),0);});
