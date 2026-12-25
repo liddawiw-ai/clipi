@@ -6,7 +6,7 @@ import {shortProfile} from './photo';
 import {reactions} from './short-reactions.mjs';
 import {isRTL} from './interface-language.mjs';
 
-export default function ShortReactionPeople({owner,viewer,viewerProfile,selected,request,translate,filter,onProfile}){
+export default function ShortReactionPeople({owner,viewer,viewerProfile,onPreference,selected,request,translate,filter,onProfile}){
  const allowed=!!viewer;
  const [items,setItems]=useState([]),[cursor,setCursor]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(false);
  const [ownPublic,setOwnPublic]=useState(false),[changing,setChanging]=useState(false),[followBusy,setFollowBusy]=useState(null);
@@ -24,14 +24,14 @@ export default function ShortReactionPeople({owner,viewer,viewerProfile,selected
    finally{busy.current=false;if(alive.current)setLoading(false);}
  }
  useEffect(()=>{alive.current=true;void load();return()=>{alive.current=false}},[]);
- async function visibility(){if(changing||!selected)return;setChanging(true);try{await request('shortReaction',{reaction:selected,publicReaction:!ownPublic,profile:await shortProfile(viewerProfile)});await load()}catch{setError(true)}finally{setChanging(false)}}
+ async function visibility(){if(changing||!selected)return;setChanging(true);try{await request('shortReaction',{reaction:selected,publicReaction:!ownPublic,publicPreference:!ownPublic,profile:await shortProfile(viewerProfile)});onPreference?.(!ownPublic);await load()}catch{setError(true)}finally{setChanging(false)}}
  async function follow(row){if(followBusy||!row.canFollow)return;setFollowBusy(row.uid);try{const result=await request('shortProfileFollow',{owner:row.uid,following:!row.following,profile:await shortProfile(viewerProfile)});setItems(old=>old.map(p=>p.uid===row.uid?{...p,following:!!result.following}:p))}catch{setError(true)}finally{setFollowBusy(null)}}
  if(!allowed)return null;
  const visible=filter?items.filter(row=>row.reaction===filter):items,rtl=isRTL();
  return <View testID="owner-short-reactions">
   <Text style={s.title}>{translate('الأشخاص الذين تفاعلوا')}</Text>
   <Text style={s.number}>{translate('تظهر الأسماء عند موافقة أصحاب التفاعلات على مشاركتها مع المشاهدين.')}</Text>
-  {selected===filter&&<Pressable disabled={changing} accessibilityRole="button" onPress={visibility}><Text style={s.link}>{translate(ownPublic?'إخفاء تفاعلي عن المشاهدين':'إظهار اسمي مع تفاعلي للمشاهدين')}</Text></Pressable>}
+  {selected===filter&&<Pressable disabled={changing} accessibilityRole="button" onPress={visibility}><Text style={s.link}>{translate(ownPublic?'إخفاء اسمي في هذا التفاعل والتفاعلات الجديدة':'إظهار اسمي في هذا التفاعل والتفاعلات الجديدة')}</Text></Pressable>}
   {visible.map(row=><View key={row.uid} style={[s.row,{direction:'ltr',flexDirection:rtl?'row-reverse':'row'}]}>
     <Pressable accessibilityRole="button" onPress={()=>onProfile?.(row)}><ShortAvatar name={row.name||translate('مستخدم كليبي')} avatar={row.avatar}/></Pressable>
     <View style={{flex:1}}><Text selectable style={[s.name,{textAlign:rtl?'right':'left',writingDirection:'auto'}]}>{row.name||translate('مستخدم كليبي')}</Text></View>

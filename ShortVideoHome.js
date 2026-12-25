@@ -87,6 +87,7 @@ class ShortClipBoundary extends React.Component {
   }
 }
 
+const sessionReactionPreferences=new Map();
 function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}){
   const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState('');
   const playerRef=useRef(null);
@@ -167,8 +168,10 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   const [slide,setSlide]=useState(0);
   const shareUrl=item.photoCount||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
   const api=(op,body={})=>request('/account-number',{op,clip:item.id,...body});
+  const reactionPreference=useRef(null);
+  useEffect(()=>{if(typeof stats?.reactionPreference==='boolean'&&!sessionReactionPreferences.has(viewer?.uid)){reactionPreference.current=stats.reactionPreference;sessionReactionPreferences.set(viewer?.uid,stats.reactionPreference)}},[stats?.reactionPreference]);
   const {reaction,total:reactionTotal,counts:reactionCounts,react,like,initialize}=useClipReaction(
-    async wanted=>{const publicReaction=!!wanted&&await new Promise(resolve=>Alert.alert(translate('خصوصية التفاعل'),translate('هل تريد إظهار اسمك وصورتك العامة للمشاهدين مع تفاعلك؟ يمكنك إبقاؤه خاصًا.'),[{text:translate('احتفظ به خاصًا'),onPress:()=>resolve(false)},{text:translate('مشاركة التفاعل'),onPress:()=>resolve(true)}],{cancelable:true,onDismiss:()=>resolve(false)}));return api('shortReaction',{reaction:wanted,publicReaction,...(wanted&&viewer?.name?{profile:await shortProfile(viewer)}:{})})},
+    async wanted=>{if(wanted&&sessionReactionPreferences.has(viewer?.uid))reactionPreference.current=sessionReactionPreferences.get(viewer.uid);if(wanted&&reactionPreference.current===null)reactionPreference.current=await new Promise(resolve=>Alert.alert(translate('خصوصية التفاعل'),translate('هل تريد إظهار اسمك وصورتك العامة للمشاهدين مع تفاعلاتك الجديدة؟ يمكنك تغيير هذا الاختيار لاحقًا.'),[{text:translate('احتفظ به خاصًا'),onPress:()=>resolve(false)},{text:translate('مشاركة التفاعل'),onPress:()=>resolve(true)}],{cancelable:true,onDismiss:()=>resolve(false)}));if(wanted&&viewer?.uid)sessionReactionPreferences.set(viewer.uid,reactionPreference.current);return api('shortReaction',{reaction:wanted,publicReaction:!!wanted&&reactionPreference.current===true,...(wanted?{publicPreference:reactionPreference.current,profile:await shortProfile(viewer)}:{})})},
     ()=>setMessage(translate('تعذّر حفظ الإعجاب. حاول مرة ثانية'))
   );
   const canSeeReactions=!!viewer?.uid&&stats?.canViewReactions!==false;
@@ -295,7 +298,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
       closeComments();
       onCommentAuthor(row.uid,row.name||appText('مستخدم كليبي'),item.id,row.uid===viewer?.uid,row.avatar);
     }:undefined} onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={stats?.owner} viewer={viewer} request={request} count={commentCount}
-      engagement={{reaction,counts:reactionCounts,total:reactionTotal,error:message,react:value=>{setMessage('');return react(value)},owner:canSeeReactions,renderPeople:filter=>canSeeReactions?<ShortReactionPeople key={filter+':'+reactionTotal+':'+reaction} owner={ownerUid} viewer={viewer?.uid} viewerProfile={viewer} selected={reaction} request={api} translate={translate} filter={filter} onProfile={row=>{closeComments();onCommentAuthor?.(row.uid,row.name||appText('مستخدم كليبي'),item.id,row.uid===viewer?.uid,row.avatar)}}/>:null}}
+      engagement={{reaction,counts:reactionCounts,total:reactionTotal,error:message,react:value=>{setMessage('');return react(value)},owner:canSeeReactions,renderPeople:filter=>canSeeReactions?<ShortReactionPeople key={filter+':'+reactionTotal+':'+reaction} owner={ownerUid} viewer={viewer?.uid} viewerProfile={viewer} onPreference={value=>{reactionPreference.current=value;if(viewer?.uid)sessionReactionPreferences.set(viewer.uid,value);setStats(old=>({...old,reactionPreference:value}))}} selected={reaction} request={api} translate={translate} filter={filter} onProfile={row=>{closeComments();onCommentAuthor?.(row.uid,row.name||appText('مستخدم كليبي'),item.id,row.uid===viewer?.uid,row.avatar)}}/>:null}}
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
     {dialog==='gift'&&<RoomGiftSheet visible recipientReady={isCurrent} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
       recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>setDialog('')}
