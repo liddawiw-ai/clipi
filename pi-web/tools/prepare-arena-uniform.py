@@ -31,6 +31,11 @@ normals('uniform-fabric-normal',h,2.5)
 n=.82+noise(19)*.07+noise(40)*.05+rng.normal(0,.02,(s,s))+np.sin(x*2*np.pi/4)*np.cos(y*2*np.pi/5)*.06
 rgbfile('uniform-nylon',np.stack([n*255,n*253,n*249],-1))
 normals('uniform-nylon-normal',n,2.8)
-# Fine subtle, generic skin micro-normal to give believable specular detail.
-skin=rng.normal(0,.02,(s,s))+noise(70)*.015+noise(24)*.007
-normals('uniform-skin-normal',skin,.9)
+# High-resolution original neutral pore/freckle detail. Actual facial colour
+# and beard/eyebrow placement come from the anatomical mesh, not this map.
+s=1024
+skin=rng.normal(0,.018,(s,s))+noise(112)*.017+noise(31)*.008
+normals('uniform-skin-normal',skin,.86)
+tone=np.clip(.95+noise(80)*.017+noise(40)*.022+rng.normal(0,.008,(s,s)),.82,1.0)
+rgbfile('uniform-skin-detail',np.stack([tone*255,tone*254,tone*251],-1))
+

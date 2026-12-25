@@ -9,7 +9,7 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
  const frames=new Map(),maps=new Map();
  const names=['Amir','Lina','Samir'];
  const open=async(index)=>{
-   const name=specs[index],page=await browser.newPage({viewport,isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 PiBrowser'});
+   const name=specs[index],page=await browser.newPage({viewport,deviceScaleFactor:Math.max(1,Math.min(2,Number(process.env.ARENA_DEVICE_SCALE)||1)),isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 PiBrowser'});
    pages.push(page);page.on('pageerror',e=>{errors.push(e.message);console.log('PAGEERROR',index,e.message);});page.on('console',m=>{if(m.type()==='warning'||m.type()==='error')console.log('BROWSER',index,m.text().slice(0,300));});
    page.on('websocket',ws=>ws.on('framereceived',frame=>{try{const data=JSON.parse(frame.payload);if(data.kind==='state')frames.set(index,data.state);if(data.kind==='map')maps.set(index,data.map);}catch{}}));
    await page.addInitScript(name=>{localStorage.setItem('clipi.language.v2','en');sessionStorage.setItem('fixturePlayer',name);sessionStorage.setItem('clipi.welcome.user','pi:'+name);window.mediaMounts=0;window.mediaUnmounts=0;},name);
@@ -47,6 +47,7 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
    await host.waitForFunction(()=>document.querySelector('[data-testid="arena-armory-apply"]')?.disabled);
    await host.waitForFunction(()=>document.querySelector('[data-testid="arena-model-preview"]')?.dataset.ready==='true',{},{timeout:60000});
    if(process.env.ARENA_ARMORY_SCREENSHOT)await host.screenshot({path:process.env.ARENA_ARMORY_SCREENSHOT});
+   if(process.env.ARENA_FACE_SCREENSHOT){await host.getByTestId('arena-armory-cat-helmet').tap();await host.waitForTimeout(600);await host.screenshot({path:process.env.ARENA_FACE_SCREENSHOT});}
    if(process.env.ARENA_WEAPON_SCREENSHOT){await host.getByTestId('arena-armory-cat-scout').tap();await host.waitForTimeout(500);await host.screenshot({path:process.env.ARENA_WEAPON_SCREENSHOT});}
 
    await host.getByTestId('arena-armory-close').tap();
@@ -64,7 +65,7 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
    await host.getByTestId('arena-start').tap();console.log('ROUND STARTED');
    await host.locator('.ca-canvas').waitFor({timeout:15000});
    await host.waitForFunction(()=>document.querySelector('.ca-canvas')?.dataset.arenaArt==='real3d',{},{timeout:60000});console.log('HOST 3D READY');
-   assert.equal(await host.locator('.ca-canvas').getAttribute('data-camera-height'),'1.65','Camera eye is physically 1.65 metres');console.log('DRAW CALLS',await host.locator('.ca-canvas').getAttribute('data-arena-draw-calls'));
+   assert.equal(await host.locator('.ca-canvas').getAttribute('data-camera-height'),'1.65','Camera eye is physically 1.65 metres');console.log('DRAW CALLS',await host.locator('.ca-canvas').getAttribute('data-arena-draw-calls'),'DPR',await host.locator('.ca-canvas').getAttribute('data-arena-dpr'));
    assert.ok(Number(await host.locator('.ca-canvas').getAttribute('data-arena-draw-calls'))>0,'Actual WebGL scene rendered');
    const opened=frames.get(0);assert.equal(opened.duration,480000);assert.equal(opened.zone.phase,'grace');assert.equal(opened.players.find(p=>p.name==='Amir')?.appearance?.wardrobe,'desert-sand','Persisted profile wardrobe is trusted by the server and appears on player');
    assert.ok(await host.locator('.ca-canvas').evaluate(c=>c.clientWidth>c.clientHeight),'Playing surface is landscape in both viewport orientations');

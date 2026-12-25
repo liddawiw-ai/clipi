@@ -17,25 +17,25 @@ import rust from './assets/arena/real3d/rust-color.webp';import rustN from './as
 import stone from './assets/arena/real3d/stone-color.webp';import stoneN from './assets/arena/real3d/stone-normal.webp';
 import bark from './assets/arena/real3d/bark-color.webp';import barkN from './assets/arena/real3d/bark-normal.webp';
 import roof from './assets/arena/real3d/roof-color.webp';import roofN from './assets/arena/real3d/roof-normal.webp';
-import fabric from './assets/arena/real3d/uniform-fabric.webp';import fabricN from './assets/arena/real3d/uniform-fabric-normal.webp';import nylonTex from './assets/arena/real3d/uniform-nylon.webp';import nylonN from './assets/arena/real3d/uniform-nylon-normal.webp';import skinN from './assets/arena/real3d/uniform-skin-normal.webp';
+import fabric from './assets/arena/real3d/uniform-fabric.webp';import fabricN from './assets/arena/real3d/uniform-fabric-normal.webp';import nylonTex from './assets/arena/real3d/uniform-nylon.webp';import nylonN from './assets/arena/real3d/uniform-nylon-normal.webp';import skinN from './assets/arena/real3d/uniform-skin-normal.webp';import skinDetail from './assets/arena/real3d/uniform-skin-detail.webp';
 import foliage from './assets/arena/real3d/foliage.webp';import camo from './assets/arena/real3d/camo.webp';import water from './assets/arena/real3d/water.webp';
 
 const PI=Math.PI,TAU=PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const seedRng=seed=>{let t=seed|0;return()=>{t+=0x6D2B79F5;let r=Math.imul(t^t>>>15,t|1);r^=r+Math.imul(r^r>>>7,r|61);return((r^r>>>14)>>>0)/4294967296;};};
-const sources={grass,grassN,dirt,dirtN,sand,sandN,concrete,concreteN,brick,brickN,wood,woodN,rust,rustN,stone,stoneN,bark,barkN,roof,roofN,foliage,camo,water,fabric,fabricN,nylonTex,nylonN,skinN};
+const sources={grass,grassN,dirt,dirtN,sand,sandN,concrete,concreteN,brick,brickN,wood,woodN,rust,rustN,stone,stoneN,bark,barkN,roof,roofN,foliage,camo,water,fabric,fabricN,nylonTex,nylonN,skinN,skinDetail};
 let shared=null;
 export function preloadArena3D(){
  if(!shared)shared=Promise.all(Object.entries(sources).map(async([key,url])=>{
   const texture=await new THREE.TextureLoader().loadAsync(url);
   texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.colorSpace=key.endsWith('N')?THREE.NoColorSpace:THREE.SRGBColorSpace;
-  texture.anisotropy=4;return[key,texture];
+  texture.anisotropy=key.startsWith('skin')?8:4;return[key,texture];
  })).then(entries=>Object.fromEntries(entries)).catch(e=>{shared=null;throw e;});
  return shared;
 }
 function quality(){
  const dpr=window.devicePixelRatio||1,cores=navigator.hardwareConcurrency||4,mem=navigator.deviceMemory;
- const low=(mem!=null&&mem<=3)||cores<=4;
- return {dpr:Math.min(dpr,low?1.20:1.6),shadow:low?1024:1536,low};
+ const low=(mem!=null&&mem<=3)||cores<=4,mid=(mem!=null&&mem<=5)||cores<=6;
+ return {dpr:Math.min(dpr,low?1.15:mid?1.55:2.0),shadow:low?1024:1536,low};
 }
 function makeMaterials(t){
  const p=(name,color='#ffffff',roughness=.9,meter=2)=>{const m=new THREE.MeshStandardMaterial({color,roughness,map:t[name],normalMap:t[name+'N']||null,normalScale:new THREE.Vector2(.64,.64)});m.userData.tile=meter;return m;};
@@ -313,9 +313,20 @@ export function createArena3D(canvas,mini,assets,map){
  const zoneGeom=new THREE.RingGeometry(.992,1.0,128),zoneMat=new THREE.MeshBasicMaterial({color:'#e27264',side:THREE.DoubleSide,transparent:true,opacity:.88,depthWrite:false});
  const zoneMesh=new THREE.Mesh(zoneGeom,zoneMat);zoneMesh.rotation.x=-PI/2;zoneMesh.position.y=.026;scene.add(zoneMesh);
  const tracerGeo=new THREE.SphereGeometry(.032,8,6),tracerMat=new THREE.MeshBasicMaterial({color:'#ffd698'});
- let lastWidth=0,lastHeight=0,lastMini=0,frame=0,camReady=false;const frustum=new THREE.Frustum(),proj=new THREE.Matrix4(),sphere=new THREE.Sphere(V(),1.1);
+ let lastWidth=0,lastHeight=0,lastMini=0,frame=0,camReady=false,pixelRatio=q.dpr,frameMs=32,lastFrame=0,qualityAt=0,samples=0;const frustum=new THREE.Frustum(),proj=new THREE.Matrix4(),sphere=new THREE.Sphere(V(),1.1);
  function render(state,viewer,ownId,yaw,delta,now){
   const width=Math.max(1,canvas.clientWidth),height=Math.max(1,canvas.clientHeight);
+  // Native backing pixels on capable displays; lower resolution only after
+  // sustained slow frames, with hysteresis, never upscale a blurred buffer.
+  if(lastFrame&&now-lastFrame<1500){frameMs=frameMs*.94+(now-lastFrame)*.06;samples++;}
+  lastFrame=now;
+  if(samples>45&&now-qualityAt>2500){
+   let next=pixelRatio;
+   if(frameMs>46&&pixelRatio>1.0)next=Math.max(1,pixelRatio-.18);
+   else if(frameMs<29&&pixelRatio<q.dpr&&samples>100)next=Math.min(q.dpr,pixelRatio+.10);
+   if(Math.abs(next-pixelRatio)>.025){pixelRatio=next;renderer.setPixelRatio(pixelRatio);renderer.setSize(width,height,false);qualityAt=now;samples=0;}
+  }
+
   if(lastWidth!==width||lastHeight!==height){renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();lastWidth=width;lastHeight=height;}
   const subject=state.players.find(p=>p.id===viewer&&p.alive)||state.players.find(p=>p.alive);
   const pos=subject?toWorld(subject.x+(subject.vx||0)*delta,subject.y+(subject.vy||0)*delta,map):[0,0];
@@ -355,13 +366,13 @@ export function createArena3D(canvas,mini,assets,map){
   }
   // Real shadow maps are refreshed at a lower cadence than geometry to
   // preserve performance for 20 moving humans on mobile.
-  if(frame++%3===0)renderer.shadowMap.needsUpdate=true;
+  if(frame++%(frameMs>48?5:3)===0)renderer.shadowMap.needsUpdate=true;
   renderer.render(scene,camera);
   if(mc&&now-lastMini>155){lastMini=now;const w=mini.width,h=mini.height,sx=w/map.w,sy=h/map.h;mc.drawImage(minimap,0,0,w,h);
     if(state.zone){mc.beginPath();mc.ellipse(state.zone.x*sx,state.zone.y*sy,state.zone.r*sx,state.zone.r*sy,0,0,TAU);mc.strokeStyle='#f7a08d';mc.lineWidth=1.4;mc.stroke();}
     for(const p of state.players)if(p.alive){mc.fillStyle=p.id===ownId?'#b7ffe0':'#f9d693';mc.beginPath();mc.arc(p.x*sx,p.y*sy,p.id===ownId?2.7:1.6,0,0+TAU);mc.fill();}
   }
-  canvas.dataset.arenaArt='real3d';canvas.dataset.cameraHeight=String(camera.position.y);canvas.dataset.arenaDrawCalls=String(renderer.info.render.calls);
+  canvas.dataset.arenaArt='real3d';canvas.dataset.cameraHeight=String(camera.position.y);canvas.dataset.arenaDrawCalls=String(renderer.info.render.calls);canvas.dataset.arenaDpr=pixelRatio.toFixed(2);canvas.dataset.arenaFrameMs=frameMs.toFixed(1);
  }
  function dispose(){for(const model of humans.values())model.dispose();kit.dispose();for(const b of blasts.values()){b.flash.material.dispose();b.ring.material.dispose();}blastGeo.dispose();blastRingGeo.dispose();scene.traverse(o=>{if(o.isMesh)o.geometry?.dispose();if(o.isInstancedMesh)o.dispose?.();});for(const m of Object.values(mats))m.dispose();zoneMat.dispose();tracerMat.dispose();renderer.dispose();renderer.forceContextLoss();}
  return{render,dispose};

@@ -10,7 +10,7 @@ export default function ArenaModelPreview({category,selection,fallback}){
     Promise.all([import('three'),import('./arena-human-3d.mjs'),import('./arena-3d.mjs')]).then(async([T,H,A])=>{
       const assets=await A.preloadArena3D();if(!live||!canvas.current)return;
       const cv=canvas.current;renderer=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true,powerPreference:'low-power'});
-      renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;
+      renderer.setPixelRatio(Math.min(devicePixelRatio||1,2.0));renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;
       scene=new T.Scene();const camera=new T.PerspectiveCamera(37,1,.1,15);
       scene.add(new T.HemisphereLight('#eef5fa','#69685b',2.35));
       const key=new T.DirectionalLight('#fff2d8',3.2);key.position.set(2,5,-4);scene.add(key);
@@ -30,9 +30,9 @@ export default function ArenaModelPreview({category,selection,fallback}){
        if(w!==size.w||h!==size.h){w=size.w;h=size.h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
        const current=settings.current,med=current.category==='medkit',weapon=['pistol','auto','shotgun','scout'].includes(current.category)?current.category:null;
        caseMesh.visible=med;model.root.visible=!med;
-       const angle=.45+Math.sin(t*.00036)*.22;
+       const angle=.48+Math.sin(t*.00036)*.16;
        if(med){camera.position.set(1.55,1.30,-2.0);camera.lookAt(0,.21,0);camera.fov=27;const med=arenaAppearance(current.selection).medkit;caseBody.color.set(med.body);caseTrim.color.set(med.trim);caseAccent.color.set(med.accent);caseMesh.rotation.y=angle;}
-       else {camera.position.set(Math.sin(angle)*3.05,1.39,-Math.cos(angle)*3.05);camera.lookAt(0,.90,0);camera.fov=37;model.pose({preview:true,name:'',health:100,shield:0,aim:-Math.PI/2,weapon,appearance:current.selection,vx:0,vy:0,travel:0},t,false);}
+       else {const close=current.category==='helmet';camera.position.set(Math.sin(angle)*(close?.93:3.05),close?1.68:1.39,-Math.cos(angle)*(close?.93:3.05));camera.lookAt(0,close?1.615:.90,0);camera.fov=close?29:37;model.pose({preview:true,name:'',health:100,shield:0,aim:-Math.PI/2,weapon,appearance:current.selection,vx:0,vy:0,travel:0},t,false);}
        camera.updateProjectionMatrix();renderer.render(scene,camera);
        if(!cv.dataset.ready){cv.dataset.ready='true';setReady(true);}
       };raf=requestAnimationFrame(frame);

@@ -7,6 +7,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import anatomy from './assets/arena/real3d/human-anatomy.json';
 import {ACTOR_HEIGHT_M,ACTOR_SHOULDER_M} from './arena-world.mjs';
 import {arenaAppearance} from './arena-catalog.mjs';
+import {adultFacialPoint,adultTorsoPoint} from './arena-anatomy-detail.mjs';
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),from=a=>V(...a);
 const bonesData=anatomy.bones.map(b=>({...b,a:from(b.start),b:from(b.end)}));
 const boneIndex=Object.fromEntries(bonesData.map((b,i)=>[b.name,i]));
@@ -24,7 +25,14 @@ function add(parent,geometry,material,x,y,z,rot=null){const m=new THREE.Mesh(geo
 function copyMesh(parent,m){const c=m.clone();c.geometry=m.geometry;c.material=m.material;parent.add(c);return c;}
 function createHead(){
  const geometry=geo(anatomy.head),p=geometry.attributes.position,cols=[];
- const skin=new THREE.Color('#c59476'),rose=new THREE.Color('#a96c59'),lip=new THREE.Color('#8a534a'),beard=new THREE.Color('#70594e'),brow=new THREE.Color('#47362a'),eyeShade=new THREE.Color('#97705f');
+ // Subtle adult male facial morphology from the anatomical base. Gaussian
+ // regions change contours without changing the head/helmet height or rig.
+ for(let i=0;i<p.count;i++){
+  p.setXYZ(i,...adultFacialPoint(p.getX(i),p.getY(i),p.getZ(i)));
+ }
+ p.needsUpdate=true;geometry.computeVertexNormals();geometry.computeBoundingSphere();
+
+ const skin=new THREE.Color('#bd916f'),rose=new THREE.Color('#a77259'),lip=new THREE.Color('#966657'),beard=new THREE.Color('#5f534c'),brow=new THREE.Color('#3d3025'),eyeShade=new THREE.Color('#896655');
  const exp=(v)=>Math.exp(-v);
  for(let i=0;i<p.count;i++){
   const x=p.getX(i),y=p.getY(i),z=p.getZ(i),c=skin.clone(),ax=Math.abs(x);
@@ -36,11 +44,16 @@ function createHead(){
   c.lerp(eyeShade,underEye*.35);
   const lips=exp(x*x/.00055+(y-1.568)**2/.000025+(z+.152)**2/.00020);
   c.lerp(lip,lips*.93);
-  const jaw=exp((y-1.548)**2/.00085+(z+.099)**2/.0043)*front;
+  const jaw=exp((y-1.548)**2/.00103+(z+.099)**2/.0043)*front;
   const moustache=exp(x*x/.0013+(y-1.584)**2/.000065+(z+.147)**2/.00045);
-  c.lerp(beard,Math.min(.55,jaw*.48+moustache*.29)*(.8+Math.abs(noise)*4));
+   // Short beard shadow, individual fine stubble hue, natural temple hair.
+  const stubble=Math.abs(Math.sin(x*879+y*583+z*619)*Math.sin(y*929-z*713));
+  c.lerp(beard,Math.min(.68,jaw*.57+moustache*.32)*(.76+stubble*.35));
+  const sideburn=exp((ax-.089)**2/.00028+(y-1.639)**2/.00050+(z+.045)**2/.0010);
+  c.lerp(beard,sideburn*.72);
+
   const eyebrow=exp((ax-.030)**2/.00053+(y-(1.663-.010*Math.abs(ax-.03)/.03))**2/.000026+(z+.137)**2/.00045);
-  c.lerp(brow,eyebrow*.88);
+  c.lerp(brow,Math.min(.97,eyebrow*(.90+stubble*.12)));
   const ear=exp((ax-.113)**2/.00025+(y-1.619)**2/.0010);
   c.lerp(rose,ear*.28);
   cols.push(c.r,c.g,c.b);
@@ -48,7 +61,26 @@ function createHead(){
  geometry.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));return geometry;
 }
 function shadeCloth(g){
- const p=g.attributes.position,c=[];
+ const p=g.attributes.position,c=[],si=g.attributes.skinIndex,sw=g.attributes.skinWeight;
+ for(let i=0;i<p.count;i++){
+   const q=V(p.getX(i),p.getY(i),p.getZ(i));const original=q.clone(),ax=Math.abs(q.x);
+   // Athletic torso: visible chest depth and natural taper, not oversized
+   // shoulders. Clothing silhouette around shoulder stays <= .45m.
+   q.set(...adultTorsoPoint(q.x,q.y,q.z));
+   // Biceps/triceps and forearms swell modestly through uniform. Apply
+   // based on actual skin weights, never to joints or gameplay collision.
+   for(let j=0;j<4;j++){
+     const index=si.getComponent(i,j),weight=sw.getComponent(i,j),b=bonesData[index];
+     if(!weight||!b||!/(UpperArm|Forearm)$/.test(b.name))continue;
+     const d=b.b.clone().sub(b.a),t=clamp(original.clone().sub(b.a).dot(d)/d.lengthSq(),0,1);
+     const axis=b.a.clone().addScaledVector(d,t),rad=original.clone().sub(axis);
+     const swell=Math.sin(Math.PI*t)**1.7*(b.name.endsWith('UpperArm')?.14:.085)*weight;
+     q.addScaledVector(rad,swell);
+   }
+   p.setXYZ(i,q.x,q.y,q.z);
+ }
+ p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();
+
  for(let i=0;i<p.count;i++){
    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),ax=Math.abs(x);
    const seam=Math.exp(-((ax-(y<.96?.18:.20))**2)/.00007);
@@ -61,11 +93,11 @@ function shadeCloth(g){
 const ringGeometry=(points,seg=24)=>new THREE.LatheGeometry(points.map(([r,y])=>new THREE.Vector2(r,y)),seg);
 export function makeHumanKit(textures){
  const clothMap=textures.fabric,clothNormal=textures.fabricN,nylonMap=textures.nylonTex,nylonNormal=textures.nylonN;
- for(const t of [clothMap,clothNormal,nylonMap,nylonNormal,textures.skinN]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,3);}
+ for(const t of [clothMap,clothNormal,nylonMap,nylonNormal,textures.skinN,textures.skinDetail]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,3);}
  const clothProps={map:clothMap,normalMap:clothNormal,normalScale:new THREE.Vector2(.43,.43),vertexColors:true};
  const nylonProps={map:nylonMap,normalMap:nylonNormal,normalScale:new THREE.Vector2(.36,.36)};
  const shirt=MAT('#848b80',.88,clothProps);const pants=MAT('#5a5a54',.93,clothProps);
- const skin=MAT('#ffffff',.77,{vertexColors:true,normalMap:textures.skinN,normalScale:new THREE.Vector2(.13,.13)});const glove=MAT('#333735',.90,nylonProps);
+ const skin=MAT('#ffffff',.77,{vertexColors:true,map:textures.skinDetail,normalMap:textures.skinN,normalScale:new THREE.Vector2(.17,.17)});const glove=MAT('#333735',.90,nylonProps);
  const helmet=MAT('#727872',.72,{map:clothMap,normalMap:clothNormal,normalScale:new THREE.Vector2(.18,.18)}),nylon=MAT('#484b43',.90,nylonProps),pack=MAT('#7a7467',.92,nylonProps);
  const strap=MAT('#383b37',.88,nylonProps),sole=MAT('#242625',.88),boot=MAT('#615a4a',.82,nylonProps),buckle=MAT('#797c72',.55,{metalness:.18});
  const patch=MAT('#b3ad91',.83,nylonProps),patchDark=MAT('#303731',.88,nylonProps),vis=MAT('#273534',.48,{metalness:.15});
@@ -74,11 +106,13 @@ export function makeHumanKit(textures){
  // Static costume templates share geometry/materials for every actor.
  const accessories=new THREE.Group();
  add(accessories,headGeometry,skin,0,0,0);
- const eyeWhite=MAT('#d9d2c5',.55),iris=MAT('#514839',.48),pupil=MAT('#201e18',.39);
+ const eyeWhite=MAT('#c6c1b3',.57),iris=MAT('#5f5546',.50),pupil=MAT('#28231d',.47);
  for(const eye of anatomy.eyes){
-  add(accessories,new THREE.SphereGeometry(.012,12,8),eyeWhite,...eye);
-  add(accessories,new THREE.SphereGeometry(.0063,10,8),iris,eye[0],eye[1],eye[2]-.0098);
-  add(accessories,new THREE.SphereGeometry(.003,8,6),pupil,eye[0],eye[1],eye[2]-.014);
+  const sclera=add(accessories,new THREE.SphereGeometry(.0115,18,12),eyeWhite,eye[0],eye[1],eye[2]+.0015);
+  // Flattened anatomical iris surface on the eyeball, not protruding balls.
+  const irisMesh=add(accessories,new THREE.SphereGeometry(.0053,18,12),iris,eye[0],eye[1],eye[2]-.0095);irisMesh.scale.z=.18;
+  const pupilMesh=add(accessories,new THREE.SphereGeometry(.00245,12,8),pupil,eye[0],eye[1],eye[2]-.0106);pupilMesh.scale.z=.12;
+
  }
  // Generic protective helmet: adult anatomy face survives beneath visor rim.
  // No replica equipment, brands or real-world weapon model.
@@ -99,9 +133,15 @@ export function makeHumanKit(textures){
   const curve=new THREE.LineCurve3(V(side*.096,1.679,-.041),V(side*.057,1.555,-.093));
   add(accessories,new THREE.TubeGeometry(curve,6,.006,6,false),strap,0,0,0);
  }
+ // Raised woven collar visually separates the adult neck from fabric.
+ const collar=ringGeometry([[.067,1.465],[.079,1.466],[.081,1.482],[.070,1.494]],32);
+ collar.scale(1,1,1.08);add(accessories,collar,strap,0,0,-.030);
  // Tailored vest, hiking rig, sewn pockets, webbing and buckles sit on a
  // continuous anatomical garment rather than disconnected doll segments.
- add(accessories,box(.326,.360,.125,.025),nylon,0,1.245,-.112);
+ const carrierShape=new THREE.Shape();carrierShape.moveTo(-.143,.172);carrierShape.lineTo(-.067,.188);carrierShape.quadraticCurveTo(0,.14,.067,.188);carrierShape.lineTo(.143,.172);carrierShape.lineTo(.165,.095);carrierShape.lineTo(.150,-.167);carrierShape.quadraticCurveTo(0,-.188,-.150,-.167);carrierShape.lineTo(-.165,.095);carrierShape.closePath();
+ const carrierGeo=new THREE.ExtrudeGeometry(carrierShape,{depth:.10,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.013,bevelThickness:.012,curveSegments:8});carrierGeo.translate(0,0,-.05);
+ add(accessories,carrierGeo,nylon,0,1.245,-.111);
+
  // Woven webbing, zipper track, seam piping and identification strips.
  for(const y of [1.15,1.195,1.24,1.285,1.33])add(accessories,box(.282,.013,.009,.003),strap,0,y,-.182);
  add(accessories,box(.013,.252,.016,.003),buckle,0,1.272,-.183);
@@ -239,7 +279,7 @@ export function makeHumanKit(textures){
     const i=boneIndex[prefix+'Thigh'],j=boneIndex[prefix+'Shin'],k=boneIndex[prefix+'Foot'];
     const hip=bonesData[i].a.clone();hip.y+=hipBob;
     const stride=moving?side*Math.cos(phase)*.235:0,raised=moving?Math.max(0,side*Math.sin(phase))*.14:0;
-    const target=V(side*.124,.075+raised,-stride);
+    const target=V(side*.124,.075+raised,-stride+(moving?0:side*.027));
     const [knee,ankle]=twoBone(hip,target,restLengths[i],restLengths[j],V(0,0,-1));
     boneSeg(bones,prefix+'Thigh',hip,knee);boneSeg(bones,prefix+'Shin',knee,ankle);
     bones[k].position.copy(ankle);bones[k].quaternion.setFromAxisAngle(V(1,0,0),moving?.20*side*Math.sin(phase):0);
@@ -247,7 +287,7 @@ export function makeHumanKit(textures){
     shoulder.y+=hipBob*.45;
     let wrist;
     if(armed)wrist=V(side*.078,1.215,-.365);
-    else wrist=V(side*.202,.99+(moving?.035*Math.abs(Math.cos(phase)):0),moving?stride*.85:.015+Math.sin(t*.0018)*.008);
+    else wrist=V(side*.213,(moving?.985:.925)+(moving?.035*Math.abs(Math.cos(phase)):0),moving?stride*.85:-.016+side*.022+Math.sin(t*.0018)*.008);
     const [elbow,wristFinal]=twoBone(shoulder,wrist,restLengths[u],restLengths[f],V(side*.8,-.30,.56));
     boneSeg(bones,prefix+'UpperArm',shoulder,elbow);boneSeg(bones,prefix+'Forearm',elbow,wristFinal);
     bones[h].position.copy(wristFinal);bones[h].quaternion.setFromUnitVectors(restDirs[h],wristFinal.clone().sub(elbow).normalize());
