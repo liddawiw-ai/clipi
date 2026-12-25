@@ -2,6 +2,7 @@
 export const extraEnglish={
   "ساحة كليبي": "Clipi Arena",
   "ألعاب الغرفة": "Room games",
+  "انضم": "Join",
   "العب داخل غرفة بث حقيقية مع لاعبين آخرين، أو شاهد الجولة.": "Play with real players in a live room, or watch the match.",
   "بث صوتي أو مرئي": "Voice or video live",
   "أنهِ بثك الحالي قبل فتح بث آخر أو الانضمام إلى غرفة أخرى.": "End your current broadcast before opening another or joining another room.",

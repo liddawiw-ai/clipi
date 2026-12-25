@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {buildAppFixture} from './check-navigation.mjs';
 
 // Run against a local Worker emulator which serves actual roomArenaOperation
@@ -19,6 +20,7 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
      const {pathname,origin:target}=new URL(route.request().url());
      if(target!==origin)return route.abort();
      if(pathname==='/room')return route.continue();
+     if(pathname==='/game-art/sky-guardian.svg')return route.fulfill({contentType:'image/svg+xml',body:readFileSync(new URL('../../assets/arena/sky-guardian.svg',import.meta.url))});
      if(bundle.has(pathname))return route.fulfill({contentType:pathname.endsWith('.js')?'application/javascript':'text/css',body:Buffer.from(bundle.get(pathname))});
      const input=route.request().postDataJSON();
      const media={token:'fixture',serverUrl:'wss://fixture.example',canPublish:index===0};
@@ -40,7 +42,7 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
      if(index===0&&process.env.ARENA_MENU_TILE_SCREENSHOT)await page.screenshot({path:process.env.ARENA_MENU_TILE_SCREENSHOT});
      await page.getByTestId('game-tile-clipi-arena').tap();
      await page.getByTestId('arena-entry-lobby').waitFor({timeout:10000});
-     if(index===0&&process.env.ARENA_MENU_LOBBY_SCREENSHOT)await page.screenshot({path:process.env.ARENA_MENU_LOBBY_SCREENSHOT});
+     if(index===0&&process.env.ARENA_MENU_LOBBY_SCREENSHOT){await page.getByRole('button',{name:'Back',exact:true}).first().waitFor();await page.waitForTimeout(200);await page.screenshot({path:process.env.ARENA_MENU_LOBBY_SCREENSHOT});}
      assert.equal(await page.evaluate(()=>window.mediaMounts),0,'Main game tile never starts a broadcast');
      await page.getByTestId('arena-join-room-'+roomId).tap();
      await page.getByTestId('clipi-arena').waitFor({timeout:20000});
@@ -141,7 +143,7 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
    // Leave through real UI. A real server resolves the surviving host and
    // writes the title and leaderboard; all viewers receive the same entrance.
    guest.once('dialog',d=>d.accept());await guest.getByRole('button',{name:'Leave round',exact:true}).tap();
-   for(const p of pages){await p.getByTestId('arena-winner-entrance').waitFor({timeout:12000});assert.ok((await p.getByTestId('arena-winner-entrance').innerText()).includes('Amir'));}
+   await Promise.all(pages.map(async p=>{await p.getByTestId('arena-winner-entrance').waitFor({timeout:18000});assert.ok((await p.getByTestId('arena-winner-entrance').innerText()).includes('Amir'));}));
    const rows=await readRows();assert.equal(rows.length,1);assert.equal(rows[0].uid,'pi:arena-host');
    await openRoomGames(host);
    await host.getByRole('button',{name:'Weekly leaderboard',exact:true}).first().tap({force:true});
