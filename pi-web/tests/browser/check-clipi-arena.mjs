@@ -59,12 +59,13 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
      const map=maps.get(0),p=frames.get(0).players.find(p=>p.name==='Amir');
      const house=map.obstacles.filter(o=>o.kind==='house').sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0];
      const current=Number(await host.locator('.ca-canvas').getAttribute('data-camera-yaw'));
-     const target=Math.atan2(house.y-p.y,house.x-p.x),dyaw=Math.atan2(Math.sin(target-current),Math.cos(target-current));
+     const target=process.env.ARENA_INTERIOR_PHOTO==='1'?0:Math.atan2(house.y-p.y,house.x-p.x),dyaw=Math.atan2(Math.sin(target-current),Math.cos(target-current));
      const board=await host.locator('.ca-canvas').boundingBox(),cx=board.x+board.width*.50,cy=board.y+board.height*.48;
      for(let i=0;i<3;i++){await host.mouse.move(cx,cy);await host.mouse.down();await host.mouse.move(cx-(physicalLandscape?dyaw/.009/3:0),cy-(physicalLandscape?0:dyaw/.009/3));await host.mouse.up();}
      await host.waitForTimeout(500);
      await host.screenshot({path:screenshot});
    }
+   if(process.env.ARENA_INTERIOR_PHOTO==='1')return {actualServer:true,eyeHeight:await host.locator('.ca-canvas').getAttribute('data-camera-height'),screenshot,physicalLandscape};
    const previous=frames.get(0).players.find(p=>p.name==='Amir');const movementYaw=Number(await host.locator('.ca-canvas').getAttribute('data-camera-yaw'));
    const joystick=host.getByTestId('arena-joystick');
    const box=await joystick.boundingBox();
