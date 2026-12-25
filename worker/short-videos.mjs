@@ -12,6 +12,7 @@ import {giftQuantities} from '../room-gift-presentation.mjs';
 import {validMusic} from './music-library.mjs';
 import {moderationSchema} from './moderation.mjs';
 import {isAppOwner} from './app-owners.mjs';
+import {differentAccountOwners} from './pi-account-link.mjs';
 import {normalizedReactionName} from './reaction-public-names.mjs';
 const compatibleClipId='840715e8-739e-401c-824d-059ca0b8e210';
 const compatibleClipKey='android-h264-v1/'+compatibleClipId;
@@ -64,6 +65,8 @@ export const shortSchema = [
   'CREATE INDEX IF NOT EXISTS published_shorts_by_owner ON short_clip(owner) WHERE object_key IS NOT NULL',
   'CREATE TABLE IF NOT EXISTS short_like(clip TEXT NOT NULL, uid TEXT NOT NULL, PRIMARY KEY(clip,uid))',
   `CREATE TABLE IF NOT EXISTS short_reaction(clip TEXT NOT NULL,uid TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('like','love','laugh','wow','sad','angry')),PRIMARY KEY(clip,uid))`,
+  'CREATE TABLE IF NOT EXISTS short_reaction_public(clip TEXT NOT NULL,uid TEXT NOT NULL,PRIMARY KEY(clip,uid))',
+  `CREATE TRIGGER IF NOT EXISTS short_reaction_public_cleanup AFTER DELETE ON short_like BEGIN DELETE FROM short_reaction_public WHERE clip=OLD.clip AND uid=OLD.uid; END`,
   `CREATE TRIGGER IF NOT EXISTS short_reaction_like AFTER INSERT ON short_reaction BEGIN
     INSERT OR IGNORE INTO short_like(clip,uid) VALUES(NEW.clip,NEW.uid); END`,
   `CREATE TRIGGER IF NOT EXISTS short_like_remove_reaction AFTER DELETE ON short_like BEGIN
@@ -219,28 +222,39 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     return json(await q('SELECT COUNT(*) views, COUNT(DISTINCT uid) viewers, COALESCE(SUM(finished),0) completed FROM short_visit WHERE clip=?',clip).first());
   }
   if(op==='shortReactions'){
-    if(owner!==uid)return json({error:'غير مصرح'},403);
+    if(await q(`SELECT 1 WHERE EXISTS(SELECT 1 FROM short_hidden WHERE viewer=? AND clip=?)
+      OR EXISTS(SELECT 1 FROM direct_block WHERE blocked=1 AND ((uid=? AND peer=?) OR (uid=? AND peer=?)))`,uid,clip,uid,owner,owner,uid).first())return json({error:'غير مصرح'},403);
     const before=input.before??Number.MAX_SAFE_INTEGER,kind=input.kind??null;
     if(!Number.isSafeInteger(before)||before<1||(kind!==null&&!reactionTypes.includes(kind)))return json({error:'طلب غير صالح'},400);
-    const number=`CASE WHEN l.uid LIKE 'pi:%' THEN ${profileDisplayNumber('l.uid',true)} ELSE ${profileDisplayNumber('l.uid',false)} END`;
+    const own=owner===uid;
     const {results}=await q(`SELECT l.rowid cursor,l.uid,p.name,p.avatar, g.avatar AS roomAvatar,
       EXISTS(SELECT 1 FROM pi_profile_photo WHERE uid=l.uid) AS managedAvatar,
       (SELECT NULLIF(trim(m.name),'') FROM room_member m WHERE m.uid=l.uid
         AND trim(COALESCE(m.name,''))<>'' ORDER BY m.seen DESC LIMIT 1) AS roomName,
-      ${number} number,${reactionKind} reaction
+      ${reactionKind} reaction,
+      EXISTS(SELECT 1 FROM visible_short_follow f WHERE f.viewer=? AND f.owner=l.uid) AS following,
+      ${differentAccountOwners('l.uid','?')} AS canFollow,
+      EXISTS(SELECT 1 FROM short_reaction_public s WHERE s.clip=l.clip AND s.uid=l.uid) AS publicReaction
       FROM short_like l LEFT JOIN short_reaction r ON r.clip=l.clip AND r.uid=l.uid LEFT JOIN short_profile p ON p.uid=l.uid
       LEFT JOIN gift_avatar g ON g.uid=l.uid
-      WHERE l.clip=? AND l.rowid<? AND NOT EXISTS(SELECT 1 FROM pi_account_deletion d WHERE d.uid=l.uid) ${kind===null?'':'AND '+reactionKind+'=?'} ORDER BY l.rowid DESC LIMIT 21`,
-      clip,before,...(kind===null?[]:[kind])).all();
+      WHERE l.clip=? AND l.rowid<? AND NOT EXISTS(SELECT 1 FROM pi_account_deletion d WHERE d.uid=l.uid)
+      AND NOT EXISTS(SELECT 1 FROM direct_block b WHERE b.blocked=1 AND ((b.uid=? AND b.peer=l.uid) OR (b.uid=l.uid AND b.peer=?)))
+      AND (?=1 OR l.uid=? OR EXISTS(SELECT 1 FROM short_reaction_public s WHERE s.clip=l.clip AND s.uid=l.uid))
+      ${kind===null?'':'AND '+reactionKind+'=?'} ORDER BY l.rowid DESC LIMIT 21`,
+      uid,uid,uid,uid,clip,before,uid,uid,Number(own),uid,...(kind===null?[]:[kind])).all();
     const page=results.slice(0,20),missing=page.filter(row=>!normalizedReactionName(row.name)).map(row=>row.uid);
     const names=missing.length&&reactionIdentity.resolveNames
       ?await Promise.resolve().then(()=>reactionIdentity.resolveNames(missing)).catch(()=>new Map()):new Map();
     const items=page.map(({cursor,roomAvatar,managedAvatar,roomName,...person})=>({
       ...person,
-      name:normalizedReactionName(person.name)||normalizedReactionName(names?.get?.(person.uid))||normalizedReactionName(roomName)||'',
+      name:normalizedReactionName(person.name)||normalizedReactionName(names?.get?.(person.uid))||(own?normalizedReactionName(roomName):'')||'',
       avatar:(person.avatar&&person.avatar!=='👤'?person.avatar:(!managedAvatar&&typeof roomAvatar==='string'&&roomAvatar.length<=36000?roomAvatar:person.avatar))||''
     }));
-    return json({items,nextCursor:results.length>20?page.at(-1).cursor:null});
+    return json({items:items.map(p=>({...p,following:!!p.following,canFollow:!!p.canFollow,publicReaction:!!p.publicReaction})),nextCursor:results.length>20?page.at(-1).cursor:null,ownPublic:!!await q('SELECT 1 FROM short_reaction_public WHERE clip=? AND uid=?',clip,uid).first()});
+  }
+  async function reactionVisibility(){
+    if(input.publicReaction===true)await q('INSERT OR IGNORE INTO short_reaction_public SELECT clip,uid FROM short_like WHERE clip=? AND uid=?',clip,uid).run();
+    else await q('DELETE FROM short_reaction_public WHERE clip=? AND uid=?',clip,uid).run();
   }
   async function indexReactionProfile(){
     if(normalizedReactionName(input.profile?.name)){
@@ -259,7 +273,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     else {
       await q(`INSERT INTO short_reaction(clip,uid,kind) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM visible_short_clips WHERE id=?)
        ON CONFLICT(clip,uid) DO UPDATE SET kind=excluded.kind`,clip,uid,value,clip).run();
-      await indexReactionProfile();
+      await indexReactionProfile();await reactionVisibility();
     }
     return json(await reactionState(q,uid,clip));
   }
@@ -268,7 +282,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
       if (typeof input.liked !== 'boolean') return json({error:'اختيار غير صالح'},400);
       if (input.liked) {
         await q('INSERT OR IGNORE INTO short_like(clip,uid) SELECT ?,? WHERE EXISTS(SELECT 1 FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL)',clip,uid,clip).run();
-        await indexReactionProfile();
+        await indexReactionProfile();await reactionVisibility();
       }
       else await q('DELETE FROM short_like WHERE clip=? AND uid=?',clip,uid).run();
     }
@@ -278,7 +292,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     const overlay=op==='shortState'?await q('SELECT body FROM short_overlay WHERE clip=?',clip).first():null;
     const album=op==='shortState'&&input.includePhotos?await q('SELECT notes FROM short_album WHERE clip=?',clip).first():null;
     const music=op==='shortState'&&input.includePhotos?await q('SELECT track FROM short_music WHERE clip=?',clip).first():null;
-    return json({...state,...(album?{photos:JSON.parse(album.notes)}:{}),...(music?{music:music.track}:{}),...(overlay?{overlay:overlay.body}:{}),...(captions?{cues:JSON.parse(captions.cues)}:{}),canDelete:owner===uid,canViewReactions:owner===uid,liked:Boolean(state.liked),...await authorState(q,uid,clip,owner)});
+    return json({...state,...(album?{photos:JSON.parse(album.notes)}:{}),...(music?{music:music.track}:{}),...(overlay?{overlay:overlay.body}:{}),...(captions?{cues:JSON.parse(captions.cues)}:{}),canDelete:owner===uid,canViewReactions:true,liked:Boolean(state.liked),...await authorState(q,uid,clip,owner)});
   }
   if (['shortComment','shortComments','shortCommentLike','shortFollow'].includes(op))return socialComments(q,uid,input,json,owner);
   if (op === 'shortGift') {

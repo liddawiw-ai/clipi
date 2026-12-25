@@ -16,7 +16,7 @@ test('legacy and new reactions are one per distinct account; only author can pag
   const changed=await api(phone,'shortReaction',{reaction:'wow'});
   assert.equal(changed.reactions,2);assert.equal(changed.reactionCounts.love,0);assert.equal(changed.reactionCounts.wow,1);
   assert.equal((await api(phone,'shortReaction',{reaction:'bogus'})).status,400);
-  assert.equal((await api(phone,'shortReactions')).status,403);
+  assert.deepEqual((await api(phone,'shortReactions')).items.map(row=>row.uid),[phone]);
   const publicState=await api('pi:viewer','shortState');
   assert.equal(publicState.reaction,null);assert.equal(publicState.reactions,2);assert.equal(publicState.items,undefined);
   assert.ok(!JSON.stringify(publicState).includes(phone));
@@ -60,9 +60,14 @@ test('owner sees five distinct named likes and one love; per-kind pages never hi
   assert.deepEqual((await api(owner,'shortReactions',{kind:'love'})).items.map(r=>[r.name,r.avatar]),[['Lina','❤️']]);
   assert.deepEqual(resolves,[['pi:generic','legacy-phone','pi:old-pi']]);
   const denied=await api(other,'shortReactions',{kind:'like',owner});
-  assert.equal(denied.status,403);assert.equal(denied.items,undefined);
+  assert.equal(denied.status,200);assert.deepEqual(denied.items,[]);
+  await api('pi:new','shortReaction',{reaction:'like',publicReaction:true,profile:{name:'Noor'}});
+  const shared=await api(other,'shortReactions',{kind:'like'});assert.deepEqual(shared.items.map(row=>row.name),['Noor']);assert.equal(shared.items[0].canFollow,true);
+  await q('INSERT INTO direct_block(uid,peer,blocked) VALUES(?,?,1)',other,'pi:new').run();assert.deepEqual((await api(other,'shortReactions',{kind:'like'})).items,[]);
+  await q('DELETE FROM direct_block WHERE uid=? AND peer=?',other,'pi:new').run();
+  await api('pi:new','shortReaction',{reaction:'like',publicReaction:false});assert.deepEqual((await api(other,'shortReactions',{kind:'like'})).items,[]);
   const publicState=await api(other,'shortState');
-  assert.equal(publicState.canViewReactions,false);assert.equal(publicState.reactionCounts.like,5);assert.equal(publicState.items,undefined);
+  assert.equal(publicState.canViewReactions,true);assert.equal(publicState.reactionCounts.like,5);assert.equal(publicState.items,undefined);
   assert.equal((await api(owner,'shortReactions',{kind:'bad'})).status,400);
   for(let i=0;i<25;i++)await api('pi:other'+i,'shortReaction',{reaction:'wow',profile:{name:'Player '+i}});
   // Old behavior: first page contains zero likes; selecting Like gave only a count.

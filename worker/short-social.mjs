@@ -119,6 +119,7 @@ export async function profileSocial(q,viewer,input,json,piNumbers=false) {
   if(input.op==='shortProfileFollow'){
     if(owner===viewer||typeof input.following!=='boolean')return json({error:'اختيار متابعة غير صالح'},400);
     if(input.following){
+      if(await q('SELECT 1 FROM direct_block WHERE blocked=1 AND ((uid=? AND peer=?) OR (uid=? AND peer=?))',viewer,owner,owner,viewer).first())return json({error:'غير مصرح'},403);
       const target=await q(`SELECT 1 WHERE EXISTS(SELECT 1 FROM public_numbers WHERE uid=? AND cost=0)
         OR EXISTS(SELECT 1 FROM short_profile WHERE uid=?)
         OR EXISTS(SELECT 1 FROM visible_short_clips WHERE owner=? AND object_key IS NOT NULL)`,owner,owner,owner).first();

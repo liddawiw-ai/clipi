@@ -100,7 +100,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   },[isPhotoPost,playable,stats?.cues]);
   const liveRoom=ownerUid&&liveRooms?.find(room=>room.ownerUid===ownerUid);
   const ownPost=!!viewer?.uid&&ownerUid===viewer.uid;
-  const canViewReactions=ownPost&&stats?.canViewReactions!==false;
+  const canViewReactions=!!viewer?.uid&&stats?.canViewReactions!==false;
   const canDelete=viewer?.canModeratePosts===true||(stats?.canDelete ?? item.canDelete ?? ownPost);
   function openDelete(){
     if(!canDelete)return;
@@ -127,7 +127,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   const playbackSource=usingStream?shortStreamUrl(endpoint,item.id):source;
   const api=(op,body={})=>request('/account-number',{op,clip:item.id,includePhotos:true,...body});
   const {liked,likes,like,select:selectReaction,initialize,reaction,counts:reactionCounts}=useClipReaction(
-    async(wanted,previous)=>wanted==='like'&&!previous?api('shortLike',{liked:true,likeOnly:true,withReactions:true,profile:await shortProfile(viewer)}):wanted===null&&previous==='like'?api('shortLike',{liked:false,likeOnly:true,withReactions:true}):api('shortReaction',{reaction:wanted,...(wanted?{profile:await shortProfile(viewer)}:{})}),
+    async(wanted,previous)=>{const publicReaction=!!wanted&&window.confirm(translate('هل تريد إظهار اسمك وصورتك العامة للمشاهدين مع تفاعلك؟ يمكنك إبقاؤه خاصًا.'));return api('shortReaction',{reaction:wanted,publicReaction,...(wanted?{profile:await shortProfile(viewer)}:{})})},
     ()=>setMessage(translate('تعذّر حفظ الإعجاب. حاول مرة ثانية'))
   );
   const firstPage=useRef(null);
@@ -264,7 +264,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
       ]}/>}
     </>}
     {showing&&<ShortCommentsSheet onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} initialTab={commentTab} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={ownerUid} viewer={viewer} request={request} count={commentCount}
-      reactions={{owner:canViewReactions,api,selected:reaction,counts:reactionCounts,onSelect:value=>{setMessage('');return selectReaction(value)},onAuthor,translate,error:message}}
+      reactions={{owner:canViewReactions,api,viewer,selected:reaction,counts:reactionCounts,onSelect:value=>{setMessage('');return selectReaction(value)},onAuthor,translate,error:message}}
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
     {dialog==='gift'&&<RoomGiftSheet visible recipientReady={confirmedClip===item.id} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
       recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>{setConfirmedClip(null);setDialog('');setViewMode('');}}
