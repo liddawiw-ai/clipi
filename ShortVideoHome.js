@@ -567,7 +567,7 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
                 setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}}/>}
           </ShortClipBoundary>}
       </View>}/>}
-    {!fromProfile&&!viewMode&&!homePending&&viewer?.uid&&<OfficialFollow key={viewer.uid} {...{viewer,request,translate,onFollowChange}} onOpenProfile={()=>onAuthor(viewer.uid,viewer.name,items[active]?.id,true,viewer.avatar)} onError={setNotice}/>}
+    {!fromProfile&&!viewMode&&!homePending&&viewer?.uid&&<OfficialFollow key={viewer.uid} {...{viewer,request,translate,onFollowChange}} onError={setNotice}/>}
     {refreshing&&!viewMode&&<View pointerEvents="none" style={s.refreshStatus} accessibilityLiveRegion="polite">
       <ActivityIndicator color="#fff" size="small"/><Text style={{color:'#fff'}}>{translate('جارٍ تحميل الفيديوهات…')}</Text>
     </View>}
