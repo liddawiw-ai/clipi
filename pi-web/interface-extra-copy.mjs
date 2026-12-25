@@ -1,5 +1,13 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
+  "لك":"For You",
+  "اكتشاف الفيديوهات":"Discover videos",
+  "تفضيلات الفيديوهات":"Feed preferences",
+  "تخصيص فيديوهات لك":"Personalize For You",
+  "ترتيب حسب المتابعة والإعجابات مع اكتشاف منشئين جدد.":"Uses follows and likes to recommend videos while introducing new creators.",
+  "عرض أحدث الفيديوهات أولاً دون تخصيص.":"Newest videos first, without personalization.",
+  "لا توجد فيديوهات ممن تتابعهم بعد":"No videos from followed creators yet",
+  "استكشف فيديوهات لك":"Explore For You",
   "خصوصية التفاعل":"Reaction privacy",
   "هل تريد إظهار اسمك وصورتك العامة للمشاهدين مع تفاعلاتك الجديدة؟ يمكنك تغيير هذا الاختيار لاحقًا.":"Share your public name and photo alongside new reactions? You can change this choice later.",
   "احتفظ به خاصًا":"Keep private",

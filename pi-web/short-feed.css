@@ -115,3 +115,23 @@ button.clipi-profile-tile{position:relative;display:block;aspect-ratio:2 / 3;wid
 .clipi-feed-scroll::-webkit-scrollbar{display:none}
 .clipi-feed-scroll[data-feed-locked=true]{overflow:hidden;scroll-snap-type:none}
 .clipi-feed-page{position:relative;display:flex;flex-direction:column;width:100%;min-height:0;flex:none;scroll-snap-align:start;background:#0a0d0e}
+
+
+/* Compact discovery controls, independent of the broadcast/games row. */
+.clipi-discovery{position:absolute;z-index:6;top:calc(max(8px,env(safe-area-inset-top)) + 48px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:3px;width:max-content;max-width:calc(100% - 16px);color:#fff;pointer-events:none}
+.clipi-discovery-tabs{display:flex;gap:2px;padding:2px;border:1px solid #ffffff52;background:#121722d9;border-radius:24px;pointer-events:auto}
+.clipi-feed-shell .clipi-discovery-tabs button{min-height:44px;min-width:76px;max-width:140px;padding:3px 13px;border:0;border-radius:20px;background:transparent;color:#ddd;font-size:14px;font-weight:700;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;touch-action:manipulation}
+.clipi-feed-shell .clipi-discovery-tabs button[aria-selected=true]{background:#e3f6ed;color:#123e35}
+.clipi-feed-shell .clipi-discovery-settings{pointer-events:auto;display:grid;place-items:center;min-width:44px;min-height:44px;border:1px solid #ffffff52;border-radius:50%;background:#121722d9;color:#fff;touch-action:manipulation}
+.clipi-discovery-menu{pointer-events:auto;position:absolute;top:calc(100% + 5px);inset-inline-end:0;width:min(270px,80vw);text-align:start;background:#121722;border:1px solid #ffffff50;border-radius:18px;padding:14px;box-shadow:0 8px 30px #0009}
+.clipi-discovery-menu>button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;margin:5px 0 0;padding:6px 0;border:0;background:transparent;color:#fff;font-size:15px;text-align:start}
+.clipi-discovery-menu p{margin:4px 0;font-size:13px;line-height:1.45;color:#ced6df}
+.clipi-discovery-toggle{position:relative;flex:none;width:40px;height:24px;border-radius:20px;background:#66717f}
+.clipi-discovery-toggle::after{position:absolute;content:"";top:3px;inset-inline-start:3px;width:18px;height:18px;border-radius:50%;background:white}
+.clipi-discovery-toggle.on{background:#168a70}.clipi-discovery-toggle.on::after{inset-inline-start:auto;inset-inline-end:3px}
+.clipi-discovery-menu .clipi-discovery-dismiss{justify-content:center;border-top:1px solid #ffffff25;text-align:center;color:#c2f7df}
+.clipi-discovery-empty{position:absolute;top:40%;left:20px;right:20px;text-align:center;color:#fff;pointer-events:none;display:grid;justify-items:center;gap:14px}
+.clipi-discovery-empty b{font-size:17px;line-height:1.45}
+.clipi-discovery-empty button{pointer-events:auto;min-height:44px;border:0;border-radius:999px;padding:8px 20px;background:#e3f6ed;color:#123e35;font-weight:750}
+@media(max-width:340px){.clipi-feed-shell .clipi-discovery-tabs button{min-width:64px;max-width:110px;padding-inline:10px;font-size:13px}}
+[data-feed-official="true"]{top:calc(max(8px,env(safe-area-inset-top)) + 106px)!important}

@@ -11,7 +11,7 @@ import CaptureStudio from './CaptureStudio';
 import {LookPreview,LookStrip,useVideoLookSupport} from './CameraLooks';
 import {changedLook,faceLook,getFaceDetector,naturalLook,supportedLookCanvas} from './camera-look.mjs';
 import {readShortDraft,saveShortDraft,clearShortDraft} from './ShortDraft';
-import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
+import {uiError,ui as appText,interfaceLocale,isRTL} from './interface-language.mjs';
 import {useClipReaction} from './useClipReaction';
 import {shortProfile} from './photo';
 import {PolicyModal} from './PolicySheet';
@@ -318,16 +318,50 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
   </View>;
 }
 
+// Browser preferences are namespaced to the signed-in account. No browsing
+// history or inferred interests are written locally or collected by this UI.
+const feedPreferenceKey=uid=>'clipi.feed.personalize.v1.'+encodeURIComponent(uid);
+function readFeedPreference(uid){if(!uid)return true;try{return localStorage.getItem(feedPreferenceKey(uid))!=='off'}catch{return true}}
+function storeFeedPreference(uid,value){if(!uid)return;try{if(value)localStorage.removeItem(feedPreferenceKey(uid));else localStorage.setItem(feedPreferenceKey(uid),'off')}catch{}}
+function catalogCursor(result){
+  if(result.nextCursor!==undefined)return Number.isSafeInteger(result.nextCursor)&&result.nextCursor>0?result.nextCursor:null;
+  // Compatible with the previous server during a rolling deployment.
+  const cursors=result.clips.map(clip=>clip.cursor);
+  return cursors.length===30&&cursors.every(n=>Number.isSafeInteger(n)&&n>0)?Math.min(...cursors):null;
+}
+function DiscoveryTabs({mode,personalize,onMode,onPersonalize,translate}){
+  const [open,setOpen]=useState(false);
+  useEffect(()=>{if(mode!=='forYou')setOpen(false)},[mode]);
+  return <div className="clipi-discovery" dir={isRTL()?'rtl':'ltr'}>
+    <div className="clipi-discovery-tabs" role="tablist" aria-label={translate('اكتشاف الفيديوهات')}>
+      <button type="button" role="tab" aria-selected={mode==='forYou'} onClick={()=>onMode('forYou')}>{translate('لك')}</button>
+      <button type="button" role="tab" aria-selected={mode==='following'} onClick={()=>onMode('following')}>{translate('أتابعهم')}</button>
+    </div>
+    {mode==='forYou'&&<button type="button" className="clipi-discovery-settings" aria-label={translate('تفضيلات الفيديوهات')} aria-expanded={open} onClick={()=>setOpen(!open)}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.6" fill="#151923"/><circle cx="15" cy="17" r="2.6" fill="#151923"/></svg></button>}
+    {open&&mode==='forYou'&&<div className="clipi-discovery-menu">
+      <b>{translate('تفضيلات الفيديوهات')}</b>
+      <button type="button" aria-pressed={personalize} aria-label={translate('تخصيص فيديوهات لك')} onClick={()=>{onPersonalize(!personalize);setOpen(false)}}><span>{translate('تخصيص فيديوهات لك')}</span><span aria-hidden="true" className={'clipi-discovery-toggle'+(personalize?' on':'')}/></button>
+      <p>{translate(personalize?'ترتيب حسب المتابعة والإعجابات مع اكتشاف منشئين جدد.':'عرض أحدث الفيديوهات أولاً دون تخصيص.')}</p>
+      <button type="button" className="clipi-discovery-dismiss" onClick={()=>setOpen(false)}>{translate('إغلاق')}</button>
+    </div>}
+  </div>
+}
 export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onOpenLive,onOpenMarket,onOpenGames,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,getCurrentViewer,profileFeed,initialComments,onInitialCommentsOpened}){
   const goLiveLabel=['ar','en'].includes(interfaceLocale())?'Go Live':roomLabels?.startBroadcast||translate('ابدأ البث');
   const fromProfile=!!profileFeed;
   const ahead=shortsLookahead();
   const windowHeight=useWindowDimensions().height;
   const [firstIndex] = useState(() => Math.max(0, profileFeed?.clips.findIndex(clip => clip.id === initialId) ?? 0));
+  const uid=viewer?.uid;
+  const [feedControl,setFeedControl]=useState(()=>({uid,mode:'forYou',personalize:readFeedPreference(uid)}));
+  const feed=feedControl.uid===uid?feedControl:{uid,mode:'forYou',personalize:readFeedPreference(uid)};
+  const catalogIdentity=JSON.stringify([uid,feed.mode,feed.mode==='forYou'&&feed.personalize,feed.mode==='following'?followRevision:initialId]);
+  const identityRef=useRef(catalogIdentity);identityRef.current=catalogIdentity;
+  const [loadedIdentity,setLoadedIdentity]=useState(null);
   const [catalogReady,setCatalogReady]=useState(false);
   const [homeItems,setItems]=useState([]),[active,setActive]=useState(firstIndex),[height,setHeight]=useState(windowHeight),[error,setError]=useState('');
   const [retry,setRetry]=useState(0),[notice,setNotice]=useState('');
-  const items=profileFeed?.clips ?? homeItems;
+  const items=profileFeed?.clips ?? (loadedIdentity===catalogIdentity?homeItems:[]);
   const [pageVisible,setPageVisible]=useState(()=>!document.hidden),[decodedId,setDecodedId]=useState(null),[warmFor,setWarmFor]=useState(null);
   useEffect(()=>{const visible=()=>setPageVisible(!document.hidden);document.addEventListener('visibilitychange',visible);return()=>document.removeEventListener('visibilitychange',visible);},[]);
 
@@ -367,7 +401,30 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     const timer=setTimeout(()=>setWarmFor(currentId),150);return()=>clearTimeout(timer);
   },[currentId,currentDecoded,playable,pageVisible,viewMode]);
 
-  const page=useRef(null),loading=useRef(false),mounted=useRef(true);
+  const page=useRef(null),loading=useRef(false),mounted=useRef(true),paginationAbort=useRef(null);
+  const currentCatalog=(identity=catalogIdentity)=>identityRef.current===identity&&(!getCurrentViewer||getCurrentViewer()===uid);
+  function chooseFeed(mode){
+    if(!currentCatalog()||mode===feed.mode)return;
+    setFeedControl({uid,mode,personalize:feed.personalize});
+  }
+  function choosePersonalization(personalize){
+    if(!currentCatalog())return;storeFeedPreference(uid,personalize);setFeedControl({uid,mode:'forYou',personalize});
+  }
+  const previousTarget=useRef(initialId);
+  useLayoutEffect(()=>{
+    const changed=previousTarget.current!==initialId;previousTarget.current=initialId;
+    if(!fromProfile&&changed&&initialId&&feed.mode==='following')chooseFeed('forYou');
+  },[initialId,fromProfile]);
+  const lastUid=useRef(uid);
+  useLayoutEffect(()=>{
+    if(fromProfile)return;
+    if(lastUid.current!==uid){removed.current.clear();lastUid.current=uid;}
+    paginationAbort.current?.abort();
+    page.current=null;loading.current=false;failedRead.current=null;generation.current++;
+    activeRef.current=0;setActive(0);setViewMode('');setDecodedId(null);setWarmFor(null);
+    setCatalogReady(false);setError('');setNotice('');setItems([]);
+    didPosition.current=false;if(webList.current)webList.current.scrollTop=0;
+  },[catalogIdentity,fromProfile]);
   const generation=useRef(0),failedRead=useRef(null);
   function retryRead(){
     const failed=failedRead.current;
@@ -384,43 +441,48 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   useEffect(()=>{
     if(fromProfile)return;
     let current=true;mounted.current=true;
+    const controller=new AbortController(),identity=catalogIdentity,accepted=()=>current&&!controller.signal.aborted&&currentCatalog(identity);
+    if(!accepted())return;
     page.current=null;loading.current=false;failedRead.current=null;
     (async()=>{
       try{
-        const {clips}=await request('/account-number',{op:'shortList',adaptive:true,includePhotos:true});
-        if(!current)return;
-        const all=clips.filter(c=>!removed.current.has(c.id));
-        const selected=all.find(c=>c.id===initialId);
-        if(initialId&&!selected&&!removed.current.has(initialId)&&/^[0-9a-f-]{36}$/i.test(initialId)){
-          const {clip}=await request('/account-number',{op:'shortLookup',clip:initialId,adaptive:true,includePhotos:true});
-          if(!current)return;
+        const result=await request('/account-number',{op:'shortList',mode:feed.mode,personalize:feed.personalize,adaptive:true,includePhotos:true},controller.signal);
+        if(!accepted())return;
+        const seen=new Set();const all=result.clips.filter(c=>!removed.current.has(c.id)&&!seen.has(c.id)&&seen.add(c.id));
+        const target=feed.mode==='forYou'?initialId:null;
+        const selected=all.find(c=>c.id===target);
+        if(target&&!selected&&!removed.current.has(target)&&/^[0-9a-f-]{36}$/i.test(target)){
+          const {clip}=await request('/account-number',{op:'shortLookup',mode:feed.mode,clip:target,adaptive:true,includePhotos:true},controller.signal);
+          if(!accepted())return;
           if(clip&&!removed.current.has(clip.id))all.unshift(clip);
           else setNotice(translate('هذا الفيديو لم يعد متاحًا'));
         }
         else if(selected)all.unshift(...all.splice(all.indexOf(selected),1));
-        else if(initialId)setNotice(translate('هذا الفيديو لم يعد متاحًا'));
-        page.current=clips.length===30?clips.at(-1).cursor:null;
-        setItems(all);setCatalogReady(true);setError('');
+        else if(target)setNotice(translate('هذا الفيديو لم يعد متاحًا'));
+        page.current=catalogCursor(result);
+        setItems(all);setLoadedIdentity(identity);setCatalogReady(true);setError('');
       }catch{
-        if(current){failedRead.current='catalog';setError(appText('تعذّر تحميل المقاطع الجديدة'));}
+        if(accepted()){failedRead.current='catalog';setError(appText('تعذّر تحميل المقاطع الجديدة'));}
       }
     })();
-    return ()=>{current=false;mounted.current=false;generation.current++;};
-  },[retry,initialId,fromProfile]);
+    return ()=>{current=false;controller.abort();paginationAbort.current?.abort();mounted.current=false;generation.current++;};
+  },[retry,catalogIdentity,fromProfile]);
   async function more(){
     if(fromProfile){profileFeed.onMore();return;}
-    if(!page.current||loading.current)return;
-    const sequence=generation.current;
+    if(!page.current||loading.current||loadedIdentity!==catalogIdentity||!currentCatalog())return;
+    const sequence=generation.current,identity=catalogIdentity,before=page.current;
+    const controller=new AbortController();paginationAbort.current=controller;
+    const accepted=()=>sequence===generation.current&&!controller.signal.aborted&&currentCatalog(identity);
     loading.current=true;
     try{
-      const {clips}=await request('/account-number',{op:'shortList',before:page.current,adaptive:true,includePhotos:true});
-      if(sequence!==generation.current)return;
+      const result=await request('/account-number',{op:'shortList',mode:feed.mode,personalize:feed.personalize,before,adaptive:true,includePhotos:true},controller.signal);
+      if(!accepted())return;
       failedRead.current=null;setError('');
-      page.current=clips.length===30?clips.at(-1).cursor:null;
-      setItems(old=>old.concat(clips.filter(c=>!removed.current.has(c.id)&&!old.some(x=>x.id===c.id))));
+      const next=catalogCursor(result);page.current=next!=null&&next<before?next:null;
+      setItems(old=>{const seen=new Set(old.map(c=>c.id));return old.concat(result.clips.filter(c=>!removed.current.has(c.id)&&!seen.has(c.id)&&seen.add(c.id)));});
     }catch{
-      if(sequence===generation.current){failedRead.current='page';setError(appText('تعذّر تحميل المقاطع الجديدة'));}
-    }finally{if(sequence===generation.current)loading.current=false;}
+      if(accepted()){failedRead.current='page';setError(appText('تعذّر تحميل المقاطع الجديدة'));}
+    }finally{if(accepted())loading.current=false;}
   }
   function onDeleted(id){
     if(fromProfile){profileFeed.onDeleted(id);return;}
@@ -481,7 +543,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
       getItemLayout={(_,i)=>({length:height,offset:i*height,index:i})} onViewableItemsChanged={visible} viewabilityConfig={visibility}
       scrollEventThrottle={16} onEndReached={more} onEndReachedThreshold={0.5}
       renderItem={({item,index})=><View style={{height}}>{renderClip(item,index)}</View>}/>)}
-    {!fromProfile&&!viewMode&&viewer?.uid&&<OfficialFollow key={viewer.uid} {...{viewer,request,translate,onFollowChange}} onOpenProfile={()=>onAuthor(viewer.uid,viewer.name,items[active]?.id,true,viewer.avatar)} onError={setNotice}/>}
+    {!fromProfile&&!viewMode&&viewer?.uid&&<OfficialFollow top={115} key={viewer.uid} {...{viewer,request,translate,onFollowChange}} onOpenProfile={()=>onAuthor(viewer.uid,viewer.name,items[active]?.id,true,viewer.avatar)} onError={setNotice}/>}
     {fromProfile ? !viewMode && <Pressable accessibilityRole="button" accessibilityLabel={translate('رجوع')}
       onPress={profileFeed.onClose} style={s.back}><Text style={s.backIcon}>‹</Text></Pressable> : (
       <div className="clipi-feed-header" style={viewMode?{visibility:'hidden'}:undefined}>
@@ -492,7 +554,10 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
       </button>
     </div>
     )}
-    {!fromProfile&&!items.length&&!error&&<div role="status" style={{position:'absolute',top:'45%',left:20,right:20,textAlign:'center',color:'#fff',pointerEvents:'none'}}>{catalogReady?translate('لا توجد فيديوهات بعد'):translate('جارٍ تحميل الفيديوهات...')}</div>}
+    {!fromProfile&&!viewMode&&uid&&<DiscoveryTabs key={uid} mode={feed.mode} personalize={feed.personalize} onMode={chooseFeed} onPersonalize={choosePersonalization} translate={translate}/>}
+    {!fromProfile&&!items.length&&!error&&<div className="clipi-discovery-empty" role="status">
+      {catalogReady&&loadedIdentity===catalogIdentity?(feed.mode==='following'?<><b>{translate('لا توجد فيديوهات ممن تتابعهم بعد')}</b><button type="button" onClick={()=>chooseFeed('forYou')}>{translate('استكشف فيديوهات لك')}</button></>:translate('لا توجد فيديوهات بعد')):translate('جارٍ تحميل الفيديوهات...')}
+    </div>}
     {!!notice&&<div className="clipi-feed-notice" role="status">{appText(notice)}</div>}
     {!viewMode&&!!error&&<Pressable accessibilityRole="button" onPress={retryRead} style={s.retry}><Text style={s.count}>{appText(error)}{appText(" · إعادة المحاولة")}</Text></Pressable>}
   </View><div style={viewMode?{visibility:'hidden'}:undefined}>{dock}</div></div></div>;
