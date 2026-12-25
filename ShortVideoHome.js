@@ -10,6 +10,7 @@ import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {useRandomShort} from './useRandomShort';
 import {useClipReaction} from './useClipReaction';
 import {mayViewReactions} from './short-reactions.mjs';
+import {shortProfile} from './photo';
 import ShortReactionPeople from './ShortReactionPeople';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {AccessibilityInfo,ActivityIndicator,FlatList,Image,Linking,Modal,PanResponder,Platform,ScrollView,StyleSheet,TextInput,useWindowDimensions,View} from 'react-native';
@@ -114,7 +115,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   const alive=useRef(true),lock=useRef(false),pending=useRef(null);
   const deleting=useRef(false);
   const [busyDelete,setBusyDelete]=useState(false);
-  const ownerUid=item.owner || stats?.owner;
+  const ownerUid=stats?.owner || item.owner;
   const caption=useShortCaption(playerRef,stats?.cues,isCurrent&&playable);
   const liveRoom=ownerUid&&liveRooms?.find(room=>room.ownerUid===ownerUid);
   const isAuthor=stats?.canDelete ?? item.canDelete ?? (!!viewer?.uid && ownerUid===viewer.uid);
@@ -167,10 +168,10 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   const shareUrl=item.photoCount||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
   const api=(op,body={})=>request('/account-number',{op,clip:item.id,...body});
   const {reaction,total:reactionTotal,counts:reactionCounts,react,like,initialize}=useClipReaction(
-    wanted=>api('shortReaction',{reaction:wanted,...(viewer?.name?{profile:{name:viewer.name}}:{})}),
+    async wanted=>api('shortReaction',{reaction:wanted,...(wanted&&viewer?.name?{profile:await shortProfile(viewer)}:{})}),
     ()=>setMessage(translate('تعذّر حفظ الإعجاب. حاول مرة ثانية'))
   );
-  const canSeeReactions=mayViewReactions(ownerUid,viewer?.uid);
+  const canSeeReactions=mayViewReactions(ownerUid,viewer?.uid)&&stats?.canViewReactions!==false;
   const firstPage=useRef(null);
   function firstComments(){
     if(firstPage.current && Date.now()-firstPage.current.time<15000)return firstPage.current.result;

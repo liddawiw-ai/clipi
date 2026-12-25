@@ -3,6 +3,7 @@ import {ActivityIndicator,StyleSheet,View} from 'react-native';
 import {Pressable,Text} from './ControlSurface';
 import {ShortAvatar} from './ShortCommentsSheet';
 import {reactions,mayViewReactions} from './short-reactions.mjs';
+import {isRTL} from './interface-language.mjs';
 
 export default function ShortReactionPeople({owner,viewer,request,translate,filter}){
  const allowed=mayViewReactions(owner,viewer);
@@ -12,7 +13,7 @@ export default function ShortReactionPeople({owner,viewer,request,translate,filt
    if(!allowed||busy.current)return;
    busy.current=true;setLoading(true);setError(false);last.current=before;
    try{
-     const data=await request('shortReactions',before==null?{}:{before});
+     const data=await request('shortReactions',{...(filter?{kind:filter}:{}),...(before==null?{}:{before})});
      if(!alive.current)return;
      if(!Array.isArray(data?.items))throw Error('Invalid reactions');
      setItems(old=>before==null?data.items:old.concat(data.items.filter(row=>!old.some(x=>x.uid===row.uid))));
@@ -22,12 +23,12 @@ export default function ShortReactionPeople({owner,viewer,request,translate,filt
  }
  useEffect(()=>{alive.current=true;void load();return()=>{alive.current=false}},[]);
  if(!allowed)return null;
- const visible=filter?items.filter(row=>row.reaction===filter):items;
+ const visible=filter?items.filter(row=>row.reaction===filter):items,rtl=isRTL();
  return <View testID="owner-short-reactions">
   <Text style={s.title}>{translate('الأشخاص الذين تفاعلوا')}</Text>
-  {visible.map(row=><View key={row.uid} style={s.row}>
+  {visible.map(row=><View key={row.uid} style={[s.row,{direction:'ltr',flexDirection:rtl?'row-reverse':'row'}]}>
     <ShortAvatar name={row.name||translate('مستخدم كليبي')} avatar={row.avatar}/>
-    <View style={{flex:1}}><Text selectable style={s.name}>{row.name||translate('مستخدم كليبي')}</Text>{row.number!=null&&<Text selectable style={s.number}>{String(row.number)}</Text>}</View>
+    <View style={{flex:1}}><Text selectable style={[s.name,{textAlign:rtl?'right':'left',writingDirection:'auto'}]}>{row.name||translate('مستخدم كليبي')}</Text>{row.number!=null&&<Text selectable style={[s.number,{textAlign:rtl?'right':'left',writingDirection:'ltr'}]}>{String(row.number)}</Text>}</View>
     <Text style={s.emoji}>{reactions[row.reaction]?.[0]||''}</Text>
   </View>)}
   {!visible.length&&!loading&&!error&&cursor==null&&<Text style={s.name}>{translate('لا توجد تفاعلات بعد')}</Text>}
