@@ -241,7 +241,9 @@ export class ClipiArena {
     if(this.state.status==='running')advance(this.state,time);
     const reject=code=>this.send(s,{kind:'error',code});
     if(m.op==='input'){
-      if(time-arrived>500||arrived-s.inputAt<47)return;
+      const player=this.state.players.find(p=>p.uid===s.uid&&p.visit===s.visit);
+      const stopping=(m.x===0&&m.y===0&&!!(player?.input?.x||player?.input?.y))||(m.fire===false&&player?.input?.fire===true);
+      if(!stopping&&(time-arrived>500||arrived-s.inputAt<47))return;
       s.inputAt=arrived;
       input(this.state,s.uid,s.visit,m,time);return;
     }

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {makeHumanKit} from './arena-human-3d.mjs';
-import {ARENA_GEOMETRY_VERSION,CAMERA_EYE_M,ACTOR_HEIGHT_M,DOOR_WIDTH_M,DOOR_HEIGHT_M,CEILING_M,WALL_THICKNESS_M,CAR_LENGTH_M,CAR_HEIGHT_M,CAR_WIDTH_M,meters,units,toWorld,worldToScreen,housePhysical,groundColliders,rectangleCollision,isRect,walkBlocked,cameraBoom} from './arena-world.mjs';
+import {ARENA_GEOMETRY_VERSION,CAMERA_EYE_M,ACTOR_HEIGHT_M,DOOR_WIDTH_M,DOOR_HEIGHT_M,CEILING_M,WALL_THICKNESS_M,CAR_LENGTH_M,CAR_HEIGHT_M,CAR_WIDTH_M,meters,units,toWorld,worldToScreen,housePhysical,groundColliders,rectangleCollision,isRect,walkBlocked,cameraBoom,smoothCameraBoom,arenaIndoor} from './arena-world.mjs';
 import grass from './assets/arena/real3d/grass-color.webp';import grassN from './assets/arena/real3d/grass-normal.webp';
 import dirt from './assets/arena/real3d/dirt-color.webp';import dirtN from './assets/arena/real3d/dirt-normal.webp';
 import sand from './assets/arena/real3d/sand-color.webp';import sandN from './assets/arena/real3d/sand-normal.webp';
@@ -309,6 +309,7 @@ export function createArena3D(canvas,mini,assets,map){
  const scene=new THREE.Scene();scene.background=new THREE.Color('#c0d8e4');scene.fog=new THREE.Fog('#c0d8e4',28,85);
  const camera=new THREE.PerspectiveCamera(60,1,.06,125);camera.position.set(0,CAMERA_EYE_M,0);
  const ambient=new THREE.HemisphereLight('#e7f2ff','#9f9b83',2.65);scene.add(ambient);
+ const indoorFill=new THREE.PointLight('#fff0d4',0,7,2);scene.add(indoorFill);
  const sun=new THREE.DirectionalLight('#fff1d9',3.1);sun.position.set(-28,50,18);sun.castShadow=true;sun.shadow.mapSize.set(q.shadow,q.shadow);sun.shadow.camera.left=-33;sun.shadow.camera.right=33;sun.shadow.camera.top=27;sun.shadow.camera.bottom=-27;sun.shadow.camera.near=.5;sun.shadow.camera.far=100;sun.shadow.normalBias=.030;sun.shadow.bias=-.0003;scene.add(sun,sun.target);
  const mats=makeMaterials(assets);buildWorld(map,mats,scene);
  const kit=makeHumanKit(assets),humans=new Map(),pickups=new Map(),shots=new Map(),blasts=new Map(),seenBlasts=new Set();
@@ -317,11 +318,13 @@ export function createArena3D(canvas,mini,assets,map){
  const zoneGeom=new THREE.RingGeometry(.992,1.0,128),zoneMat=new THREE.MeshBasicMaterial({color:'#e27264',side:THREE.DoubleSide,transparent:true,opacity:.88,depthWrite:false});
  const zoneMesh=new THREE.Mesh(zoneGeom,zoneMat);zoneMesh.rotation.x=-PI/2;zoneMesh.position.y=.026;scene.add(zoneMesh);
  const tracerGeo=new THREE.SphereGeometry(.032,8,6),tracerMat=new THREE.MeshBasicMaterial({color:'#ffd698'});
+ let cameraState=null,previousViewer=null,disposed=false;
  let lastWidth=0,lastHeight=0,lastMini=0,frame=0,camReady=false,pixelRatio=q.dpr,frameMs=32,lastFrame=0,qualityAt=0,samples=0;const frustum=new THREE.Frustum(),proj=new THREE.Matrix4(),sphere=new THREE.Sphere(V(),1.1);
  function render(state,viewer,ownId,yaw,delta,now){
   const width=Math.max(1,canvas.clientWidth),height=Math.max(1,canvas.clientHeight);
   // Native backing pixels on capable displays; lower resolution only after
   // sustained slow frames, with hysteresis, never upscale a blurred buffer.
+  const renderDt=lastFrame?clamp((now-lastFrame)/1000,0,.16):0;
   if(lastFrame&&now-lastFrame<2500){frameMs=frameMs*.90+Math.min(320,now-lastFrame)*.10;samples++;}
   lastFrame=now;
   if(samples>14&&now-qualityAt>1400){
@@ -334,9 +337,12 @@ export function createArena3D(canvas,mini,assets,map){
 
   if(lastWidth!==width||lastHeight!==height){renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();lastWidth=width;lastHeight=height;}
   const subject=state.players.find(p=>p.id===viewer&&p.alive)||state.players.find(p=>p.alive);
-  const pos=subject?toWorld(subject.x+(subject.vx||0)*delta,subject.y+(subject.vy||0)*delta,map):[0,0];
-  const desired=cameraPoint(map,pos[0],pos[1],yaw);
-  camera.position.copy(desired);camReady=true;
+  const pos=subject?toWorld(subject.x,subject.y,map):[0,0];
+  if(previousViewer!==viewer){cameraState=null;previousViewer=viewer;}
+  cameraState=smoothCameraBoom(map,pos[0],pos[1],yaw,cameraState,renderDt);
+  camera.position.set(cameraState.x,cameraState.y,cameraState.z);camReady=true;
+  const indoors=arenaIndoor(map,pos[0],pos[1]);
+  indoorFill.position.set(pos[0],2.3,pos[1]);indoorFill.intensity+=(Number(indoors)*2.3-indoorFill.intensity)*(1-Math.exp(-renderDt/.24));
   // Keep eye-height exact, including during interpolation and doorway passage.
   camera.position.y=CAMERA_EYE_M;
   const forward=V(Math.cos(yaw),0,Math.sin(yaw));
@@ -347,9 +353,9 @@ export function createArena3D(canvas,mini,assets,map){
   const active=new Set();
   for(const p of state.players){if(!p.alive)continue;active.add(p.id);
    let model=humans.get(p.id);if(!model){model=kit.make(p);humans.set(p.id,model);scene.add(model.root);}
-   const [x,z]=toWorld(p.x+(p.vx||0)*delta,p.y+(p.vy||0)*delta,map);model.root.position.set(x,0,z);
+   const [x,z]=toWorld(p.x,p.y,map);model.root.position.set(x,0,z);
    sphere.center.set(x,.9,z);model.root.visible=(p.id===viewer?dist>=.95:frustum.intersectsSphere(sphere));
-   if(model.root.visible)model.pose({...p,travel:(p.travel||0)+Math.hypot(p.vx||0,p.vy||0)*delta},now,p.id===ownId);
+   if(model.root.visible)model.pose(p,now,p.id===ownId);
   }
   for(const [id,model] of humans)if(!active.has(id)){model.dispose();humans.delete(id);}
   const loot=new Set();for(const p of state.pickups){loot.add(p.id);let o=pickups.get(p.id);if(!o){o=makePickup(p,mats);pickups.set(p.id,o);scene.add(o);}const [x,z]=toWorld(p.x,p.y,map);o.position.set(x,0,z);o.rotation.y=.4+p.id*.68;}
@@ -377,8 +383,9 @@ export function createArena3D(canvas,mini,assets,map){
     if(state.zone){mc.beginPath();mc.ellipse(state.zone.x*sx,state.zone.y*sy,state.zone.r*sx,state.zone.r*sy,0,0,TAU);mc.strokeStyle='#f7a08d';mc.lineWidth=1.4;mc.stroke();}
     for(const p of state.players)if(p.alive){mc.fillStyle=p.id===ownId?'#b7ffe0':'#f9d693';mc.beginPath();mc.arc(p.x*sx,p.y*sy,p.id===ownId?2.7:1.6,0,0+TAU);mc.fill();}
   }
+  if(subject){canvas.dataset.motionX=subject.x.toFixed(2);canvas.dataset.motionY=subject.y.toFixed(2);canvas.dataset.motionBlend=(subject.motionBlend??0).toFixed(3);}
   canvas.dataset.arenaArt='real3d';canvas.dataset.cameraHeight=String(camera.position.y);canvas.dataset.arenaDrawCalls=String(renderer.info.render.calls);canvas.dataset.arenaDpr=pixelRatio.toFixed(2);canvas.dataset.arenaFrameMs=frameMs.toFixed(1);
  }
- function dispose(){for(const model of humans.values())model.dispose();kit.dispose();for(const b of blasts.values()){b.flash.material.dispose();b.ring.material.dispose();}blastGeo.dispose();blastRingGeo.dispose();scene.traverse(o=>{if(o.isMesh)o.geometry?.dispose();if(o.isInstancedMesh)o.dispose?.();});for(const m of Object.values(mats))m.dispose();zoneMat.dispose();tracerMat.dispose();renderer.dispose();renderer.forceContextLoss();}
+ function dispose(){if(disposed)return;disposed=true;for(const model of humans.values())model.dispose();kit.dispose();for(const b of blasts.values()){b.flash.material.dispose();b.ring.material.dispose();}blastGeo.dispose();blastRingGeo.dispose();scene.traverse(o=>{if(o.isMesh)o.geometry?.dispose();if(o.isInstancedMesh)o.dispose?.();});for(const pickup of pickups.values())pickup.traverse(o=>{if(o.isMesh&&o.material?.isMeshBasicMaterial)o.material.dispose();});humans.clear();pickups.clear();shots.clear();blasts.clear();seenBlasts.clear();for(const m of Object.values(mats))m.dispose();zoneMat.dispose();tracerMat.dispose();sun.shadow.map?.dispose();renderer.renderLists.dispose();renderer.dispose();renderer.forceContextLoss();}
  return{render,dispose};
 }

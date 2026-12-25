@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ui,isRTL,interfaceLocale} from './interface-language.mjs';
+import {createArenaMotion,joystickVector,angleLerp} from './arena-motion.mjs';
 import {ARENA_GEOMETRY_VERSION,cameraRelativeVector} from './arena-world.mjs';
 import ArenaArmory from './ArenaArmory';
 import ArenaProfile,{ArenaInvite} from './ArenaProfile';
@@ -30,35 +31,40 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const rotatedGame=()=>window.matchMedia('(orientation: portrait)').matches;
 export const gamePointerDelta=(x,y,rotated=rotatedGame())=>rotated?{x:y,y:-x}:{x,y};
 
-function ArenaCanvas({latest,mapRef,viewer,enabled,cameraYawRef,onFailure}){
- const canvasRef=useRef(null),miniRef=useRef(null),viewRef=useRef({viewer,enabled,onFailure}),drag=useRef(null);
+function ArenaCanvas({latest,mapRef,viewer,enabled,cameraYawRef,inputRef,onFailure}){
+ const canvasRef=useRef(null),miniRef=useRef(null),viewRef=useRef({viewer,enabled,onFailure}),drag=useRef(null),manualAt=useRef(-Infinity);
  viewRef.current={viewer,enabled,onFailure};
  useEffect(()=>{
    const canvas=canvasRef.current,mini=miniRef.current;if(!canvas)return;
-   let alive=true,raf,last=0,resource=null,renderer=null,mapId=null,failed=false;
+   let alive=true,raf,last=0,resource=null,renderer=null,mapId=null,failed=false,motion=null,priorDraw=0;
    preloadArenaArt().then(value=>{if(alive)resource=value;}).catch(()=>{if(alive)viewRef.current.onFailure?.();});
    const draw=t=>{
      if(!alive)return;raf=requestAnimationFrame(draw);
-     if(failed||!viewRef.current.enabled||document.hidden||t-last<25)return;last=t;
+     if(failed||!viewRef.current.enabled||document.hidden||t-last<16)return;last=t;
      const entry=latest.current,map=mapRef.current;
      if(!resource||!entry?.state?.startedAt||!map||entry.state.id!==map.round)return;
      if(map.map.version!==ARENA_GEOMETRY_VERSION){failed=true;viewRef.current.onFailure?.('ARENA_UPDATE_REQUIRED');return;}
      try{
        if(mapId!==map.round){
-         renderer?.dispose();renderer=resource.mod.createArena3D(canvas,mini,resource.assets,map.map);mapId=map.round;
+         renderer?.dispose();renderer=resource.mod.createArena3D(canvas,mini,resource.assets,map.map);motion=createArenaMotion(map.map);mapId=map.round;
          const subject=entry.state.players.find(p=>p.id===viewRef.current.viewer&&p.alive)||entry.state.players.find(p=>p.alive);
          cameraYawRef.current=subject?.aim??0;
        }
        const delta=clamp((t-entry.received)/1000,0,.12);
-       renderer.render(entry.state,viewRef.current.viewer,entry.you,cameraYawRef.current,delta,t);
+       const sampled=motion.sample(entry.state,entry.received,t,entry.you);
+       const subject=sampled.players.find(p=>p.id===viewRef.current.viewer&&p.alive);
+       const dt=priorDraw?clamp((t-priorDraw)/1000,0,.16):0;priorDraw=t;
+       if(subject&&!drag.current&&t-manualAt.current>2500&&Math.hypot(inputRef.current.x,inputRef.current.y)<.08&&!inputRef.current.fire)
+         cameraYawRef.current=angleLerp(cameraYawRef.current,subject.aim||0,1-Math.exp(-dt/.24));
+       renderer.render(sampled,viewRef.current.viewer,entry.you,cameraYawRef.current,delta,t);
        canvas.dataset.cameraYaw=String(cameraYawRef.current);
      }catch(e){failed=true;console.warn('Arena 3D renderer unavailable:',e?.message);viewRef.current.onFailure?.();}
    };
    raf=requestAnimationFrame(draw);
    return()=>{alive=false;cancelAnimationFrame(raf);renderer?.dispose();};
  },[latest,mapRef,cameraYawRef]);
- function down(e){if(drag.current)return;e.preventDefault();drag.current={id:e.pointerId,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);}
- function move(e){const d=drag.current;if(!d||d.id!==e.pointerId)return;const p=gamePointerDelta(e.clientX-d.x,e.clientY-d.y);d.x=e.clientX;d.y=e.clientY;cameraYawRef.current-=p.x*.009;}
+ function down(e){if(drag.current)return;e.preventDefault();manualAt.current=performance.now();drag.current={id:e.pointerId,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);}
+ function move(e){const d=drag.current;if(!d||d.id!==e.pointerId)return;manualAt.current=performance.now();const p=gamePointerDelta(e.clientX-d.x,e.clientY-d.y);d.x=e.clientX;d.y=e.clientY;cameraYawRef.current-=p.x*.009;}
  function up(e){if(drag.current?.id===e.pointerId)drag.current=null;}
  return <div className="ca-board" dir="ltr"><canvas className="ca-canvas ca-canvas-3d" ref={canvasRef} aria-label={ui('جزيرة ساحة كليبي')}
    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}/>
@@ -69,18 +75,18 @@ function ArenaCanvas({latest,mapRef,viewer,enabled,cameraYawRef,onFailure}){
 function TouchControls({inputRef,active,onChange,release}){
   const joy=useRef(null),fire=useRef(null),[thumb,setThumb]=useState([0,0]),[shooting,setShooting]=useState(false);
   const activeRef=useRef(active);activeRef.current=active;
-  function emit(){onChange();}
+  function emit(force=false){onChange(force);}
   function changeJoy(e){
     const j=joy.current;if(!j||j.id!==e.pointerId)return;
-    const point=gamePointerDelta(e.clientX-j.x,e.clientY-j.y);const x=point.x/39,y=point.y/39,n=Math.max(1,Math.hypot(x,y));
-    inputRef.current.x=x/n;inputRef.current.y=y/n;setThumb([x/n*33,y/n*33]);emit();
+    const point=gamePointerDelta(e.clientX-j.x,e.clientY-j.y),v=joystickVector(point.x,point.y);
+    inputRef.current.x=v.x;inputRef.current.y=v.y;setThumb([v.x*33,v.y*33]);emit();
   }
   function changeFire(e){
     const f=fire.current;if(!f||f.id!==e.pointerId)return;const point=gamePointerDelta(e.clientX-f.x,e.clientY-f.y);const x=point.x,y=point.y,n=Math.hypot(x,y);
     if(n>9){inputRef.current.ax=x/n;inputRef.current.ay=y/n;}else{inputRef.current.ax=null;inputRef.current.ay=null;}emit();
   }
-  function upJoy(e){if(joy.current?.id!==e.pointerId)return;joy.current=null;inputRef.current.x=0;inputRef.current.y=0;setThumb([0,0]);emit();}
-  function upFire(e){if(fire.current?.id!==e.pointerId)return;fire.current=null;inputRef.current.fire=false;inputRef.current.ax=null;inputRef.current.ay=null;setShooting(false);emit();}
+  function upJoy(e){if(joy.current?.id!==e.pointerId)return;joy.current=null;inputRef.current.x=0;inputRef.current.y=0;setThumb([0,0]);emit(true);}
+  function upFire(e){if(fire.current?.id!==e.pointerId)return;fire.current=null;inputRef.current.fire=false;inputRef.current.ax=null;inputRef.current.ay=null;setShooting(false);emit(true);}
   useEffect(()=>{
     if(!active){joy.current=null;fire.current=null;setThumb([0,0]);setShooting(false);release();return;}
     const keys=new Set();
@@ -138,18 +144,39 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
   const [clock,setClock]=useState(0);
   useEffect(()=>{if(!visible)return;const t=setInterval(()=>setClock(performance.now()),250);return()=>clearInterval(t);},[visible]);
   const remaining=snap?Math.max(0,snap.remaining-Math.max(0,clock-(latest.current?.received||clock))):0;
-  const [audio,setAudio]=useState(false),audioCtx=useRef(null),audioAllowed=useRef(false),audioFx=useRef(null),soundCursor=useRef(null);
+  const [audio,setAudio]=useState(true),audioCtx=useRef(null),audioAllowed=useRef(false),audioFx=useRef(null),soundCursor=useRef(null),fireEdge=useRef(false),audioWanted=useRef(true);
   soundCursor.current??=createArenaSoundCursor();
   const [panel,setPanel]=useState(null),[appearance,setAppearance]=useState(()=>normalizeArenaSelection(null));
   const equipLock=useRef(false);
   const updateAppearance=useCallback(p=>setAppearance(normalizeArenaSelection(p?.selection??p?.appearance??p)),[]);
   useEffect(()=>{if(!visible||roomHidden)return;let valid=true;actRef.current('arenaProfile',{}).then(p=>{if(valid)updateAppearance(p?.profile??p);}).catch(()=>{});return()=>{valid=false;};},[visible,roomHidden,updateAppearance]);
-  useEffect(()=>{audioFx.current?.setEnabled(audio&&!speakerMuted&&visible&&!roomHidden);},[audio,speakerMuted,visible,roomHidden]);
+  // Game effects are independent of the room speaker/microphone. A real
+  // pointer or key gesture unlocks Web Audio without requesting permissions.
+  audioWanted.current=audio&&visible&&!roomHidden&&!document.hidden;
+  useEffect(()=>{
+    const sync=()=>{audioWanted.current=audio&&visible&&!roomHidden&&!document.hidden;audioAllowed.current=audioWanted.current;audioFx.current?.setEnabled(audioWanted.current);};
+    sync();document.addEventListener('visibilitychange',sync);
+    return()=>document.removeEventListener('visibilitychange',sync);
+  },[audio,visible,roomHidden]);
+  function unlockSound(force=false){
+    if(!force&&!audioWanted.current)return;
+    try{
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      if(!Audio)return;
+      if(!audioCtx.current||audioCtx.current.state==='closed'){
+        audioCtx.current=new Audio();audioFx.current=createArenaEffects(audioCtx.current);audioFx.current.prepare();
+      }
+      const ctx=audioCtx.current,fx=audioFx.current;
+      fx.setEnabled(force||audioWanted.current);
+      if(ctx.state!=='running')ctx.resume().then(()=>{if(!disposed.current&&audioCtx.current===ctx){fx.setEnabled(audioWanted.current);fx.setEnvironment(latest.current?.state?.status==='running');}}).catch(()=>{});
+      else fx.setEnvironment(latest.current?.state?.status==='running');
+    }catch{}
+  }
   const selectGear=useCallback(async(category,id)=>{if(equipLock.current)return;equipLock.current=true;try{const p=await actRef.current('arenaEquip',{category,id});updateAppearance(p?.profile??p);}catch(e){setIssue(errorText(e?.message));}finally{equipLock.current=false;}},[updateAppearance]);
   const [artReady,setArtReady]=useState(false),[artFailed,setArtFailed]=useState(false);
   const artMounted=useRef(true);
   const loadArt=useCallback(()=>{setArtFailed(false);preloadArenaArt().then(()=>{if(artMounted.current)setArtReady(true);}).catch(()=>{if(artMounted.current)setArtFailed(true);});},[]);
-  audioAllowed.current=audio&&!speakerMuted&&visible&&!roomHidden;actRef.current=act;summaryRef.current=summary;
+  audioAllowed.current=audioWanted.current;actRef.current=act;summaryRef.current=summary;
   const winDone=useCallback(()=>setWin(null),[]);
   const emit=useCallback((op,extra={})=>{
     const socket=sock.current,id=latest.current?.state?.id||wanted.current;
@@ -159,10 +186,12 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
   const sendInput=useCallback((force=false)=>{
     const time=performance.now();if(!force&&time-lastSend.current<65)return;
     lastSend.current=time;const raw=inputRef.current,yaw=cameraYawRef.current,move=cameraRelativeVector(raw.x,raw.y,yaw);
+    if(raw.fire&&!fireEdge.current&&audioAllowed.current&&!latest.current?.state?.players.find(p=>p.id===you.current)?.weapon)audioFx.current?.play('empty',{local:true});
+    fireEdge.current=raw.fire;
     const aim=raw.fire?cameraRelativeVector(raw.ax??0,raw.ay??-1,yaw):null;
     emit('input',{...move,fire:raw.fire,ax:aim?.x??null,ay:aim?.y??null});
   },[emit]);
-  const change=useCallback(()=>sendInput(),[sendInput]);
+  const change=useCallback((force=false)=>sendInput(force),[sendInput]);
   const release=useCallback(()=>{inputRef.current=ZERO();sendInput(true);},[sendInput]);
   function events(round,items,finished,winner,endedAt){
     if(eventCursor.current.round!==round)eventCursor.current={round,id:0};
@@ -180,7 +209,9 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
   const handleState=useRef(null);
   handleState.current=(st)=>{
     if(!st||!Array.isArray(st.players))return;
-    soundCursor.current.observe(st,you.current,(kind,options)=>{if(audioAllowed.current)audioFx.current?.play(kind,options);});
+    audioFx.current?.setEnvironment(st.status==='running');
+    const listener=st.players.find(p=>p.id===you.current&&p.alive)?.id||st.players.find(p=>p.id===focus&&p.alive)?.id||st.players.find(p=>p.alive)?.id;
+    soundCursor.current.observe(st,listener,(kind,options)=>audioAllowed.current&&audioFx.current?.play(kind,options));
     if(wanted.current&&st.id!==wanted.current){
       wanted.current=st.id;mapRef.current=mapRef.current?.round===st.id?mapRef.current:null;
     }
@@ -234,7 +265,7 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
       retryLater();
     }
   };
-  useEffect(()=>{disposed.current=false;return()=>{disposed.current=true;release();disconnect();audioFx.current?.dispose();audioFx.current=null;audioCtx.current?.close?.().catch(()=>{});};},[roomId,disconnect,release]);
+  useEffect(()=>{disposed.current=false;return()=>{disposed.current=true;release();disconnect();audioFx.current?.dispose();audioFx.current=null;audioCtx.current?.close?.().catch(()=>{});audioCtx.current=null;};},[roomId,disconnect,release]);
   useEffect(()=>{
     if(!summary?.id||standalone&&!artReady)return;
     // Room polls advertise lobbies to every viewer; connect without touching
@@ -269,9 +300,10 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
     if(leaderBusy)return;setLeaderOpen(true);setLeaderBusy(true);
     try{setLeader(await actRef.current('arenaLeaderboard',{}));}catch(e){setIssue(errorText(e?.message));}finally{setLeaderBusy(false);}
   }
-  async function toggleSound(){
-    if(!audio){try{const Audio=window.AudioContext||window.webkitAudioContext;if(Audio){audioCtx.current??=new Audio();await audioCtx.current.resume();audioFx.current??=createArenaEffects(audioCtx.current);}}catch{}}
-    setAudio(v=>!v);
+  function toggleSound(){
+    const next=!audio;audioWanted.current=next&&visible&&!roomHidden&&!document.hidden;audioAllowed.current=audioWanted.current;
+    if(next)unlockSound(true);else audioFx.current?.setEnabled(false);
+    setAudio(next);
   }
   const inRound=snap?.id===wanted.current||!!summary?.id,phase=snap?.status||summary?.status,alive=snap?.players.filter(p=>p.alive)||[];
   const viewer=my?.alive?my.id:(alive.find(p=>p.id===focus)?.id||alive[0]?.id);
@@ -284,7 +316,7 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
       <button type="button" className="ca-strip-open" onClick={onOpen} data-clipi-control="true"><span>◈</span> {gameName()} <b>{phase==='running'?ui('شاهد الجولة'):ui('انضم إلى الجولة')}</b></button>
       {news&&<span key={news.id} role="status" className="ca-strip-news">{news.name} · {ui('خرج من الجولة')}</span>}
     </div>}
-    {visible&&!roomHidden&&<section className={'ca-shell'+(landscapeMatch?' ca-landscape':'')} aria-label={gameName()} data-testid="clipi-arena" dir={isRTL()?'rtl':'ltr'}>
+    {visible&&!roomHidden&&<section className={'ca-shell'+(landscapeMatch?' ca-landscape':'')} aria-label={gameName()} data-testid="clipi-arena" onPointerDownCapture={()=>unlockSound()} onPointerUpCapture={()=>unlockSound()} onClickCapture={()=>unlockSound()} onKeyDownCapture={()=>unlockSound()} dir={isRTL()?'rtl':'ltr'}>
       <header className="ca-top">
         <button type="button" className="ca-back" aria-label={ui(standalone?'العودة إلى قسم الألعاب':'العودة إلى البث')} onClick={hide}>‹</button>
         <div className="ca-brand"><span className="ca-brand-icon">◈</span><div><b>{gameName()}</b><small>CLIPI ARENA</small></div></div>
@@ -305,7 +337,7 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
           <div className="ca-clock"><b data-testid="arena-match-time">{timeLabel(remaining)}</b><small data-testid="arena-zone-time">{ui(snap.zone?.phase==='grace'?'مهلة البداية':snap.zone?.phase==='final'?'الحسم النهائي':'تقلص المنطقة')} · {timeLabel(snap.zone?.until)}</small></div>
           <div><small>{my?.alive?weaponLabel(my.weapon):ui('متفرج')}</small><b>{my?.kills??'◉'}</b></div></div>
         <div className="ca-board-wrap">
-          {artReady&&<ArenaCanvas latest={latest} mapRef={mapRef} viewer={viewer} enabled={visible&&!roomHidden} cameraYawRef={cameraYawRef} onFailure={code=>{setArtFailed(true);setArtReady(false);setIssue(errorText(code||'ARENA_UNAVAILABLE'));}}/>}
+          {artReady&&<ArenaCanvas latest={latest} mapRef={mapRef} viewer={viewer} enabled={visible&&!roomHidden} cameraYawRef={cameraYawRef} inputRef={inputRef} onFailure={code=>{setArtFailed(true);setArtReady(false);setIssue(errorText(code||'ARENA_UNAVAILABLE'));}}/>}
           {my?.alive?<div className="ca-player-status"><span>❤ {my.health}</span><span>⬡ {my.shield}</span>
             <div className="ca-health"><i style={{width:my.health+'%'}}/></div></div>:<div className="ca-spectator-badge">◉ {ui('متفرج')} · {alive.find(p=>p.id===viewer)?.name}</div>}
           {news&&<div className="ca-match-news" role="status">{news.name} · {ui('خرج من الجولة')}{news.by?' · '+news.by:''}</div>}

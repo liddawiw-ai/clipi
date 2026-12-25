@@ -272,22 +272,22 @@ export function makeHumanKit(textures){
   };
   function pose(p,t,own){
    const next=updateAppearance(p.appearance);if(next)appearance=next;
-   const moving=Math.hypot(p.vx||0,p.vy||0)>7,phase=(p.travel||0)/44*Math.PI*2;
+   const movement=p.motionBlend??(Math.hypot(p.vx||0,p.vy||0)>7?1:0),phase=(p.travel||0)/44*Math.PI*2;
    const yaw=-Math.PI/2-(p.aim||0);root.rotation.y=yaw;
-   root.position.y=0;const armed=!!p.weapon,hipBob=moving?.012*Math.cos(phase*2):0;
+   root.position.y=0;const armed=!!p.weapon,hipBob=movement*.012*Math.cos(phase*2);
    for(const [prefix,side] of [['l',1],['r',-1]]){
     const i=boneIndex[prefix+'Thigh'],j=boneIndex[prefix+'Shin'],k=boneIndex[prefix+'Foot'];
     const hip=bonesData[i].a.clone();hip.y+=hipBob;
-    const stride=moving?side*Math.cos(phase)*.235:0,raised=moving?Math.max(0,side*Math.sin(phase))*.14:0;
-    const target=V(side*.124,.075+raised,-stride+(moving?0:side*.027));
+    const stride=movement*side*Math.cos(phase)*.235,raised=movement*Math.max(0,side*Math.sin(phase))*.14;
+    const target=V(side*.124,.075+raised,-stride+(1-movement)*side*.027);
     const [knee,ankle]=twoBone(hip,target,restLengths[i],restLengths[j],V(0,0,-1));
     boneSeg(bones,prefix+'Thigh',hip,knee);boneSeg(bones,prefix+'Shin',knee,ankle);
-    bones[k].position.copy(ankle);bones[k].quaternion.setFromAxisAngle(V(1,0,0),moving?.20*side*Math.sin(phase):0);
+    bones[k].position.copy(ankle);bones[k].quaternion.setFromAxisAngle(V(1,0,0),movement*.20*side*Math.sin(phase));
     const u=boneIndex[prefix+'UpperArm'],f=boneIndex[prefix+'Forearm'],h=boneIndex[prefix+'Hand'],shoulder=bonesData[u].a.clone();
     shoulder.y+=hipBob*.45;
     let wrist;
     if(armed)wrist=V(side*.078,1.215,-.365);
-    else wrist=V(side*.213,(moving?.985:.925)+(moving?.035*Math.abs(Math.cos(phase)):0),moving?stride*.85:-.016+side*.022+Math.sin(t*.0018)*.008);
+    else wrist=V(side*.213,.925+movement*(.06+.035*Math.abs(Math.cos(phase))),stride*.85+(1-movement)*(-.016+side*.022+Math.sin(t*.0018)*.008));
     const [elbow,wristFinal]=twoBone(shoulder,wrist,restLengths[u],restLengths[f],V(side*.8,-.30,.56));
     boneSeg(bones,prefix+'UpperArm',shoulder,elbow);boneSeg(bones,prefix+'Forearm',elbow,wristFinal);
     bones[h].position.copy(wristFinal);bones[h].quaternion.setFromUnitVectors(restDirs[h],wristFinal.clone().sub(elbow).normalize());

@@ -184,7 +184,7 @@ function resolveTimeout(state,now){
 }
 function recordSound(state,cue){
   const sounds=state.soundEvents??=[];
-  sounds.push(cue);if(sounds.length>24)sounds.splice(0,sounds.length-24);
+  sounds.push(cue);if(sounds.length>48)sounds.splice(0,sounds.length-48);
 }
 // Pure fictional arcade pulse: one collected item is consumed on use. No
 // real explosive model, projectile physics, client target or item entitlement.
@@ -230,8 +230,8 @@ function step(state,now,dt){
     if(!p.alive)continue;
     const m=now-p.lastInput<=INPUT_TTL?p.input:{x:0,y:0,fire:false,ax:null,ay:null};
     const dx=m.x*SPEED*dt,dy=m.y*SPEED*dt,ox=p.x,oy=p.y;
-    if(!blocked(state.map,p.x+dx,p.y))p.x+=dx;
-    if(!blocked(state.map,p.x,p.y+dy))p.y+=dy;
+    if(dx&&segmentWalkable(state.map,p,{x:p.x+dx,y:p.y},BODY))p.x+=dx;
+    if(dy&&segmentWalkable(state.map,p,{x:p.x,y:p.y+dy},BODY))p.y+=dy;
     p.vx=(p.x-ox)/dt;p.vy=(p.y-oy)/dt;p.travel+=Math.hypot(p.x-ox,p.y-oy);
     if(m.ax!=null)p.aim=Math.atan2(m.ay,m.ax);
     else if(Math.hypot(m.x,m.y)>.12)p.aim=Math.atan2(m.y,m.x);
@@ -267,6 +267,7 @@ function step(state,now,dt){
       if(!p.alive||p.id===s.owner||now<p.safeUntil)continue;
       const k=circleHit(s.x,s.y,x,y,p.x,p.y,BODY);if(k<hit){hit=k;target=p;}
     }
+    if(hit!==Infinity)recordSound(state,{id:++state.shotSerial,owner:s.owner,kind:'impact',x:s.x+(x-s.x)*hit,y:s.y+(y-s.y)*hit,time:now});
     if(target){
       const absorb=Math.min(target.shield,s.damage);target.shield-=absorb;target.health-=s.damage-absorb;
       if(target.health<=0)eliminate(state,target,now,state.players.find(p=>p.id===s.owner));

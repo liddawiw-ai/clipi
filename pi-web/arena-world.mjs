@@ -67,16 +67,43 @@ export function cameraRelativeVector(x,y,yaw){
 // Collision-safe third-person boom with lateral recovery. Returns physical
 // eye coordinates at exactly 1.65m; no model clipping if a wall/trunk is near.
 const cameraColliders=new WeakMap();
-export function cameraBoom(map,x,z,yaw){
- const fx=Math.cos(yaw),fz=Math.sin(yaw),rx=-fz,rz=fx;
+function cameraBlocked(map,x,z){
  let colliders=cameraColliders.get(map);if(!colliders){colliders=map.obstacles.flatMap(o=>groundColliders(map,o));cameraColliders.set(map,colliders);}
- const blocked=(px,pz)=>{const [wx,wy]=worldToScreen(px,pz,map);return colliders.some(c=>isRect(c)?rectangleCollision(c,wx,wy,units(.09)):Math.hypot(c.x-wx,c.y-wy)<c.r+units(.08));};
- function trace(side,back){
-  const dx=-fx*back+rx*side,dz=-fz*back+rz*side;let allowed=1;
-  for(let i=1;i<=36;i++){const f=i/36;if(blocked(x+dx*f,z+dz*f)){allowed=Math.max(.05,(i-2)/36);break;}}
+ const [wx,wy]=worldToScreen(x,z,map);
+ return colliders.some(c=>isRect(c)?rectangleCollision(c,wx,wy,units(.12)):Math.hypot(c.x-wx,c.y-wy)<c.r+units(.12));
+}
+export function arenaIndoor(map,x,z){
+ const [wx,wy]=worldToScreen(x,z,map),wall=units(WALL_THICKNESS_M);
+ return map.obstacles.some(o=>o.kind==='house'&&Math.abs(wx-o.x)<o.w/2-wall&&Math.abs(wy-o.y)<o.h/2-wall);
+}
+export function cameraPathClear(map,x,z,to){
+ const dx=to.x-x,dz=to.z-z,n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.085));
+ for(let i=1;i<=n;i++)if(cameraBlocked(map,x+dx*i/n,z+dz*i/n))return false;
+ return true;
+}
+export function cameraBoom(map,x,z,yaw,previous=null){
+ const fx=Math.cos(yaw),fz=Math.sin(yaw),rx=-fz,rz=fx,indoors=arenaIndoor(map,x,z);
+ const back=indoors?2.05:3.65,side=indoors?.30:.52;
+ function trace(lateral,length){
+  const dx=-fx*length+rx*lateral,dz=-fz*length+rz*lateral,steps=Math.max(12,Math.ceil(Math.hypot(dx,dz)/.085));let allowed=1;
+  for(let i=1;i<=steps;i++){const f=i/steps;if(cameraBlocked(map,x+dx*f,z+dz*f)){allowed=Math.max(0,(i-1)/steps);break;}}
   return{x:x+dx*allowed,y:CAMERA_EYE_M,z:z+dz*allowed,distance:Math.hypot(dx,dz)*allowed};
  }
- const preferred=trace(.52,3.65);if(preferred.distance>=2.65)return preferred;
- const alternatives=[preferred,trace(-.62,3.65),trace(1.75,3.0),trace(-1.75,3.0),trace(2.7,1.75),trace(-2.7,1.75)];
- alternatives.sort((a,b)=>b.distance-a.distance);return alternatives[0];
+ const preferred=trace(side,back);
+ if(preferred.distance>=(indoors?1.45:2.65))return preferred;
+ const alternatives=[preferred,trace(-side,back),trace(indoors?1:1.75,indoors?1.65:3),trace(indoors?-1:-1.75,indoors?1.65:3),trace(indoors?1.5:2.7,indoors?.8:1.75),trace(indoors?-1.5:-2.7,indoors?.8:1.75)];
+ if(alternatives.every(a=>a.distance<.18))alternatives.push(trace(1.40,0),trace(-1.40,0),trace(0,-1.25));
+ alternatives.sort((a,b)=>b.distance-a.distance);
+ if(previous){const best=alternatives[0].distance,near=alternatives.filter(a=>a.distance>=best*.8);near.sort((a,b)=>Math.hypot(a.x-previous.x,a.z-previous.z)-Math.hypot(b.x-previous.x,b.z-previous.z));return near[0];}
+ return alternatives[0];
+}
+export function smoothCameraBoom(map,x,z,yaw,previous,dt){
+ const desired=cameraBoom(map,x,z,yaw,previous);
+ if(!previous||!cameraPathClear(map,x,z,previous))return desired;
+ const alpha=1-Math.exp(-Math.max(0,dt)/.115);
+ const candidate={x:previous.x+(desired.x-previous.x)*alpha,y:CAMERA_EYE_M,z:previous.z+(desired.z-previous.z)*alpha};
+ const distance=Math.hypot(candidate.x-x,candidate.z-z);
+ if(arenaIndoor(map,x,z)&&distance>2.45){candidate.x=x+(candidate.x-x)*2.45/distance;candidate.z=z+(candidate.z-z)*2.45/distance;}
+ if(!cameraPathClear(map,x,z,candidate))return desired;
+ return {...candidate,distance:Math.hypot(candidate.x-x,candidate.z-z)};
 }
