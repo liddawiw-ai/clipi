@@ -51,7 +51,8 @@ export function createArenaMotion(map){
    if(!track||Math.hypot(target.x-track.x,target.y-track.y)>210){
     track={...target,time,travel:p.travel||0,blend:clamp(Math.hypot(target.vx,target.vy)/158,0,1)};
    }else{
-    const blend=1-Math.exp(-dt/.055),x=mix(track.x,target.x,blend),y=mix(track.y,target.y,blend);
+    const blend=1-Math.exp(-dt/.055),dx=(target.x-track.x)*blend,dy=(target.y-track.y)*blend;
+    const limit=Math.min(1,(dt*195+2)/(Math.hypot(dx,dy)||1)),x=track.x+dx*limit,y=track.y+dy*limit;
     const valid=clear(track,{x,y}),nx=valid?x:target.x,ny=valid?y:target.y;
     const distance=Math.hypot(nx-track.x,ny-track.y);
     track.travel+=Math.min(distance,Math.max(0,dt)*175);

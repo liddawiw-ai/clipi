@@ -75,7 +75,7 @@ try{
  const direction=directions.find(d=>segmentWalkable(map,before,{x:before.x+d.world.x*170,y:before.y+d.world.y*170}));
  assert.ok(direction,'Clear walking direction available');
  const box=await joy.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
- await page.evaluate(()=>{window.motionSamples=[];window.recordMotion=true;function tick(){const d=document.querySelector('.ca-canvas')?.dataset;if(d?.motionX)window.motionSamples.push([performance.now(),+d.motionX,+d.motionY,+d.motionBlend]);if(window.recordMotion)requestAnimationFrame(tick)}requestAnimationFrame(tick)});
+ await page.evaluate(()=>{window.motionSamples=[];window.recordMotion=true;function tick(){const d=document.querySelector('.ca-canvas')?.dataset;if(d?.motionT&&window.motionSamples.at(-1)?.[0]!==+d.motionT)window.motionSamples.push([+d.motionT,+d.motionX,+d.motionY,+d.motionBlend]);if(window.recordMotion)requestAnimationFrame(tick)}requestAnimationFrame(tick)});
  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+direction.x*36,y+direction.y*36);await page.waitForTimeout(1050);await page.mouse.up();
  await page.waitForTimeout(1800);
  const after=frames.get('pi:one').players.find(p=>p.name==='Amir');
@@ -85,7 +85,7 @@ try{
  console.log('RENDER SAMPLES',samples.length);assert.ok(samples.length>=4,'Actual mobile rendered movement samples');
  assert.ok(samples.every(s=>s.slice(1).every(Number.isFinite)),'Finite visual locomotion');
  const steps=samples.slice(1).map((s,i)=>Math.hypot(s[1]-samples[i][1],s[2]-samples[i][2]));
- assert.ok(Math.max(...steps)<65,'No large visual teleport under delayed packet arrivals');
+ const excess=steps.map((step,i)=>step-(samples[i+1][0]-samples[i][0])*.205);console.log('Motion metrics',JSON.stringify({samples:samples.length,maxStep:Math.max(...steps),maxExcess:Math.max(...excess),finalGait:samples.at(-1)[3]}));assert.ok(Math.max(...excess)<22,'No visual teleport beyond elapsed-time movement under delayed packet arrivals');
  assert.ok(samples.at(-1)[3]<.35,'Gait eases to idle on release');
  assert.ok(await page.evaluate(()=>window.audioStarts)>0,'Real game gesture unlocks actual game audio');
  console.log('MOTION REAL BROWSER',JSON.stringify({samples:samples.length,serverTravel:traveled,maxVisualStep:Math.max(...steps),finalGait:samples.at(-1)[3],audioStarts:await page.evaluate(()=>window.audioStarts),latencyMs:120,downloadKbps:600}));

@@ -383,7 +383,7 @@ export function createArena3D(canvas,mini,assets,map){
     if(state.zone){mc.beginPath();mc.ellipse(state.zone.x*sx,state.zone.y*sy,state.zone.r*sx,state.zone.r*sy,0,0,TAU);mc.strokeStyle='#f7a08d';mc.lineWidth=1.4;mc.stroke();}
     for(const p of state.players)if(p.alive){mc.fillStyle=p.id===ownId?'#b7ffe0':'#f9d693';mc.beginPath();mc.arc(p.x*sx,p.y*sy,p.id===ownId?2.7:1.6,0,0+TAU);mc.fill();}
   }
-  if(subject){canvas.dataset.motionX=subject.x.toFixed(2);canvas.dataset.motionY=subject.y.toFixed(2);canvas.dataset.motionBlend=(subject.motionBlend??0).toFixed(3);}
+  if(subject){canvas.dataset.motionT=now.toFixed(2);canvas.dataset.motionX=subject.x.toFixed(2);canvas.dataset.motionY=subject.y.toFixed(2);canvas.dataset.motionBlend=(subject.motionBlend??0).toFixed(3);}
   canvas.dataset.arenaArt='real3d';canvas.dataset.cameraHeight=String(camera.position.y);canvas.dataset.arenaDrawCalls=String(renderer.info.render.calls);canvas.dataset.arenaDpr=pixelRatio.toFixed(2);canvas.dataset.arenaFrameMs=frameMs.toFixed(1);
  }
  function dispose(){if(disposed)return;disposed=true;for(const model of humans.values())model.dispose();kit.dispose();for(const b of blasts.values()){b.flash.material.dispose();b.ring.material.dispose();}blastGeo.dispose();blastRingGeo.dispose();scene.traverse(o=>{if(o.isMesh)o.geometry?.dispose();if(o.isInstancedMesh)o.dispose?.();});for(const pickup of pickups.values())pickup.traverse(o=>{if(o.isMesh&&o.material?.isMeshBasicMaterial)o.material.dispose();});humans.clear();pickups.clear();shots.clear();blasts.clear();seenBlasts.clear();for(const m of Object.values(mats))m.dispose();zoneMat.dispose();tracerMat.dispose();sun.shadow.map?.dispose();renderer.renderLists.dispose();renderer.dispose();renderer.forceContextLoss();}
