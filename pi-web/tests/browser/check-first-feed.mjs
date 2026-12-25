@@ -8,7 +8,7 @@ export async function checkFirstFeed(browser,{touchSwipe=false,reactions=false}=
   const root=new URL('../../',import.meta.url);
   const out=await build({
     absWorkingDir:root.pathname,entryPoints:[new URL('main.jsx',root).pathname],bundle:true,minify:true,write:false,outfile:'clipi-app.js',
-    loader:{'.js':'jsx','.mp3':'dataurl','.jpg':'dataurl','.gif':'dataurl','.png':'dataurl'},
+    loader:{'.js':'jsx','.mp3':'dataurl','.jpg':'dataurl','.gif':'dataurl','.png':'dataurl','.webp':'dataurl'},
     alias:{'react-native':'react-native-web'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'},
     plugins:[{name:'test-session',setup:b=>b.onResolve({filter:/^\.\/services$/},()=>({path:new URL('session-fixture.js',import.meta.url).pathname}))}]
   });

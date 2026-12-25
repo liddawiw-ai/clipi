@@ -16,7 +16,8 @@ export async function buildAppFixture(mockMedia=false) {
       '.mp3': 'dataurl',
       '.jpg': 'dataurl',
       '.gif': 'dataurl',
-      '.png': 'dataurl'
+      '.png': 'dataurl',
+      '.webp': 'dataurl'
     },
     alias: { 'react-native': 'react-native-web' },
     define: {

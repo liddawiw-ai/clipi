@@ -6,7 +6,7 @@ export async function checkRoomCapture(browser){
   const appDir=fileURLToPath(new URL('../../',import.meta.url));
   const bundle=await build({
     absWorkingDir:appDir,bundle:true,minify:true,write:false,outfile:'capture.js',
-    loader:{'.js':'jsx','.jpg':'dataurl','.png':'dataurl','.mp3':'dataurl','.gif':'dataurl'},
+    loader:{'.js':'jsx','.jpg':'dataurl','.png':'dataurl','.webp':'dataurl','.mp3':'dataurl','.gif':'dataurl'},
     alias:{'react-native':'react-native-web'},
     define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'},
     plugins:[{name:'fixture-account',setup(b){

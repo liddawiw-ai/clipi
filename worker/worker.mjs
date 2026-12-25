@@ -160,7 +160,7 @@ export default {
       return env.CLIPI_APP.fetch(request);
     }
     if (env.CLIPI_APP && ['GET','HEAD'].includes(request.method) &&
-      (/^\/pi-assets\/[\w.-]+-[A-Z2-7]{8}\.(?:jpg|png|gif|mp3)$/.test(path)||/^\/pi-modules\/[\w.-]+-[A-Z2-7]{8}\.js$/.test(path))) {
+      (/^\/pi-assets\/[\w.-]+-[A-Z2-7]{8}\.(?:jpg|png|gif|mp3|webp)$/.test(path)||/^\/pi-modules\/[\w.-]+-[A-Z2-7]{8}\.js$/.test(path))) {
       const asset = await env.CLIPI_APP.fetch(request);
       if (asset.status !== 200 && asset.status !== 206) return asset;
       const response = new Response(asset.body,asset);

@@ -52,7 +52,10 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
    await viewer.getByRole('button',{name:'Amir',exact:true}).click();
    assert.equal(await host.getByTestId('arena-alive').innerText(),'2/2');
    assert.equal(await viewer.getByTestId('arena-joystick').count(),0,'Spectator cannot control a player');
-   await host.waitForFunction(()=>document.querySelector('.ca-canvas')?.width>200);
+   await host.waitForFunction(()=>document.querySelector('.ca-canvas')?.dataset.arenaArt==='realistic');
+   for(const page of [guest,viewer])await page.waitForFunction(()=>document.querySelector('.ca-canvas')?.dataset.arenaArt==='realistic');
+   const rendered=await host.locator('.ca-canvas').evaluate(c=>{const ctx=c.getContext('2d'),data=ctx.getImageData(Math.floor(c.width/2),Math.floor(c.height/2),1,1).data;return Array.from(data);});
+   assert.equal(rendered[3],255,'Realistic canvas was rendered instead of a blank/default transparent canvas');
    await host.waitForTimeout(250);
    if(screenshot)await host.screenshot({path:screenshot});
    const previous=frames.get(0).players.find(p=>p.name==='Amir');

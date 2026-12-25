@@ -9,7 +9,7 @@ export async function checkGameTables(browser) {
   const root=new URL('../../',import.meta.url).pathname;
   const built=await build({
     absWorkingDir:root,entryPoints:['main.jsx'],bundle:true,minify:true,write:false,outfile:'clipi-app.js',
-    loader:{'.js':'jsx','.jpg':'dataurl','.png':'dataurl','.gif':'dataurl','.mp3':'dataurl'},
+    loader:{'.js':'jsx','.jpg':'dataurl','.png':'dataurl','.webp':'dataurl','.gif':'dataurl','.mp3':'dataurl'},
     alias:{'react-native':'react-native-web'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'},
     plugins:[{name:'test-auth',setup(b){b.onResolve({filter:/^\.\/services$/},()=>({path:path.join(root,'tests/browser/session-fixture.js')}));}}]
   });

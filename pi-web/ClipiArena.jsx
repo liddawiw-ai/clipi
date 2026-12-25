@@ -1,7 +1,8 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ui,isRTL} from './interface-language.mjs';
-import {makeTerrain,drawArena} from './arena-art.mjs';
+import {preloadArenaArt,makeTerrain,drawArena} from './arena-art.mjs';
 import './clipi-arena.css';
+import heroURL from './assets/arena/arena-realistic-hero.webp';
 
 const uiCode={
   ARENA_UNAVAILABLE:'ساحة كليبي غير متاحة الآن',ARENA_VISIT:'أعد الدخول إلى الغرفة',ARENA_ROOM_ENDED:'انتهى البث',
@@ -24,35 +25,37 @@ function ArenaCanvas({latest,mapRef,viewer,enabled,inputRef}){
   useEffect(()=>{
     const canvas=canvasRef.current,mini=miniRef.current;if(!canvas)return;
     const c=canvas.getContext('2d',{alpha:false}),mc=mini?.getContext('2d',{alpha:false});if(!c)return;
-    let raf,last=0,terrain=null,oldMap=null,lastMapDraw=0,cam=null;
+    let raf,last=0,terrain=null,oldMap=null,lastMapDraw=0,cam=null,art=null,alive=true;
+    preloadArenaArt().then(value=>{if(alive)art=value;}).catch(()=>{if(alive)canvas.dataset.artError='true';});
     const draw=t=>{
       raf=requestAnimationFrame(draw);
       if(!viewRef.current.enabled||document.hidden||t-last<24)return;
       last=t;
       const entry=latest.current,map=mapRef.current;
-      if(!entry?.state?.startedAt||!map||entry.state.id!==map.round)return;
+      if(!art||!entry?.state?.startedAt||!map||entry.state.id!==map.round)return;
       const state=entry.state,m=map.map;
-      if(m!==oldMap){oldMap=m;terrain=makeTerrain(m);cam=null;}
+      if(m!==oldMap){oldMap=m;terrain=makeTerrain(m,art);cam=null;}
       const width=Math.max(1,canvas.clientWidth),height=Math.max(1,canvas.clientHeight),dpr=Math.min(1.5,window.devicePixelRatio||1);
       if(canvas.width!==Math.ceil(width*dpr)||canvas.height!==Math.ceil(height*dpr)){
         canvas.width=Math.ceil(width*dpr);canvas.height=Math.ceil(height*dpr);
       }
       const subject=state.players.find(p=>p.id===viewRef.current.viewer&&p.alive)||state.players.find(p=>p.alive);
-      // Keep a human body about 55–65 px on a phone; follow camera rather than
+      // Show a full detailed human at ~100–116 px on a phone; follow camera rather than
       // zooming the entire island into tiny dots. Spectators can select anyone.
-      const zoom=clamp(width/350,.78,1.42),dt=clamp((t-entry.received)/1000,0,.12);
-      const cx=subject?(subject.x+(subject.vx||0)*dt):m.w/2,cy=subject?(subject.y+(subject.vy||0)*dt-19):m.h/2;
+      const zoom=clamp(width/345,.81,1.42),dt=clamp((t-entry.received)/1000,0,.12);
+      const cx=subject?(subject.x+(subject.vx||0)*dt):m.w/2,cy=subject?(subject.y+(subject.vy||0)*dt-46):m.h/2;
       if(!cam)cam={x:cx,y:cy};
       const blend=.26;cam.x+=(cx-cam.x)*blend;cam.y+=(cy-cam.y)*blend;
       c.setTransform(dpr,0,0,dpr,0,0);
-      drawArena(c,m,terrain,state,{width,height,zoom,cx:cam.x,cy:cam.y},t,entry.you,dt,inputRef.current);
+      drawArena(c,m,terrain,state,{width,height,zoom,cx:cam.x,cy:cam.y},t,entry.you,dt,art);
+      canvas.dataset.arenaArt='realistic';
       if(mc&&t-lastMapDraw>160){
-        lastMapDraw=t;const w=mini.width,h=mini.height,sx=w/m.w,sy=h/m.h;mc.drawImage(terrain,0,0,w,h);
+        lastMapDraw=t;const w=mini.width,h=mini.height,sx=w/m.w,sy=h/m.h;mc.drawImage(terrain.minimap,0,0,w,h);
         if(state.zone){mc.beginPath();mc.ellipse(state.zone.x*sx,state.zone.y*sy,state.zone.r*sx,state.zone.r*sy,0,0,Math.PI*2);mc.strokeStyle='#ff9b9c';mc.lineWidth=1.5;mc.stroke();}
         for(const p of state.players)if(p.alive){mc.fillStyle=p.id===entry.you?'#dfffbe':'#ffe1ad';mc.beginPath();mc.arc(p.x*sx,p.y*sy,p.id===entry.you?2.8:1.6,0,Math.PI*2);mc.fill();}
       }
     };
-    raf=requestAnimationFrame(draw);return()=>cancelAnimationFrame(raf);
+    raf=requestAnimationFrame(draw);return()=>{alive=false;cancelAnimationFrame(raf);};
   },[latest,mapRef,inputRef]);
   return <div className="ca-board" dir="ltr"><canvas className="ca-canvas" ref={canvasRef} aria-label={ui('جزيرة ساحة كليبي')}/>
     <canvas className="ca-minimap" ref={miniRef} width="138" height="103" aria-hidden="true"/></div>;
@@ -131,6 +134,9 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
   useEffect(()=>{if(!visible)return;const t=setInterval(()=>setClock(performance.now()),250);return()=>clearInterval(t);},[visible]);
   const remaining=snap?Math.max(0,snap.remaining-Math.max(0,clock-(latest.current?.received||clock))):0;
   const [audio,setAudio]=useState(false),audioCtx=useRef(null),audioAllowed=useRef(false);
+  const [artReady,setArtReady]=useState(false),[artFailed,setArtFailed]=useState(false);
+  const artMounted=useRef(true);
+  const loadArt=useCallback(()=>{setArtFailed(false);preloadArenaArt().then(()=>{if(artMounted.current)setArtReady(true);}).catch(()=>{if(artMounted.current)setArtFailed(true);});},[]);
   audioAllowed.current=audio&&!speakerMuted;actRef.current=act;summaryRef.current=summary;
   const winDone=useCallback(()=>setWin(null),[]);
   const emit=useCallback((op,extra={})=>{
@@ -224,12 +230,14 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
     }
   },[summary?.id,summary?.status,summary?.events?.at(-1)?.id]);
   useEffect(()=>{if(!news)return;const t=setTimeout(()=>setNews(v=>v?.id===news.id?null:v),6500);return()=>clearTimeout(t);},[news?.id,summary?.id]);
-  const my=snap?.players.find(p=>p.id===snap.you),playing=visible&&!roomHidden&&status==='online'&&snap?.status==='running'&&!!my?.alive;
+  const my=snap?.players.find(p=>p.id===snap.you),playing=visible&&!roomHidden&&status==='online'&&artReady&&snap?.status==='running'&&!!my?.alive;
   useEffect(()=>{
     if(!playing){release();return;}
     const t=setInterval(()=>{if(!document.hidden)sendInput(true);},85);return()=>{clearInterval(t);release();};
   },[playing,release,sendInput]);
   useEffect(()=>{if(!visible)setLeaderOpen(false);},[visible]);
+  useEffect(()=>{artMounted.current=true;return()=>{artMounted.current=false;};},[]);
+  useEffect(()=>{if(visible&&!roomHidden&&!artReady)loadArt();},[visible,roomHidden,artReady,loadArt]);
   async function openLobby(){
     if(connecting.current)return;connecting.current=true;setStatus('connecting');setIssue('');
     try{
@@ -267,6 +275,7 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
         <Button label={ui('صوت اللعبة')} kind="ca-trophy" onClick={toggleSound}>{audio?'♪':'♩'}</Button>
       </header>
       {issue&&<div role="status" className="ca-error">{issue}<button onClick={()=>setIssue('')} aria-label={ui('إغلاق')}>×</button></div>}
+      {!artReady&&!leaderOpen&&<div className="ca-art-loading" role="status">{artFailed?<><span>{ui('تعذر الاتصال بالساحة، نحاول مجددًا')}</span><Button onClick={loadArt}>{ui('حاول مجددًا')}</Button></>:<span>{ui('جارٍ تحميل اللعبة…')}</span>}</div>}
       {leaderOpen?<div className="ca-leaders">
         <div className="ca-leaders-title"><Button onClick={()=>setLeaderOpen(false)}>{ui('رجوع')}</Button><h2>{ui('لوحة الصدارة الأسبوعية')}</h2></div>
         {leaderBusy?<p>{ui('جارٍ تحميل اللعبة…')}</p>:<><p>{ui('ترتيب اللاعبين حسب الانتصارات هذا الأسبوع')}</p>
@@ -277,7 +286,7 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
           <div className="ca-clock"><b>{timeLabel(remaining)}</b><small>{ui('دائرة الخطر')} · {timeLabel(snap.zone?.until)}</small></div>
           <div><small>{my?.alive?weaponLabel(my.weapon):ui('متفرج')}</small><b>{my?.kills??'◉'}</b></div></div>
         <div className="ca-board-wrap">
-          <ArenaCanvas latest={latest} mapRef={mapRef} viewer={viewer} enabled={visible&&!roomHidden} inputRef={inputRef}/>
+          {artReady&&<ArenaCanvas latest={latest} mapRef={mapRef} viewer={viewer} enabled={visible&&!roomHidden} inputRef={inputRef}/>}
           {my?.alive?<div className="ca-player-status"><span>❤ {my.health}</span><span>⬡ {my.shield}</span>
             <div className="ca-health"><i style={{width:my.health+'%'}}/></div></div>:<div className="ca-spectator-badge">◉ {ui('متفرج')} · {alive.find(p=>p.id===viewer)?.name}</div>}
           {news&&<div className="ca-match-news" role="status">{news.name} · {ui('خرج من الجولة')}{news.by?' · '+news.by:''}</div>}
@@ -290,8 +299,8 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
         <Hero/>
         <div className="ca-lobby-status"><div><small>{ui('اللاعبون')}</small><strong>{snap.players.length}<span>/20</span></strong></div><div><small>{ui('بداية الجولة')}</small><strong>{timeLabel(remaining)}</strong></div></div>
         <div className="ca-roster">{Array.from({length:20},(_,i)=>{const p=snap.players[i];return <div key={i} className={'ca-seat '+(p?'occupied':'')}><span style={p?{background:p.color}:undefined}>{p?(p.champion?'♛':p.name[0]):'+'}</span><small>{p?.name||ui('مقعد فارغ')}</small></div>;})}</div>
-        {my?<Button onClick={()=>emit('leave')}>{ui('مغادرة الجولة')}</Button>:<Button kind="ca-primary" testID="arena-join" disabled={status!=='online'||snap.players.length>=20} onClick={()=>emit('join')}>{ui('انضم إلى الجولة')}</Button>}
-        {isHost&&<div className="ca-lobby-actions"><Button kind="ca-gold" testID="arena-start" disabled={status!=='online'||snap.players.length<2} onClick={()=>emit('start')}>{ui('ابدأ الجولة')}</Button><Button onClick={()=>emit('cancel')}>{ui('إلغاء الجولة')}</Button></div>}
+        {my?<Button onClick={()=>emit('leave')}>{ui('مغادرة الجولة')}</Button>:<Button kind="ca-primary" testID="arena-join" disabled={status!=='online'||!artReady||snap.players.length>=20} onClick={()=>emit('join')}>{ui('انضم إلى الجولة')}</Button>}
+        {isHost&&<div className="ca-lobby-actions"><Button kind="ca-gold" testID="arena-start" disabled={status!=='online'||!artReady||snap.players.length<2} onClick={()=>emit('start')}>{ui('ابدأ الجولة')}</Button><Button onClick={()=>emit('cancel')}>{ui('إلغاء الجولة')}</Button></div>}
         <p className="ca-disclaimer">{ui('للتسلية فقط، دون دفع أو جوائز مالية')}</p>
       </div>:<div className="ca-lobby">
         <Hero/>
@@ -306,12 +315,8 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
   </>;
 }
 function Hero(){
-  return <div className="ca-hero"><svg className="ca-island-logo" viewBox="0 0 320 126" aria-hidden="true">
-    <defs><linearGradient id="ca-isle-grad"><stop stopColor="#658d61"/><stop offset="1" stopColor="#346b5d"/></linearGradient><linearGradient id="ca-ocean-grad" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#2d8e86"/><stop offset="1" stopColor="#16474d"/></linearGradient></defs>
-    <ellipse cx="160" cy="80" rx="147" ry="44" fill="url(#ca-ocean-grad)" opacity=".7"/><ellipse cx="160" cy="72" rx="132" ry="41" fill="#8fae91"/><ellipse cx="160" cy="69" rx="125" ry="38" fill="#e1cd96"/><ellipse cx="160" cy="62" rx="116" ry="34" fill="url(#ca-isle-grad)"/>
-    <path d="M74 68Q121 48 167 66T251 60M125 40Q156 59 184 88" stroke="#d5b47d" strokeWidth="7" fill="none" strokeLinecap="round"/>
-    {[[97,51],[225,51],[197,80],[77,74],[246,70]].map(([x,y],i)=><g key={i}><ellipse cx={x+4} cy={y+10} rx="15" ry="5" fill="#234d40"/><path d={'M'+x+' '+(y+7)+'v-15'} stroke="#ac8961" strokeWidth="5"/><circle cx={x} cy={y-7} r="12" fill="#3a7251"/><circle cx={x-4} cy={y-11} r="7" fill="#81a56b"/></g>)}
-    {[[141,52],[190,58]].map(([x,y],i)=><g key={i}><rect x={x-18} y={y-9} width="36" height="23" rx="2" fill="#e8c58b"/><path d={'M'+(x-21)+' '+(y-9)+'l21 -13 21 13 -21 13z'} fill={i?'#738a8e':'#bb745a'} stroke="#342d2b"/><rect x={x-4} y={y+6} width="8" height="8" fill="#50453b"/></g>)}
-    <ellipse cx="160" cy="62" rx="102" ry="37" fill="none" stroke="#f5b293" strokeDasharray="6 4" strokeWidth="2"/>
-  </svg><span className="ca-kicker">CLIPI • LIVE BATTLE ROYALE</span><h1>{gameName()}</h1><p>{ui('آخر لاعب يبقى على قيد الحياة هو الفائز')}</p></div>;
+  return <div className="ca-hero">
+    <img className="ca-island-logo ca-realistic-hero" src={heroURL} alt="" aria-hidden="true" />
+    <span className="ca-kicker">CLIPI • LIVE BATTLE ROYALE</span><h1>{gameName()}</h1><p>{ui('آخر لاعب يبقى على قيد الحياة هو الفائز')}</p>
+  </div>;
 }
