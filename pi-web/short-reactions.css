@@ -1,13 +1,22 @@
-.clipi-reaction-trigger{align-self:center;border:0;background:#101d20a3;border-radius:14px;min-width:40px;padding:7px;color:#fff;font-size:14px;line-height:1;cursor:pointer;touch-action:manipulation}
-.clipi-reaction-sheet{max-height:min(75dvh,560px);overflow-y:auto}
-.clipi-reaction-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:9px}
-.clipi-reaction-options button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1px solid #476b62;border-radius:10px;background:#21443c;color:white;padding:8px 3px;min-height:74px}
-.clipi-reaction-options button[aria-pressed=true]{border-color:#f7d486;background:#426a56}
-.clipi-reaction-options b{font-size:24px}.clipi-reaction-options small{font-size:11px}
-.clipi-reaction-people{padding:8px 12px 15px;color:white}
-.clipi-reaction-people h3{font-size:15px;margin:8px 0}
-.clipi-reaction-person{display:flex;align-items:center;gap:9px;width:100%;border:0;border-bottom:1px solid #ffffff22;background:transparent;color:white;text-align:start;padding:8px 0}
-.clipi-reaction-person span{flex:1;min-width:0;overflow-wrap:anywhere}.clipi-reaction-person small{display:block;color:#a9c8b9;font-size:11px}.clipi-reaction-person b{font-size:21px}
-.clipi-video-settings .clipi-reaction-sheet{background:#142c26;color:#fff;border-color:#476b62;max-height:min(75dvh,560px)}
-.clipi-video-settings .clipi-reaction-sheet header button{color:#fff;background:#315c4e;border-radius:12px;font-size:21px;min-width:36px;min-height:36px}
-.clipi-reaction-people>button:not(.clipi-reaction-person){background:#315c4e;color:white;border:1px solid #729786;border-radius:9px;padding:7px 12px}
+.clipi-comment-reaction-tabs{display:flex;flex-shrink:0;flex-wrap:nowrap;align-items:stretch;gap:4px;padding:0 8px;height:48px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;border-bottom:1px solid #ebeceb;background:#fff}
+.clipi-comment-reaction-tabs::-webkit-scrollbar{display:none}
+.clipi-comment-reaction-tabs button{flex:none;min-width:65px;min-height:44px;padding:3px 9px;border:0;border-bottom:3px solid transparent;background:#fff;color:#555;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;white-space:nowrap;font-weight:600;font-size:12px;cursor:pointer;touch-action:manipulation}
+.clipi-comment-reaction-tabs button:first-child{min-width:88px}
+.clipi-comment-reaction-tabs button b{font-size:11px;font-variant-numeric:tabular-nums}
+.clipi-comment-reaction-tabs button[aria-selected=true]{color:#205b49;border-color:#2d8a6b;background:#f0f8f4}
+.clipi-comment-reaction-panel{flex:1;min-height:0;overflow-y:auto;padding:10px 14px;color:#252525;background:white}
+.clipi-comment-reaction-choice{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:0 0 10px;border-bottom:1px solid #e7eae8}
+.clipi-comment-reaction-choice button{border:1px solid #d4e0da;border-radius:12px;min-height:44px;padding:6px 14px;color:#263c35;background:#f5f8f6;font-weight:700;cursor:pointer;touch-action:manipulation}
+.clipi-comment-reaction-choice button[aria-pressed=true]{border-color:#2c8968;color:#205b49;background:#deefe5}
+.clipi-comment-reaction-choice button b{font-size:21px;vertical-align:middle}
+.clipi-reaction-people h3{font-size:14px;margin:12px 0;color:#4b514e}
+.clipi-reaction-people p{font-size:13px;color:#6b706c}
+.clipi-reaction-person{display:flex;align-items:center;gap:9px;width:100%;border:0;border-bottom:1px solid #e9eae9;background:transparent;color:#252525;text-align:start;padding:8px 0;min-height:44px}
+.clipi-reaction-person span{flex:1;min-width:0;overflow-wrap:anywhere}.clipi-reaction-person small{display:block;color:#687a72;font-size:11px}.clipi-reaction-person b{font-size:21px}
+.clipi-reaction-people>button:not(.clipi-reaction-person){background:#e8f4ec;color:#205b49;border:1px solid #9ec9af;border-radius:9px;padding:7px 12px;min-height:44px}
+.clipi-reaction-error{font-size:13px;color:#a03424}
+
+.clipi-comment-own-reactions{display:flex;flex-wrap:wrap;align-items:center;gap:3px;border-top:1px solid #e9eae9;padding:3px 0}
+.clipi-comment-own-reactions button{flex:1;min-width:39px;min-height:40px;padding:1px;border:1px solid transparent;border-radius:8px;background:#f6f7f6;font-size:23px;line-height:1.3;cursor:pointer;touch-action:manipulation}
+.clipi-comment-own-reactions button[aria-pressed=true]{background:#deefe5;border-color:#2c8968}
+.clipi-comment-own-reactions .clipi-reaction-error{width:100%;margin:2px 0}

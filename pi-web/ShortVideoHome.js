@@ -13,7 +13,6 @@ import {changedLook,faceLook,getFaceDetector,naturalLook,supportedLookCanvas} fr
 import {readShortDraft,saveShortDraft,clearShortDraft} from './ShortDraft';
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {useClipReaction} from './useClipReaction';
-import ShortReactionSheet,{reactionOptions} from './ShortReactionSheet';
 import {shortProfile} from './photo';
 import {PolicyModal} from './PolicySheet';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -238,7 +237,6 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
           onClick={()=>onVisitLive(liveRoom)}>{appText('مباشر الآن')}</button>}
         {stats?.social&&stats.owner!==viewer?.uid&&<button type="button" className="clipi-follow" aria-pressed={!!stats.following} onClick={follow}>{stats.friends?(followLabels?.friends??appText('أصدقاء')):stats.following?(followLabels?.followed??appText('متابَع')):stats.followsYou?appText('ردّ المتابعة'):(followLabels?.follow??appText('متابعة'))}</button>}</div>
       <FeedAction icon="like" label={liked?appText('إلغاء الإعجاب'):appText('إعجاب')} selected={liked} count={likes} onClick={()=>like()}/>
-      <button type="button" className="clipi-reaction-trigger" aria-label={translate('التفاعلات')} onClick={()=>{setDialog('reactions');setViewMode('reactions')}}>{reaction&&reaction!=='like'?reactionOptions.find(x=>x[0]===reaction)?.[1]:'☺'} {ownPost&&<span>{likes??0}</span>}</button>
       <FeedAction icon="comment" label={appText("التعليقات")} count={commentCount} onClick={openComments}/>
 
       <FeedAction icon="share" label={appText(isPhotoPost?"مشاركة الصور":"مشاركة الفيديو")} onClick={()=>run(()=>shareShort(videoLink))}/>
@@ -263,8 +261,8 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
         ...(onReport?[{icon:'flag',label:appText(isPhotoPost?'الإبلاغ عن منشور الصور':'إبلاغ عن الفيديو'),onClick:()=>{setDialog('');setViewMode('');onReport(item.id);}}]:[])
       ]}/>}
     </>}
-    {dialog==='reactions'&&<ShortReactionSheet owner={ownPost} api={api} selected={reaction} counts={reactionCounts} onSelect={selectReaction} onAuthor={onAuthor} translate={translate} close={()=>{setDialog('');setViewMode('')}}/>}
-    {showing&&<ShortCommentsSheet onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={stats?.owner} viewer={viewer} request={request} count={commentCount}
+    {showing&&<ShortCommentsSheet onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={ownerUid} viewer={viewer} request={request} count={commentCount}
+      reactions={{owner:ownPost,api,selected:reaction,counts:reactionCounts,onSelect:value=>{setMessage('');return selectReaction(value)},onAuthor,translate,error:message}}
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
     {dialog==='gift'&&<RoomGiftSheet visible recipientReady={confirmedClip===item.id} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
       recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>{setConfirmedClip(null);setDialog('');setViewMode('');}}

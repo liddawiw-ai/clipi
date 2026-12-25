@@ -5,6 +5,7 @@ import {choosePhoto,shortProfile} from './photo';
 import {nonce} from './ShortMedia';
 import {CommentKeyboard} from './CommentKeyboard';
 import {editComment} from './CommentEditing.mjs';
+import {ShortReactionTabs,ShortReactionDetails,ShortReactionChoices} from './ShortReactionSheet';
 
 const stickers={heart:require('./assets/actions/reaction-heart.gif'),spark:require('./assets/actions/reaction-spark.gif'),clap:require('./assets/actions/reaction-clap.gif')};
 const stickerNames={heart:'قلب نابض',spark:'لمعة',clap:'تصفيق'};
@@ -62,8 +63,8 @@ function CommentRow({row,owner,nested,social,onReply,onLike,onToggle,open,onFlag
   </View>;
 }
 const emptyPage={rows:[],next:null};
-export default function ShortCommentsSheet({onReportComment,firstComments,invalidateComments,clip,owner,viewer,request,count,onCount,topHeight,expanded,onExpand,onClose,onVisibleHeight}) {
-  const [outgoing,setOutgoing]=useState(null);
+export default function ShortCommentsSheet({onReportComment,firstComments,invalidateComments,clip,owner,viewer,request,count,onCount,topHeight,expanded,onExpand,onClose,onVisibleHeight,reactions}) {
+  const [outgoing,setOutgoing]=useState(null),[tab,setTab]=useState('comments');
   const [main,setMain]=useState(emptyPage),[threads,setThreads]=useState({}),[open,setOpen]=useState({});
   const [draft,setDraft]=useState(''),[attachment,setAttachment]=useState(''),[reply,setReply]=useState(null);
   const [tools,setTools]=useState(''),[sending,setSending]=useState(false),[loading,setLoading]=useState(true),[social,setSocial]=useState(false),[error,setError]=useState('');
@@ -165,10 +166,12 @@ export default function ShortCommentsSheet({onReportComment,firstComments,invali
   const [composerHeight,setComposerHeight]=useState(96);
   // Make room for a readable section of the thread before reserving space for video.
   const threadHeight=Math.min(168,Math.max(80,Math.round(viewport*.23)));
-  const fixedSpace=46+composerHeight+(focused?keyboardHeight:0)+threadHeight+16+(error?24:0);
+  const viewingComments=tab==='comments';
+  const fixedSpace=46+(reactions?48:0)+(viewingComments?composerHeight+(focused?keyboardHeight:0):44)+threadHeight+16+(error?24:0);
   const top=available?Math.max(0,Math.min(topHeight,viewport-fixedSpace)):topHeight;
   useEffect(()=>{onVisibleHeight?.(top);},[top,onVisibleHeight]);
   function requestClose(){if(focused)hideKeyboard();else onClose();}
+  function changeTab(value){if(value!==tab){hideKeyboard();setTab(value);}}
 
   return <Modal visible transparent animationType="none" presentationStyle="overFullScreen" onRequestClose={requestClose}>
     <View style={s.overlay} onLayout={e=>setAvailable(e.nativeEvent.layout.height)}>
@@ -178,6 +181,8 @@ export default function ShortCommentsSheet({onReportComment,firstComments,invali
           <View style={s.headActions}><Action label={appText("إغلاق التعليقات")} onPress={onClose}><Text style={s.close}>×</Text></Action>
             <Action label={expanded?appText('تصغير التعليقات'):appText('توسيع التعليقات')} onPress={onExpand}><Image source={iconExpand} style={s.smallIcon}/></Action></View>
         </View>
+        {reactions&&<ShortReactionTabs tab={tab} onTab={changeTab} count={count} {...reactions}/>}
+        {!viewingComments&&reactions?<ShortReactionDetails key={tab} tab={tab} {...reactions} Avatar={ShortAvatar} close={onClose}/>:<>
         <ScrollView ref={list} testID="short-comment-list" style={s.list} keyboardShouldPersistTaps="handled" contentContainerStyle={s.listInner}>
           {outgoing&&outgoing.parent==null&&<CommentRow row={outgoing} owner={owner}/>}
           {main.rows.map(row=><View key={row.id}>{rowView(row)}
@@ -190,6 +195,7 @@ export default function ShortCommentsSheet({onReportComment,firstComments,invali
         </ScrollView>
         {!!error&&<Text accessibilityLiveRegion="polite" style={s.error}>{appText(error)}</Text>}
         <View testID="short-comment-composer" style={s.composeArea} onLayout={e=>setComposerHeight(e.nativeEvent.layout.height)}>
+          {reactions&&<ShortReactionChoices {...reactions}/>}
           {!!reply&&<Action label={appText("إلغاء الرد")} style={s.context} onPress={()=>setReply(null)}><Text>{appText("رد على ")}{reply.name}　×</Text></Action>}
           {!!attachment&&<Action label={appText("إزالة المرفق")} style={s.context} onPress={()=>setAttachment('')}>{focused?<Text style={s.author}>{appText(stickerNames[attachment]||'صورة مرفقة')}</Text>:<Media value={attachment}/>}<Text>×</Text></Action>}
           {tools==='gif'&&<View style={s.picker}>{Object.keys(stickers).map(key=><Action key={key} label={appText(stickerNames[key])} onPress={()=>{setAttachment(key);setTools('');}}><Media value={key}/></Action>)}</View>}
@@ -213,6 +219,7 @@ export default function ShortCommentsSheet({onReportComment,firstComments,invali
           {(!compact||!focused)&&<View style={s.emojiRow}>{emojis.map(e=><Action key={e} label={appText('إدراج ')+e} style={s.emojiButton} onPress={()=>insert(e)}><Text style={s.emoji}>{e}</Text></Action>)}</View>}
         </View>
         {focused&&<CommentKeyboard onEdit={edit} onSend={send} onHide={hideKeyboard} canSend={canSend} disabled={sending} short={compact} rowHeight={keyHeight}/>}
+        </>}
       </View>
     </View>
   </Modal>;

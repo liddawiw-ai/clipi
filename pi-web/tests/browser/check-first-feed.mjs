@@ -17,7 +17,9 @@ export async function checkFirstFeed(browser,{touchSwipe=false,reactions=false}=
   const photo=readFileSync(new URL('assets/arena/ludo.jpg',root));
   const clips=['feed-0','feed-1','feed-2','feed-photo','feed-4','feed-5','feed-6'].map((id,i)=>({id,owner:'creator',title:id,...(i===3?{photoCount:1}:{}),...(i===1?{streamReady:true}:{})}));
   if(reactions)clips[0].owner='pi:layout-fixture';
-  let ownReaction=null,identityReads=0;
+  const ownReactions=new Map();let identityReads=0,reactionWrites=0;
+  const replyFor=clip=>{const reaction=ownReactions.get(clip)??null,counts={love:1,like:0,wow:0,laugh:0,sad:0,angry:0};if(reaction)counts[reaction]++;
+    return {reaction,liked:reaction!==null,reactions:1+Number(reaction!==null),likes:1+Number(reaction!==null),reactionCounts:counts};};
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 PiBrowser'});
   const media=new Set(),errors=[];page.on('pageerror',e=>errors.push(e.message));let releaseCatalog,markCatalogStarted,streamRequests=0;
   const catalogStarted=new Promise(resolve=>{markCatalogStarted=resolve});
@@ -40,8 +42,10 @@ export async function checkFirstFeed(browser,{touchSwipe=false,reactions=false}=
       const input=route.request().postDataJSON();
       if(input?.op==='shortList'){markCatalogStarted();await catalog;return route.fulfill({json:{clips}});}
       if(reactions&&input?.op==='shortReactions'){assert.equal(input.clip,'feed-0');identityReads++;return route.fulfill({json:{items:[{uid:'phone-person',name:'Phone friend',reaction:'love',number:'7654321'}],nextCursor:null}});}
-      if(reactions&&input?.op==='shortReaction'){ownReaction=input.reaction;return route.fulfill({json:{reaction:ownReaction,liked:ownReaction!==null,reactions:Number(ownReaction!==null)+1,likes:Number(ownReaction!==null)+1,reactionCounts:{love:1+Number(ownReaction==='love'),wow:Number(ownReaction==='wow')}}});}
-      const fixtures={shortState:{social:true,likes:reactions?1:0,commentCount:0,...(reactions?{reaction:null,reactions:1,reactionCounts:{love:1}}:{})},shortProfileList:{clips:[],nextCursor:null},roomInviteInbox:{invites:[]},read:{number:'1234567'},wallet:{diamonds:0,history:[]},profilePhotoRead:{avatar:null},dmInbox:{threads:[],next:null}};
+      if(reactions&&['shortReaction','shortLike'].includes(input?.op)){reactionWrites++;ownReactions.set(input.clip,input.op==='shortLike'?(input.liked?'like':null):input.reaction);return route.fulfill({json:replyFor(input.clip)});}
+      if(reactions&&input?.op==='shortComments')return route.fulfill({json:{comments:[{id:'fixture-comment',uid:'commenter',name:'Fixture commenter',body:'Fixture comment'}],count:1,social:true}});
+
+      const fixtures={shortState:{social:true,likes:reactions?1:0,commentCount:0,...(reactions?replyFor(input?.clip):{})},shortProfileList:{clips:[],nextCursor:null},roomInviteInbox:{invites:[]},read:{number:'1234567'},wallet:{diamonds:0,history:[]},profilePhotoRead:{avatar:null},dmInbox:{threads:[],next:null}};
       return route.fulfill({json:path==='/active-rooms'?{rooms:[]}:fixtures[input?.op]??{}});
     });
     await page.goto('https://clipi.local/room');
@@ -63,16 +67,35 @@ export async function checkFirstFeed(browser,{touchSwipe=false,reactions=false}=
     await moving('feed-0');
     assert.equal(await page.locator('.clipi-feed-page[data-active="true"] video').evaluate(v=>v.muted),true);
     if(reactions){
-      await page.getByRole('button',{name:'Reactions',exact:true}).click();
-      const sheet=page.getByRole('dialog',{name:'Reactions',exact:true});
+      assert.equal(await page.locator('.clipi-reaction-trigger').count(),0);
+      const like=page.getByRole('button',{name:'Like',exact:true});
+      await like.tap();await page.getByRole('button',{name:'Unlike',exact:true}).waitFor();
+      assert.equal(ownReactions.get('feed-0'),'like');
+      await page.getByRole('button',{name:'Unlike',exact:true}).tap();await like.waitFor();
+      assert.equal(ownReactions.get('feed-0'),null);
+      assert.equal(identityReads,0);
+      await page.getByRole('button',{name:'Comments',exact:true}).tap();
+      const sheet=page.getByTestId('short-comments-sheet');
+      const field=sheet.getByLabel('Write a comment',{exact:true});
+      await sheet.getByText('Fixture comment',{exact:true}).waitFor();
+      assert.equal(identityReads,0);
+      await field.fill('Unsent draft');
+      const strip=sheet.locator('.clipi-comment-own-reactions');
+      await strip.getByRole('button',{name:'Like',exact:true}).tap();
+      await strip.getByRole('button',{name:'Like',exact:true,pressed:true}).waitFor();
+      assert.equal(ownReactions.get('feed-0'),'like');
+      assert.equal(await field.inputValue(),'Unsent draft');
+      const writesBefore=reactionWrites;
+      await sheet.getByRole('tab',{name:/Love/}).tap();
       await sheet.getByText('Phone friend',{exact:false}).waitFor();
-      assert.equal(identityReads,1);if(process.env.CLIPI_REACTION_QA_SCREENSHOT)await page.screenshot({path:'/tmp/clipi-short-reactions-preview.png',animations:'disabled'});
-      await sheet.getByRole('button',{name:'Love',exact:true}).click();
-      await page.waitForFunction(()=>!document.querySelector('.clipi-reaction-sheet'));
-      assert.equal(ownReaction,'love');
-      await page.getByRole('button',{name:'Reactions',exact:true}).click();
+      assert.equal(identityReads,1);assert.equal(reactionWrites,writesBefore);
+      if(process.env.CLIPI_REACTION_QA_SCREENSHOT)await page.screenshot({path:'/tmp/clipi-short-reactions-preview.png',animations:'disabled'});
+      await sheet.getByRole('button',{name:'Love',exact:true}).tap();
       await sheet.getByRole('button',{name:'Love',exact:true,pressed:true}).waitFor();
-      await sheet.getByRole('button',{name:'Close',exact:true}).click();
+      assert.equal(ownReactions.get('feed-0'),'love');
+      await sheet.getByRole('tab',{name:/Comments/}).tap();
+      assert.equal(await field.inputValue(),'Unsent draft');
+      await sheet.getByRole('button',{name:'Close comments',exact:true}).tap();
       await moving('feed-0');
     }
     await page.waitForFunction(()=>document.querySelector('video[src$="/feed-1"]')?.preload==='auto');
@@ -91,14 +114,16 @@ export async function checkFirstFeed(browser,{touchSwipe=false,reactions=false}=
     await moving('feed-1');
     if(reactions){
       const before=identityReads;
-      await page.getByRole('button',{name:'Reactions',exact:true}).click();
-      const sheet=page.getByRole('dialog',{name:'Reactions',exact:true});
-      await sheet.waitFor();
+      await page.getByRole('button',{name:'Comments',exact:true}).tap();
+      const sheet=page.getByTestId('short-comments-sheet');
+      await sheet.getByRole('tab',{name:/Wow/}).tap();
       assert.equal(await sheet.getByText('Phone friend',{exact:false}).count(),0);
       assert.equal(identityReads,before);
-      await sheet.getByRole('button',{name:'Wow',exact:true}).click();
-      await page.waitForFunction(()=>!document.querySelector('.clipi-reaction-sheet'));
-      assert.equal(ownReaction,'wow');
+      await sheet.getByRole('button',{name:'Wow',exact:true}).tap();
+      await sheet.getByRole('button',{name:'Wow',exact:true,pressed:true}).waitFor();
+      assert.equal(ownReactions.get('feed-1'),'wow');
+      assert.equal(identityReads,before);
+      await sheet.getByRole('button',{name:'Close comments',exact:true}).tap();
       await moving('feed-1');
     }
     await page.waitForFunction(()=>{const list=document.querySelector('.clipi-feed-scroll');return Math.abs(list.scrollTop-list.clientHeight)<3});
