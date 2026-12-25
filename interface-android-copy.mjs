@@ -1,6 +1,9 @@
 // Android-specific, app-owned labels omitted from the original translation catalog.
 // Never pass account names, comments, imported media titles or other user text here.
 export const androidCopy = {
+  "لك":"For You",
+  "أتابعهم":"Following",
+  "لا توجد مقاطع من الحسابات التي تتابعها بعد":"No posts from accounts you follow yet",
   "خصوصية التفاعل":"Reaction privacy",
   "هل تريد إظهار اسمك وصورتك العامة للمشاهدين مع تفاعلاتك الجديدة؟ يمكنك تغيير هذا الاختيار لاحقًا.":"Share your public name and photo alongside new reactions? You can change this choice later.",
   "احتفظ به خاصًا":"Keep private",
