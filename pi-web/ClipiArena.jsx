@@ -138,18 +138,39 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
   const [clock,setClock]=useState(0);
   useEffect(()=>{if(!visible)return;const t=setInterval(()=>setClock(performance.now()),250);return()=>clearInterval(t);},[visible]);
   const remaining=snap?Math.max(0,snap.remaining-Math.max(0,clock-(latest.current?.received||clock))):0;
-  const [audio,setAudio]=useState(false),audioCtx=useRef(null),audioAllowed=useRef(false),audioFx=useRef(null),soundCursor=useRef(null);
+  const [audio,setAudio]=useState(true),audioCtx=useRef(null),audioAllowed=useRef(false),audioFx=useRef(null),soundCursor=useRef(null),fireEdge=useRef(false),audioWanted=useRef(true);
   soundCursor.current??=createArenaSoundCursor();
   const [panel,setPanel]=useState(null),[appearance,setAppearance]=useState(()=>normalizeArenaSelection(null));
   const equipLock=useRef(false);
   const updateAppearance=useCallback(p=>setAppearance(normalizeArenaSelection(p?.selection??p?.appearance??p)),[]);
   useEffect(()=>{if(!visible||roomHidden)return;let valid=true;actRef.current('arenaProfile',{}).then(p=>{if(valid)updateAppearance(p?.profile??p);}).catch(()=>{});return()=>{valid=false;};},[visible,roomHidden,updateAppearance]);
-  useEffect(()=>{audioFx.current?.setEnabled(audio&&!speakerMuted&&visible&&!roomHidden);},[audio,speakerMuted,visible,roomHidden]);
+  // Game effects are independent of the room speaker/microphone. A real
+  // pointer or key gesture unlocks Web Audio without requesting permissions.
+  audioWanted.current=audio&&visible&&!roomHidden&&!document.hidden;
+  useEffect(()=>{
+    const sync=()=>{audioWanted.current=audio&&visible&&!roomHidden&&!document.hidden;audioAllowed.current=audioWanted.current;audioFx.current?.setEnabled(audioWanted.current);};
+    sync();document.addEventListener('visibilitychange',sync);
+    return()=>document.removeEventListener('visibilitychange',sync);
+  },[audio,visible,roomHidden]);
+  function unlockSound(force=false){
+    if(!force&&!audioWanted.current)return;
+    try{
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      if(!Audio)return;
+      if(!audioCtx.current||audioCtx.current.state==='closed'){
+        audioCtx.current=new Audio();audioFx.current=createArenaEffects(audioCtx.current);audioFx.current.prepare();
+      }
+      const ctx=audioCtx.current,fx=audioFx.current;
+      fx.setEnabled(force||audioWanted.current);
+      if(ctx.state!=='running')ctx.resume().then(()=>{if(!disposed.current&&audioCtx.current===ctx){fx.setEnabled(audioWanted.current);fx.setEnvironment(latest.current?.state?.status==='running');}}).catch(()=>{});
+      else fx.setEnvironment(latest.current?.state?.status==='running');
+    }catch{}
+  }
   const selectGear=useCallback(async(category,id)=>{if(equipLock.current)return;equipLock.current=true;try{const p=await actRef.current('arenaEquip',{category,id});updateAppearance(p?.profile??p);}catch(e){setIssue(errorText(e?.message));}finally{equipLock.current=false;}},[updateAppearance]);
   const [artReady,setArtReady]=useState(false),[artFailed,setArtFailed]=useState(false);
   const artMounted=useRef(true);
   const loadArt=useCallback(()=>{setArtFailed(false);preloadArenaArt().then(()=>{if(artMounted.current)setArtReady(true);}).catch(()=>{if(artMounted.current)setArtFailed(true);});},[]);
-  audioAllowed.current=audio&&!speakerMuted&&visible&&!roomHidden;actRef.current=act;summaryRef.current=summary;
+  audioAllowed.current=audioWanted.current;actRef.current=act;summaryRef.current=summary;
   const winDone=useCallback(()=>setWin(null),[]);
   const emit=useCallback((op,extra={})=>{
     const socket=sock.current,id=latest.current?.state?.id||wanted.current;
@@ -159,6 +180,8 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
   const sendInput=useCallback((force=false)=>{
     const time=performance.now();if(!force&&time-lastSend.current<65)return;
     lastSend.current=time;const raw=inputRef.current,yaw=cameraYawRef.current,move=cameraRelativeVector(raw.x,raw.y,yaw);
+    if(raw.fire&&!fireEdge.current&&audioAllowed.current&&!latest.current?.state?.players.find(p=>p.id===you.current)?.weapon)audioFx.current?.play('empty',{local:true});
+    fireEdge.current=raw.fire;
     const aim=raw.fire?cameraRelativeVector(raw.ax??0,raw.ay??-1,yaw):null;
     emit('input',{...move,fire:raw.fire,ax:aim?.x??null,ay:aim?.y??null});
   },[emit]);
@@ -180,7 +203,9 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
   const handleState=useRef(null);
   handleState.current=(st)=>{
     if(!st||!Array.isArray(st.players))return;
-    soundCursor.current.observe(st,you.current,(kind,options)=>{if(audioAllowed.current)audioFx.current?.play(kind,options);});
+    audioFx.current?.setEnvironment(st.status==='running');
+    const listener=st.players.find(p=>p.id===you.current&&p.alive)?.id||st.players.find(p=>p.id===focus&&p.alive)?.id||st.players.find(p=>p.alive)?.id;
+    soundCursor.current.observe(st,listener,(kind,options)=>audioAllowed.current&&audioFx.current?.play(kind,options));
     if(wanted.current&&st.id!==wanted.current){
       wanted.current=st.id;mapRef.current=mapRef.current?.round===st.id?mapRef.current:null;
     }
@@ -234,7 +259,7 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
       retryLater();
     }
   };
-  useEffect(()=>{disposed.current=false;return()=>{disposed.current=true;release();disconnect();audioFx.current?.dispose();audioFx.current=null;audioCtx.current?.close?.().catch(()=>{});};},[roomId,disconnect,release]);
+  useEffect(()=>{disposed.current=false;return()=>{disposed.current=true;release();disconnect();audioFx.current?.dispose();audioFx.current=null;audioCtx.current?.close?.().catch(()=>{});audioCtx.current=null;};},[roomId,disconnect,release]);
   useEffect(()=>{
     if(!summary?.id||standalone&&!artReady)return;
     // Room polls advertise lobbies to every viewer; connect without touching
@@ -269,9 +294,10 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
     if(leaderBusy)return;setLeaderOpen(true);setLeaderBusy(true);
     try{setLeader(await actRef.current('arenaLeaderboard',{}));}catch(e){setIssue(errorText(e?.message));}finally{setLeaderBusy(false);}
   }
-  async function toggleSound(){
-    if(!audio){try{const Audio=window.AudioContext||window.webkitAudioContext;if(Audio){audioCtx.current??=new Audio();await audioCtx.current.resume();audioFx.current??=createArenaEffects(audioCtx.current);}}catch{}}
-    setAudio(v=>!v);
+  function toggleSound(){
+    const next=!audio;audioWanted.current=next&&visible&&!roomHidden&&!document.hidden;audioAllowed.current=audioWanted.current;
+    if(next)unlockSound(true);else audioFx.current?.setEnabled(false);
+    setAudio(next);
   }
   const inRound=snap?.id===wanted.current||!!summary?.id,phase=snap?.status||summary?.status,alive=snap?.players.filter(p=>p.alive)||[];
   const viewer=my?.alive?my.id:(alive.find(p=>p.id===focus)?.id||alive[0]?.id);
@@ -284,7 +310,7 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
       <button type="button" className="ca-strip-open" onClick={onOpen} data-clipi-control="true"><span>◈</span> {gameName()} <b>{phase==='running'?ui('شاهد الجولة'):ui('انضم إلى الجولة')}</b></button>
       {news&&<span key={news.id} role="status" className="ca-strip-news">{news.name} · {ui('خرج من الجولة')}</span>}
     </div>}
-    {visible&&!roomHidden&&<section className={'ca-shell'+(landscapeMatch?' ca-landscape':'')} aria-label={gameName()} data-testid="clipi-arena" dir={isRTL()?'rtl':'ltr'}>
+    {visible&&!roomHidden&&<section className={'ca-shell'+(landscapeMatch?' ca-landscape':'')} aria-label={gameName()} data-testid="clipi-arena" onPointerDownCapture={()=>unlockSound()} onKeyDownCapture={()=>unlockSound()} dir={isRTL()?'rtl':'ltr'}>
       <header className="ca-top">
         <button type="button" className="ca-back" aria-label={ui(standalone?'العودة إلى قسم الألعاب':'العودة إلى البث')} onClick={hide}>‹</button>
         <div className="ca-brand"><span className="ca-brand-icon">◈</span><div><b>{gameName()}</b><small>CLIPI ARENA</small></div></div>

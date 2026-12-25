@@ -1,7 +1,7 @@
 // Original, synthetic, game-only sound effects. No samples, music or network I/O.
 // These are abstract game timbres, not recordings or models of actual weapons.
 import {meters} from './arena-world.mjs';
-export const ARENA_SOUND_KINDS=Object.freeze(['pistol','auto','shotgun','scout','blast','out','win']);
+export const ARENA_SOUND_KINDS=Object.freeze(['pistol','auto','shotgun','scout','blast','out','win','impact','equip','empty','step','run','jump','land','ambient']);
 const soundKinds=new Set(ARENA_SOUND_KINDS);
 const profiles=Object.freeze({
   pistol:{duration:.22,decay:29,brightness:.62,body:168,fall:85,weight:.42},
@@ -10,7 +10,15 @@ const profiles=Object.freeze({
   scout:{duration:.38,decay:14,brightness:.74,body:132,fall:62,weight:.47},
   blast:{duration:.62,decay:7,brightness:.21,body:73,fall:31,weight:.81},
   out:{duration:.25,decay:13,brightness:.1,body:198,fall:92,weight:.85},
-  win:{duration:.35,decay:8,brightness:.04,body:640,fall:420,weight:.96}
+  win:{duration:.35,decay:8,brightness:.04,body:640,fall:420,weight:.96},
+  impact:{duration:.12,decay:40,brightness:.35,body:96,fall:50,weight:.44},
+  equip:{duration:.20,decay:24,brightness:.82,body:800,fall:210,weight:.30},
+  empty:{duration:.085,decay:58,brightness:.90,body:420,fall:180,weight:.12},
+  step:{duration:.12,decay:26,brightness:.17,body:92,fall:48,weight:.29},
+  run:{duration:.15,decay:23,brightness:.24,body:110,fall:52,weight:.35},
+  jump:{duration:.13,decay:27,brightness:.28,body:140,fall:90,weight:.27},
+  land:{duration:.21,decay:19,brightness:.22,body:84,fall:36,weight:.48},
+  ambient:{duration:2,decay:0,brightness:.07,body:26,fall:26,weight:0}
 });
 const finite=Number.isFinite,limit=(n,a,b)=>Math.min(b,Math.max(a,n));
 const buffers=new WeakMap();
@@ -33,7 +41,7 @@ export function synthesizeArenaSound(kind,sampleRate=22050){
     // A little secondary texture distinguishes heavier fictional game cues.
     const ripple=kind==='shotgun'?(.78+.22*Math.cos(2*Math.PI*28*t)):1;
     const release=Math.min(1,(p.duration-t)*22);
-    data[i]=Math.tanh((texture*(1-p.weight)*env+body*p.weight*env+slow*tail)*1.35)*start*release*ripple;
+    data[i]=kind==='ambient'?slow*.55*Math.sin(Math.PI*t/p.duration)**2:Math.tanh((texture*(1-p.weight)*env+body*p.weight*env+slow*tail)*1.65)*start*release*ripple;
   }
   return data;
 }
@@ -50,62 +58,89 @@ function getBuffer(ctx,kind){
   return bank.get(kind);
 }
 
-/** Quiet, opt-in mixing on the existing arena AudioContext, independent of LiveKit. */
-export function createArenaEffects(ctx,{volume=.10,maxVoices=5}={}){
-  const voices=new Set(),last=new Map(),gainVolume=limit(Number(volume)||0,0,.16),voiceCap=limit(Math.floor(Number(maxVoices)||5),1,8);
-  let disposed=false,enabled=false;
-  function stopAll(){
-    for(const v of voices){try{v.source.stop();}catch{}try{v.source.disconnect();v.gain.disconnect();}catch{}}
-    voices.clear();
+/** Original game sound bus; does not change LiveKit or device routing. */
+export function createArenaEffects(ctx,{volume=.52,maxVoices=8}={}){
+  const voices=new Set(),last=new Map(),gainVolume=limit(Number(volume)||0,0,.62),voiceCap=limit(Math.floor(Number(maxVoices)||8),1,12);
+  let disposed=false,enabled=false,ambient=null,environment=false;
+  const master=ctx.createGain();master.gain.value=1;master.connect(ctx.destination);
+  function mix(){master.gain.value=Math.min(1,.84/Math.max(.84,voices.size*gainVolume));}
+  function stopVoice(v){try{v.source.stop();}catch{}try{v.source.disconnect();v.gain.disconnect();}catch{}}
+  function stopAmbient(){if(ambient){stopVoice(ambient);ambient=null;}}
+  function syncAmbient(){
+    if(!enabled||!environment||disposed||ctx.state!=='running'){stopAmbient();return;}
+    if(ambient)return;
+    try{const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=getBuffer(ctx,'ambient');source.loop=true;gain.gain.value=.045;source.connect(gain).connect(master);ambient={source,gain};source.start();}catch{stopAmbient();}
   }
-  function play(kind,{distance=0}={}){
-    if(disposed||!enabled||ctx?.state!=='running'||!soundKinds.has(kind))return false;
+  function stopAll(){for(const v of voices)stopVoice(v);voices.clear();stopAmbient();last.clear();mix();}
+  function play(kind,{distance=0,local=false}={}){
+    if(disposed||!enabled||ctx?.state!=='running'||!soundKinds.has(kind)||kind==='ambient')return false;
     const now=ctx.currentTime;
     if(!finite(distance)||distance>28)return false;
     const previous=last.get(kind)??-Infinity;
-    const cooldown=kind==='auto'?.045:kind==='blast'?.16:.065;
-    if(now-previous<cooldown||voices.size>=voiceCap)return false;
+    const cooldown=local?0:kind==='auto'?.045:kind==='blast'?.12:.055;
+    if(now-previous<cooldown)return false;
+    // Never sacrifice the player's confirmed shot for distant sound activity.
+    if(voices.size>=voiceCap){
+      if(!local)return false;
+      const victim=[...voices].find(v=>!v.local)||voices.values().next().value;
+      stopVoice(victim);voices.delete(victim);
+    }
     try{
-      const source=ctx.createBufferSource(),gain=ctx.createGain();
-      source.buffer=getBuffer(ctx,kind);
+      const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=getBuffer(ctx,kind);
       if(!source.buffer)return false;
-      const attenuation=1/(1+Math.max(0,distance)/8);
-      gain.gain.value=limit(gainVolume*attenuation*(kind==='blast'?1.25:1),0,.16);
-      source.connect(gain).connect(ctx.destination);
-      const voice={source,gain};
-      voices.add(voice);source.onended=()=>{voices.delete(voice);try{source.disconnect();gain.disconnect();}catch{}};
-      last.set(kind,now);source.start();
-      return true;
+      const attenuation=1/(1+Math.max(0,distance)/10);
+      const level=kind==='step'||kind==='run'?.32:kind==='impact'?.46:kind==='equip'||kind==='empty'?.65:1;
+      gain.gain.value=limit(gainVolume*attenuation*level,0,.62);
+      source.connect(gain).connect(master);
+      const voice={source,gain,local};voices.add(voice);mix();
+      source.onended=()=>{voices.delete(voice);mix();try{source.disconnect();gain.disconnect();}catch{}};
+      last.set(kind,now);source.start();return true;
     }catch{return false}
   }
   return Object.freeze({
     play,
-    setEnabled(value){enabled=!disposed&&value===true;if(!enabled)stopAll();},
-    dispose(){enabled=false;disposed=true;stopAll();last.clear();},
-    activeCount:()=>voices.size
+    prepare(){for(const kind of ARENA_SOUND_KINDS)getBuffer(ctx,kind);},
+    setEnvironment(value){environment=value===true;syncAmbient();},
+    setEnabled(value){enabled=!disposed&&value===true;if(!enabled)stopAll();else syncAmbient();},
+    dispose(){enabled=false;disposed=true;stopAll();try{master.disconnect()}catch{}buffers.delete(ctx);},
+    activeCount:()=>voices.size,
+    ambientActive:()=>!!ambient
   });
 }
 
 /** Bounded cursor of authoritative shot events. Initial/reconnected snapshots are
  * baselines, never replayed. A newer event can only play once per round. */
 export function createArenaSoundCursor(){
-  let round=null,lastId=0,ready=false;
+  let round=null,lastId=0,ready=false,anchorId=null,travel=null,weapon=null,stepDistance=0;
   return Object.freeze({
-    reset(){round=null;lastId=0;ready=false;},
+    reset(){round=null;lastId=0;ready=false;anchorId=null;travel=null;weapon=null;stepDistance=0;},
     observe(snapshot,listener,play){
       if(!snapshot||!Array.isArray(snapshot.players))return 0;
       const candidates=Array.isArray(snapshot.soundEvents)?snapshot.soundEvents:Array.isArray(snapshot.shots)?snapshot.shots:[];
       const events=candidates.filter(e=>Number.isSafeInteger(e?.id)&&e.id>0&&soundKinds.has(e.kind)&&finite(e.x)&&finite(e.y)).sort((a,b)=>a.id-b.id);
-      if(!ready||round!==snapshot.id){ready=true;round=snapshot.id;lastId=events.at(-1)?.id||0;return 0;}
       const anchor=snapshot.players.find(p=>p.id===listener&&p.alive);
+      if(!ready||round!==snapshot.id){ready=true;round=snapshot.id;lastId=events.at(-1)?.id||0;anchorId=anchor?.id;travel=anchor?.travel;weapon=anchor?.weapon;stepDistance=0;return 0;}
       let count=0;
+      if(anchor&&snapshot.status==='running'){
+        if(anchorId!==anchor.id){anchorId=anchor.id;travel=anchor.travel;weapon=anchor.weapon;stepDistance=0;}
+        else{
+          if(anchor.weapon&&anchor.weapon!==weapon&&play('equip',{local:true,distance:0}))count++;
+          weapon=anchor.weapon;
+          if(finite(anchor.travel)&&finite(travel)&&anchor.travel>=travel){
+            stepDistance+=Math.min(1.2,meters(anchor.travel-travel));
+            const running=meters(Math.hypot(anchor.vx||0,anchor.vy||0))>3;
+            if(stepDistance>=(running?.85:.62)){stepDistance=0;if(play(running?'run':'step',{distance:0,local:true}))count++;}
+          }
+          travel=anchor.travel;
+        }
+      }else{anchorId=null;travel=null;weapon=null;stepDistance=0;}
       for(const e of events){
         if(e.id<=lastId)continue;
         lastId=e.id;
         if(finite(snapshot.now)&&finite(e.time)&&snapshot.now-e.time>900)continue;
         if(!anchor||!finite(anchor.x)||!finite(anchor.y))continue;
         const distance=meters(Math.hypot(e.x-anchor.x,e.y-anchor.y));
-        if(distance<=28&&typeof play==='function'&&play(e.kind,{distance}))count++;
+        if(distance<=28&&typeof play==='function'&&play(e.kind,{distance,local:e.owner===listener}))count++;
       }
       return count;
     }
