@@ -77,6 +77,33 @@ test('custom gift publication is owner-only and gift sends use the price for the
   assert.deepEqual(Buffer.from(await art.arrayBuffer()),png);
   assert.equal((await send(null,'/custom-gift-media/'+crypto.randomUUID(),'GET')).status,404);
 
+  // Editing is owner-only and only changes the Pi media pointer, not the shared gift.
+  const oldCatalog=await (await send(piOwner,'/account-number','POST',JSON.stringify({op:'ownerGiftCatalog'}))).json();
+  const editGift=oldCatalog.gifts.find(g=>g.id===id);
+  assert.equal(editGift.editable,1);assert.equal(editGift.piRevision,0);assert.equal(editGift.previewPath,'/custom-gift-media/'+id);
+  assert.equal((await send(payer,'/mobile-community/account-number','POST',JSON.stringify({op:'ownerGiftCatalog'}))).status,403);
+  const replace=new URLSearchParams({replace:id,revision:'0'});
+  const video=readFileSync(new URL('../pi-web/assets'+faresAssetPath,import.meta.url));
+  assert.equal((await add(owner,replace,video)).status,403);
+  assert.equal((await add(piOwner,new URLSearchParams({replace:id,revision:'0',name:'tamper'}),video)).status,400);
+  assert.equal((await add(piOwner,replace,'bad')).status,415);
+  const oldGift=await q('SELECT * FROM custom_gift WHERE id=?',id).first();
+  const replaced=await add(piOwner,replace,video);
+  assert.equal(replaced.status,200);
+  const replacement=await replaced.json();
+  assert.equal(replacement.revision,1);
+  assert.deepEqual(await q('SELECT * FROM custom_gift WHERE id=?',id).first(),oldGift);
+  assert.equal((await add(piOwner,replace,video)).status,409);
+  const piTile=(await list(piOwner)).find(gift=>gift[3]===id);
+  assert.equal(piTile[7].mime,'video/mp4');assert.equal(piTile[7].path,replacement.previewPath);
+  const piBytes=await send(null,piTile[7].path,'GET');
+  assert.deepEqual(Buffer.from(await piBytes.arrayBuffer()),video);
+  const original=await send(null,display[7].path,'GET');assert.deepEqual(Buffer.from(await original.arrayBuffer()),png);
+  assert.equal((await list(payer)).find(gift=>gift[3]===id)[7].path,display[7].path);
+  const latest=await (await send(piOwner,'/account-number','POST',JSON.stringify({op:'ownerGiftCatalog'}))).json();
+  assert.equal(latest.gifts.find(g=>g.id===id).previewPath,replacement.previewPath);
+  assert.equal((await send(null,'/custom-gift-media/'+id+'?piRev=99','GET')).status,404);
+  assert.equal(media.size,3,'old and replacement files retained independently');
   for(const mobile of [false,true]){
     const room=mobile?'phone-gift-room':'pi-gift-room';
     const session=crypto.randomUUID(),receiverSession=crypto.randomUUID();
@@ -97,7 +124,7 @@ test('custom gift publication is owner-only and gift sends use the price for the
     const [{quantity,customGift}]=(await act(owner,'poll')).data.giftEvents;
     assert.equal(quantity,2);
     assert.equal(customGift[2],cost);
-    assert.equal(customGift[7].path,display[7].path);
+    assert.equal(customGift[7].path,mobile?display[7].path:replacement.previewPath);
   }
 });
 

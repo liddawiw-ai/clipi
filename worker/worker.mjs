@@ -415,7 +415,7 @@ export default {
       if(input?.op==='moderationStatus')return json({ok:true});
       if(giftUpload){
         if(env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير مصرح'},403);
-        return publishCustomGift(qAccount,env.CLIP_MEDIA,request,uid,env.CLIPI_OWNER_UID,json);
+        return publishCustomGift(qAccount,env.CLIP_MEDIA,request,uid,env.CLIPI_OWNER_UID,json,mobileGiftUpload);
       }
       if(['ownerGiftCatalog','ownerGiftVisibility'].includes(input?.op)){
         if(env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);

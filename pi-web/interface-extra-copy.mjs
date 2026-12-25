@@ -1,5 +1,10 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
+  "تعديل الهدية":"Edit gift",
+  "الملف الحالي":"Current file",
+  "اختيار ملف بديل":"Choose replacement file",
+  "لا توجد هدايا":"No gifts",
+  "سيتم تغيير ملف الهدية في Pi Browser فقط، دون تغيير السعر أو الاسم.":"Only the Pi Browser gift file changes. Price and name stay the same.",
   "لك":"For You",
   "اكتشاف الفيديوهات":"Discover videos",
   "تفضيلات الفيديوهات":"Feed preferences",

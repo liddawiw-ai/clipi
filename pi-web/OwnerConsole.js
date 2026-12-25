@@ -2,7 +2,7 @@ import OwnerAdmin from './OwnerAdmin';
 import React,{useCallback,useEffect,useState} from 'react';
 import {Alert,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
 import OwnerLayoutEditor from './OwnerLayoutEditor';
-import {OwnerGiftForm} from './GiftCatalog';
+import {OwnerGiftForm,OwnerGiftEditor} from './GiftCatalog';
 import {theme} from './ClipiTheme';
 
 const targets=[['both','النسختان'],['pi','Pi Browser'],['phone','أندرويد وGoogle Play']];
@@ -120,6 +120,7 @@ export default function OwnerConsole({request,endpoint,credentials,translate:t,l
 
   if(admin)return <OwnerAdmin request={request} endpoint={endpoint} credentials={credentials} t={t} links={links} onBack={()=>setAdmin(false)}/>;
   if(layout)return <OwnerLayoutEditor kind={layout} request={request} translate={t} onClose={()=>setLayout(null)}/>;
+  if(editing==='edit'||typeof editing==='object'&&editing)return <OwnerGiftEditor translate={t} initialGift={editing==='edit'?null:editing} onCancel={()=>setEditing(false)} onSaved={()=>{setEditing(false);void reload();}}/>;
   if(editing)return <OwnerGiftForm translate={t} onCancel={()=>setEditing(false)}
     onCreated={()=>{setEditing(false);void reload();}}/>;
 
@@ -131,7 +132,7 @@ export default function OwnerConsole({request,endpoint,credentials,translate:t,l
       <Action label={t('ترتيب الهدايا')} onPress={()=>setLayout('gifts')}/>
     </View>
     <Text accessibilityRole="header" style={styles.title}>{t('إدارة الهدايا')}</Text>
-    <Action label={t('إضافة هدية جديدة')} onPress={()=>setEditing(true)} disabled={busy||!data}/>
+    <View style={styles.row}><Action label={t('إضافة هدية جديدة')} onPress={()=>setEditing(true)} disabled={busy||!data}/><Action label={t('تعديل الهدية')} onPress={()=>setEditing('edit')} disabled={busy||!data}/></View>
     <Text style={styles.text}>{t('اختر النسخة التي تريد إخفاء الهدية فيها أو إظهارها')}</Text>
     <View style={styles.row}>{targets.map(([id,label])=><Action key={id} label={t(label)}
       onPress={()=>setTarget(id)} selected={id===target} disabled={busy}/>)}</View>
@@ -150,6 +151,7 @@ export default function OwnerConsole({request,endpoint,credentials,translate:t,l
           {t(label)} · {price} 💎 · {t(hidden?'مخفية':'ظاهرة')}
         </Text>)}
         <View style={styles.row}>
+          {!!gift.editable&&<Action label={t('تعديل الهدية')} onPress={()=>setEditing(gift)} disabled={busy||loading}/>}
           {selected.some(([,hidden])=>!hidden)&&<Action label={t('إخفاء الهدية')} onPress={()=>confirm(gift,true)} disabled={busy||loading}/>}
           {selected.some(([,hidden])=>hidden)&&<Action label={t('إعادة إظهار الهدية')} onPress={()=>confirm(gift,false)} disabled={busy||loading}/>}
         </View>
