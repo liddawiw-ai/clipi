@@ -6,6 +6,14 @@ export function giftQuantityCost(unitPrice,quantity){
   return giftQuantities.includes(quantity)&&Number.isSafeInteger(unitPrice)&&unitPrice>0&&Number.isSafeInteger(cost)&&cost>0?cost:null;
 }
 
+// Presentation only: never generate a result or infer any award locally.
+export function verifiedTrialGiftOutcome(receipt,expected){
+  if(!receipt||receipt.nonce!==expected.nonce||receipt.gift!==expected.gift||receipt.cost!==expected.cost)return null;
+  if(![receipt.multiplier,receipt.award,receipt.hostShare,receipt.platformShare].every(n=>Number.isSafeInteger(n)&&n>=0))return null;
+  if(receipt.award!==expected.cost*receipt.multiplier)return null;
+  return {multiplier:receipt.multiplier,award:receipt.award,hostShare:receipt.hostShare,platformShare:receipt.platformShare};
+}
+
 export function roomGiftLabel(event,gift,viewer,translate){
   const sender=event.senderName||translate('مستخدم كليبي');
   const recipient=event.recipientName||translate('المستلم');
