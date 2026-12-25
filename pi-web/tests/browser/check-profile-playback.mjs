@@ -32,10 +32,10 @@ export async function checkProfilePlayback(browser, origin) {
     await tiles.nth(0).tap();
     await moving('one');
     assert.ok(await firstPreview.evaluate(v=>v.isConnected && !!v.closest('.clipi-feed-stage')));
-    // A rapid second swipe must reuse the third tile, even before the first swipe.
-    assert.ok(await thirdPreview.evaluate(v=>v.isConnected && !!v.closest('.clipi-feed-stage') && v.preload==='auto' && v.paused));
+    // A rapid swipe keeps nearby page shells, but does not auto-download a third clip.
+    assert.ok(await thirdPreview.evaluate(v=>v.isConnected && !!v.closest('.clipi-feed-stage') && v.preload!=='auto' && v.paused));
     const next = await media('two').elementHandle();
-    await page.waitForFunction(v=>v && v.readyState>=2 && v.paused,next);
+    await page.waitForFunction(v=>v && v.preload==='metadata' && v.paused,next);
     await swipe();
     await moving('two');
     assert.equal(await next.evaluate(v=>v.isConnected && !v.paused),true);

@@ -18,15 +18,15 @@ function ClipTile({source, poster, label, onOpen, previews, suspended, warm}) {
   }, []);
 
   useEffect(() => {
-    if (!visible || suspended || (poster && !warm) || (!warm && captured.current)) return;
+    if (!visible || suspended || poster || (!warm && captured.current)) return;
     const video = document.createElement('video');
     video.defaultMuted = video.muted = true;
     video.playsInline = true;
-    video.preload = warm ? 'auto' : 'metadata';
+    video.preload = 'metadata';
     const pool = previews.current;
     pool.set(source,video);
     function seekCover() {
-      if (!warm && pool.get(source)===video && Number.isFinite(video.duration) && video.duration>0)
+      if (pool.get(source)===video && Number.isFinite(video.duration) && video.duration>0)
         video.currentTime=Math.min(.1,video.duration/2);
     }
     function capture() {
@@ -169,7 +169,7 @@ export default function ProfileShorts({playerProps,request, endpoint, authorUid,
     </ul>}
     {!authorUid && uploadError && <p role="alert">{uploadError}</p>}
     <div className={'clipi-profile-grid'+(!authorUid?' clipi-profile-grid-own':'')}>{clips.map((clip,index)=><ClipTile key={clip.id}
-      poster={clip.poster} previews={previews} warm={index < (ahead===2 ? 3 : 1)} suspended={!!selected} source={source(clip)} label={translate('تشغيل الفيديو')+' '+(clip.title||index+1)} onOpen={poster=>open(index,poster)}/>)}</div>
+      poster={clip.poster} previews={previews} warm={index===0} suspended={!!selected} source={source(clip)} label={translate('تشغيل الفيديو')+' '+(clip.title||index+1)} onOpen={poster=>open(index,poster)}/>)}</div>
     {loading && <p role="status">{translate('جارٍ تحميل الفيديوهات…')}</p>}
     {!loading && !!error && <><p role="alert">{appText(error)}</p><button type="button" onClick={()=>load(cursor)}>{translate('إعادة المحاولة')}</button></>}
     {!loading && !error && !clips.length && <p>{translate('لا توجد فيديوهات منشورة بعد')}</p>}

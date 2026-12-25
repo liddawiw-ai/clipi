@@ -98,8 +98,10 @@ export async function checkFirstFeed(browser,{touchSwipe=false,reactions=false}=
       await sheet.getByRole('button',{name:'Close comments',exact:true}).tap();
       await moving('feed-0');
     }
-    await page.waitForFunction(()=>document.querySelector('video[src$="/feed-1"]')?.preload==='auto');
-    assert.ok(streamRequests>=1);
+    await page.waitForFunction(()=>[...document.querySelectorAll('.clipi-feed-scroll video')].some(v=>v.preload==='metadata'));
+    await page.waitForFunction(()=>[...document.querySelectorAll('.clipi-feed-scroll video')].filter(v=>v.preload==='auto').length===1);
+    for(let i=0;i<30&&!streamRequests;i++) await page.waitForTimeout(100);
+    assert.ok(streamRequests>=1,'warm neighbor requests adaptive manifest without autoplay');
     assert.ok(!media.has('feed-4')&&!media.has('feed-5')&&!media.has('feed-6'),'first page does not request distant movies');
     if(touchSwipe){
       const cdp=await page.context().newCDPSession(page);
