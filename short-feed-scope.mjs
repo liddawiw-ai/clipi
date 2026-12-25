@@ -1,6 +1,6 @@
 // A feed page is always scoped to its authenticated server request. Without the
 // new cursor contract we must not fall back to the unrestricted legacy feed.
-export const feedQuery=(mode,before=null)=>({op:'shortList',mode:mode==='following'?'following':'forYou',...(mode==='following'?{}:{personalize:true}),...(before==null?{}:{before})});
+export const feedQuery=(mode,before=null,personalize=true)=>({op:'shortList',mode:mode==='following'?'following':'forYou',...(mode==='following'?{}:{personalize:personalize!==false}),...(before==null?{}:{before})});
 export function feedPage(data){
   if(!data||!Array.isArray(data.clips)||!Object.prototype.hasOwnProperty.call(data,'nextCursor')||
     (data.nextCursor!==null&&(!Number.isSafeInteger(data.nextCursor)||data.nextCursor<=0)))throw Error('Invalid scoped feed response');

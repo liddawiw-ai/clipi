@@ -8,6 +8,7 @@ import {useShortPlayback} from './useShortPlayback';
 import {shortPreloadWindow} from './short-playback.mjs';
 import {uiError,ui as appText,interfaceLocale,isRTL} from './interface-language.mjs';
 import {feedPage,mergeFeedPage,feedQuery} from './short-feed-scope.mjs';
+import * as FileSystem from 'expo-file-system';
 import {useClipReaction} from './useClipReaction';
 import auth from '@react-native-firebase/auth';
 import {shortProfile} from './photo';
@@ -389,7 +390,10 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
   const fromProfile=!!profileFeed;
   const uid=viewer?.uid||'';
   const [mode,setMode]=useState('forYou'),[loadedScope,setLoadedScope]=useState(''),[storedItems,setItems]=useState(null),[active,setActiveIndex]=useState(0),[height,setHeight]=useState(0),[error,setError]=useState('');
-  const scope=uid+':'+mode,homeItems=loadedScope===scope?storedItems:null;
+  const [personalize,setPersonalize]=useState(false),[preferenceUid,setPreferenceUid]=useState(''),[feedPrefs,setFeedPrefs]=useState(false);
+  const prefPath=account=>FileSystem.documentDirectory+'clipi-feed-pref-'+encodeURIComponent(account)+'.json';
+  useEffect(()=>{let current=true;if(!uid)return;setPreferenceUid('');setFeedPrefs(false);(async()=>{let enabled=false;try{const path=prefPath(uid),info=await FileSystem.getInfoAsync(path);enabled=info.exists?JSON.parse(await FileSystem.readAsStringAsync(path))===true:true}catch{}if(current){setPersonalize(enabled);setPreferenceUid(uid)}})();return()=>{current=false}},[uid]);
+  const scope=uid+':'+mode+':'+(mode==='forYou'?String(personalize):''),homeItems=loadedScope===scope?storedItems:null;
   const [retry,setRetry]=useState(0),[notice,setNotice]=useState('');
   const profileClips=profileFeed?.clips;
   const items=useMemo(()=>{
@@ -442,6 +446,12 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
     generation.current++;page.current=null;loading.current=false;playback.select(null);setActiveIndex(0);setSettledClip(null);
     list.current?.scrollToOffset({offset:0,animated:false});
   }
+  async function toggleFeedPreference(){
+    if(!uid||preferenceUid!==uid)return;
+    const value=!personalize,account=uid;
+    invalidate();setItems(null);setLoadedScope('');setError('');setPersonalize(value);setFeedPrefs(false);
+    try{await FileSystem.writeAsStringAsync(prefPath(account),JSON.stringify(value))}catch{if(latestScope.current.startsWith(account+':'))setNotice(translate('تعذّر حفظ إعدادات المقاطع'))}
+  }
   function chooseFeed(next){
     if(fromProfile||next===mode)return;
     invalidate();setItems(null);setLoadedScope('');setError('');setNotice('');setMode(next);
@@ -457,13 +467,13 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
     if(initialId&&mode!=='forYou')chooseFeed('forYou');
   },[initialId]);
   useEffect(()=>{
-    if(fromProfile||!uid)return;
+    if(fromProfile||!uid||preferenceUid!==uid)return;
     let current=true;mounted.current=true;
     const epoch=++generation.current;page.current=null;loading.current=true;
     const valid=()=>current&&epoch===generation.current&&latestScope.current===scope;
     (async()=>{
       try{
-        const data=feedPage(await request('/account-number',feedQuery(mode)));
+        const data=feedPage(await request('/account-number',feedQuery(mode,null,personalize)));
         if(!valid())return;
         page.current=data.nextCursor;
         const all=data.clips.filter(c=>!removed.current.has(c.id));
@@ -480,7 +490,7 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
       finally{if(valid()){loading.current=false;setRefreshing(false)}}
     })();
     return ()=>{current=false;mounted.current=false;};
-  },[retry,initialId,fromProfile,scope,uid]);
+  },[retry,initialId,fromProfile,scope,uid,preferenceUid]);
   const [knownFollowRevision,setKnownFollowRevision]=useState(followRevision);
   useEffect(()=>{
     if(followRevision===knownFollowRevision||(!fromProfile&&mode==='following'&&viewMode))return;
@@ -495,7 +505,7 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
     const epoch=generation.current,before=page.current;loading.current=true;
     const valid=()=>mounted.current&&epoch===generation.current&&latestScope.current===scope;
     try{
-      const data=feedPage(await request('/account-number',feedQuery(mode,before)));
+      const data=feedPage(await request('/account-number',feedQuery(mode,before,personalize)));
       if(!valid())return;
       page.current=data.nextCursor===before?null:data.nextCursor;
       setItems(old=>mergeFeedPage(old,data.clips,removed.current));
@@ -553,6 +563,7 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
     {!fromProfile && homeItems?.length===0 && !error && <View pointerEvents="none" style={s.emptyFeed}><Text style={s.count}>{translate(mode==='following'?'لا توجد مقاطع من الحسابات التي تتابعها بعد':'لا توجد فيديوهات منشورة بعد')}</Text></View>}
     {!fromProfile&&!viewMode&&<View accessibilityRole="tablist" style={[s.feedTabs,{direction:'ltr',flexDirection:isRTL()?'row-reverse':'row'}]} testID="clipi-feed-tabs">
       {['forYou','following'].map(value=><Pressable key={value} testID={'feed-mode-'+value} accessibilityRole="tab" accessibilityState={{selected:mode===value}} onPress={()=>chooseFeed(value)} style={[s.feedTab,mode===value&&s.feedTabSelected]}><Text style={[s.feedTabLabel,mode===value&&s.feedTabLabelSelected]}>{translate(value==='forYou'?'لك':'أتابعهم')}</Text></Pressable>)}
+    {mode==='forYou'&&<Pressable disabled={preferenceUid!==uid} accessibilityRole="button" accessibilityLabel={translate('إعدادات المقاطع')} onPress={()=>setFeedPrefs(true)} style={s.feedGear}><Text style={s.feedGearLabel}>⚙</Text></Pressable>}
     </View>}
     {fromProfile ? !viewMode && <Pressable accessibilityRole="button" accessibilityLabel={translate('رجوع')}
       onPress={profileFeed.onClose} style={s.back}><Text style={s.backIcon}>‹</Text></Pressable> : (
@@ -569,6 +580,9 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
       </Pressable>
     </View>
     )}
+    {feedPrefs&&!fromProfile&&<Panel onClose={()=>setFeedPrefs(false)} closeLabel={translate('إغلاق')}>
+      <Text style={s.lightTitle}>{translate('إعدادات المقاطع')}</Text><Pressable accessibilityRole="switch" accessibilityLabel={translate('تخصيص المقاطع لك')} accessibilityState={{checked:personalize}} onPress={toggleFeedPreference} style={s.settingsRow}><Text style={s.settingsLabel}>{translate('تخصيص المقاطع لك')}  {personalize?'✓':'○'}</Text></Pressable>
+    </Panel>}
     {liveMenu&&<Panel onClose={()=>setLiveMenu(false)} closeLabel={translate('إغلاق')}>
       <Button onPaper label={roomLabels?.voiceRooms??translate('غرف صوتية')} onPress={()=>chooseRooms('audio')}/>
       <Button onPaper label={roomLabels?.liveBroadcast??translate('بث مباشر')} onPress={()=>chooseRooms('video')}/>
@@ -589,7 +603,7 @@ const s=StyleSheet.create({
   backIcon:{color:'white',fontSize:38,lineHeight:42,textShadowColor:'#151515',textShadowRadius:4},
   compactVideo:{position:'absolute',top:0,left:0,right:0,backgroundColor:'#000'},
   screen:{flex:1,backgroundColor:'#111416'},fill:{flex:1,overflow:'hidden',backgroundColor:'#000'},preview:{height:160,overflow:'hidden',backgroundColor:'#f3f6f5',borderRadius:12},
-  feedTabs:{position:'absolute',top:62,alignSelf:'center',flexDirection:'row',alignItems:'center',backgroundColor:'rgba(12,16,18,.56)',borderRadius:20,paddingHorizontal:4,zIndex:3},feedTab:{minHeight:40,minWidth:82,paddingHorizontal:12,alignItems:'center',justifyContent:'center',borderBottomWidth:2,borderColor:'transparent'},feedTabSelected:{borderColor:'#fff'},feedTabLabel:{color:'#ddd',fontSize:14,fontWeight:'600'},feedTabLabelSelected:{color:'#fff',fontWeight:'800'},
+  feedTabs:{position:'absolute',top:62,alignSelf:'center',flexDirection:'row',alignItems:'center',backgroundColor:'rgba(12,16,18,.56)',borderRadius:20,paddingHorizontal:4,zIndex:3},feedTab:{minHeight:40,minWidth:76,paddingHorizontal:10,alignItems:'center',justifyContent:'center',borderBottomWidth:2,borderColor:'transparent'},feedTabSelected:{borderColor:'#fff'},feedTabLabel:{color:'#ddd',fontSize:14,fontWeight:'600'},feedTabLabelSelected:{color:'#fff',fontWeight:'800'},feedGear:{width:40,minHeight:40,alignItems:'center',justifyContent:'center'},feedGearLabel:{fontSize:18,color:'#fff'},
   header:{position:'absolute',top:12,left:8,right:8,direction:'ltr',flexDirection:'row',justifyContent:'flex-end',alignItems:'center',gap:6},
   accountPill:{maxWidth:'65%',minWidth:0,flexShrink:1},
   goLive:{flexDirection:'row',gap:5,backgroundColor:'transparent',borderWidth:1,borderColor:'#fff',borderRadius:28,minWidth:94,minHeight:44,paddingHorizontal:12,alignItems:'center',justifyContent:'center'},
