@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ui,isRTL} from './interface-language.mjs';
-import {preloadArenaArt,makeTerrain,drawArena} from './arena-art.mjs';
+import {preloadArenaArt,arenaRenderQuality,makeTerrain,drawArena} from './arena-art.mjs';
 import './clipi-arena.css';
 import heroURL from './assets/arena/arena-realistic-hero.webp';
 
@@ -35,7 +35,7 @@ function ArenaCanvas({latest,mapRef,viewer,enabled,inputRef}){
       if(!art||!entry?.state?.startedAt||!map||entry.state.id!==map.round)return;
       const state=entry.state,m=map.map;
       if(m!==oldMap){oldMap=m;terrain=makeTerrain(m,art);cam=null;}
-      const width=Math.max(1,canvas.clientWidth),height=Math.max(1,canvas.clientHeight),dpr=Math.min(1.5,window.devicePixelRatio||1);
+      const width=Math.max(1,canvas.clientWidth),height=Math.max(1,canvas.clientHeight),dpr=arenaRenderQuality().dpr;
       if(canvas.width!==Math.ceil(width*dpr)||canvas.height!==Math.ceil(height*dpr)){
         canvas.width=Math.ceil(width*dpr);canvas.height=Math.ceil(height*dpr);
       }

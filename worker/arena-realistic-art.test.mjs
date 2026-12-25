@@ -25,7 +25,7 @@ test('original realistic atlas carries 8 directions × 7 poses × 2 equipment st
  assert.equal(gw,m.ground.tile*2);assert.equal(gh,m.ground.tile*2);
  assert.equal(Object.keys(m.props).length,14);
  for(const [key,p] of Object.entries(m.props)){assert.ok(p.x>=0&&p.y>=0&&p.x+p.w<=pw&&p.y+p.h<=ph,key+' atlas bounds');assert.ok(Number.isFinite(p.ax)&&Number.isFinite(p.ay));}
- assert.ok(all.reduce((n,b)=>n+b.length,0)<800_000,'All four compressed visual files total under 800kB');
+ assert.ok(all.reduce((n,b)=>n+b.length,0)<1_100_000,'All four compressed visual files total under 1.1MB');
 });
 test('production worker serves hashed WebP game art through its existing public asset cache',async()=>{
  const binary=read(names[0]),path='/pi-assets/arena-realistic-soldiers-ABCDEFGH.webp';

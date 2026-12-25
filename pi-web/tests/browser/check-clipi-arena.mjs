@@ -5,12 +5,12 @@ import {buildAppFixture} from './check-navigation.mjs';
 // and ClipiArena WebSockets, with only Firebase and media infrastructure mocked.
 export async function checkClipiArena(browser,{origin,roomId='cover-audio',screenshot,readRows}){
  const bundle=await buildAppFixture(true),specs=['arena-host','arena-lina','arena-viewer'],pages=[],errors=[];
- const frames=new Map();
+ const frames=new Map(),maps=new Map();
  const names=['Amir','Lina','Samir'];
  const open=async(index)=>{
    const name=specs[index],page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 PiBrowser'});
    pages.push(page);page.on('pageerror',e=>errors.push(e.message));
-   page.on('websocket',ws=>ws.on('framereceived',frame=>{try{const data=JSON.parse(frame.payload);if(data.kind==='state')frames.set(index,data.state);}catch{}}));
+   page.on('websocket',ws=>ws.on('framereceived',frame=>{try{const data=JSON.parse(frame.payload);if(data.kind==='state')frames.set(index,data.state);if(data.kind==='map')maps.set(index,data.map);}catch{}}));
    await page.addInitScript(name=>{localStorage.setItem('clipi.language.v2','en');sessionStorage.setItem('fixturePlayer',name);sessionStorage.setItem('clipi.welcome.user','pi:'+name);window.mediaMounts=0;window.mediaUnmounts=0;},name);
    await page.route('**/*',async route=>{
      const {pathname,origin:target}=new URL(route.request().url());
@@ -57,11 +57,53 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
    const rendered=await host.locator('.ca-canvas').evaluate(c=>{const ctx=c.getContext('2d'),data=ctx.getImageData(Math.floor(c.width/2),Math.floor(c.height/2),1,1).data;return Array.from(data);});
    assert.equal(rendered[3],255,'Realistic canvas was rendered instead of a blank/default transparent canvas');
    await host.waitForTimeout(250);
-   if(screenshot)await host.screenshot({path:screenshot});
+   if(screenshot){
+     // Capture a real front-facing human by moving the actual control, not by
+     // substituting a staged model or editing a finished screenshot.
+     const stick=await host.getByTestId('arena-joystick').boundingBox();
+     const point=()=>frames.get(0).players.find(p=>p.name==='Amir');
+     // Move a coastal spawn inland via the real joystick before the review
+     // capture, so Walid sees the face, rocks and foliage rather than mostly sea.
+     for(let i=0;i<2;i++){
+       const me=point(),dx=750-me.x,dy=560-me.y,d=Math.hypot(dx,dy);
+       if(d<390)break;
+       await host.mouse.move(stick.x+stick.width/2,stick.y+stick.height/2);
+       await host.mouse.down();await host.mouse.move(stick.x+stick.width/2+dx/d*33,stick.y+stick.height/2+dy/d*33);
+       await host.waitForTimeout(710);await host.mouse.up();await host.waitForTimeout(180);
+     }
+     // Pick a nearby open spot for the review frame if a canopy currently
+     // overlaps the player's body. This uses only the actual input controls.
+     const obstacles=maps.get(0)?.obstacles||[];
+     const margin=(x,y)=>Math.min(...obstacles.map(o=>o.kind==='house'?
+       Math.hypot(Math.max(0,Math.abs(x-o.x)-o.w*.5),Math.max(0,Math.abs(y-o.y)-o.h*.5)):
+       Math.hypot(x-o.x,y-o.y)-(o.r||0)));
+     const start=point();
+     if(margin(start.x,start.y)<54){
+       const candidates=[];
+       for(let i=0;i<16;i++)for(const distance of [35,65,95]){
+         const a=i*Math.PI/8,x=start.x+Math.cos(a)*distance,y=start.y+Math.sin(a)*distance;
+         if(((x-750)/670)**2+((y-560)/490)**2>1)continue;
+         const clearance=margin(x,y);if(clearance<42)continue;
+         if([.25,.5,.75,1].some(t=>margin(start.x+(x-start.x)*t,start.y+(y-start.y)*t)<15))continue;
+         candidates.push({x,y,distance,score:clearance-distance*.3});
+       }
+       candidates.sort((a,b)=>b.score-a.score);
+       if(candidates[0]){
+         const v=candidates[0],dx=(v.x-start.x)/v.distance,dy=(v.y-start.y)/v.distance;
+         await host.mouse.move(stick.x+stick.width/2,stick.y+stick.height/2);await host.mouse.down();await host.mouse.move(stick.x+stick.width/2+dx*39,stick.y+stick.height/2+dy*39);
+         await host.waitForTimeout(Math.round(v.distance/158*1000)+130);await host.mouse.up();await host.waitForTimeout(180);
+       }
+     }
+     await host.mouse.move(stick.x+stick.width/2,stick.y+stick.height/2);
+     await host.mouse.down();await host.mouse.move(stick.x+stick.width/2,stick.y+stick.height/2+30);
+     await host.waitForTimeout(220);await host.mouse.up();await host.waitForTimeout(260);
+     await host.screenshot({path:screenshot});
+   }
    const previous=frames.get(0).players.find(p=>p.name==='Amir');
    const joystick=host.getByTestId('arena-joystick');
    const box=await joystick.boundingBox();
    assert.ok(box.width>=90&&box.x>=0&&box.x+box.width<390);
+   const fire=await host.getByTestId('arena-fire').boundingBox();assert.ok(fire.width>=48&&fire.width<=73&&fire.height>=48&&fire.x+fire.width<=390,'Compact fire button remains a comfortable tap target');
    // Pointer simulation with touch input semantics, press and hold movement;
    // browser emits real pointer events while the server decides position.
    await host.mouse.move(box.x+box.width/2,box.y+box.height/2);

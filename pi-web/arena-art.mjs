@@ -26,16 +26,25 @@ let artPromise=null;
 export function preloadArenaArt(){
   if(!artPromise){
     artPromise=Promise.all([decoded(soldierURL),decoded(propURL),decoded(groundURL)]).then(([soldiers,props,ground])=>{
-      const tiles={};
+      const tiles={},tileHi={},sizes={},shadows={};
       // Resample tiles once (not on every draw). 2×2 source atlas has 512px
       // squares, rendered as 270–360 world-unit ground patterns.
       for(const [key,i,size] of [['grass',0,280],['dirt',1,250],['sand',2,320],['water',3,480]]){
         const canvas=surface(size,size),c=canvas.getContext('2d');
         c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
         c.drawImage(ground,i%2*atlas.ground.tile,Math.floor(i/2)*atlas.ground.tile,atlas.ground.tile,atlas.ground.tile,0,0,size,size);
-        tiles[key]=canvas;
+        tiles[key]=canvas;sizes[key]=size;
+        const hi=surface(atlas.ground.tile,atlas.ground.tile),hc=hi.getContext('2d');
+        hc.drawImage(ground,i%2*atlas.ground.tile,Math.floor(i/2)*atlas.ground.tile,atlas.ground.tile,atlas.ground.tile,0,0,atlas.ground.tile,atlas.ground.tile);tileHi[key]=hi;
       }
-      return {soldiers,props,tiles};
+      // Cached alpha silhouettes create dappled natural cast shadows once
+      // per map. No per-frame filters or extra low-end rendering cost.
+      for(const [name,a] of Object.entries(atlas.props)){
+        if(name.startsWith('pickup-'))continue;
+        const cv=surface(a.w,a.h),sc=cv.getContext('2d');sc.drawImage(props,a.x,a.y,a.w,a.h,0,0,a.w,a.h);
+        sc.globalCompositeOperation='source-in';sc.fillStyle='#18281b';sc.fillRect(0,0,a.w,a.h);shadows[name]=cv;
+      }
+      return {soldiers,props,tiles,tileHi,sizes,shadows};
     }).catch(error=>{artPromise=null;throw error;});
   }
   return artPromise;
@@ -74,7 +83,7 @@ function drawProp(c,o,art,opacity=1){
   const {a,x,y,w,h}=propPlace(o);
   c.save();c.globalAlpha=opacity;c.drawImage(art.props,a.x,a.y,a.w,a.h,x,y,w,h);c.restore();
 }
-function shadow(c,o){
+function shadow(c,o,art){
   // Cast shadows are cached in the terrain once, underneath the separate
   // depth-sorted sprites; they never consume any cost per animation frame.
   if(o.kind==='house'){
@@ -86,10 +95,33 @@ function shadow(c,o){
   }else{
     for(let i=5;i>=0;i--)ellipse(c,o.x+o.r*.21,o.y+o.r*.23,o.r*1.23+i,o.r*.64+i*.60,'rgba(12,24,19,'+(.023+i*.004)+')');
   }
+  const pos=propPlace(o),shape=art.shadows[styleFor(o).sprite];
+  if(shape){
+    c.save();c.globalAlpha=o.kind==='tree'?.22:.27;
+    if('filter' in c)c.filter='blur(1.7px)';
+    const sw=pos.w*(o.kind==='tree'?.84:.95),sh=pos.h*.37;
+    c.translate(o.x+pos.w*.25,o.y+pos.h*.12);c.transform(1,.18,.18,1,0,0);
+    c.drawImage(shape,-sw*.46,-sh*.30,sw,sh);c.restore();
+  }
+}
+export function arenaRenderQuality(){
+  const dpr=typeof window==='undefined'?1:window.devicePixelRatio||1;
+  const memory=typeof navigator==='undefined'?null:navigator.deviceMemory;
+  const cores=typeof navigator==='undefined'?4:navigator.hardwareConcurrency||4;
+  const restrained=(memory!=null&&memory<=3)||cores<=4;
+  return {dpr:Math.min(dpr,restrained?1.5:2),terrainScale:dpr>=1.8&&!restrained?1.5:1};
 }
 export function makeTerrain(map,art){
-  const base=surface(map.w,map.h),c=base.getContext('2d'),cx=map.w/2,cy=map.h/2,rng=seeded(map.seed^0x47731);
-  const pat=key=>c.createPattern(art.tiles[key],'repeat');
+  const density=arenaRenderQuality().terrainScale;
+  const base=surface(Math.ceil(map.w*density),Math.ceil(map.h*density)),c=base.getContext('2d'),cx=map.w/2,cy=map.h/2,rng=seeded(map.seed^0x47731);
+  c.scale(density,density);
+  const pat=key=>{
+    const pattern=c.createPattern(art.tileHi[key],'repeat');
+    if(pattern?.setTransform&&typeof DOMMatrix!=='undefined'){
+      pattern.setTransform(new DOMMatrix().scale(art.sizes[key]/atlas.ground.tile));return pattern;
+    }
+    return c.createPattern(art.tiles[key],'repeat');
+  };
   const ocean=pat('water'),sand=pat('sand'),grass=pat('grass'),dirt=pat('dirt');
   c.fillStyle=ocean;c.fillRect(0,0,map.w,map.h);
   // Coastal shelf and transparent shallow-water color retaining underlying
@@ -144,7 +176,7 @@ export function makeTerrain(map,art){
     }
   }
   c.restore();
-  for(const o of map.obstacles)shadow(c,o);
+  for(const o of map.obstacles)shadow(c,o,art);
   // Mini-map is a static low-resolution precomposite of terrain and structures,
   // not a second high-resolution scene rendered every frame.
   const minimap=surface(360,Math.round(360*map.h/map.w)),m=minimap.getContext('2d');
@@ -157,7 +189,7 @@ export function makeTerrain(map,art){
 function spriteDirection(aim){
   return ((Math.round((Math.PI/2-aim)/(Math.PI/4))%8)+8)%8;
 }
-const HUMAN_SCALE=.88; // Actual standing height around 100–116 screen pixels on a 390px phone.
+const HUMAN_SCALE=104/atlas.soldier.anchorY; // Maintain ~110–120 screen pixels while sharper source textures increase DPR fidelity.
 function drawHuman(c,p,art,own=false){
   const artMeta=atlas.soldier,dir=spriteDirection(p.aim||0),moving=Math.hypot(p.vx||0,p.vy||0)>7,
     frame=moving?1+Math.floor((p.travel||0)/11)%6:0,armed=!!p.weapon,row=(armed?7:0)+frame;
@@ -186,10 +218,23 @@ function drawPickup(c,p,art,now){
   c.save();c.strokeStyle=color;c.lineWidth=.9;c.beginPath();c.ellipse(p.x,p.y+2,target*.56,5.5,0,0,TAU);c.stroke();c.restore();
   c.drawImage(art.props,a.x,a.y,a.w,a.h,p.x-a.ax*s,p.y-a.ay*s+bob,a.w*s,a.h*s);
 }
+const oceanPatterns=new WeakMap();
 export function drawArena(c,map,terrain,state,view,now,ownId,delta=0,art){
   const {width,height,zoom,cx,cy}=view,ww=width/zoom,hh=height/zoom,left=cx-ww/2,top=cy-hh/2;
   c.fillStyle='#24484b';c.fillRect(0,0,width,height);
-  c.save();c.scale(zoom,zoom);c.translate(-left,-top);c.drawImage(terrain.base,0,0);
+  c.save();c.scale(zoom,zoom);c.translate(-left,-top);
+  // The camera can safely follow a coastal spawn to the edge of the authored
+  // map; continue the exact same sea texture outside the world rectangle,
+  // rather than exposing a flat empty seam beyond the island.
+  let ocean=oceanPatterns.get(c);
+  if(!ocean){
+    ocean=c.createPattern(art.tileHi.water,'repeat');
+    if(ocean?.setTransform&&typeof DOMMatrix!=='undefined')ocean.setTransform(new DOMMatrix().scale(art.sizes.water/atlas.ground.tile));
+    else ocean=c.createPattern(art.tiles.water,'repeat');
+    oceanPatterns.set(c,ocean);
+  }
+  c.fillStyle=ocean;c.fillRect(left-1,top-1,ww+2,hh+2);
+  c.drawImage(terrain.base,0,0,map.w,map.h);
   const z=state.zone;
   if(z){
     c.beginPath();c.rect(-500,-500,map.w+1000,map.h+1000);c.arc(z.x,z.y,z.r,0,TAU,true);

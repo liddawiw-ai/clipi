@@ -11,7 +11,7 @@ os.makedirs(OUT,exist_ok=True)
 random.seed(1812)
 SC=bpy.context.scene
 SC.render.engine='CYCLES'
-SC.cycles.samples=36; SC.cycles.use_denoising=False
+SC.cycles.samples=80; SC.cycles.use_denoising=False
 SC.cycles.max_bounces=4;SC.cycles.diffuse_bounces=2;SC.cycles.glossy_bounces=2
 SC.render.film_transparent=True;SC.render.image_settings.file_format='PNG';SC.render.image_settings.color_mode='RGBA'
 SC.render.resolution_percentage=100;SC.render.threads_mode='FIXED';SC.render.threads=7
@@ -101,6 +101,7 @@ def soldier():
     clean()
     camo=texture('Olive field cloth',[(.046,.054,.025),(.095,.105,.052),(.19,.195,.101),(.29,.27,.13),(.105,.13,.055)],8,.22,.88,3,.009)
     pants=texture('Dark field trousers',[(.035,.047,.025),(.075,.093,.04),(.155,.18,.073),(.21,.2,.102),(.09,.11,.06)],10,.19,.88,4,.009)
+    camo.node_tree.nodes.get('Color Ramp').color_ramp.interpolation='EASE';pants.node_tree.nodes.get('Color Ramp').color_ramp.interpolation='EASE'
     armor=texture('Olive nylon padded vest',[(.018,.027,.018),(.034,.052,.025),(.072,.095,.041),(.11,.13,.06)],12,.17,.82,3,.007)
     strap=texture('Webbing straps',[(.022,.028,.025),(.038,.047,.035),(.071,.080,.057)],30,.23,.9,2,.004)
     boot=texture('Leather ankle boots',[(.022,.024,.022),(.038,.044,.037),(.07,.078,.059)],18,.15,.72,3,.005)
@@ -118,6 +119,7 @@ def soldier():
     for x in [-.075,0,.075]:
         cube('Utility vest pouch',(x,-.143,1.086),(.064,.064,.113),pack,root,.009)
         cube('Utility pouch flap',(x,-.182,1.121),(.062,.009,.035),strap,root,.004)
+        cube('Utility pouch closure seam',(x,-.19,1.106),(.045,.007,.007),buckle,root,.001)
     for x in [-.107,.107]:
         cube('Chest shoulder harness',(x,-.101,1.403),(.038,.026,.161),strap,root,.005,rot=(.18,0,0))
         cube('Lateral buckle',(x,-.126,1.26),(.030,.024,.031),buckle,root,.003)
@@ -129,14 +131,20 @@ def soldier():
     cube('Backpack lower pocket',(0,.196,1.18),(.172,.036,.12),armor,root,.017)
     for x in [-.065,.065]:
         cube('Pack compression strap',(x,.216,1.27),(.021,.01,.27),strap,root,.003)
+        for zz in [1.19,1.23,1.27,1.31]:cube('Backpack stitched webbing',(x,.224,zz),(.042,.006,.011),strap,root,.002)
     ring('Neck',[(1.49,.05,.047,0,0),(1.565,.05,.045,0,-.002)],skin,root,20)
-    sphere('Adult anatomical head',(0,-.008,1.657),(.087,.087,.112),skin,root,30,18)
-    sphere('Jaw',(0,-.039,1.605),(.067,.054,.054),skin,root,24,14)
-    sphere('Nose',(0,-.094,1.651),(.018,.026,.027),skin,root,16,10)
+    ring('Anatomical head and cheek contour',[(1.566,.036,.041,0,-.018),(1.59,.060,.058,0,-.020),(1.624,.079,.073,0,-.01),(1.665,.083,.083,0,-.004),(1.705,.076,.079,0,0),(1.752,.048,.050,0,.006),(1.767,.013,.020,0,.006)],skin,root,36)
+    sphere('Lower jaw and chin',(0,-.043,1.602),(.058,.048,.042),skin,root,28,16)
+    sphere('Nose bridge',(0,-.087,1.650),(.015,.023,.025),skin,root,24,14)
+    sphere('Nose tip',(0,-.105,1.64),(.019,.015,.012),skin,root,20,12)
+    lip=mat('Natural muted lip color',(.29,.124,.083),.64)
+    sphere('Lips',(0,-.084,1.605),(.029,.009,.0065),lip,root,20,10)
     for x in [-.083,.083]:sphere('Ear',(x,-.008,1.653),(.014,.017,.028),skin,root,12,8)
     for x in [-.034,.034]:
-        sphere('Eye',(x,-.087,1.674),(.017,.011,.009),darkskin,root,14,7)
-        sphere('Eyebrow',(x,-.08,1.69),(.022,.009,.006),darkskin,root,12,7)
+        sphere('Eye socket',(x,-.076,1.671),(.024,.012,.012),darkskin,root,20,10)
+        sphere('Eye sclera',(x,-.086,1.674),(.016,.007,.006),mat('Natural warm sclera',(.43,.40,.31),.55),root,18,10)
+        sphere('Eye iris',(x,-.092,1.674),(.0055,.0035,.0053),black,root,14,8)
+        sphere('Eyebrow ridge',(x,-.080,1.687),(.022,.008,.006),darkskin,root,20,10)
     # Broad helmet dome with authentic-looking composite shape, rim, chin strap;
     # original generic fictional tactical attire without insignia.
     ring('Helmet shell',[(1.68,.101,.102,0,-.008),(1.70,.107,.111,0,-.005),(1.75,.103,.105,0,0),(1.795,.079,.083,0,.002),(1.826,.038,.045,0,.006),(1.835,.005,.007,0,.006)],helmet,root,36)
@@ -145,6 +153,7 @@ def soldier():
     for x in [-.09,.09]:
         cylinder('Chin strap',(x,-.012,1.698),(x*.55,-.044,1.587),.008,.008,strap,root,10)
         cube('Helmet side attachments',(x,-.003,1.706),(.024,.048,.035),buckle,root,.005)
+        for y in [-.039,.037]:sphere('Helmet rivet',(x*1.13,y,1.711),(.005,.006,.006),buckle,root,12,8)
     # Jointed arms and legs with separate shoulder/hip, sleeves, elbow/knee
     # pads, forearms, gloves and sculpted boots.
     actors=[]
@@ -212,7 +221,7 @@ def soldier():
     return root,pose
 
 def make_soldiers(meta):
-    root,pose=soldier();cam=lighting((0,0,.88),elev=5.5,dist=5,scale=2.18,res=(144,180))
+    root,pose=soldier();cam=lighting((0,0,.88),elev=4.82,dist=5,scale=2.18,res=(216,270))
     # 8 orientations × six-frame natural run + neutral idle. Armed silhouette
     # uses distinct arm pose but same clothes. 2 ready sets make it genuine.
     for armed in [False,True]:
@@ -254,8 +263,10 @@ def foliage_cluster(specs,mats,name='Canopy leaves'):
 def tree(kind):
     clean();random.seed(800+kind)
     bark=texture('Tree bark',[(.039,.025,.013),(.115,.07,.035),(.22,.142,.073),(.36,.247,.135)],21,.52,.9,6,.055)
-    greens=[(.023,.073,.025),(.042,.127,.035),(.077,.185,.043),(.11,.24,.061),(.18,.315,.092),(.25,.36,.135)] if kind!=2 else [(.035,.085,.035),(.055,.13,.065),(.105,.195,.09),(.19,.26,.12),(.22,.31,.175)]
-    mats=[texture('Sunlit leaf '+str(i),[tuple(x*.65 for x in g),g,tuple(min(1,x*1.45) for x in g)],9,.05,.78,2,.005) for i,g in enumerate(greens)]
+    greens=[(.017,.045,.013),(.030,.093,.024),(.052,.143,.029),(.082,.196,.038),(.13,.258,.061),(.19,.309,.091)] if kind!=2 else [(.027,.06,.027),(.043,.11,.053),(.081,.17,.071),(.145,.227,.097),(.18,.27,.134)]
+    mats=[texture('Sunlit leaf '+str(i),[tuple(x*.65 for x in g),g,tuple(min(1,x*1.38) for x in g)],9,.08,.64,2,.004) for i,g in enumerate(greens)]
+    for m in mats:
+        bsdf=m.node_tree.nodes.get('Principled BSDF');bsdf.inputs['Subsurface Weight'].default_value=.025
     specs=[]
     if kind==1:
         # Layered coastal pine, tapered trunk and densely grouped needle sprays.
@@ -269,8 +280,8 @@ def tree(kind):
                 for frac in [.32,.57,.82,1]:
                     center=(tip[0]*frac+random.uniform(-.07,.07),tip[1]*frac+random.uniform(-.07,.07),z+.13+(1-frac)*.07)
                     rad=.28*(1-.37*frac)*(1-z/5.7)
-                    specs.append((center,(rad*1.36,rad*1.36,rad*.75),120,.105))
-        specs.append(((0,0,3.40),(.29,.29,.35),400,.10))
+                    specs.append((center,(rad*1.36,rad*1.36,rad*.75),225,.073))
+        specs.append(((0,0,3.40),(.29,.29,.35),620,.076))
     else:
         # Crooked trunk and branched crown. Mature deciduous and olive forms.
         h=3.20 if kind==0 else 2.79
@@ -288,39 +299,42 @@ def tree(kind):
                 a2=a+(k-1)*.65
                 tip=(end[0]+cos(a2)*.35,end[1]+sin(a2)*.35,end[2]+random.uniform(.08,.45))
                 branch(end,tip,.012,.004,bark)
-                specs.append((tip,(random.uniform(.34,.49),random.uniform(.35,.50),random.uniform(.30,.44)),230 if kind==0 else 155,.175 if kind==0 else .14))
+                specs.append((tip,(random.uniform(.34,.49),random.uniform(.35,.50),random.uniform(.30,.44)),470 if kind==0 else 325,.11 if kind==0 else .094))
         for j in range(7):
-            a=j*2*pi/7;specs.append(((cos(a)*.60,sin(a)*.60,h-.14+random.uniform(-.13,.2)),(.50,.48,.42),280,.17))
-        specs.append(((0,0,h+.06),(.48,.48,.46),400,.18))
+            a=j*2*pi/7;specs.append(((cos(a)*.60,sin(a)*.60,h-.14+random.uniform(-.13,.2)),(.50,.48,.42),570,.109))
+        specs.append(((0,0,h+.06),(.48,.48,.46),710,.112))
     foliage_cluster(specs,mats)
     # Low exposed roots at base in real-looking, irregular trunks.
     for j in range(5):
         a=j*2*pi/5+.4;branch((0,0,.15),(cos(a)*.27,sin(a)*.27,.015),.075,.018,bark)
-    lighting((0,0,1.59 if kind!=2 else 1.39),elev=9,dist=6.2,scale=5.25,res=(240,240))
+    lighting((0,0,1.59 if kind!=2 else 1.39),elev=9,dist=6.2,scale=5.25,res=(320,320))
 def rock(kind):
     clean();random.seed(901+kind)
     cs=[[(.056,.067,.068),(.14,.15,.15),(.26,.27,.25),(.41,.42,.38)],[(.070,.063,.051),(.15,.14,.113),(.32,.29,.235),(.48,.445,.37)],[(.10,.105,.097),(.22,.23,.21),(.37,.39,.34),(.52,.52,.455)]][kind]
-    stone=texture('Natural fractured stone',cs,7,.70,.86,6,.075)
+    stone=texture('Natural fractured stone',cs,8,.57,.87,7,.050)
     # Tiny natural dark mineral fissures across the fractured gray surface.
     nodes=stone.node_tree.nodes;links=stone.node_tree.links;shader=nodes.get('Principled BSDF')
     base=shader.inputs['Base Color'].links[0].from_socket
-    vor=nodes.new('ShaderNodeTexVoronoi');vor.feature='DISTANCE_TO_EDGE';vor.inputs['Scale'].default_value=5.2
-    mask=nodes.new('ShaderNodeValToRGB');mask.color_ramp.elements[0].position=.018;mask.color_ramp.elements[0].color=(.11,.10,.08,1);mask.color_ramp.elements[1].position=.055;mask.color_ramp.elements[1].color=(1,1,1,1)
-    links.new(vor.outputs['Distance'],mask.inputs['Fac']);mul=nodes.new('ShaderNodeMixRGB');mul.blend_type='MULTIPLY';mul.inputs[0].default_value=.55;links.new(base,mul.inputs[1]);links.new(mask.outputs['Color'],mul.inputs[2]);links.new(mul.outputs[0],shader.inputs['Base Color'])
+    co=nodes.new('ShaderNodeTexCoord');warp=nodes.new('ShaderNodeTexNoise');warp.inputs['Scale'].default_value=6.3;warp.inputs['Detail'].default_value=5;links.new(co.outputs['Generated'],warp.inputs['Vector'])
+    scalev=nodes.new('ShaderNodeVectorMath');scalev.operation='SCALE';scalev.inputs[3].default_value=.32;links.new(warp.outputs['Color'],scalev.inputs[0])
+    add=nodes.new('ShaderNodeVectorMath');add.operation='ADD';links.new(co.outputs['Generated'],add.inputs[0]);links.new(scalev.outputs[0],add.inputs[1])
+    vor=nodes.new('ShaderNodeTexVoronoi');vor.feature='DISTANCE_TO_EDGE';vor.inputs['Scale'].default_value=3.6;links.new(add.outputs[0],vor.inputs['Vector'])
+    mask=nodes.new('ShaderNodeValToRGB');mask.color_ramp.elements[0].position=.004;mask.color_ramp.elements[0].color=(.11,.10,.08,1);mask.color_ramp.elements[1].position=.026;mask.color_ramp.elements[1].color=(1,1,1,1)
+    links.new(vor.outputs['Distance'],mask.inputs['Fac']);mul=nodes.new('ShaderNodeMixRGB');mul.blend_type='MULTIPLY';mul.inputs[0].default_value=.30;links.new(base,mul.inputs[1]);links.new(mask.outputs['Color'],mul.inputs[2]);links.new(mul.outputs[0],shader.inputs['Base Color'])
     moss=texture('Weathered moss',[(.04,.065,.015),(.1,.14,.035),(.18,.225,.07)],18,.42,.9,3,.015)
     def boulder(loc,scale):
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3,radius=1,location=loc);o=bpy.context.object
         for v in o.data.vertices:
             q=v.co;w=1+.13*sin(7*q.x+4*q.z)+.06*cos(11*q.y+3*q.z)+random.uniform(-.07,.07)
-            q*=w;q.z=max(q.z,-.65)
+            q*=w;q.z=max(q.z,-.65);q.x+=.035*sin(18*q.z+7*q.y);q.y+=.025*sin(15*q.z+8*q.x)
             v.co=(q.x*scale[0],q.y*scale[1],q.z*scale[2])
         o.rotation_euler.z=random.uniform(0,2*pi);objmat(o,stone)
         # Selected facets create believable cracks and granular roughness.
-        for p in o.data.polygons:p.use_smooth=random.random()>.62
+        for p in o.data.polygons:p.use_smooth=True
     boulder((0,0,.47),(.88,.64,.64))
     if kind==2:
         boulder((.67,.18,.16),(.37,.28,.26));boulder((-.62,-.14,.17),(.32,.25,.25))
-    lighting((0,0,.44),elev=8,dist=6,scale=2.25,res=(208,208))
+    lighting((0,0,.44),elev=8,dist=6,scale=2.25,res=(300,300))
 
 def roof_mesh_tiles(kind,roof_mats,length=2.55,half=1.0,eave=1.16,ridge=1.69):
     # A tiled pitched roof, hundreds of individual visible overlapping tile
@@ -394,7 +408,7 @@ def house(kind):
     cube('Chimney flashing',(.82,.25,1.47),(.30,.30,.035),roofbase,None,.003)
     cube('Chimney cap',(.82,.25,2.04),(.28,.28,.075),foundation,None,.006)
     cube('Chimney soot',(.82,.25,2.082),(.155,.155,.012),wood,None,.001)
-    lighting((0,0,.83),elev=8.7,dist=6.6,scale=3.45,res=(208,208))
+    lighting((0,0,.83),elev=8.7,dist=6.6,scale=3.45,res=(300,300))
 
 def pickup(kind):
     clean()

@@ -7,7 +7,8 @@ import numpy as np, os, sys, json, random, math
 from scipy.ndimage import gaussian_filter
 rend=sys.argv[1];out=sys.argv[2];os.makedirs(out,exist_ok=True)
 m0=json.load(open(os.path.join(rend,'meta-all.json')))
-m0.update(json.load(open(os.path.join(rend,'meta-props.json'))))
+propsmeta=os.path.join(rend,'meta-props.json')
+if os.path.isfile(propsmeta) and os.stat(propsmeta).st_mtime>os.stat(os.path.join(rend,'meta-all.json')).st_mtime:m0.update(json.load(open(propsmeta)))
 def load(name):return Image.open(os.path.join(rend,name)).convert('RGBA')
 def bbox(im):
     a=im.getchannel('A').point(lambda x:255 if x>14 else 0);b=a.getbbox();assert b
@@ -20,7 +21,7 @@ cw,ch=bound[2]-bound[0],bound[3]-bound[1]
 atlas=Image.new('RGBA',(cw*8,ch*14))
 for i,name in enumerate(frames):
     im=load(name).crop(bound);atlas.alpha_composite(im,(i%8*cw,i//8*ch))
-atlas.save(os.path.join(out,'arena-realistic-soldiers.webp'),format='WEBP',quality=91,method=6,alpha_quality=100)
+atlas.save(os.path.join(out,'arena-realistic-soldiers.webp'),format='WEBP',quality=93,method=6,alpha_quality=100)
 a=m0[frames[0]]['anchor']
 meta={'soldier':{'cellW':cw,'cellH':ch,'anchorX':a[0]-bound[0],'anchorY':a[1]-bound[1],'directions':8,'frames':7,'rows':14},'props':{}}
 names=[f'{kind}-{i}.png' for kind in ['tree','rock','house'] for i in range(3)]+[f'pickup-{i}.png' for i in range(5)]
@@ -31,7 +32,7 @@ for i,name in enumerate(names):
     im=load(name).crop(pbs[i]);x=i%4*pw+2;y=i//4*ph+2;props.alpha_composite(im,(x,y))
     ax,ay=m0[name]['anchor'];b=pbs[i]
     meta['props'][name[:-4]]={'x':x,'y':y,'w':im.width,'h':im.height,'ax':round(ax-b[0],3),'ay':round(ay-b[1],3)}
-props.save(os.path.join(out,'arena-realistic-props.webp'),format='WEBP',quality=90,method=6,alpha_quality=100)
+props.save(os.path.join(out,'arena-realistic-props.webp'),format='WEBP',quality=91,method=6,alpha_quality=100)
 
 # Layered periodic fractal noise and individual blades / grains. These are
 # original raster textures generated with seeded numerical art, not flat
@@ -85,7 +86,7 @@ caustic=np.power(np.clip(ripples*.5+.5,0,1),6)
 ocean_t=np.clip(noise(30)*.60+noise(10)*.16+noise(2)*.08+caustic*.21,0,1)
 ocean=Image.fromarray(np.clip(blend((16,54,63),(50,107,111),ocean_t)+rng.normal(0,1.3,(S,S,1)),0,255).astype('uint8'),'RGB')
 tiles=Image.new('RGB',(S*2,S*2));tiles.paste(grass,(0,0));tiles.paste(dirt,(S,0));tiles.paste(sand,(0,S));tiles.paste(ocean,(S,S))
-tiles.save(os.path.join(out,'arena-realistic-ground.webp'),format='WEBP',quality=92,method=6)
+tiles.save(os.path.join(out,'arena-realistic-ground.webp'),format='WEBP',quality=88,method=6)
 meta['ground']={'tile':S}
 with open(os.path.join(out,'arena-realistic-atlas.json'),'w') as f:json.dump(meta,f,separators=(',',':'))
 print(json.dumps(meta['soldier']))
