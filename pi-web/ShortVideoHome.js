@@ -543,7 +543,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
       getItemLayout={(_,i)=>({length:height,offset:i*height,index:i})} onViewableItemsChanged={visible} viewabilityConfig={visibility}
       scrollEventThrottle={16} onEndReached={more} onEndReachedThreshold={0.5}
       renderItem={({item,index})=><View style={{height}}>{renderClip(item,index)}</View>}/>)}
-    {!fromProfile&&!viewMode&&viewer?.uid&&<OfficialFollow top={115} key={viewer.uid} {...{viewer,request,translate,onFollowChange}} onOpenProfile={()=>onAuthor(viewer.uid,viewer.name,items[active]?.id,true,viewer.avatar)} onError={setNotice}/>}
+    {!fromProfile&&!viewMode&&viewer?.uid&&<OfficialFollow top={115} {...{viewer,getCurrentViewer,request,translate,onFollowChange}} onError={setNotice}/>}
     {fromProfile ? !viewMode && <Pressable accessibilityRole="button" accessibilityLabel={translate('رجوع')}
       onPress={profileFeed.onClose} style={s.back}><Text style={s.backIcon}>‹</Text></Pressable> : (
       <div className="clipi-feed-header" style={viewMode?{visibility:'hidden'}:undefined}>
