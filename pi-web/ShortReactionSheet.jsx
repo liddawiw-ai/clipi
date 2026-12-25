@@ -24,36 +24,53 @@ export function ShortReactionChoices({selected,onSelect,translate,error}){
     {!!error&&<p className="clipi-reaction-error" role="status">{error}</p>}
   </div>;
 }
-export function ShortReactionDetails({tab,owner,api,viewer,onPreference,selected,onSelect,close,translate,onAuthor,counts,Avatar,error:saveError}){
+export function ShortReactionDetails({tab,owner,api,viewer,isViewerCurrent=()=>true,onPreference,selected,onSelect,close,translate,onAuthor,counts,Avatar,error:saveError}){
   const [items,setItems]=useState([]),[cursor,setCursor]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(false),[loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false);
   const [ownPublic,setOwnPublic]=useState(false),[followBusy,setFollowBusy]=useState(null);
   const active=useRef(true),sequence=useRef(0),savingRef=useRef(false);
   const option=reactionOptions.find(x=>x[0]===tab);
   async function read(before=null){
-    if(!owner)return;
+    if(!owner||!isViewerCurrent())return;
     const id=++sequence.current;
     setBusy(true);setError(false);
     try{
       const result=await api('shortReactions',{kind:tab,...(before===null?{}:{before})});
       if(!Array.isArray(result?.items))throw Error('Invalid reactions');
-      if(!active.current||sequence.current!==id)return;
+      if(!active.current||!isViewerCurrent()||sequence.current!==id)return;
       setItems(old=>before===null?result.items:[...old,...result.items.filter(row=>!old.some(item=>item.uid===row.uid))]);
       setCursor(result.nextCursor??null);setOwnPublic(result.ownPublic===true);setLoaded(true);
-    }catch{if(active.current&&sequence.current===id)setError(true)}
-    finally{if(active.current&&sequence.current===id)setBusy(false)}
+    }catch{if(active.current&&isViewerCurrent()&&sequence.current===id)setError(true)}
+    finally{if(active.current&&isViewerCurrent()&&sequence.current===id)setBusy(false)}
   }
   useEffect(()=>{active.current=true;setItems([]);setCursor(null);setLoaded(false);void read();return()=>{active.current=false;sequence.current++}},[owner,tab]);
   async function choose(){
-    if(savingRef.current)return;
+    if(savingRef.current||!isViewerCurrent())return;
     savingRef.current=true;setSaving(true);
     try{await onSelect(selected===tab?null:tab);}
     finally{
       savingRef.current=false;
-      if(active.current){setSaving(false);if(owner)void read();}
+      if(active.current&&isViewerCurrent()){setSaving(false);if(owner)void read();}
     }
   }
-  async function visibility(){if(savingRef.current||!selected)return;savingRef.current=true;setSaving(true);try{await api('shortReaction',{reaction:selected,publicReaction:!ownPublic,publicPreference:!ownPublic,profile:await shortProfile(viewer)});onPreference?.(!ownPublic);await read()}catch{setError(true)}finally{savingRef.current=false;setSaving(false)}}
-  async function follow(row){if(followBusy||!row.canFollow)return;setFollowBusy(row.uid);try{const result=await api('shortProfileFollow',{owner:row.uid,following:!row.following,profile:await shortProfile(viewer)});setItems(old=>old.map(p=>p.uid===row.uid?{...p,following:!!result.following}:p))}catch{setError(true)}finally{setFollowBusy(null)}}
+  const current=()=>active.current&&isViewerCurrent();
+  async function visibility(){
+    if(savingRef.current||!selected||!current())return;
+    savingRef.current=true;setSaving(true);
+    try{
+      const profile=await shortProfile(viewer);if(!current())return;
+      await api('shortReaction',{reaction:selected,publicReaction:!ownPublic,publicPreference:!ownPublic,profile});
+      if(!current())return;onPreference?.(!ownPublic);await read();
+    }catch{if(current())setError(true)}finally{savingRef.current=false;if(current())setSaving(false)}
+  }
+  async function follow(row){
+    if(followBusy||!row.canFollow||!current())return;
+    setFollowBusy(row.uid);
+    try{
+      const profile=await shortProfile(viewer);if(!current())return;
+      const result=await api('shortProfileFollow',{owner:row.uid,following:!row.following,profile});
+      if(current())setItems(old=>old.map(p=>p.uid===row.uid?{...p,following:!!result.following}:p));
+    }catch{if(current())setError(true)}finally{if(current())setFollowBusy(null)}
+  }
   if(!option)return null;
   const [key,emoji,label]=option,people=items.filter(row=>row.reaction===key);
   return <section className="clipi-comment-reaction-panel" role="tabpanel" aria-label={translate(label)} dir={isRTL()?'rtl':'ltr'}>
@@ -66,7 +83,7 @@ export function ShortReactionDetails({tab,owner,api,viewer,onPreference,selected
       <p>{translate('تظهر الأسماء عند موافقة أصحاب التفاعلات على مشاركتها مع المشاهدين.')}</p>
       {selected===tab&&<button type="button" disabled={saving} onClick={visibility}>{translate(ownPublic?'إخفاء اسمي في هذا التفاعل والتفاعلات الجديدة':'إظهار اسمي في هذا التفاعل والتفاعلات الجديدة')}</button>}
       <h3>{translate('الأشخاص المتفاعلون')}</h3>
-      {people.map(row=><div key={row.uid} style={{display:'flex',alignItems:'center',gap:8}}><button type="button" className="clipi-reaction-person" style={{flex:1}} onClick={()=>{close();onAuthor?.(row.uid,row.name||translate('مستخدم'),null,false,row.avatar)}}>
+      {people.map(row=><div key={row.uid} style={{display:'flex',alignItems:'center',gap:8}}><button type="button" className="clipi-reaction-person" style={{flex:1}} onClick={()=>{if(!current())return;close();onAuthor?.(row.uid,row.name||translate('مستخدم'),null,false,row.avatar)}}>
         <Avatar name={row.name||translate('مستخدم')} avatar={row.avatar} size={34}/>
         <span dir="auto">{row.name||translate('مستخدم')}</span><b aria-hidden="true">{emoji}</b>
       </button>{row.canFollow&&<button type="button" disabled={followBusy===row.uid} onClick={()=>follow(row)}>{translate(row.following?'متابَع':'متابعة')}</button>}</div>)}

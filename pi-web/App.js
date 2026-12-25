@@ -2428,7 +2428,7 @@ export default function App(){
       enterRoom({...snap.data(),id:roomId});
     }catch(e){Alert.alert(appText('تعذر الاتصال'),uiError(e))}
   }
-  const shortPlayerProps={translate:appText,liveRooms:rooms.filter(r=>!blockedUsers.includes(r.ownerUid)),
+  const shortPlayerProps={getCurrentViewer:()=>auth().currentUser?.uid,translate:appText,liveRooms:rooms.filter(r=>!blockedUsers.includes(r.ownerUid)),
     onVisitLive:room=>visitLiveRoom(room.id),followRevision,onFollowChange,followLabels:menu,
     viewer:{uid:user?.uid,name:name||user?.displayName||'مستخدم كليبي',avatar,canModeratePosts:supervision?.manage===true},
     playable:!activeRoom,gifts:roomVideoGifts,onWallet:()=>go('wallet'),onShop:()=>go('wallet'),

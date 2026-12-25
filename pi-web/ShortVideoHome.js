@@ -48,7 +48,7 @@ function SoundControl({playerRef,muted,setMuted,iconOnly=false}){
   </button>;
 }
 const sessionReactionPreferences=new Map();
-function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,initialComments,onInitialCommentsOpened}){
+function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,getCurrentViewer,viewMode,setViewMode,topHeight,onDeleted,initialComments,onInitialCommentsOpened}){
   const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState(''),[commentTab,setCommentTab]=useState('comments');
   const playerRef=useRef(null);
   const [paused,setPaused]=useState(false);
@@ -136,12 +136,43 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
     else setPlaybackBlocked(true);
   }
 
-  const api=(op,body={})=>request('/account-number',{op,clip:item.id,includePhotos:true,...body});
-  const reactionPreference=useRef(null);
-  useEffect(()=>{if(typeof stats?.reactionPreference==='boolean'&&!sessionReactionPreferences.has(viewer?.uid)){reactionPreference.current=stats.reactionPreference;sessionReactionPreferences.set(viewer?.uid,stats.reactionPreference)}},[stats?.reactionPreference]);
+  const uid=viewer?.uid;
+  // A keyed Clip owns its scope from mount to unmount. The SDK getter also
+  // rejects the gap between an auth transition and React's next commit.
+  const viewerScope=useRef(null);
+  if(!viewerScope.current)viewerScope.current=new AbortController();
+  useLayoutEffect(()=>{
+    const scope=new AbortController();viewerScope.current=scope;
+    return ()=>scope.abort();
+  },[uid]);
+  const isViewerCurrent=()=>!!uid&&!viewerScope.current.signal.aborted&&(!getCurrentViewer||getCurrentViewer()===uid);
+  function requireViewer(){if(!isViewerCurrent())throw new DOMException('Account changed','AbortError');}
+  async function api(op,body={}){
+    requireViewer();
+    const signal=viewerScope.current.signal;
+    const value=await request('/account-number',{op,clip:item.id,includePhotos:true,...body},signal);
+    if(signal.aborted)throw new DOMException('Account changed','AbortError');
+    requireViewer();return value;
+  }
+  const reactionPreference=useRef(sessionReactionPreferences.get(uid)??null);
+  useEffect(()=>{
+    if(isViewerCurrent()&&typeof stats?.reactionPreference==='boolean'&&!sessionReactionPreferences.has(uid)){
+      reactionPreference.current=stats.reactionPreference;sessionReactionPreferences.set(uid,stats.reactionPreference);
+    }
+  },[uid,stats?.reactionPreference]);
   const {liked,likes,like,select:selectReaction,initialize,reaction,counts:reactionCounts}=useClipReaction(
-    async(wanted,previous)=>{if(wanted&&sessionReactionPreferences.has(viewer?.uid))reactionPreference.current=sessionReactionPreferences.get(viewer.uid);if(wanted&&reactionPreference.current===null)reactionPreference.current=window.confirm(translate('هل تريد إظهار اسمك وصورتك العامة للمشاهدين مع تفاعلاتك الجديدة؟ يمكنك تغيير هذا الاختيار لاحقًا.'));if(wanted&&viewer?.uid)sessionReactionPreferences.set(viewer.uid,reactionPreference.current);return api('shortReaction',{reaction:wanted,publicReaction:!!wanted&&reactionPreference.current===true,...(wanted?{publicPreference:reactionPreference.current,profile:await shortProfile(viewer)}:{})})},
-    ()=>setMessage(translate('تعذّر حفظ الإعجاب. حاول مرة ثانية'))
+    async(wanted)=>{
+      requireViewer();
+      if(wanted&&sessionReactionPreferences.has(uid))reactionPreference.current=sessionReactionPreferences.get(uid);
+      if(wanted&&reactionPreference.current===null)reactionPreference.current=window.confirm(translate('هل تريد إظهار اسمك وصورتك العامة للمشاهدين مع تفاعلاتك الجديدة؟ يمكنك تغيير هذا الاختيار لاحقًا.'));
+      requireViewer();
+      const preference=reactionPreference.current;
+      if(wanted)sessionReactionPreferences.set(uid,preference);
+      const profile=wanted?await shortProfile(viewer):null;
+      requireViewer();
+      return api('shortReaction',{reaction:wanted,publicReaction:!!wanted&&preference===true,...(wanted?{publicPreference:preference,profile}:{})});
+    },
+    ()=>{if(isViewerCurrent())setMessage(translate('تعذّر حفظ الإعجاب. حاول مرة ثانية'))}
   );
   const firstPage=useRef(null);
   function firstComments(){
@@ -160,7 +191,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
       if(document.hidden||lock.current||loading)return;
       loading=true;
       api('shortState').then(v=>{
-        if(!current||lock.current)return;
+        if(!current||!isViewerCurrent()||lock.current)return;
         initialize(v);setStats(v);
         if(v.commentCount!=null)setCommentCount(previous=>previous??v.commentCount);
       }).catch(()=>{}).finally(()=>{loading=false;});
@@ -187,7 +218,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
   async function follow(){
     if(lock.current||!stats?.social)return;
     lock.current=true;
-    try{const v=await api('shortFollow',{following:!stats.following,profile:viewer});if(alive.current)setStats(prev=>({...prev,following:v.following,followsYou:v.followsYou,friends:v.friends}));lock.current=false;onFollowChange?.();}
+    try{const v=await api('shortFollow',{following:!stats.following,profile:viewer});if(alive.current&&isViewerCurrent()){setStats(prev=>({...prev,following:v.following,followsYou:v.followsYou,friends:v.friends}));onFollowChange?.();}lock.current=false;}
     catch(e){if(alive.current)setMessage(uiError(e,'تعذّرت المتابعة'));}finally{lock.current=false;}
   }
   const showing=dialog==='comments';
@@ -277,7 +308,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
       ]}/>}
     </>}
     {showing&&<ShortCommentsSheet onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} initialTab={commentTab} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={ownerUid} viewer={viewer} request={request} count={commentCount}
-      reactions={{owner:canViewReactions,api,viewer,onPreference:value=>{reactionPreference.current=value;if(viewer?.uid)sessionReactionPreferences.set(viewer.uid,value);setStats(old=>({...old,reactionPreference:value}))},selected:reaction,counts:reactionCounts,onSelect:value=>{setMessage('');return selectReaction(value)},onAuthor,translate,error:message}}
+      reactions={{owner:canViewReactions,api,viewer,isViewerCurrent,onPreference:value=>{if(!isViewerCurrent())return;reactionPreference.current=value;sessionReactionPreferences.set(uid,value);setStats(old=>({...old,reactionPreference:value}))},selected:reaction,counts:reactionCounts,onSelect:value=>{setMessage('');return selectReaction(value)},onAuthor,translate,error:message}}
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
     {dialog==='gift'&&<RoomGiftSheet visible recipientReady={confirmedClip===item.id} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
       recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>{setConfirmedClip(null);setDialog('');setViewMode('');}}
@@ -287,7 +318,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
   </View>;
 }
 
-export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onOpenLive,onOpenMarket,onOpenGames,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,profileFeed,initialComments,onInitialCommentsOpened}){
+export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onOpenLive,onOpenMarket,onOpenGames,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,getCurrentViewer,profileFeed,initialComments,onInitialCommentsOpened}){
   const goLiveLabel=['ar','en'].includes(interfaceLocale())?'Go Live':roomLabels?.startBroadcast||translate('ابدأ البث');
   const fromProfile=!!profileFeed;
   const ahead=shortsLookahead();
@@ -434,7 +465,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     if(index<active-1||index>active+ahead)return null;
     const initialVideo=profileFeed?.initialVideos?.get(item.id);
     const mode=shortFeedMediaMode({index,active,playable,visible:pageVisible,locked:!!viewMode,warm:warmFor===currentId,prepared:!!initialVideo});
-    return <Clip key={item.id} isCurrent={index===active} {...shortFeedMediaOptions(mode)} onFirstFrame={firstFrame} initialVideo={initialVideo} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,initialComments,onInitialCommentsOpened}}/>;
+    return <Clip key={JSON.stringify([viewer?.uid,item.id])} isCurrent={index===active} {...shortFeedMediaOptions(mode)} onFirstFrame={firstFrame} initialVideo={initialVideo} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,getCurrentViewer,viewMode,setViewMode,topHeight,onDeleted,initialComments,onInitialCommentsOpened}}/>;
   }
   // Feed pagination stays near the tail, including a first catalog shorter
   // than a viewport. The request's existing in-flight/cursor guard prevents
