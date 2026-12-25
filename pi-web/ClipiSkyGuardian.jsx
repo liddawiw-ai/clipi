@@ -105,7 +105,7 @@ function drawScene(ctx,state,width,height,name,time){
 }
 
 export default function ClipiSkyGuardian({userName,uid,request,onExit}){
-  const canvasRef=useRef(null),stateRef=useRef(freshGame()),audioRef=useRef(null),controls=useRef(blankControls()),buttonPointers=useRef(new Map());
+  const canvasRef=useRef(null),stateRef=useRef(freshGame()),audioRef=useRef(null),controls=useRef(blankControls());
   const [phase,setPhase]=useState('menu'),[muted,setMuted]=useState(false);
   const hangar=useGuardianHangar(uid,request);
   const [hud,setHud]=useState({stage:1,score:0,hearts:3,weapon:1,combo:0,boss:null,
@@ -174,8 +174,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
         stateRef.current.player.targetX=null;stateRef.current.player.targetY=null;
       }
     };
-    const release=()=>{buttonPointers.current.clear();controls.current=blankControls();stateRef.current.player.targetX=null;stateRef.current.player.targetY=null;dragId=null};
-    const releaseButton=event=>{const direction=buttonPointers.current.get(event.pointerId);if(!direction)return;buttonPointers.current.delete(event.pointerId);if(![...buttonPointers.current.values()].includes(direction))controls.current[direction]=false;};
+    const release=()=>{controls.current=blankControls();stateRef.current.player.targetX=null;stateRef.current.player.targetY=null;dragId=null};
     const onVisibility=()=>{
       if(document.hidden){
         audioRef.current?.effects.setActive(false);void audioRef.current?.context.suspend().catch(()=>{});
@@ -193,7 +192,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
     node.addEventListener('pointerdown',setTarget);node.addEventListener('pointermove',setTarget);
     for(const type of ['pointerup','pointercancel','lostpointercapture'])node.addEventListener(type,releaseDrag);
     document.addEventListener('visibilitychange',onVisibility);window.addEventListener('blur',release);
-    window.addEventListener('keydown',keyboard);window.addEventListener('keyup',keyboard);window.addEventListener('pointerup',releaseButton);window.addEventListener('pointercancel',releaseButton);
+    window.addEventListener('keydown',keyboard);window.addEventListener('keyup',keyboard);
     function award(state,enemy){
       state.combo=nextCombo(state.combo,state.comboAge);state.comboAge=0;
       state.score+=10+Math.min(state.combo,20)*2+state.stage;
@@ -388,7 +387,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
       live=false;cancelAnimationFrame(frame);size.disconnect();node.removeEventListener('pointerdown',setTarget);
       node.removeEventListener('pointermove',setTarget);document.removeEventListener('visibilitychange',onVisibility);
       for(const type of ['pointerup','pointercancel','lostpointercapture'])node.removeEventListener(type,releaseDrag);
-      window.removeEventListener('blur',release);window.removeEventListener('keydown',keyboard);window.removeEventListener('keyup',keyboard);window.removeEventListener('pointerup',releaseButton);window.removeEventListener('pointercancel',releaseButton);release();
+      window.removeEventListener('blur',release);window.removeEventListener('keydown',keyboard);window.removeEventListener('keyup',keyboard);release();
     };
   },[phase,best,userName,announce]);
 
@@ -405,8 +404,6 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
     if(box){next.player.x=box.width/2;next.player.y=playerBounds(box.width,box.height).bottom;}
     stateRef.current=next;announce(next);setPhase('playing');audioRef.current?.effects.setEngine(true);audioRef.current?.effects.resume();
   }
-  const moveStart=direction=>event=>{if(phase!=='playing'||stateRef.current.hearts<=0||stateRef.current.bossDefeated)return;event.preventDefault();try{event.currentTarget.setPointerCapture(event.pointerId)}catch{}buttonPointers.current.set(event.pointerId,direction);controls.current[direction]=true;stateRef.current.player.targetX=null;stateRef.current.player.targetY=null;};
-  const moveEnd=direction=>event=>{buttonPointers.current.delete(event.pointerId);if(![...buttonPointers.current.values()].includes(direction))controls.current[direction]=false;};
   const bossPercent=hud.boss?clamp(hud.boss.hp/hud.boss.max*100,0,100):100;
   const waveTime=`${Math.floor(hud.secondsLeft/60)}:${String(hud.secondsLeft%60).padStart(2,'0')}`;
 
@@ -428,12 +425,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
     {hud.boss&&<div className="clipi-sky-boss-health" aria-label={localizeRaw('صحة الزعيم')+' '+Math.ceil(hud.boss.hp)+' / '+hud.boss.max}>
       <span>{localizeRaw("زعيم المرحلة")} <bdi>{hud.boss.phase}/3</bdi> · <bdi>{Math.ceil(hud.boss.hp)}/{hud.boss.max}</bdi></span><div><i style={{width:`${bossPercent}%`}}/></div>
     </div>}
-    <div className="clipi-sky-controls" aria-label={localizeRaw("أزرار الحركة")}>
-      <div className="clipi-sky-pad">
-        {[['up','أعلى','▲'],['left','التحرك يساراً','◀'],['right','التحرك يميناً','▶'],['down','أسفل','▼']].map(([direction,label,symbol])=><button key={direction} type="button" className={'clipi-sky-'+direction} aria-label={localizeRaw(label)} onPointerDown={moveStart(direction)} onPointerUp={moveEnd(direction)} onPointerCancel={moveEnd(direction)} onLostPointerCapture={moveEnd(direction)}>{symbol}</button>)}
-      </div>
-      <p dir={isRTL()?'rtl':'ltr'}>{localizeRaw("اسحب للتحرك · الإطلاق تلقائي")}<span>↔ ↕</span></p>
-    </div>
+    {phase==='playing'&&<p className="clipi-sky-drag-hint" dir={isRTL()?'rtl':'ltr'}>{localizeRaw("اسحب للتحرك · الإطلاق تلقائي")}</p>}
     {phase==='playing'&&(hud.aids.magnet>0||hud.aids.slow>0)&&<aside className="clipi-sky-aids">
       {[['magnet','مغناطيس الإمدادات','∩'],['slow','حقل الإبطاء','◷']].map(([key,label,icon])=>hud.aids[key]>0&&<div key={key} className={'clipi-sky-aid '+key}>
         <span aria-hidden="true">{icon}</span><b>{localizeRaw(label)}</b><bdi>{Math.ceil(hud.aids[key])}″</bdi>

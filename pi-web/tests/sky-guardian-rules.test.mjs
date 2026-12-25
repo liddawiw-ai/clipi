@@ -299,3 +299,28 @@ test('plasma, laser and wing pulse render different silhouettes without leaking 
   assert.ok(render(laser[0],guardianAircraft[2]).some(c=>c[0]==='moveTo'&&c[2]===42));
   assert.ok(render(gold.find(s=>s.kind==='side-pulse'),guardianAircraft[3]).filter(c=>c[0]==='closePath').length===2);
 });
+
+
+test('drag-only mobile controls keep the canvas gesture listeners and nonblocking hint',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const source=readFileSync(new URL('../ClipiSkyGuardian.jsx',import.meta.url),'utf8');
+  const css=readFileSync(new URL('../clipi-sky-guardian.css',import.meta.url),'utf8');
+  assert.doesNotMatch(source,/clipi-sky-pad|clipi-sky-controls|buttonPointers|moveStart|moveEnd|releaseButton/);
+  assert.doesNotMatch(css,/clipi-sky-pad|clipi-sky-controls/);
+  assert.match(source,/node.addEventListener\('pointerdown',setTarget\)/);
+  assert.match(source,/node.addEventListener\('pointermove',setTarget\)/);
+  assert.match(source,/\['pointerup','pointercancel','lostpointercapture'\]/);
+  assert.match(source,/node.setPointerCapture\(event.pointerId\)/);
+  assert.match(source,/p.targetX=clamp\(event.clientX-rect.left,b.left,b.right\)/);
+  assert.match(source,/p.targetY=clamp\(event.clientY-rect.top,b.top,b.bottom\)/);
+  assert.match(css,/\.clipi-sky-canvas\{[^}]*touch-action:none/);
+  assert.match(css,/\.clipi-sky-drag-hint\{[^}]*pointer-events:none/);
+  assert.match(source,/ArrowLeft:'left'/);
+  const p={x:150,y:400,targetX:210,targetY:540};
+  movePlayer(p,{},0.1,390,844);
+  assert.ok(p.x>150&&p.y>400);
+  p.targetX=80;p.targetY=200;
+  const prev={...p};
+  movePlayer(p,{},0.1,390,844);
+  assert.ok(p.x<prev.x&&p.y<prev.y);
+});
