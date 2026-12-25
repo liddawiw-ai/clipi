@@ -100,14 +100,14 @@ test('trusted cosmetic IDs remain public-only, retain server selection on reconn
 test('authoritative game sound ring survives a hit between snapshots, uses public IDs, expires and stays capped',()=>{
  const s=isolated('scout');oneHit(s,begin+1);
  assert.equal(s.shots.length,0);
- const snap=snapshot(s,begin+500);assert.equal(snap.soundEvents.length,1);
+ const snap=snapshot(s,begin+500);assert.equal(snap.soundEvents.length,2);assert.equal(snap.soundEvents[1].kind,'impact');assert.equal(snap.soundEvents[1].owner,s.players[0].id);assert.equal(snap.soundEvents[1].id,2);
  assert.equal(snap.soundEvents[0].kind,'scout');assert.equal(snap.soundEvents[0].owner,s.players[0].id);
  assert.equal(snap.soundEvents[0].id,1);assert.equal(JSON.stringify(snap.soundEvents).includes('pi:'),false);
  assert.equal(snapshot(s,begin+2000).soundEvents.length,0);
  const live=isolated('auto');live.players[1].x=AX/2+1000;
- for(let i=0;i<30;i++)oneHit(live,begin+1+i*1500);
- assert.equal(live.soundEvents.length,24);
- assert.equal(live.soundEvents.at(-1).id,30);assert.equal(live.soundEvents[0].id,7);
+ for(let i=0;i<60;i++)oneHit(live,begin+1+i*1500);
+ assert.equal(live.soundEvents.length,48);
+ assert.equal(live.soundEvents.at(-1).id,60);assert.equal(live.soundEvents[0].id,13);
  assert.ok(live.soundEvents.every((e,i)=>i===0||e.id>live.soundEvents[i-1].id));
 });
 

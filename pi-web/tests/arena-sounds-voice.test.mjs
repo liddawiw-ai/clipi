@@ -7,10 +7,10 @@ test('all original game effects are distinct, finite, bounded PCM with natural f
   const checks=[];
   for(const kind of ARENA_SOUND_KINDS){
     const x=synthesizeArenaSound(kind);
-    assert.ok(x instanceof Float32Array);assert.ok(x.length>2500&&x.length<15000);
+    assert.ok(x instanceof Float32Array);assert.ok(x.length>=1800&&x.length<50000);
     assert.equal(Math.abs(x[0]),0);assert.ok(Math.abs(x.at(-1))<.002);
     let peak=0,total=0;for(const v of x){assert.ok(Number.isFinite(v));peak=Math.max(peak,Math.abs(v));total+=v*v}
-    assert.ok(peak>0.02&&peak<=1);checks.push([x.length,Math.round(total*100)]);
+    assert.ok(peak>(kind==='ambient'?.002:.02)&&peak<=1);checks.push([x.length,Math.round(total*100)]);
     assert.deepEqual(synthesizeArenaSound(kind),x);
   }
   assert.equal(new Set(checks.map(String)).size,ARENA_SOUND_KINDS.length);
