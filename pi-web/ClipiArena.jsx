@@ -53,7 +53,7 @@ function ArenaCanvas({latest,mapRef,viewer,enabled,cameraYawRef,inputRef,onFailu
        const delta=clamp((t-entry.received)/1000,0,.12);
        const sampled=motion.sample(entry.state,entry.received,t,entry.you);
        const subject=sampled.players.find(p=>p.id===viewRef.current.viewer&&p.alive);
-       const dt=priorDraw?clamp((t-priorDraw)/1000,0,.16):0;priorDraw=t;
+       const dt=priorDraw?clamp((t-priorDraw)/1000,0,.75):0;priorDraw=t;
        if(subject&&!drag.current&&t-manualAt.current>2500&&Math.hypot(inputRef.current.x,inputRef.current.y)<.08&&!inputRef.current.fire)
          cameraYawRef.current=angleLerp(cameraYawRef.current,subject.aim||0,1-Math.exp(-dt/.24));
        renderer.render(sampled,viewRef.current.viewer,entry.you,cameraYawRef.current,delta,t);

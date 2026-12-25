@@ -324,7 +324,7 @@ export function createArena3D(canvas,mini,assets,map){
   const width=Math.max(1,canvas.clientWidth),height=Math.max(1,canvas.clientHeight);
   // Native backing pixels on capable displays; lower resolution only after
   // sustained slow frames, with hysteresis, never upscale a blurred buffer.
-  const renderDt=lastFrame?clamp((now-lastFrame)/1000,0,.16):0;
+  const renderDt=lastFrame?clamp((now-lastFrame)/1000,0,.75):0;
   if(lastFrame&&now-lastFrame<2500){frameMs=frameMs*.90+Math.min(320,now-lastFrame)*.10;samples++;}
   lastFrame=now;
   if(samples>14&&now-qualityAt>1400){

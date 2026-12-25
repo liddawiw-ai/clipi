@@ -37,3 +37,12 @@ test('camera shortens indoors, never clips on wall transitions and expands softl
  assert.ok(arenaIndoor(world,0,0));
  assert.ok(smoothCameraBoom(map,0,0,0,{x:-1,z:0},.016).distance<2);
 });
+
+test('low frame rate uses elapsed time and gait settles rather than slow-motion after release',()=>{
+ const m=createArenaMotion(map);let last;
+ for(let t=0;t<=3000;t+=250){
+  const x=1200+Math.min(t,1250)*.158;
+  last=m.sample(frame(t+1000,x,t<1250?158:0),t,t,'a').players[0];
+ }
+ assert.ok(Math.abs(last.x-1397.5)<1);assert.ok(last.motionBlend<.04);
+});

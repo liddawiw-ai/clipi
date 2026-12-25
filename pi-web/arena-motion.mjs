@@ -40,7 +40,8 @@ export function createArenaMotion(map){
  function sample(state,received,now,own){
   push(state,received);
   if(!frames.length)return state;
-  const dt=lastFrame===null?0:clamp((now-lastFrame)/1000,0,.16);lastFrame=now;
+  const elapsed=lastFrame===null?0:(now-lastFrame)/1000;if(elapsed>1.5)tracks.clear();
+  const dt=clamp(elapsed,0,.75);lastFrame=now;
   const active=new Set();
   const players=state.players.map(p=>{
    if(!p.alive)return p;active.add(p.id);
