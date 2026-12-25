@@ -471,8 +471,8 @@ export async function checkNavigation(browser) {
     const myVideos=dock.getByRole('tab',{name:lang==='ar'?'فيديوهاتي':'My videos',exact:true});
     const dockBox=await dock.boundingBox();
     assert.ok(dockBox.y+dockBox.height>=height-1);
-    assert.equal(await dock.getByRole('tab').count(),6);
-    await dock.getByRole('tab',{name:lang==='ar'?'الإشعارات':'Notifications',exact:true}).waitFor();
+    assert.equal(await dock.getByRole('tab').count(),5);
+    assert.equal(await dock.getByRole('tab',{name:lang==='ar'?'الإشعارات':'Notifications',exact:true}).count(),0);
     const uploadBox=await dock.locator('[data-create="true"]').boundingBox();
     assert.ok(Math.abs(uploadBox.x+uploadBox.width/2-(dockBox.x+dockBox.width/2))<2);
     const shopLabel=lang==='ar'?'المتجر':'Shop';

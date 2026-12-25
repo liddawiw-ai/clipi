@@ -4,6 +4,7 @@ import {ownerAssetPath} from '../pi-web/owner-admin-catalog.mjs';
 import {customGiftCatalog,customGiftPath,dreamShipGiftPath,manageCustomGift,publishCustomGift,serveCustomGift} from './custom-gifts.mjs';
 import {notificationAccount,notificationOps} from './notification-center.mjs';
 import {enqueueLivePush,piNotificationSettings,registerSocialPush} from './social-push.mjs';
+import {piPhoneAccount,piPhoneOps} from './pi-phone-notifications.mjs';
 import {marketplace} from './marketplace.mjs';
 import {marketFilePath,marketFileRequest} from './market-files.mjs';
 import {serveEntranceFilm} from './entrance-film.mjs';
@@ -441,6 +442,12 @@ export default {
         }):json({error:'غير مصرح'},403);
       if(['pushRegister','pushUnregister'].includes(input?.op))
         return mobile?registerSocialPush(qAccount,uid,input,json):json({error:'الإشعارات متاحة في تطبيق الهاتف'},403);
+      if(piPhoneOps.includes(input?.op)){
+        if(env.PI_GIFTS_NETWORK!=='mainnet'||!(mobile||piNumbers))return json({error:'غير مصرح'},403);
+        if(['phonePiCode','piPhonePair'].includes(input.op)&&env.WALLET_WRITE_RATE&&!(await env.WALLET_WRITE_RATE.limit({key:'pi-phone-notification:'+uid})).success)
+          return json({error:'محاولات كثيرة، حاول لاحقاً'},429);
+        return piPhoneAccount(qAccount,uid,mobile?'phone':'pi',input,json);
+      }
       if(['piNotificationStatus','piNotificationEnable','piNotificationDisable'].includes(input?.op))
         return piNumbers?piNotificationSettings(qAccount,uid,input,env,json):json({error:'سجّل الدخول بحساب Pi'},403);
       if(input?.op==='musicList'&&env.PI_GIFTS_NETWORK==='mainnet')return musicList(qAccount,uid,env,json);

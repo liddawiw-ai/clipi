@@ -2,6 +2,7 @@ export {ClipiArena} from './clipi-arena.mjs';
 import {cleanPiShorts,startPiShortEncoder,piProcessingPath,piShortProcessor} from './pi-short-transcoding.mjs';
 import {queueOwnerNotices} from './owner-admin.mjs';
 import {deliverSocialPush} from './social-push.mjs';
+import {deliverPiPhoneNotifications} from './pi-phone-notifications.mjs';
 import {syncShortStream} from './short-stream.mjs';
 import {releaseExpiredAndroidNumbers} from './android-number-lease.mjs';
 import worker from './worker.mjs';
@@ -18,7 +19,7 @@ export default {
     const q=await roomStore(env.PI_GIFTS_DB);
     const notifications=queueOwnerNotices(q)
       .catch(()=>console.warn('Clipi owner notification queue failed'))
-      .then(()=>deliverSocialPush(q,env));
+      .then(()=>Promise.all([deliverSocialPush(q,env),deliverPiPhoneNotifications(q,env).catch(()=>console.warn('Clipi Pi phone notification relay failed'))]));
     await Promise.all([settlePhoneWheel(q,controller.scheduledTime),releaseExpiredAndroidNumbers(q),syncShortStream(q,env.CLIPI_STREAM),cleanPiShorts(env).then(()=>startPiShortEncoder(env)).catch(error=>{
       console.error('Clipi Pi video scheduler failed', error?.name);
     }),notifications]);

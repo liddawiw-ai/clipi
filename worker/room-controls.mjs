@@ -5,6 +5,7 @@ import {chatPhotoId,parseChatPhoto,photoScope,validPhotoAccount,photoInputError,
 import {managedGiftEligibility,ownerAdminSchema,ownerCosmeticLooks} from './owner-admin.mjs';
 import {notificationSchema} from './notification-center.mjs';
 import {socialPushSchema} from './social-push.mjs';
+import {piPhoneSchema} from './pi-phone-notifications.mjs';
 import {marketplaceSchema,upgradeMarketplace} from './marketplace.mjs';
 import {recordedEntrances} from './android-entrance-catalog.mjs';
 import {androidNumberLeaseTriggers} from './android-number-lease.mjs';
@@ -161,6 +162,7 @@ const tables = [
   arenaProfileDeletionSchema,
   ...socialPushSchema,
   ...notificationSchema,
+  ...piPhoneSchema,
   ...marketplaceSchema,
   ...tableSchema,
   'CREATE INDEX IF NOT EXISTS recent_paid_room_gifts ON paid_room_gift(room)',

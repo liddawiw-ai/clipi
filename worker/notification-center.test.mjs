@@ -78,60 +78,27 @@ test('settings, stable pagination, and scoped existing founder announcements',as
  await act('pi:a','notificationRead',{id:'founder:n'});
  assert.equal((await act('pi:a','notificationList')).body.unread,33);
 });
-test('mock provider: consent verified, caps, terminal omitted, Expo privacy and preference opt-out',async()=>{
- const {db,q,act}=setup();
+test('legacy Pi provider disabled, ordinary Android push retained and private content omitted',async()=>{
+ const {q,db}=setup();
  const json=(body,status=200)=>({body,status});
- const env={PI_NETWORK_API_KEY:'mock-only'};
- const enable=(uid,consent)=>piNotificationSettings(q,uid,{op:'piNotificationEnable',accessToken:'mock',locale:'en'},env,json,async()=>Response.json({uid:uid.slice(3),credentials:{scopes:consent?['in_app_notifications']:[]}}));
- assert.equal((await enable('pi:denied',false)).status,403);
- for(let i=0;i<22;i++){
-  db.prepare('INSERT INTO short_follow VALUES(?,?),(?,?)').run('pi:r'+i,'pi:s','pi:s','pi:r'+i);
-  await enable('pi:r'+i,true);
-  db.prepare('INSERT INTO direct_message VALUES(?,?,?,?,?)').run('p'+i,'pi:r'+i,'pi:s','pi:s','secret payload');
- }
- // Reusing the same stable delivery id is idempotent, including provider omission.
- for(let i=0;i<48;i++)q("INSERT INTO clipi_pi_notify_budget VALUES('pi:r0',unixepoch(),?)",'prior'+i).run();
- db.exec("INSERT INTO short_follow VALUES('native','android-sender'),('android-sender','native')");
+ assert.equal((await piNotificationSettings(q,'pi:r',{op:'piNotificationEnable'},{PI_NETWORK_API_KEY:'mock-only'},json)).status,410);
+ q("INSERT INTO social_push_device VALUES('pi-notify:pi:r','pi:r','en',unixepoch())").run();
  q("INSERT INTO social_push_device VALUES('ExpoPushToken[abcdefgh]','native','en',unixepoch())").run();
- db.exec("INSERT INTO direct_message VALUES('a','native','android-sender','android-sender','private words')");
- await act('pi:r20','notificationSettings',{settings:{messages:false}});
+ db.exec("INSERT INTO short_follow VALUES('native','android-sender'),('android-sender','native'),('pi:r','pi:s'),('pi:s','pi:r')");
+ db.exec("INSERT INTO direct_message VALUES('a','native','android-sender','android-sender','private words'),('p','pi:r','pi:s','pi:s','secret payload')");
  const calls=[];
- const transport=async(url,{body})=>{
-  calls.push([url,JSON.parse(body)]);
-  if(url.endsWith('/notify')){
-    const {notifications}=JSON.parse(body);
-    return Response.json({success:true,delivered_notifications:notifications.slice(1).map((notice,i)=>({...notice,id:'provider'+i}))});
-  }
-  if(url.endsWith('/send'))return Response.json({data:[{status:'ok',id:'exp-ticket'}]});
-  throw Error('Unexpected mock request');
- };
- await deliverSocialPush(q,env,transport);
- const pi=calls.find(([url])=>url.endsWith('/notify'))[1].notifications;
- assert.equal(pi.length,19);
- assert.equal(pi.some(n=>['r0','r20','r21'].includes(n.user_uid)),false);
- assert.equal(q('SELECT count(*) c FROM clipi_pi_notify_admission').first().c,20);
- assert.equal(q("SELECT count(*) c FROM social_push_delivery WHERE token LIKE 'pi-notify:%' AND sent=-1").first().c,1);
- const android=calls.find(([url])=>url.endsWith('/send'))[1][0];
- assert.equal(android.body,'Open Clipi to read it.');
- assert.equal(JSON.stringify(calls).includes('private words'),false);
- assert.equal(JSON.stringify(calls).includes('secret payload'),false);
- await deliverSocialPush(q,env,transport);
- assert.equal(calls.length,2);
-});
-
-test('official founder notification opens the authenticated notification center',async()=>{
- const {q}=setup();
- const env={PI_NETWORK_API_KEY:'mock-only'};
- await piNotificationSettings(q,'pi:reader',{op:'piNotificationEnable',accessToken:'mock',locale:'en'},env,
-  (body,status=200)=>({body,status}),async()=>Response.json({uid:'reader',credentials:{scopes:['in_app_notifications']}}));
- q("INSERT INTO owner_admin_current VALUES('notice','pi','notifications',1,0,?)",JSON.stringify({recipient:'pi:reader',nameEn:'Notice',bodyEn:'Update',nameAr:'إعلان',bodyAr:'تحديث',sendAt:Date.now()-1000})).run();
- q("INSERT INTO social_push_delivery(event,token,recipient,actor,kind,target,created) VALUES('founder-notice','pi-notify:pi:reader','pi:reader','pi:founder','ownerNotice','notice',unixepoch())").run();
- const received=[];
- await deliverSocialPush(q,env,async(url,{body})=>{
-  assert.ok(url.endsWith('/notify'));
-  const {notifications}=JSON.parse(body);received.push(...notifications);
-  return Response.json({success:true,delivered_notifications:notifications.map(n=>({...n,id:'provider-id'}))});
+ await deliverSocialPush(q,{PI_NETWORK_API_KEY:'mock-only'},async(url,{body})=>{
+   assert.ok(url.endsWith('/send'));const rows=JSON.parse(body);calls.push(rows);return Response.json({data:rows.map(()=>({status:'ok'}))});
  });
- assert.equal(received.length,1);
- assert.equal(received[0].subroute,'/room?open=notifications&notification=founder%3Anotice');
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].filter(row=>row.data.kind==='message').length,1);
+ assert.equal(calls[0].find(row=>row.data.kind==='message').body,'Open Clipi to read it.');
+ assert.doesNotMatch(JSON.stringify(calls),/private words|secret payload|pi:r/);
+ assert.equal(q("SELECT count(*) c FROM social_push_device WHERE token LIKE 'pi-notify:%'").first().c,0);
+});
+test('official founder notification remains visible only through its authenticated center',async()=>{
+ const {q,act}=setup();
+ q("INSERT INTO owner_admin_current VALUES('notice','pi','notifications',1,0,?)",JSON.stringify({recipient:'pi:reader',nameEn:'Notice',bodyEn:'Update',nameAr:'إعلان',bodyAr:'تحديث',sendAt:Date.now()-1000})).run();
+ assert.equal((await act('pi:reader','notificationList')).body.items[0].id,'founder:notice');
+ assert.equal((await act('pi:other','notificationList')).body.items.length,0);
 });

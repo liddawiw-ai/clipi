@@ -1543,40 +1543,41 @@ function UpcomingRooms({events,uid,locale,onRemind,onStart,onCancel}){
 }
 
 function PiNotificationSettings({locale}){
-  const [enabled,setEnabled]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(false);
-  const arabic=locale==='ar';
+  const [enabled,setEnabled]=useState(null),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+  const active=useRef(null),arabic=locale==='ar',t=(ar,en)=>arabic?ar:en;
+  const valid=/^[A-F0-9]{20}$/.test(code.replace(/[\s-]/g,'').toUpperCase());
   useEffect(()=>{
-    let active=true;
-    mediaRequest('/account-number',{op:'piNotificationStatus'})
-      .then(result=>{if(active)setEnabled(result.enabled===true);})
-      .catch(()=>{if(active)setError(true);});
-    return ()=>{active=false;};
+    const instance={};active.current=instance;
+    mediaRequest('/account-number',{op:'piPhoneStatus'})
+      .then(result=>{if(active.current===instance)setEnabled(result.enabled===true);})
+      .catch(()=>{if(active.current===instance)setError(true);});
+    return ()=>{active.current=null;};
   },[]);
-
-  async function change(){
+  async function change(op){
     if(busy)return;
-    setBusy(true);setError(false);
+    const instance=active.current;setBusy(true);setError(false);
     try{
-      const input={op:enabled?'piNotificationDisable':'piNotificationEnable',locale};
-      if(!enabled){
-        const session=await piSdk().authenticate(['username','in_app_notifications'],()=>{});
-        if(!session?.accessToken)throw Error('Pi notification consent was not granted');
-        input.accessToken=session.accessToken;
-      }
+      const input={op,...(op==='piPhonePair'?{code,consent:true}:{})};
       const result=await mediaRequest('/account-number',input);
-      setEnabled(result.enabled===true);
-    }catch{
-      setError(true);
-    }finally{
-      setBusy(false);
-    }
+      if(active.current===instance){setEnabled(result.enabled===true);setCode('');}
+    }catch{if(active.current===instance)setError(true);}
+    finally{if(active.current===instance)setBusy(false);}
   }
-  return <View style={S.card}>
-    <Text style={S.title}>{localizeRaw('إشعارات Pi')}</Text>
-    <Text style={S.muted}>{localizeRaw('تظهر تنبيهات كليبي في مركز الإشعارات داخل تطبيق Pi.')}</Text>
-    {error&&<Text accessibilityLiveRegion="polite" style={S.muted}>{localizeRaw('تعذّر تحديث الإشعارات. تأكّد من الإذن في Pi وحاول مجددًا.')}</Text>}
-    {(enabled!==null||error)&&<Btn disabled={busy} onPress={change} title={busy?(localizeRaw('جارٍ التحقق…')):
-      enabled?(localizeRaw('إيقاف إشعارات Pi')):(localizeRaw('تفعيل إشعارات Pi'))}/>}
+  return <View style={S.card} testID="pi-phone-relay-settings">
+    <Text style={S.title}>{t('إشعارات نسخة Pi على الهاتف','Pi notifications on your phone')}</Text>
+    <Text style={S.muted}>{t(
+      'تصل إشعارات نسخة Pi عبر تطبيق كليبي من Google Play. لا يتم ربط الحسابات أو الأرصدة، فقط الإشعارات بعد موافقتك.',
+      'Clipi from Google Play delivers Pi notifications. Accounts and balances stay separate; only notifications are linked with your consent.')}</Text>
+    {enabled===true?<><Text style={S.muted}>{t('تم ربط إشعارات الهاتف.','Phone notifications are linked.')}</Text>
+      <Btn disabled={busy} onPress={()=>change('piPhoneRevoke')} title={t('إلغاء ربط الهاتف','Disconnect phone')}/></>:
+      <><Text style={S.muted}>{t(
+        'من تطبيق كليبي للهاتف: حسابي ← إعدادات الرسائل ← إشعارات نسخة Pi. أنشئ رمز الربط ثم أدخله هنا خلال ٥ دقائق.',
+        'In the Clipi Android app: Account → Message settings → Pi notifications. Generate a pairing code and enter it here within 5 minutes.')}</Text>
+      <TextInput style={S.input} testID="pi-phone-code" accessibilityLabel={t('رمز الربط','Pairing code')} value={code} autoCapitalize="characters" autoCorrect={false}
+        onChangeText={setCode} maxLength={30} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" editable={!busy}/>
+      <Btn disabled={busy||!valid} onPress={()=>change('piPhonePair')} title={t('أوافق على إرسال الإشعارات إلى الهاتف','Agree to send notifications to this phone')}/>
+      {enabled===null&&<Btn disabled={busy} onPress={()=>change('piPhoneStatus')} title={t('التحقق من حالة الربط','Check connection')}/>}</>}
+    {error&&<Text accessibilityLiveRegion="polite" style={S.muted}>{t('تعذّر تحديث الربط. تحقق من الرمز أو أعد المحاولة.','Could not update the link. Check the code or try again.')}</Text>}
   </View>;
 }
 
@@ -2335,8 +2336,7 @@ export default function App(){
       {id:'rooms',icon:'◫',label:ui('الغرف')},
       {id:'create',icon:'+',label:ui('رفع فيديو')},
       {id:'myVideos',icon:'▤',label:ui('فيديوهاتي')},
-      {id:'profile',icon:'◎',label:ui('حسابي')},
-      {id:'notifications',icon:'🔔',label:ui('الإشعارات'),badge:notificationModel.unread}
+      {id:'profile',icon:'◎',label:ui('حسابي')}
     ];
     const current=page.startsWith('profile')||['accountSettings','accountLanguage','earningsWallet'].includes(page)?'profile':page;
     return <ClipiDock items={items} page={page==='premiumServices'?premiumView.origin:current} onNavigate={destination=>{
@@ -2698,6 +2698,7 @@ export default function App(){
     ]}/></>}
     {page==='profileMessageSettings'&&<HubRows items={[{label:ui('الرسائل'),onPress:()=>openMessages()}]}/>}
     {page==='profileMessageSettings'&&<HubRows items={[{label:ui('الإشعارات'),onPress:()=>openNotifications()}]}/>}
+    {page==='profileMessageSettings'&&user.uid.startsWith('pi:')&&<PiNotificationSettings key={user.uid} locale={locale}/>}
     {['profilePrivacy','profileMessageSettings'].includes(page)&&<View style={S.card}>
       <Text style={S.title}>{ui('الحسابات المحظورة')} · {blockedUsers.length}</Text>
       {!blockedUsers.length&&<Text style={S.muted}>{ui('لا توجد حسابات محظورة')}</Text>}
