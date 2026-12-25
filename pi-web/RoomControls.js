@@ -1,11 +1,11 @@
 import {GiftCreateButton,GiftEditButton,OwnerGiftEditor,OwnerGiftForm,useGiftCatalog} from './GiftCatalog';
-import {giftQuantities} from '../room-gift-presentation.mjs';
+import {giftQuantityPresets} from '../room-gift-presentation.mjs';
 import {luckGiftOdds} from '../room-video-gifts.mjs';
 import {interfaceLocale,ui as appText} from './interface-language.mjs';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
 import React, {useEffect, useRef, useState} from 'react';
-import {FlatList, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {FlatList, Image, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions} from 'react-native';
 
 export function RoomAction({icon, label, active, onPress,children,gold=false,disabled=false}) {
   return <TouchableOpacity accessibilityRole="button" accessibilityLabel={label}
@@ -73,23 +73,40 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
         request={request} onSelect={onSelect}/>}/>;
 }
 
-export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, luckTest, children}) {
+// Present the already settled founder-only simulated result. No roll, award,
+ // balance change, or odds are performed by this component.
+export function LuckGiftTrialResult({receipt,translate}){
+  if(!receipt)return null;
+  const quantity=receipt.multiplier.toLocaleString(interfaceLocale());
+  const award=receipt.award.toLocaleString(interfaceLocale());
+  return <View testID="luck-gift-trial-result" pointerEvents="none" accessibilityLiveRegion="polite" style={s.luckResult}>
+    <Text style={s.trialTag}>{translate('اختبار المالك برصيد تجريبي')}</Text>
+    <Text style={s.trialMultiplier}>{translate('نتيجة تجريبية')} · ×{quantity}</Text>
+    <Text style={s.trialReward}>{translate('المكافأة')} {award} 💎 {receipt.award===0?'· '+translate('لا توجد مكافأة'):''}</Text>
+    {receipt.details&&<Text style={s.trialTag}>{translate('للمضيف')} {receipt.hostShare.toLocaleString(interfaceLocale())} · {translate('للتطبيق')} {receipt.platformShare.toLocaleString(interfaceLocale())}</Text>}
+    <Text style={s.trialTag}>{translate('ليست رصيدًا حقيقيًا')}</Text>
+  </View>;
+}
+
+export function RoomGiftSheet({visible, recipientPicker, gifts, allLabel, translate, copy, recipient, recipientId, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, luckTest, children}) {
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
     <View style={s.overlay}>
       <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={onClose}/>
       {visible&&<GiftPanel recipientPicker={recipientPicker} gifts={gifts} allLabel={allLabel} translate={translate} copy={copy}
-        recipient={recipient} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} moralBalance={moralBalance} onClose={onClose} onSend={onSend} luckTest={luckTest}>{children}</GiftPanel>}
+        recipient={recipient} recipientId={recipientId} recipientReady={recipientReady} recipientAvatar={recipientAvatar} onWallet={onWallet} onShop={onShop} balance={balance} moralBalance={moralBalance} onClose={onClose} onSend={onSend} luckTest={luckTest}>{children}</GiftPanel>}
     </View>
   </Modal>;
 }
 
-function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy, recipient, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, luckTest, children}) {
+function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy, recipient, recipientId, recipientReady, recipientAvatar, balance, moralBalance, onWallet, onShop, onClose, onSend, luckTest, children}) {
   const {gifts,owner,refresh}=useGiftCatalog(baseGifts);
+  const compact=useWindowDimensions().height<650;
   const [editing,setEditing]=useState(false);
   const [category,setCategory]=useState(allLabel);
   const [selected,setSelected]=useState(null);
   const [quantity,setQuantity]=useState(1);
   const [pending,setPending]=useState(false);
+  const [confirmKey,setConfirmKey]=useState(null);
   const [moral,setMoral]=useState(false);
   const sending=useRef(false);
   const categories=[allLabel,...new Set(gifts.map(gift=>gift[4]))];
@@ -97,10 +114,19 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
   const luckReady=selected?.[4]==='هدايا الحظ'&&luckTest?.balance>=selected[2]&&luckTest?.fund>=selected[2]*10;
 
   const available=luckSelected?luckTest.balance:moral?moralBalance:balance;
-  const insufficient=!luckSelected&&selected&&Number.isSafeInteger(available)&&available<selected[2]*quantity;
-  const canSend=Boolean(selected && !pending && (luckSelected?luckReady:recipientReady&&(!moral||!insufficient)));
-  async function send(){
+  const total=selected?selected[2]*quantity:0;
+  const validTotal=Number.isSafeInteger(total)&&total>0&&giftQuantityPresets.includes(quantity);
+  const insufficient=!luckSelected&&selected&&Number.isSafeInteger(available)&&available<total;
+  const canSend=Boolean(selected&&!pending&&(luckSelected?luckReady:recipientReady&&validTotal&&!insufficient));
+  const largeGift=!luckSelected&&quantity>1&&(quantity>=16||total>=100000);
+  const currentKey=JSON.stringify([selected?.[1],selected?.[2],recipientId??recipient,moral,quantity]);
+  const confirming=largeGift&&confirmKey===currentKey;
+  useEffect(()=>{setConfirmKey(null)},[currentKey]);
+  async function send(confirmed=false){
     if(!canSend||sending.current)return;
+    if(largeGift&&!confirmed){setConfirmKey(currentKey);return;}
+    if(largeGift&&!confirming)return;
+    setConfirmKey(null);
     sending.current=true;
     setPending(true);
     try{await onSend(selected,moral,quantity)}finally{sending.current=false;setPending(false)}
@@ -110,7 +136,7 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
     <OwnerGiftForm translate={translate} onCancel={()=>setEditing(false)}
       onCreated={()=>{refresh();setEditing(false);setCategory(allLabel);}}/>
   </View>;
-  return <View style={s.sheet}>
+  return <View style={[s.sheet,compact&&s.compactSheet]}>
     <View style={s.sheetHeading}>
       {!recipientPicker&&(recipientAvatar?.startsWith('data:image/jpeg;base64,')
         ?<Image accessibilityLabel={recipient} source={{uri:recipientAvatar}} style={{width:44,height:44,borderRadius:22}}/>
@@ -132,7 +158,7 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
       {categories.map(item=><TouchableOpacity key={item} accessibilityRole="tab"
         disabled={pending} accessibilityState={{selected:category===item}} onPress={()=>{
           setCategory(item);
-          if(item!==allLabel&&selected?.[4]!==item)setSelected(null);
+          if(item!==allLabel&&selected?.[4]!==item){setSelected(null);setQuantity(1);}
         }} style={[s.tab,category===item&&s.active]}>
         <Text style={[s.sub,category===item&&s.activeGlyph]}>{translate(item)}</Text>
       </TouchableOpacity>)}
@@ -140,7 +166,7 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
     <ScrollView style={s.catalog} contentContainerStyle={s.grid} keyboardShouldPersistTaps="handled">
       {gifts.filter(gift=>category===allLabel||category===gift[4]).map(gift=>
         <TouchableOpacity key={gift[1]} accessibilityRole="button" accessibilityState={{selected:selected===gift}}
-          disabled={pending} onPress={()=>{setSelected(gift);setQuantity(1);}} style={[s.gift,selected===gift&&s.selectedGift]}>
+          disabled={pending} onPress={()=>{setSelected(gift);setQuantity(1);setConfirmKey(null);}} style={[s.gift,selected===gift&&s.selectedGift]}>
           {selected===gift&&<Text accessible={false} style={s.check}>✓</Text>}
           <GiftMark gift={gift} size={25}/>
           <Text numberOfLines={2} style={s.giftName}>{(interfaceLocale()==='ar'?gift[7]?.nameAr:gift[7]?.nameEn)||translate(gift[1])}</Text>
@@ -148,15 +174,26 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
         </TouchableOpacity>
       )}
     </ScrollView>
-    {selected&&!luckSelected&&<View>
-      <Text style={s.sub}>{translate('الكمية')} · {translate('الإجمالي')} {(selected[2]*quantity).toLocaleString()} 💎</Text>
-      <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
-        {giftQuantities.map(count=><TouchableOpacity key={count} accessibilityRole="radio"
-          accessibilityState={{selected:quantity===count}} disabled={pending}
-          onPress={()=>setQuantity(count)} style={[s.tab,quantity===count&&s.active]}>
-          <Text style={[s.sub,quantity===count&&s.activeGlyph]}>{count.toLocaleString()}</Text>
+    {!luckSelected&&<View testID="gift-quantity-presets" style={s.quantityPanel}>
+      <View style={s.quantityHeading}>
+        <Text style={s.quantityTitle}>{translate('الكمية')}</Text>
+        <Text accessibilityLiveRegion="polite" style={s.quantityTotal}>{selected?translate('الإجمالي')+' '+(validTotal?total.toLocaleString():'—')+' 💎':translate('اختر هدية')}</Text>
+      </View>
+      <View style={s.quantityPresets}>
+        {giftQuantityPresets.map(count=><TouchableOpacity key={count} accessibilityRole="radio" accessibilityLabel={translate('الكمية')+' '+count.toLocaleString()}
+          accessibilityState={{selected:quantity===count,disabled:pending||!selected}} disabled={pending||!selected}
+          onPress={()=>{setQuantity(count);setConfirmKey(null)}} style={[s.quantityButton,quantity===count&&s.active,pending||!selected?s.disabled:null]}>
+          <Text style={[s.quantityText,quantity===count&&s.activeGlyph]}>×{count.toLocaleString()}</Text>
         </TouchableOpacity>)}
-      </ScrollView>
+      </View>
+    </View>}
+    {confirming&&<View testID="gift-quantity-confirmation" style={s.quantityConfirm}>
+      <Text accessibilityLiveRegion="polite" style={s.quantityTitle}>{translate('تأكيد إرسال الهدايا')} · {recipient}</Text>
+      <Text style={s.quantityTotal}>{quantity.toLocaleString()} × {(interfaceLocale()==='ar'?selected?.[7]?.nameAr:selected?.[7]?.nameEn)||translate(selected?.[1]||'')} · {translate('الإجمالي')} {total.toLocaleString()} 💎</Text>
+      <View style={s.confirmActions}>
+        <TouchableOpacity accessibilityRole="button" onPress={()=>setConfirmKey(null)} style={s.quantityButton}><Text style={s.quantityText}>{translate('إلغاء')}</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" disabled={!canSend} onPress={()=>send(true)} style={[s.quantityButton,s.active,!canSend&&s.disabled]}><Text style={s.activeGlyph}>{translate('تأكيد الإرسال')}</Text></TouchableOpacity>
+      </View>
     </View>}
     {luckSelected&&<Text style={s.sub}>
       {translate('اختبار المالك برصيد تجريبي')} · {translate('صندوق الجوائز')} {luckTest.fund.toLocaleString()} 💎
@@ -175,10 +212,10 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
           <Text style={s.shopText}>{appText(copy.shop)}</Text>
         </TouchableOpacity>}
       </View>
-      <TouchableOpacity accessibilityRole="button" disabled={!canSend}
-        accessibilityState={{disabled:!canSend,busy:pending}}
-        style={s.edgeAction} onPress={send}>
-        <Text style={[s.sendText,!canSend&&s.inactive]}>{appText(luckSelected?'جرّب الهدية':copy.send)}</Text>
+      <TouchableOpacity accessibilityRole="button" disabled={!canSend||confirming}
+        accessibilityState={{disabled:!canSend||confirming,busy:pending}}
+        style={s.edgeAction} onPress={()=>send()}>
+        <Text style={[s.sendText,(!canSend||confirming)&&s.inactive]}>{appText(luckSelected?'جرّب الهدية':copy.send)}</Text>
       </TouchableOpacity>
     </View>
   </View>;
@@ -208,7 +245,15 @@ const s=StyleSheet.create({
   tabs:{flexGrow:0,maxHeight:43,marginBottom:8},
   tabContent:{alignItems:'center',gap:6},
   tab:{backgroundColor:'transparent',paddingVertical:8,paddingHorizontal:11,borderRadius:0,borderBottomWidth:1,borderBottomColor:theme.line},
-  catalog:{maxHeight:234,minHeight:80},
+  catalog:{maxHeight:234,minHeight:48,flexShrink:1},
+  compactSheet:{maxHeight:'92%'},
+  quantityPanel:{flexShrink:0,marginTop:4,gap:4},
+  luckResult:{position:'absolute',top:96,left:'12%',right:'12%',zIndex:90,elevation:8,alignItems:'center',gap:4,padding:10,borderRadius:14,borderWidth:1,borderColor:'#d7b768',backgroundColor:'#132a35f5'},
+  trialTag:{color:'#e2e9eb',fontSize:12,textAlign:'center'},trialMultiplier:{color:'#ffdf8b',fontSize:21,fontWeight:'900',textAlign:'center'},trialReward:{color:'#fff',fontSize:16,fontWeight:'800',textAlign:'center'},
+  quantityHeading:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:3},
+  quantityTitle:{color:theme.ink,fontSize:13,fontWeight:'800'},quantityTotal:{color:theme.ink,fontSize:13,fontWeight:'800'},
+  quantityPresets:{flexDirection:'row',flexWrap:'wrap',gap:3},quantityButton:{flexGrow:1,minWidth:37,minHeight:40,paddingHorizontal:4,borderWidth:1,borderColor:theme.line,borderRadius:9,backgroundColor:theme.canvas,justifyContent:'center',alignItems:'center'},
+  quantityText:{color:theme.ink,fontSize:13,fontWeight:'800'},quantityConfirm:{position:'absolute',zIndex:4,elevation:4,left:14,right:14,bottom:62,backgroundColor:theme.paper,borderWidth:1,borderColor:theme.accent,borderRadius:10,padding:9,gap:5},confirmActions:{flexDirection:'row',gap:6},
   grid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between'},
   gift:{width:'24%',minHeight:83,marginBottom:5,backgroundColor:theme.canvas,borderWidth:1,borderColor:theme.line,borderRadius:12,padding:4,alignItems:'center'},
   check:{position:'absolute',top:2,right:5,color:theme.accent,fontSize:15,fontWeight:'900'},

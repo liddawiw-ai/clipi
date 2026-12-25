@@ -1,5 +1,10 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
+  "تفاصيل التجربة":"Test details",
+  "لا توجد مكافأة":"No reward",
+  "ليست رصيدًا حقيقيًا":"Not a real balance",
+  "اختر هدية":"Choose a gift",
+  "تأكيد إرسال الهدايا":"Confirm gifts",
   "تعديل الهدية":"Edit gift",
   "الملف الحالي":"Current file",
   "اختيار ملف بديل":"Choose replacement file",

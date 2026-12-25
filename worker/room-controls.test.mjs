@@ -1,5 +1,5 @@
 import {luckMultiplier,sendLuckGiftTest,readLuckGiftTest} from './luck-gift-test.mjs';
-import {roomGiftLabel} from '../room-gift-presentation.mjs';
+import {roomGiftLabel,giftQuantityPresets,giftQuantities} from '../room-gift-presentation.mjs';
 import worker from './worker.mjs';
 import {invitationInbox} from './broadcast-access.mjs';
 import {reserveBroadcast} from './room-history.mjs';
@@ -135,6 +135,27 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
         assert.equal(roomGiftLabel(event,['🌹',input.gift],uid,key=>key),uid===recipient
           ?'بشير أهداك 4 × وردة الحب':'قام بشير بإهداء 4 × وردة الحب إلى اهتمام');
       }
+      // New large preset values use the same atomic authoritative debit. The old
+      // 6/10/20 receipts remain recognized for installed clients and history.
+      assert.deepEqual(giftQuantityPresets,[1,2,4,8,16,32,64]);
+      assert.deepEqual(giftQuantities,[1,2,4,6,8,10,16,20,32,64]);
+      const high={gift:'وردة الحب',cost:640,quantity:64,recipient,nonce:crypto.randomUUID()};
+      assert.equal((await act(sender,'paidGift',high)).status,409);
+      await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)',mobile?'owner-recharge:batch-topup':'batch-topup',sender,2000,'batch-topup-'+scope).run();
+      for(const qty of [16,32,64,6,10,20]){
+        const batch={...high,quantity:qty,cost:qty*10,nonce:crypto.randomUUID()};
+        assert.equal((await act(sender,'paidGift',{...batch,cost:1})).status,400);
+        assert.equal((await act(sender,'paidGift',{...batch,quantity:128,cost:1280})).status,400);
+        const [x,y]=await Promise.all([act(sender,'paidGift',batch),act(sender,'paidGift',batch)]);
+        assert.equal(x.status,200,JSON.stringify(x));assert.deepEqual(x,y);
+        assert.equal(x.receipt.diamonds,qty*10);
+        assert.equal((await act(sender,'paidGift',{...batch,quantity:2,cost:20})).status,409);
+        for(const uid of [recipient,audience]){
+          const event=(await act(uid,'poll')).giftEvents.find(e=>e.nonce===batch.nonce);
+          assert.equal(event.quantity,qty);
+        }
+      }
+      assert.equal((await readWallet(q,sender,null,mobile)).diamonds,60+2000-(16+32+64+6+10+20)*10);
     }
   });
   await t.test('luxury videos charge the selected paid or interactive wallet once',async t=>{

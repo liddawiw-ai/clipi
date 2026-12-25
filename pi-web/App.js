@@ -64,7 +64,7 @@ import GiftFX from './GiftEffect';
 import {DiamondWallet} from './DiamondWallet';
 import ClipiProfileMenu from './ClipiProfileMenu';
 import DailyLoginRewards from './DailyLoginRewards';
-import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption, RoomParticipantButton} from './RoomControls';
+import {GiftRecipients, LuckGiftTrialResult, RoomAction, RoomGiftSheet, RoomOption, RoomParticipantButton} from './RoomControls';
 import {PolicySheet,PolicyModal} from './PolicySheet';
 import {liveCameraRule} from './RoomTermsNotice';
 import {normalizeRoomNumber,AccountPhoto, AccountHub, ClipiDock, HubRows, HubScreen, RoomDiscovery} from './ClipiHub';
@@ -636,6 +636,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const [hostWantsCamera,setHostWantsCamera]=useState(true);
   const [mediaControls,setMediaControls]=useState(null);
   const [giftComments,setGiftComments]=useState([]);
+  const [luckResult,setLuckResult]=useState(null);
+  useEffect(()=>{
+    if(!luckResult)return;
+    const timer=setTimeout(()=>setLuckResult(current=>current?.nonce===luckResult.nonce?null:current),8000);
+    return ()=>clearTimeout(timer);
+  },[luckResult]);
   const [giftIssue,setGiftIssue]=useState('');
   const paidNonce=useRef(null),giftSending=useRef(false);
   const [giftTarget,setGiftTarget]=useState(null);
@@ -837,13 +843,18 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       setGiftIssue('');
       try{
         const receipt=await membership.act('luckGiftTest',{nonce,gift:gift[1],cost:gift[2]});
-        if(receipt?.nonce!==nonce||receipt.gift!==gift[1]||receipt.cost!==gift[2])throw Error(ui('تعذّر تأكيد الهدية. أعد المحاولة.'));
+        if(receipt?.nonce!==nonce||receipt.gift!==gift[1]||receipt.cost!==gift[2]||
+           !Number.isSafeInteger(receipt.multiplier)||receipt.multiplier<0||
+           !Number.isSafeInteger(receipt.award)||receipt.award<0||receipt.award!==receipt.cost*receipt.multiplier||
+           !Number.isSafeInteger(receipt.hostShare)||!Number.isSafeInteger(receipt.platformShare))
+          throw Error(ui('تعذّر تأكيد الهدية. أعد المحاولة.'));
+        const result={nonce:receipt.nonce,roomId:room.id,multiplier:receipt.multiplier,award:receipt.award,hostShare:receipt.hostShare,platformShare:receipt.platformShare};
+        setLuckResult(result);
         luckNonce.current=null;
         setGiftOpen(false);
-        const text=ui(gift[1])+' · '+ui('نتيجة تجريبية')+' ×'+receipt.multiplier+' · '+ui('المكافأة')+' '+fmt(receipt.award)+' 💎 · '+
-          ui('للمضيف')+' '+fmt(receipt.hostShare)+' · '+ui('للتطبيق')+' '+fmt(receipt.platformShare);
+        const text=ui(gift[1])+' · '+ui('نتيجة تجريبية')+' ×'+receipt.multiplier+' · '+ui('المكافأة')+' '+fmt(receipt.award)+' 💎';
         const afterId=membership.state?.chat?.at(-1)?.id??0;
-        setGiftComments(rows=>[...rows.slice(-59),{key:'luck:'+nonce,afterId,sender:userId,text}]);
+        setGiftComments(rows=>[...rows.slice(-59),{key:'luck:'+nonce,afterId,sender:userId,text,trialReceipt:result}]);
         showGift('luck-test|'+userId+'|'+nonce,gift);
       }catch(error){setGiftIssue(uiError(error));}
       finally{giftSending.current=false;}
@@ -1390,7 +1401,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       contentContainerStyle={{padding:7,flexGrow:1,justifyContent:'flex-end'}}
       onContentSizeChange={()=>chatRef.current?.scrollToEnd?.({animated:false})}>
       <Text style={[S.roomChatMessage,{fontSize:11}]}>{ui("اضغط مطولًا للإبلاغ أو الحظر أو حذف رسالتك، ويستطيع المضيف حذف رسائل الغرفة.")}</Text>
-      {roomChatRows(audio?legacyChat:[],membership.state.chat,giftComments,blocked).map(({key,message,text})=>message?
+      {roomChatRows(audio?legacyChat:[],membership.state.chat,giftComments,blocked).map(({key,message,text,trialReceipt})=>message?
         <View key={key} style={{paddingVertical:3}}>
           <TouchableOpacity dataSet={{clipiContentSurface:'true'}} onLongPress={()=>moderateMessage(message)}>
             <Text style={S.roomChatMessage}><Text selectable dataSet={{clipiSelectable:'true'}} style={S.roomChatAuthor}>{message.userName||ui("مستخدم")}: </Text><Text selectable dataSet={{clipiSelectable:'true'}}>{stickerCaption(message.text,message.stickerId)}</Text></Text>
@@ -1398,7 +1409,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
           </TouchableOpacity>
           {message.photoId&&<ChatPhoto key={message.photoId} photoId={message.photoId} cache={roomPhotoCache}/>}
         </View>:
-        <Text key={key} accessibilityLiveRegion="polite" style={[S.roomChatMessage,S.roomChatGift]}>🎁 {text}</Text>)}
+        trialReceipt&&membership.state?.luckTest?<View key={key}>
+          <Text accessibilityLiveRegion="polite" style={[S.roomChatMessage,S.roomChatGift]}>🎁 {text}</Text>
+          <TouchableOpacity accessibilityRole="button" onPress={()=>setLuckResult({...trialReceipt,details:true})} style={{alignSelf:'flex-start',paddingVertical:4}}>
+            <Text style={[S.roomChatGift,{fontSize:11,textDecorationLine:'underline'}]}>{ui('تفاصيل التجربة')}</Text>
+          </TouchableOpacity>
+        </View>:<Text key={key} accessibilityLiveRegion="polite" style={[S.roomChatMessage,S.roomChatGift]}>🎁 {text}</Text>)}
     </ScrollView>}
     </View>
     </VideoGuestLayout>
@@ -1407,7 +1423,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
         act={membership.act} onSelect={openGifts}/>} visible={giftOpen&&!minimized} recipientReady={recipientReady}
       gifts={membership.state?.luckTest?roomGiftsWithLuckPreview:roomVideoGifts} luckTest={membership.state?.luckTest} allLabel="الكل" translate={ui}
       copy={{title:ui("صندوق الهدايا"),close:ui("إغلاق"),balance:ui("الماس المشترى"),wallet:ui("المحفظة"),send:ui("إرسال")}}
-      recipient={selectedPerson?.name||ui("اختر مستلمًا للهدية")}
+      recipient={selectedPerson?.name||ui("اختر مستلمًا للهدية")} recipientId={recipientUid}
       balance={paidBalance} moralBalance={membership.moralBalance}
       onWallet={()=>{setGiftOpen(false);onWallet()}}
       onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}>
@@ -1483,6 +1499,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       muted={speakerMuted} onDone={finishGift}/>:fx&&<div className="room-gift-effect" aria-hidden="true">
         <GiftFX key={fx.key} gift={fx.gift} moral={fx.moral} muted={speakerMuted||minimized} onDone={finishGift}/>
       </div>}
+    {!minimized&&membership.state?.luckTest&&luckResult?.roomId===room.id&&<LuckGiftTrialResult receipt={luckResult} translate={ui}/>}
     <View ref={roomSurface} collapsable={false} pointerEvents={seatMenu?'auto':'none'}
       style={[StyleSheet.absoluteFillObject,{direction:'ltr',zIndex:100,elevation:16}]}
       onLayout={()=>{menuRequest.current++;setSeatMenu(null)}}>

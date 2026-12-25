@@ -1,4 +1,6 @@
-export const giftQuantities=Object.freeze([1,2,4,6,8,10,20]);
+// Shared server validation and receipt presentation retain legacy sends.
+export const giftQuantityPresets=Object.freeze([1,2,4,8,16,32,64]);
+export const giftQuantities=Object.freeze([...new Set([...giftQuantityPresets,6,10,20])].sort((a,b)=>a-b));
 
 export function roomGiftLabel(event,gift,viewer,translate){
   const sender=event.senderName||translate('مستخدم كليبي');
