@@ -1,6 +1,8 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
   "ساحة كليبي": "Clipi Arena",
+  "حدّث كليبي لتشغيل الساحة ثلاثية الأبعاد": "Refresh Clipi to play the 3D arena",
+  "اسحب المشهد لتدوير الكاميرا": "Swipe to rotate the camera",
   "ساحة كليبي غير متاحة الآن": "Clipi Arena is unavailable",
   "تحتاج الجولة إلى لاعبين على الأقل": "At least two players are required",
   "الجولة ممتلئة": "The round is full",

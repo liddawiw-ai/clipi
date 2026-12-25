@@ -31,3 +31,5 @@
 
 /* Compact fire control remains comfortably above the 48px minimum target. */
 .ca-fire{width:70px;height:70px;right:19px;bottom:23px;border-width:1.6px}.ca-fire svg{width:32px;height:32px}.ca-fire span{font-size:10px}.ca-fire.active{box-shadow:0 0 16px #f2bf8a99}@media(max-height:560px){.ca-fire{width:62px;height:62px;bottom:12px}.ca-fire svg{width:28px;height:28px}}
+
+.ca-canvas-3d{touch-action:none;cursor:grab}.ca-canvas-3d:active{cursor:grabbing}.ca-orbit-hint{position:absolute;top:89px;right:9px;color:#e5f2df;font-size:10px;line-height:1.35;background:#14282685;border-radius:6px;padding:4px 6px;pointer-events:none;max-width:112px;text-align:center;text-shadow:0 1px 4px #000}

@@ -1,6 +1,8 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ui,isRTL} from './interface-language.mjs';
-import {preloadArenaArt,arenaRenderQuality,makeTerrain,drawArena} from './arena-art.mjs';
+import {ARENA_GEOMETRY_VERSION,cameraRelativeVector} from './arena-world.mjs';
+let arena3dPromise;
+const preloadArenaArt=()=>arena3dPromise??=import('./arena-3d.mjs').then(async mod=>({mod,assets:await mod.preloadArena3D()})).catch(e=>{arena3dPromise=null;throw e;});
 import './clipi-arena.css';
 import heroURL from './assets/arena/arena-realistic-hero.webp';
 
@@ -8,7 +10,7 @@ const uiCode={
   ARENA_UNAVAILABLE:'ساحة كليبي غير متاحة الآن',ARENA_VISIT:'أعد الدخول إلى الغرفة',ARENA_ROOM_ENDED:'انتهى البث',
   ARENA_NO_ROUND:'لا توجد جولة مفتوحة',ARENA_HOST_ONLY:'للمضيف فقط',ARENA_NEED_PLAYERS:'تحتاج الجولة إلى لاعبين على الأقل',
   ROUND_FULL:'الجولة ممتلئة',ROUND_RUNNING:'الجولة جارية',ARENA_RESULT:'انتظر انتهاء احتفال الفائز',
-  ARENA_RETRY:'تعذر الاتصال بالساحة، نحاول مجددًا',ARENA_BUSY:'الساحة مزدحمة، حاول مجددًا',
+  ARENA_UPDATE_REQUIRED:'حدّث كليبي لتشغيل الساحة ثلاثية الأبعاد',ARENA_RETRY:'تعذر الاتصال بالساحة، نحاول مجددًا',ARENA_BUSY:'الساحة مزدحمة، حاول مجددًا',
 };
 const gameName=()=>ui('ساحة كليبي');
 const errorText=code=>ui(uiCode[code]||'تعذر الاتصال بالساحة، نحاول مجددًا');
@@ -19,46 +21,40 @@ const Button=({children,onClick,disabled,kind='',label,testID})=><button type="b
   aria-label={label} className={'ca-button '+kind} disabled={disabled} onClick={onClick}>{children}</button>;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 
-function ArenaCanvas({latest,mapRef,viewer,enabled,inputRef}){
-  const canvasRef=useRef(null),viewRef=useRef({viewer,enabled}),miniRef=useRef(null);
-  viewRef.current={viewer,enabled};
-  useEffect(()=>{
-    const canvas=canvasRef.current,mini=miniRef.current;if(!canvas)return;
-    const c=canvas.getContext('2d',{alpha:false}),mc=mini?.getContext('2d',{alpha:false});if(!c)return;
-    let raf,last=0,terrain=null,oldMap=null,lastMapDraw=0,cam=null,art=null,alive=true;
-    preloadArenaArt().then(value=>{if(alive)art=value;}).catch(()=>{if(alive)canvas.dataset.artError='true';});
-    const draw=t=>{
-      raf=requestAnimationFrame(draw);
-      if(!viewRef.current.enabled||document.hidden||t-last<24)return;
-      last=t;
-      const entry=latest.current,map=mapRef.current;
-      if(!art||!entry?.state?.startedAt||!map||entry.state.id!==map.round)return;
-      const state=entry.state,m=map.map;
-      if(m!==oldMap){oldMap=m;terrain=makeTerrain(m,art);cam=null;}
-      const width=Math.max(1,canvas.clientWidth),height=Math.max(1,canvas.clientHeight),dpr=arenaRenderQuality().dpr;
-      if(canvas.width!==Math.ceil(width*dpr)||canvas.height!==Math.ceil(height*dpr)){
-        canvas.width=Math.ceil(width*dpr);canvas.height=Math.ceil(height*dpr);
-      }
-      const subject=state.players.find(p=>p.id===viewRef.current.viewer&&p.alive)||state.players.find(p=>p.alive);
-      // Show a full detailed human at ~100–116 px on a phone; follow camera rather than
-      // zooming the entire island into tiny dots. Spectators can select anyone.
-      const zoom=clamp(width/345,.81,1.42),dt=clamp((t-entry.received)/1000,0,.12);
-      const cx=subject?(subject.x+(subject.vx||0)*dt):m.w/2,cy=subject?(subject.y+(subject.vy||0)*dt-46):m.h/2;
-      if(!cam)cam={x:cx,y:cy};
-      const blend=.26;cam.x+=(cx-cam.x)*blend;cam.y+=(cy-cam.y)*blend;
-      c.setTransform(dpr,0,0,dpr,0,0);
-      drawArena(c,m,terrain,state,{width,height,zoom,cx:cam.x,cy:cam.y},t,entry.you,dt,art);
-      canvas.dataset.arenaArt='realistic';
-      if(mc&&t-lastMapDraw>160){
-        lastMapDraw=t;const w=mini.width,h=mini.height,sx=w/m.w,sy=h/m.h;mc.drawImage(terrain.minimap,0,0,w,h);
-        if(state.zone){mc.beginPath();mc.ellipse(state.zone.x*sx,state.zone.y*sy,state.zone.r*sx,state.zone.r*sy,0,0,Math.PI*2);mc.strokeStyle='#ff9b9c';mc.lineWidth=1.5;mc.stroke();}
-        for(const p of state.players)if(p.alive){mc.fillStyle=p.id===entry.you?'#dfffbe':'#ffe1ad';mc.beginPath();mc.arc(p.x*sx,p.y*sy,p.id===entry.you?2.8:1.6,0,Math.PI*2);mc.fill();}
-      }
-    };
-    raf=requestAnimationFrame(draw);return()=>{alive=false;cancelAnimationFrame(raf);};
-  },[latest,mapRef,inputRef]);
-  return <div className="ca-board" dir="ltr"><canvas className="ca-canvas" ref={canvasRef} aria-label={ui('جزيرة ساحة كليبي')}/>
-    <canvas className="ca-minimap" ref={miniRef} width="138" height="103" aria-hidden="true"/></div>;
+function ArenaCanvas({latest,mapRef,viewer,enabled,cameraYawRef,onFailure}){
+ const canvasRef=useRef(null),miniRef=useRef(null),viewRef=useRef({viewer,enabled,onFailure}),drag=useRef(null);
+ viewRef.current={viewer,enabled,onFailure};
+ useEffect(()=>{
+   const canvas=canvasRef.current,mini=miniRef.current;if(!canvas)return;
+   let alive=true,raf,last=0,resource=null,renderer=null,mapId=null,failed=false;
+   preloadArenaArt().then(value=>{if(alive)resource=value;}).catch(()=>{if(alive)viewRef.current.onFailure?.();});
+   const draw=t=>{
+     if(!alive)return;raf=requestAnimationFrame(draw);
+     if(failed||!viewRef.current.enabled||document.hidden||t-last<25)return;last=t;
+     const entry=latest.current,map=mapRef.current;
+     if(!resource||!entry?.state?.startedAt||!map||entry.state.id!==map.round)return;
+     if(map.map.version!==ARENA_GEOMETRY_VERSION){failed=true;viewRef.current.onFailure?.('ARENA_UPDATE_REQUIRED');return;}
+     try{
+       if(mapId!==map.round){
+         renderer?.dispose();renderer=resource.mod.createArena3D(canvas,mini,resource.assets,map.map);mapId=map.round;
+         const subject=entry.state.players.find(p=>p.id===viewRef.current.viewer&&p.alive)||entry.state.players.find(p=>p.alive);
+         cameraYawRef.current=subject?.aim??0;
+       }
+       const delta=clamp((t-entry.received)/1000,0,.12);
+       renderer.render(entry.state,viewRef.current.viewer,entry.you,cameraYawRef.current,delta,t);
+       canvas.dataset.cameraYaw=String(cameraYawRef.current);
+     }catch(e){failed=true;console.warn('Arena 3D renderer unavailable:',e?.message);viewRef.current.onFailure?.();}
+   };
+   raf=requestAnimationFrame(draw);
+   return()=>{alive=false;cancelAnimationFrame(raf);renderer?.dispose();};
+ },[latest,mapRef,cameraYawRef]);
+ function down(e){if(drag.current)return;e.preventDefault();drag.current={id:e.pointerId,x:e.clientX};e.currentTarget.setPointerCapture(e.pointerId);}
+ function move(e){const d=drag.current;if(!d||d.id!==e.pointerId)return;const dx=e.clientX-d.x;d.x=e.clientX;cameraYawRef.current-=dx*.009;}
+ function up(e){if(drag.current?.id===e.pointerId)drag.current=null;}
+ return <div className="ca-board" dir="ltr"><canvas className="ca-canvas ca-canvas-3d" ref={canvasRef} aria-label={ui('جزيرة ساحة كليبي')}
+   onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}/>
+   <canvas className="ca-minimap" ref={miniRef} width="138" height="103" aria-hidden="true"/>
+   <div className="ca-orbit-hint">{ui('اسحب المشهد لتدوير الكاميرا')}</div></div>;
 }
 
 function TouchControls({inputRef,active,onChange,release}){
@@ -128,7 +124,7 @@ function WinnerEntrance({winner,onDone}){
 
 export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,onOpen,onClose,isHost,speakerMuted}){
   const actRef=useRef(act),summaryRef=useRef(summary),sock=useRef(null),gen=useRef(0),wanted=useRef(null),retry=useRef(null),disposed=useRef(false),connecting=useRef(false),attempts=useRef(0);
-  const latest=useRef(null),mapRef=useRef(null),you=useRef(null),inputRef=useRef(ZERO()),lastSend=useRef(0),hudAt=useRef(0),eventCursor=useRef({round:null,id:0}),knownWinner=useRef(new Set());
+  const latest=useRef(null),mapRef=useRef(null),you=useRef(null),inputRef=useRef(ZERO()),cameraYawRef=useRef(0),lastSend=useRef(0),hudAt=useRef(0),eventCursor=useRef({round:null,id:0}),knownWinner=useRef(new Set());
   const [status,setStatus]=useState('idle'),[snap,setSnap]=useState(null),[issue,setIssue]=useState(''),[leader,setLeader]=useState(null),[leaderOpen,setLeaderOpen]=useState(false),[leaderBusy,setLeaderBusy]=useState(false),[focus,setFocus]=useState(null),[win,setWin]=useState(null),[news,setNews]=useState(null);
   const [clock,setClock]=useState(0);
   useEffect(()=>{if(!visible)return;const t=setInterval(()=>setClock(performance.now()),250);return()=>clearInterval(t);},[visible]);
@@ -146,7 +142,9 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
   },[]);
   const sendInput=useCallback((force=false)=>{
     const time=performance.now();if(!force&&time-lastSend.current<65)return;
-    lastSend.current=time;emit('input',inputRef.current);
+    lastSend.current=time;const raw=inputRef.current,yaw=cameraYawRef.current,move=cameraRelativeVector(raw.x,raw.y,yaw);
+    const aim=raw.fire?cameraRelativeVector(raw.ax??0,raw.ay??-1,yaw):null;
+    emit('input',{...move,fire:raw.fire,ax:aim?.x??null,ay:aim?.y??null});
   },[emit]);
   const change=useCallback(()=>sendInput(),[sendInput]);
   const release=useCallback(()=>{inputRef.current=ZERO();sendInput(true);},[sendInput]);
@@ -194,17 +192,17 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
       const delay=Math.min(5000,700*Math.pow(1.6,attempts.current++));retry.current=setTimeout(()=>connectRef.current(wanted.current),delay);
     }
     try{
-      const ticket=directTicket?{ticket:directTicket,round}:await actRef.current('arenaTicket',{create:false});
+      const ticket=directTicket?{ticket:directTicket,round}:await actRef.current('arenaTicket',{create:false,geometryVersion:ARENA_GEOMETRY_VERSION});
       if(serial!==gen.current||disposed.current)return;
       if(!ticket?.ticket||typeof ticket.round!=='string')throw Error('ARENA_TICKET');
       wanted.current=ticket.round;
       const url=new URL('/arena/socket/'+encodeURIComponent(roomId),location.origin);url.protocol=location.protocol==='https:'?'wss:':'ws:';
-      const ws=new WebSocket(url.href,['clipi-arena.v1','clipi-arena-ticket.'+ticket.ticket]);sock.current=ws;
+      const ws=new WebSocket(url.href,['clipi-arena.v2','clipi-arena-ticket.'+ticket.ticket]);sock.current=ws;
       ws.onopen=()=>{if(serial!==gen.current){ws.close();return;}connecting.current=false;setStatus('online');};
       ws.onmessage=e=>{
         if(serial!==gen.current)return;
         let m;try{m=JSON.parse(e.data);}catch{return;}
-        if(m.kind==='hello'){you.current=m.you;return;}
+        if(m.kind==='hello'){if(m.geometryVersion!==ARENA_GEOMETRY_VERSION){setIssue(errorText('ARENA_UPDATE_REQUIRED'));disconnect();return;}you.current=m.you;return;}
         if(m.kind==='map'){mapRef.current={round:m.round,map:m.map};return;}
         if(m.kind==='state')handleState.current(m.state);
         if(m.kind==='error')setIssue(errorText(m.code));
@@ -213,7 +211,7 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
     }catch(e){
       if(serial!==gen.current||disposed.current)return;
       const code=e?.message;setIssue(errorText(code));
-      if(code==='ARENA_NO_ROUND'||code==='ARENA_VISIT'||code==='ARENA_ROOM_ENDED'||e?.status===403||e?.status===410){
+      if(code==='ARENA_UPDATE_REQUIRED'||code==='ARENA_NO_ROUND'||code==='ARENA_VISIT'||code==='ARENA_ROOM_ENDED'||e?.status===403||e?.status===410){
         connecting.current=false;wanted.current=null;setStatus('idle');return;
       }
       retryLater();
@@ -237,11 +235,11 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
   },[playing,release,sendInput]);
   useEffect(()=>{if(!visible)setLeaderOpen(false);},[visible]);
   useEffect(()=>{artMounted.current=true;return()=>{artMounted.current=false;};},[]);
-  useEffect(()=>{if(visible&&!roomHidden&&!artReady)loadArt();},[visible,roomHidden,artReady,loadArt]);
+  useEffect(()=>{if(visible&&!roomHidden&&!artReady&&!artFailed)loadArt();},[visible,roomHidden,artReady,artFailed,loadArt]);
   async function openLobby(){
     if(connecting.current)return;connecting.current=true;setStatus('connecting');setIssue('');
     try{
-      const result=await actRef.current('arenaTicket',{create:true});
+      const result=await actRef.current('arenaTicket',{create:true,geometryVersion:ARENA_GEOMETRY_VERSION});
       if(disposed.current)return;
       if(!result?.ticket)throw Error('ARENA_RETRY');
       attempts.current=0;setLeaderOpen(false);mapRef.current=null;latest.current=null;setSnap(null);setFocus(null);
@@ -286,7 +284,7 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
           <div className="ca-clock"><b>{timeLabel(remaining)}</b><small>{ui('دائرة الخطر')} · {timeLabel(snap.zone?.until)}</small></div>
           <div><small>{my?.alive?weaponLabel(my.weapon):ui('متفرج')}</small><b>{my?.kills??'◉'}</b></div></div>
         <div className="ca-board-wrap">
-          {artReady&&<ArenaCanvas latest={latest} mapRef={mapRef} viewer={viewer} enabled={visible&&!roomHidden} inputRef={inputRef}/>}
+          {artReady&&<ArenaCanvas latest={latest} mapRef={mapRef} viewer={viewer} enabled={visible&&!roomHidden} cameraYawRef={cameraYawRef} onFailure={code=>{setArtFailed(true);setArtReady(false);setIssue(errorText(code||'ARENA_UNAVAILABLE'));}}/>}
           {my?.alive?<div className="ca-player-status"><span>❤ {my.health}</span><span>⬡ {my.shield}</span>
             <div className="ca-health"><i style={{width:my.health+'%'}}/></div></div>:<div className="ca-spectator-badge">◉ {ui('متفرج')} · {alive.find(p=>p.id===viewer)?.name}</div>}
           {news&&<div className="ca-match-news" role="status">{news.name} · {ui('خرج من الجولة')}{news.by?' · '+news.by:''}</div>}

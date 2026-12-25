@@ -16,7 +16,7 @@ export default {async fetch(request,env){
  const data=await request.json(),room='capacity-room',user=data.uid,ownerUid='pi:fixture-0';
  const q=(sql,...args)=>env.PI_GIFTS_DB.prepare(sql).bind(...args);
  const member=await q('SELECT * FROM room_member WHERE room=? AND uid=?',room,user).first();
- return roomArenaOperation({env,q,input:{op:'arenaTicket',session:data.visit,create:data.create},room,user,host:user===ownerUid,ownerUid,type:'audio',member,mobile:false,now:Math.floor(Date.now()/1000)});
+ return roomArenaOperation({env,q,input:{op:'arenaTicket',session:data.visit,create:data.create,geometryVersion:2},room,user,host:user===ownerUid,ownerUid,type:'audio',member,mobile:false,now:Math.floor(Date.now()/1000)});
 }};
 `},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022'})).outputFiles[0].text;
 const mf=new Miniflare({modules:true,script,compatibilityDate:'2025-10-01',durableObjects:{CLIPI_ARENA:{className:'ClipiArena',useSQLite:true}},bindings:{PI_GIFTS_NETWORK:'mainnet',CLIPI_ARENA_ENABLED:'1',CLIPI_OWNER_UID:'pi:fixture-0'},d1Databases:{PI_GIFTS_DB:'arena-capacity-fixture'}});
@@ -34,7 +34,7 @@ try{
    const ticketResponse=await mf.dispatchFetch(origin+'/ticket',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...x,create})});
    assert.equal(ticketResponse.status,200,await ticketResponse.clone().text());
    const {ticket,round}=await ticketResponse.json();
-   const res=await mf.dispatchFetch(origin+'/arena/socket/capacity-room',{headers:{Upgrade:'websocket',Origin:origin,'Sec-WebSocket-Protocol':'clipi-arena.v1, clipi-arena-ticket.'+ticket}});
+   const res=await mf.dispatchFetch(origin+'/arena/socket/capacity-room',{headers:{Upgrade:'websocket',Origin:origin,'Sec-WebSocket-Protocol':'clipi-arena.v2, clipi-arena-ticket.'+ticket}});
    assert.equal(res.status,101);
    const ws=res.webSocket,c={ws,round,state:null,you:null,errors:[],arrivals:[],map:null};
    ws.accept();

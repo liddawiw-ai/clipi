@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {makeLobby,join,start,leave,advance,snapshot,input,cancel,zone,islandMap,MAX_DURATION,MAX_PLAYERS} from './arena-engine.mjs';
+import {makeLobby,join,start,leave,advance,snapshot,input,cancel,zone,islandMap,MAX_DURATION,MAX_PLAYERS,AX,AY} from './arena-engine.mjs';
 import {arenaSchema,arenaLeaderboard,arenaSummary,arenaEnabled,roomArenaOperation,arenaSocketRoute,weekStart} from './clipi-arena.mjs';
 const begin=1_700_000_000_000,visit='11111111-1111-4111-8111-111111111111';
 function game(n=2){
@@ -29,10 +29,10 @@ test('movement normalized, stale input stops, client cannot fabricate coordinate
 });
 test('weapons/pickups/shield/game damage, obstacle blocking, danger damage, survivor and immutable result',()=>{
  const s=game();start(s,begin);
- s.map.obstacles=[];const [a,b]=s.players;Object.assign(a,{x:650,y:560,safeUntil:begin,weapon:null});Object.assign(b,{x:820,y:560,safeUntil:begin});
- s.pickups=[{id:1,kind:'pistol',x:650,y:560},{id:2,kind:'shield',x:820,y:560}];
+ s.map.obstacles=[];const [a,b]=s.players;Object.assign(a,{x:AX/2-100,y:AY/2,safeUntil:begin,weapon:null});Object.assign(b,{x:AX/2+70,y:AY/2,safeUntil:begin});
+ s.pickups=[{id:1,kind:'pistol',x:AX/2-100,y:AY/2},{id:2,kind:'shield',x:AX/2+70,y:AY/2}];
  advance(s,begin+100);assert.equal(a.weapon,'pistol');assert.equal(b.shield,30);
- s.map.obstacles=[{kind:'house',x:730,y:560,w:30,h:80}];
+ s.map.obstacles=[{kind:'wall',x:AX/2-20,y:AY/2,w:30,h:80}];
  for(let t=200;t<=1500;t+=100){input(s,a.uid,visit,{x:0,y:0,ax:1,ay:0,fire:true},begin+t);advance(s,begin+t);}
  assert.equal(b.health,100);assert.equal(b.shield,30);
  s.map.obstacles=[];
@@ -42,13 +42,13 @@ test('weapons/pickups/shield/game damage, obstacle blocking, danger damage, surv
 });
 test('circle contracts each 30 seconds, timeout is hard cap, exactly one winner or fair draw',()=>{
  const s=game(3);start(s,begin);s.map.obstacles=[];s.pickups=[];
- const [a,b,c]=s.players;Object.assign(a,{x:750,y:560,health:100});Object.assign(b,{x:750,y:560,health:95});Object.assign(c,{x:750,y:560,health:60});
+ const [a,b,c]=s.players;Object.assign(a,{x:AX/2,y:AY/2,health:100});Object.assign(b,{x:AX/2,y:AY/2,health:95});Object.assign(c,{x:AX/2,y:AY/2,health:60});
  assert.ok(zone(s,begin+30000).r<zone(s,begin).r);assert.ok(zone(s,begin+60000).r<zone(s,begin+30000).r);
  // Put a survivor in the safe final circle to verify real elapsed cap.
  const end=zone(s,begin+MAX_DURATION);for(const p of s.players){p.x=end.x;p.y=end.y;}
  advance(s,begin+MAX_DURATION+5000);
  assert.equal(s.status,'finished');assert.equal(s.endedAt,begin+MAX_DURATION);assert.equal(s.winner,a.id);assert.equal(s.reason,'time');
- const out=game();start(out,begin);out.map.obstacles=[];out.pickups=[];Object.assign(out.players[0],{x:750,y:560});Object.assign(out.players[1],{x:75,y:560});
+ const out=game();start(out,begin);out.map.obstacles=[];out.pickups=[];Object.assign(out.players[0],{x:AX/2,y:AY/2});Object.assign(out.players[1],{x:75,y:AY/2});
  advance(out,begin+8000);assert.ok(out.players[1].health<100);assert.ok(out.players[0].health===100);
 });
 test('host close and simultaneous room departure do not fabricate a winner',()=>{

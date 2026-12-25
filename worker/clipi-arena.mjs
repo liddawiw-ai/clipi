@@ -1,3 +1,4 @@
+import {ARENA_GEOMETRY_VERSION} from '../pi-web/arena-world.mjs';
 import {makeLobby,join,start,leave,cancel,input,stopInput,advance,snapshot,finishIfNeeded,MAX_DURATION} from './arena-engine.mjs';
 import {isOwnerClosedRoom} from './owner-admin.mjs';
 import {suspendedAccounts} from './moderation.mjs';
@@ -34,11 +35,12 @@ export async function roomArenaOperation({env,q,input,room,user,host,ownerUid,ty
   if(input.op==='arenaLeaderboard')return json(await arenaLeaderboard(q,user,Date.now()));
   if(input.op!=='arenaTicket'||typeof input.create!=='boolean')return err('ARENA_INVALID',400);
   if(input.create&&!host)return err('ARENA_HOST_ONLY',403);
+  if(input.geometryVersion!==ARENA_GEOMETRY_VERSION)return err('ARENA_UPDATE_REQUIRED',409);
   // Public transport has no authority to create a lobby or choose an identity.
   // Only the existing authenticated room admission path can mint this ticket.
   const stub=env.CLIPI_ARENA.get(env.CLIPI_ARENA.idFromName(room));
   return stub.fetch('https://arena.internal/ticket',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({room,owner:ownerUid,uid:user,visit:member.visit,name:member.name,create:input.create,champion:(await title(q,user,Date.now()))>0})});
+    body:JSON.stringify({room,owner:ownerUid,uid:user,visit:member.visit,name:member.name,create:input.create,geometryVersion:input.geometryVersion,champion:(await title(q,user,Date.now()))>0})});
 }
 export async function arenaSocketRoute(request,env){
   const u=new URL(request.url),m=/^\/arena\/socket\/([A-Za-z0-9_-]{1,128})$/.exec(u.pathname);
@@ -49,7 +51,7 @@ export async function arenaSocketRoute(request,env){
   if(!request.headers.get('Sec-WebSocket-Protocol')?.split(',').map(s=>s.trim()).some(s=>ticketPattern.test(s)))return err('ARENA_TICKET',401);
   return env.CLIPI_ARENA.get(env.CLIPI_ARENA.idFromName(m[1])).fetch(new Request('https://arena.internal/socket',request));
 }
-const WIRE='clipi-arena.v1',MAX_SOCKETS=200,CHECK_MEMBERS_MS=4000,RESULT_MS=60000;
+const WIRE='clipi-arena.v2',MAX_SOCKETS=200,CHECK_MEMBERS_MS=4000,RESULT_MS=60000;
 const now=()=>Date.now();
 const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
 const makeId=()=>crypto.randomUUID().replace(/-/g,'').slice(0,16);
@@ -83,10 +85,12 @@ export class ClipiArena {
   async ticket(t){
     if(!t||!roomPattern.test(t.room)||!t.uid?.startsWith('pi:')||!visitPattern.test(t.visit)||typeof t.name!=='string'||typeof t.owner!=='string'||typeof t.create!=='boolean')return err('ARENA_INVALID',400);
     if(t.create&&t.uid!==t.owner)return err('ARENA_HOST_ONLY',403);
+    if(t.geometryVersion!==ARENA_GEOMETRY_VERSION)return err('ARENA_UPDATE_REQUIRED',409);
     const time=now();
     if(this.state&&(this.state.room!==t.room||this.state.owner!==t.owner))return err('ARENA_FORBIDDEN',403);
     await this.update(time);
     if(t.create&&(!this.state||this.state.status==='finished'&&time-this.state.endedAt>=10000)){
+      for(const old of this.sockets.values())if(old.geometryVersion!==ARENA_GEOMETRY_VERSION)this.drop(old,1001,'Arena upgraded');
       this.state=makeLobby({id:crypto.randomUUID(),room:t.room,owner:t.owner,seed:seed(),now:time});
       this.lastStatus=null;this.lastSerial=-1;this.checkedAt=0;this.savedAt=0;
       await this.persist(time,true); // lobby visible on ordinary room polls
@@ -97,6 +101,7 @@ export class ClipiArena {
     if((this.issued.get(t.uid)||0)>time-400)return err('ARENA_RETRY',429);
     this.issued.set(t.uid,time);this.pruneTickets(time);
     if(this.tickets.size>=300|| (await this.ctx.storage.list({prefix:'ticket:',limit:300})).size>=300)return err('ARENA_BUSY',429);
+    if(this.state.version!==ARENA_GEOMETRY_VERSION)return err('ARENA_UPDATE_REQUIRED',409);
     const key=crypto.randomUUID();
     const ticket={...t,expires:time+25000,round:this.state.id};
     this.tickets.set(key,ticket);await this.ctx.storage.put('ticket:'+key,ticket);
@@ -110,7 +115,7 @@ export class ClipiArena {
     const key=prot.map(s=>ticketPattern.exec(s)?.[1]).find(Boolean);
     if(!key)return err('ARENA_TICKET',401);
     const t=this.tickets.get(key)||await this.ctx.storage.get('ticket:'+key);this.tickets.delete(key);await this.ctx.storage.delete('ticket:'+key);
-    if(!prot.includes(WIRE)||!t||t.expires<now()||t.round!==this.state?.id)return err('ARENA_TICKET',401);
+    if(!prot.includes(WIRE)||!t||t.geometryVersion!==ARENA_GEOMETRY_VERSION||this.state?.version!==ARENA_GEOMETRY_VERSION||t.expires<now()||t.round!==this.state?.id)return err('ARENA_TICKET',401);
     // Admission may have changed since ticket mint (ban, visit replacement).
     const m=await this.q('SELECT visit,name,banned,seen FROM room_member WHERE room=? AND uid=?',t.room,t.uid).first();
     if(!m||m.visit!==t.visit||m.banned||m.seen<Math.floor(now()/1000)-90)return err('ARENA_VISIT',403);
@@ -120,10 +125,10 @@ export class ClipiArena {
     // Public game IDs are unrelated to account IDs. Reconnection keeps the seat.
     const existing=this.state.players.find(p=>p.uid===t.uid);
     if(existing){existing.visit=t.visit;existing.name=m.name;stopInput(this.state,t.uid,t.visit);}
-    const s={ws:server,uid:t.uid,visit:t.visit,name:m.name,champion:t.champion,id:existing?.id||makeId(),rateAt:now(),rate:0,inputAt:0,closed:false,mapRound:null};
+    const s={ws:server,uid:t.uid,visit:t.visit,geometryVersion:t.geometryVersion,name:m.name,champion:t.champion,id:existing?.id||makeId(),rateAt:now(),rate:0,inputAt:0,closed:false,mapRound:null};
     this.sockets.set(t.uid,s);
-    server.serializeAttachment({uid:s.uid,visit:s.visit,name:s.name,champion:s.champion,id:s.id});
-    this.send(s,{kind:'hello',you:s.id,host:s.uid===this.state.owner});
+    server.serializeAttachment({uid:s.uid,visit:s.visit,geometryVersion:s.geometryVersion,name:s.name,champion:s.champion,id:s.id});
+    this.send(s,{kind:'hello',geometryVersion:ARENA_GEOMETRY_VERSION,you:s.id,host:s.uid===this.state.owner});
     this.sendState(s,true);this.arm();
     return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':WIRE}});
   }

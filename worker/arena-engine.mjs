@@ -1,8 +1,9 @@
 // Clipi's fictional island game. Only this server-side pure simulation decides
 // movement, pickups, hits, health, zone damage and results.
-export const AX=1500, AY=1120, MAX_PLAYERS=20, MAX_DURATION=180_000, LOBBY_DURATION=90_000;
-const CENTER=[AX/2,AY/2], BODY=14, SPEED=158, SPAWN_SAFE_MS=1900, INPUT_TTL=500;
-const ZONES=[660,565,445,325,220,128,52];
+import {ARENA_GEOMETRY_VERSION,ACTOR_HEIGHT_M,PLAYER_RADIUS,WORLD_WIDTH,WORLD_HEIGHT,LAND_RX,LAND_RY,CAR_LENGTH_M,CAR_HEIGHT_M,CAR_WIDTH_M,TREE_MIN_HEIGHT_M,TREE_MAX_HEIGHT_M,ROCK_MIN_HEIGHT_M,units,walkBlocked,onIsland,segmentWalkable,groundColliders,isRect} from '../pi-web/arena-world.mjs';
+export const AX=WORLD_WIDTH, AY=WORLD_HEIGHT, MAX_PLAYERS=20, MAX_DURATION=180_000, LOBBY_DURATION=90_000;
+const CENTER=[AX/2,AY/2], BODY=PLAYER_RADIUS, SPEED=158, SPAWN_SAFE_MS=1900, INPUT_TTL=500;
+const ZONES=[1620,1350,1010,720,440,210,60],LEGACY_ZONES=[660,565,445,325,220,128,52];
 const PALETTES=['#5dd2d7','#e2a76d','#a69de9','#9fcd77','#e58aa1','#8bb6ee','#e8cf7f','#73c8ab'];
 export const WEAPONS={
   pistol: {damage:23, cooldown:310, speed:500, range:355},
@@ -16,41 +17,57 @@ function seeded(seed){let v=seed>>>0;return()=>{v+=0x6D2B79F5;let t=v;t=Math.imu
 const pick=(r,list)=>list[Math.floor(r()*list.length)];
 export function norm(x,y){let n=Math.hypot(x,y);return n>1?{x:x/n,y:y/n}:{x,y};}
 export function islandMap(seed){
-  const r=seeded(seed),obstacles=[], decorations=[];
-  const safe=(x,y,pad=40)=>((x-CENTER[0])/(692-pad))**2+((y-CENTER[1])/(516-pad))**2<1;
-  for(const [x,y] of [[395,302],[1069,305],[1000,803],[460,770],[715,482],[836,642]]){
-    const w=82+Math.round(r()*20),h=64+Math.round(r()*18);
-    obstacles.push({kind:'house',x,y,w,h,style:Math.floor(r()*3)});
+  const r=seeded(seed),obstacles=[],decorations=[];
+  const map={version:ARENA_GEOMETRY_VERSION,w:AX,h:AY,landRx:LAND_RX,landRy:LAND_RY,seed,obstacles,decorations,actorHeight:ACTOR_HEIGHT_M};
+  // Real urban footprints: an unobstructed ≥4×4m ground-floor interior,
+  // door clearance, and multi-storey architecture. Road corridors ≥2m.
+  for(const [mx,my,floors] of [[16,13,2],[43,13,3],[43,33,2],[16,33,1],[30,21,2],[30,35,1]]){
+    const width=5.4+Math.floor(r()*3)*.3,depth=5.4+Math.floor(r()*3)*.3;
+    obstacles.push({kind:'house',x:units(mx),y:units(my),w:units(width),h:units(depth),floors,style:Math.floor(r()*3)});
   }
-  const clear=(x,y,rad)=>obstacles.every(o=>o.kind==='house'?!(Math.abs(x-o.x)<o.w/2+rad&&Math.abs(y-o.y)<o.h/2+rad):Math.hypot(x-o.x,y-o.y)>o.r+rad);
-  for(let i=0;i<105&&obstacles.length<54;i++){
-    const x=100+r()*(AX-200),y=80+r()*(AY-160),kind=r()<.64?'tree':'rock',a=kind==='tree'?17+r()*11:14+r()*14;
-    if(safe(x,y,a+12)&&clear(x,y,a+25)&&Math.hypot(x-CENTER[0],y-CENTER[1])>75)obstacles.push({kind,x:Math.round(x),y:Math.round(y),r:Math.round(a),style:Math.floor(r()*4)});
+  // Parked real-scale cars outside doorway paths (south-facing entrances).
+  for(const [mx,my,rot] of [[10.5,13,1],[37.5,13,1],[49,33,1],[24.5,35,1]]){
+    obstacles.push({kind:'car',x:units(mx),y:units(my),w:units(rot?CAR_WIDTH_M:CAR_LENGTH_M),
+      h:units(rot?CAR_LENGTH_M:CAR_WIDTH_M),height:CAR_HEIGHT_M,orientation:rot,style:Math.floor(r()*3)});
   }
-  for(let i=0;i<210;i++){const x=65+r()*(AX-130),y=65+r()*(AY-130);if(safe(x,y,12))decorations.push({x:Math.round(x),y:Math.round(y),kind:Math.floor(r()*3),size:2+Math.round(r()*4)});}
-  return {w:AX,h:AY,seed,obstacles,decorations};
+  const safe=(x,y,pad=40)=>onIsland(map,x,y,pad);
+  // Keep trunks and stones away from true full building footprints including
+  // the open doorway approach. Canopy overhang is high and does not block feet.
+  const clear=(x,y,rad)=>obstacles.every(o=>isRect(o)?
+    !(Math.abs(x-o.x)<o.w/2+rad+units(.55)&&Math.abs(y-o.y)<o.h/2+rad+units(o.kind==='house'?1.5:.6)):
+    Math.hypot(x-o.x,y-o.y)>o.r+rad+units(.42));
+  for(let i=0;i<180&&obstacles.length<56;i++){
+    const x=units(3)+r()*(AX-units(6)),y=units(2.7)+r()*(AY-units(5.4)),kind=r()<.64?'tree':'rock',
+      a=units(kind==='tree'?.21+r()*.14:.48+r()*.44);
+    if(safe(x,y,a+units(1))&&clear(x,y,a+units(.7))&&Math.hypot(x-CENTER[0],y-CENTER[1])>units(2)){
+      obstacles.push({kind,x:Math.round(x),y:Math.round(y),r:Math.round(a),
+        height:kind==='tree'?TREE_MIN_HEIGHT_M+r()*(TREE_MAX_HEIGHT_M-TREE_MIN_HEIGHT_M):ROCK_MIN_HEIGHT_M+r()*.65,
+        style:Math.floor(r()*3)});
+    }
+  }
+  for(let i=0;i<300;i++){
+    const x=units(2)+r()*(AX-units(4)),y=units(2)+r()*(AY-units(4));
+    if(safe(x,y,units(.2))&&clear(x,y,units(.2)))decorations.push({x:Math.round(x),y:Math.round(y),kind:Math.floor(r()*3),size:2+Math.round(r()*4)});
+  }
+  return map;
 }
-function land(x,y,margin=BODY){return ((x-CENTER[0])/(692-margin))**2+((y-CENTER[1])/(516-margin))**2<=1;}
-function blocked(map,x,y,r=BODY){
-  return !land(x,y,r)||map.obstacles.some(o=>o.kind==='house'?
-    Math.hypot(Math.max(0,Math.abs(x-o.x)-o.w/2),Math.max(0,Math.abs(y-o.y)-o.h/2))<r:
-    Math.hypot(x-o.x,y-o.y)<o.r+r);
-}
+const blocked=(map,x,y,r=BODY)=>walkBlocked({...map,w:map.w??AX,h:map.h??AY},x,y,r);
 function randomFree(map,r,check=()=>true){
-  for(let i=0;i<1200;i++){let x=Math.round(75+r()*(AX-150)),y=Math.round(65+r()*(AY-130));if(!blocked(map,x,y)&&check({x,y}))return {x,y};}
-  for(let y=160;y<AY-150;y+=40)for(let x=160;x<AX-150;x+=40)if(!blocked(map,x,y)&&check({x,y}))return {x,y};
+  const w=map.w??AX,h=map.h??AY;
+  for(let i=0;i<1200;i++){let x=Math.round(75+r()*(w-150)),y=Math.round(65+r()*(h-130));if(!blocked(map,x,y)&&check({x,y}))return{x,y};}
+  for(let y=160;y<h-150;y+=40)for(let x=160;x<w-150;x+=40)if(!blocked(map,x,y)&&check({x,y}))return{x,y};
   return null;
 }
 function addPickup(state,kind,x,y){state.pickups.push({id:++state.pickupSerial,kind,x:Math.round(x),y:Math.round(y)});}
 function nearbyFree(map,r,origin,existing){
   for(let i=0;i<45;i++){
-    const a=r()*Math.PI*2,len=28+r()*53,x=origin.x+Math.cos(a)*len,y=origin.y+Math.sin(a)*len;
-    if(!blocked(map,x,y,8)&&existing.every(p=>Math.hypot(p.x-x,p.y-y)>24))return{x,y};
+    const a=r()*Math.PI*2,len=28+r()*53,x=Math.round(origin.x+Math.cos(a)*len),y=Math.round(origin.y+Math.sin(a)*len);
+    if(!blocked(map,x,y,BODY)&&segmentWalkable(map,origin,{x,y},BODY)&&existing.every(p=>Math.hypot(p.x-x,p.y-y)>24))return{x,y};
   }
   return randomFree(map,r,p=>existing.every(q=>d(p,q)>24));
 }
 export function makeLobby({id,room,owner,seed,now}){
-  return {id,room,owner,seed,status:'lobby',createdAt:now,lobbyEnds:now+LOBBY_DURATION,players:[],pickups:[],pickupSerial:0,shots:[],shotSerial:0,events:[],serial:0,lastTick:now,startedAt:0,endedAt:0,winner:null};
+  return {version:ARENA_GEOMETRY_VERSION,id,room,owner,seed,status:'lobby',createdAt:now,lobbyEnds:now+LOBBY_DURATION,players:[],pickups:[],pickupSerial:0,shots:[],shotSerial:0,events:[],serial:0,lastTick:now,startedAt:0,endedAt:0,winner:null};
 }
 export function join(state,{uid,name,visit,id,champion=false},now){
   if(state.status!=='lobby')return 'ROUND_RUNNING';
@@ -61,7 +78,7 @@ export function join(state,{uid,name,visit,id,champion=false},now){
   return null;
 }
 export function start(state,now){
-  if(state.status!=='lobby'||state.players.length<2)return false;
+  if(state.version!==ARENA_GEOMETRY_VERSION||state.status!=='lobby'||state.players.length<2)return false;
   const r=seeded(state.seed^0xBEDAB1E),map=islandMap(state.seed),placed=[];
   state.status='running';state.startedAt=state.lastTick=now;state.map=map;
   for(const p of state.players){
@@ -77,11 +94,11 @@ export function start(state,now){
   return true;
 }
 export function zone(state,now){
-  const t=Math.max(0,now-state.startedAt)/30000,i=Math.min(5,Math.floor(t)),f=clamp(t-i,0,1);
+  const t=Math.max(0,now-state.startedAt)/30000,i=Math.min(5,Math.floor(t)),f=clamp(t-i,0,1),legacy=state.version!==ARENA_GEOMETRY_VERSION,radii=legacy?LEGACY_ZONES:ZONES,cx=(state.map?.w??(legacy?1500:AX))/2,cy=(state.map?.h??(legacy?1120:AY))/2;
   // Between contractions the outline remains still; last 8s of each
   // 30-second stage visually and physically contract toward the next ring.
-  const k=clamp((f-.7333333)/.2666667,0,1),r=ZONES[i]+(ZONES[i+1]-ZONES[i])*k;
-  const r2=ZONES[i+1], drift=1-r/ZONES[0],x=CENTER[0]+Math.sin(state.seed%110/11)*105*drift,y=CENTER[1]+Math.cos(state.seed%81/9)*85*drift;
+  const k=clamp((f-.7333333)/.2666667,0,1),r=radii[i]+(radii[i+1]-radii[i])*k;
+  const r2=radii[i+1],drift=1-r/radii[0],x=cx+Math.sin(state.seed%110/11)*(legacy?105:155)*drift,y=cy+Math.cos(state.seed%81/9)*(legacy?85:125)*drift;
   return{x,y,r,next:r2,stage:i+1,until:Math.max(0,30000-((now-state.startedAt)%30000))};
 }
 export function input(state,uid,visit,data,now){
@@ -178,7 +195,7 @@ function step(state,now,dt){
   for(const s of state.shots){
     const t=Math.min(dt,s.life),x=s.x+s.vx*t,y=s.y+s.vy*t;s.life-=dt;
     let hit=Infinity,target=null;
-    for(const o of state.map.obstacles){const k=o.kind==='house'?boxHit(s.x,s.y,x,y,o):circleHit(s.x,s.y,x,y,o.x,o.y,o.r);if(k<hit){hit=k;target=null;}}
+    for(const o of state.map.obstacles)for(const c of groundColliders(state.map,o)){const k=isRect(c)?boxHit(s.x,s.y,x,y,c):circleHit(s.x,s.y,x,y,c.x,c.y,c.r);if(k<hit){hit=k;target=null;}}
     for(const p of state.players){
       if(!p.alive||p.id===s.owner||now<p.safeUntil)continue;
       const k=circleHit(s.x,s.y,x,y,p.x,p.y,BODY);if(k<hit){hit=k;target=p;}
@@ -186,7 +203,7 @@ function step(state,now,dt){
     if(target){
       const absorb=Math.min(target.shield,s.damage);target.shield-=absorb;target.health-=s.damage-absorb;
       if(target.health<=0)eliminate(state,target,now,state.players.find(p=>p.id===s.owner));
-    }else if(hit===Infinity&&s.life>0&&land(x,y,0)){s.x=x;s.y=y;survivors.push(s);}
+    }else if(hit===Infinity&&s.life>0&&onIsland(state.map,x,y,0)){s.x=x;s.y=y;survivors.push(s);}
   }
   state.shots=survivors;
   finishIfNeeded(state,now);
@@ -207,7 +224,7 @@ export function advance(state,now){
 export function snapshot(state,now){
   if(!state)return null;
   const num=n=>Math.round((n||0)*10)/10;
-  return {id:state.id,status:state.status,lobbyEnds:state.lobbyEnds,startedAt:state.startedAt,endedAt:state.endedAt,
+  return {geometryVersion:state.version??1,id:state.id,status:state.status,lobbyEnds:state.lobbyEnds,startedAt:state.startedAt,endedAt:state.endedAt,
     remaining:state.status==='lobby'?Math.max(0,state.lobbyEnds-now):state.status==='running'?Math.max(0,state.startedAt+MAX_DURATION-now):0,
     winner:state.winner,reason:state.reason??null,zone:state.startedAt?zone(state,Math.min(now,state.endedAt||now)):null,now,
     players:state.players.map(p=>({id:p.id,name:p.name,color:p.color,variant:p.variant,champion:p.champion,alive:p.alive,health:Math.max(0,Math.ceil(p.health)),shield:Math.ceil(p.shield),kills:p.kills,

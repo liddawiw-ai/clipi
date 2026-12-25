@@ -32,7 +32,7 @@ try{
  const db=await mf.getD1Database('PI_GIFTS_DB');
  for(const sql of [...arenaSchema,'CREATE TABLE room_member(room,uid,visit,name,seen,banned,PRIMARY KEY(room,uid))','CREATE TABLE clipi_app_owner(uid PRIMARY KEY)','CREATE TABLE case_action(target,action,lifted_by)','CREATE TABLE account_freeze(target,expires)','CREATE TABLE pi_account_deletion(uid PRIMARY KEY)','CREATE TABLE owner_admin_current(id,section,document)'])await db.prepare(sql).run();
  const url=await mf.ready;console.log('EMULATOR',url.origin);
- browser=await chromium.launch({headless:true,executablePath:process.env.ARENA_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets,LocalNetworkAccessChecksWebRTC']});
+ browser=await chromium.launch({headless:true,executablePath:process.env.ARENA_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets,LocalNetworkAccessChecksWebRTC']});
  const result=await checkClipiArena(browser,{origin:url.origin,screenshot:process.env.ARENA_SCREENSHOT||undefined,readRows:async()=>(await db.prepare('SELECT * FROM clipi_arena_wins').all()).results});
  console.log('PASS MOBILE ROOM ARENA',result);
 }finally{await browser?.close();await mf.dispose();}
