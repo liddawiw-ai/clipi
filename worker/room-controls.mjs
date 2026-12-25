@@ -1,4 +1,5 @@
 import {arenaEnabled,arenaSchema,arenaSummary,roomArenaOperation} from './clipi-arena.mjs';
+import {arenaProfileDeletionSchema} from './arena-profile.mjs';
 import {validSticker,stickerText} from '../chat-stickers.mjs';
 import {chatPhotoId,parseChatPhoto,photoScope,validPhotoAccount,photoInputError,photoQuotaError,photoUnavailable,photoQuotaAvailable,reservePhoto,storeChatPhoto,deleteChatPhoto,getChatPhoto,upgradeChatPhotos} from './chat-photos.mjs';
 import {managedGiftEligibility,ownerAdminSchema,ownerCosmeticLooks} from './owner-admin.mjs';
@@ -157,6 +158,7 @@ const tables = [
   ...trialSchema,
   ...moralSupportSchema,
   ...shortSchema,
+  arenaProfileDeletionSchema,
   ...socialPushSchema,
   ...notificationSchema,
   ...marketplaceSchema,
@@ -318,7 +320,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const op=input.op;
   const trialGifts=mobile&&input.trialGifts===true;
   const dualGifts=trialGifts&&input.dualGifts===true;
-  if(![...audioOps,'arenaTicket','arenaLeaderboard','ludoSync','roomMusic','supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','videoGuestControl','videoGuestEnd','videoCommentMute','message','roomPhoto','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','moralGift','phoneTrialGift','luckGiftTest','giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
+  if(![...audioOps,'arenaTicket','arenaLeaderboard','arenaProfile','arenaEquip','arenaInviteChoices','arenaInvite','ludoSync','roomMusic','supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','videoGuestControl','videoGuestEnd','videoCommentMute','message','roomPhoto','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','moralGift','phoneTrialGift','luckGiftTest','giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
   if(room!==helpRoomId&&!host&&['join','poll','hostCard','giftRecipient','micPortraits','roomPhoto'].includes(op)&&!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND seen>=?',room,ownerUid,cutoff).first())return json({error:'انتهى البث'},404);
   const resumeVisit=!mobile&&op==='join'&&input.resumeVisit===true;
   if(op==='join'){
@@ -364,7 +366,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     const expired=!mobile&&op==='poll'&&member?.visit===visit&&member.seen<cutoff;
     return json({error:'انتهت جلسة الغرفة',...(expired?{code:'ROOM_VISIT_EXPIRED'}:{})},403);
   }
-  if(op==='arenaTicket'||op==='arenaLeaderboard')return roomArenaOperation({env,q,input,room,user,host,ownerUid,type,member,mobile,now});
+  if(['arenaTicket','arenaLeaderboard','arenaProfile','arenaEquip','arenaInviteChoices','arenaInvite'].includes(op))return roomArenaOperation({env,q,input,room,user,host,ownerUid,type,member,mobile,now});
   if(op==='roomPhoto'){
     const scope=photoScope(mobile);
     if(!validPhotoAccount(user,scope)||!chatPhotoId.test(input.photoId||''))return json({error:photoUnavailable},404);

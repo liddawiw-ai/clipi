@@ -6,6 +6,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import anatomy from './assets/arena/real3d/human-anatomy.json';
 import {ACTOR_HEIGHT_M,ACTOR_SHOULDER_M} from './arena-world.mjs';
+import {arenaAppearance} from './arena-catalog.mjs';
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),from=a=>V(...a);
 const bonesData=anatomy.bones.map(b=>({...b,a:from(b.start),b:from(b.end)}));
 const boneIndex=Object.fromEntries(bonesData.map((b,i)=>[b.name,i]));
@@ -22,31 +23,58 @@ function box(w,h,d,rad=.02){return new RoundedBoxGeometry(w,h,d,2,Math.min(rad,w
 function add(parent,geometry,material,x,y,z,rot=null){const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);if(rot)m.rotation.set(...rot);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
 function copyMesh(parent,m){const c=m.clone();c.geometry=m.geometry;c.material=m.material;parent.add(c);return c;}
 function createHead(){
- const geometry=geo(anatomy.head);const p=geometry.attributes.position;const cols=[];
- const base=new THREE.Color('#bd8d70'),warm=new THREE.Color('#986354'),lip=new THREE.Color('#94514c'),shadow=new THREE.Color('#8f6955');
+ const geometry=geo(anatomy.head),p=geometry.attributes.position,cols=[];
+ const skin=new THREE.Color('#c59476'),rose=new THREE.Color('#a96c59'),lip=new THREE.Color('#8a534a'),beard=new THREE.Color('#70594e'),brow=new THREE.Color('#47362a'),eyeShade=new THREE.Color('#97705f');
+ const exp=(v)=>Math.exp(-v);
  for(let i=0;i<p.count;i++){
-   const x=p.getX(i),y=p.getY(i),z=p.getZ(i),c=base.clone();
-   const variation=(Math.sin(x*95+y*87)*Math.sin(z*81+y*50))*.036;c.multiplyScalar(1+variation);
-   const cheeks=Math.exp(-((Math.abs(x)-.043)**2/.00027+(y-1.624)**2/.00024+(z+.142)**2/.0006));c.lerp(warm,cheeks*.36);
-   const lips=Math.exp(-(x*x/.00048+(y-1.568)**2/.000033+(z+.153)**2/.00022));c.lerp(lip,lips*.8);
-   const chin=Math.exp(-(x*x/.0010+(y-1.546)**2/.00026+(z+.12)**2/.0005));c.lerp(shadow,chin*.20);
-   cols.push(c.r,c.g,c.b);
+  const x=p.getX(i),y=p.getY(i),z=p.getZ(i),c=skin.clone(),ax=Math.abs(x);
+  const noise=Math.sin(x*459+y*371)*Math.sin(z*527+x*157)*.022+Math.sin(y*112+z*96)*.025;
+  c.multiplyScalar(1+noise);
+  const front=clamp((-z-.045)/.08,0,1),cheek=exp((ax-.056)**2/.00049+(y-1.615)**2/.00060+(z+.133)**2/.0010);
+  c.lerp(rose,cheek*.32+exp((y-1.609)**2/.00031+(z+.173)**2/.00015+x*x/.0003)*.27);
+  const underEye=exp((ax-.031)**2/.00042+(y-1.626)**2/.00012+(z+.139)**2/.00052);
+  c.lerp(eyeShade,underEye*.35);
+  const lips=exp(x*x/.00055+(y-1.568)**2/.000025+(z+.152)**2/.00020);
+  c.lerp(lip,lips*.93);
+  const jaw=exp((y-1.548)**2/.00085+(z+.099)**2/.0043)*front;
+  const moustache=exp(x*x/.0013+(y-1.584)**2/.000065+(z+.147)**2/.00045);
+  c.lerp(beard,Math.min(.55,jaw*.48+moustache*.29)*(.8+Math.abs(noise)*4));
+  const eyebrow=exp((ax-.030)**2/.00053+(y-(1.663-.010*Math.abs(ax-.03)/.03))**2/.000026+(z+.137)**2/.00045);
+  c.lerp(brow,eyebrow*.88);
+  const ear=exp((ax-.113)**2/.00025+(y-1.619)**2/.0010);
+  c.lerp(rose,ear*.28);
+  cols.push(c.r,c.g,c.b);
  }
  geometry.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));return geometry;
 }
+function shadeCloth(g){
+ const p=g.attributes.position,c=[];
+ for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i),ax=Math.abs(x);
+   const seam=Math.exp(-((ax-(y<.96?.18:.20))**2)/.00007);
+   const fold=.033*Math.sin(y*68+x*24+z*41)+.024*Math.cos(y*123-z*29);
+   const dirt=Math.max(0,.05-y)*.6+Math.exp(-((y-.48)**2)/.005)*.045;
+   const v=clamp(.96+fold-seam*.09-dirt,.68,1.0);c.push(v,v,v);
+ }
+ g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g;
+}
 const ringGeometry=(points,seg=24)=>new THREE.LatheGeometry(points.map(([r,y])=>new THREE.Vector2(r,y)),seg);
 export function makeHumanKit(textures){
- const clothMap=textures.camo;clothMap.wrapS=clothMap.wrapT=THREE.RepeatWrapping;clothMap.repeat.set(2,2);clothMap.colorSpace=THREE.SRGBColorSpace;
- const shirt=MAT('#c3c9a7',.93,{map:clothMap});const pants=MAT('#a1ab83',.94,{map:clothMap});
- const skin=MAT('#ffffff',.66,{vertexColors:true});const glove=MAT('#202721',.92);
- const helmet=MAT('#828b68',.78,{map:clothMap});const nylon=MAT('#343f2a',.91);const pack=MAT('#919976',.93,{map:clothMap});
- const strap=MAT('#282f23',.83),sole=MAT('#252622',.88),boot=MAT('#403e2b',.82),buckle=MAT('#6b7062',.54,{metalness:.14});
- const prop=MAT('#343e3e',.57,{metalness:.23}),propAccent=MAT('#9cab9a',.50,{metalness:.20});
- const clothGeometry=geo(anatomy.cloth,true),headGeometry=createHead(),handGeometries={l:geo(anatomy.hands.l),r:geo(anatomy.hands.r)};
+ const clothMap=textures.fabric,clothNormal=textures.fabricN,nylonMap=textures.nylonTex,nylonNormal=textures.nylonN;
+ for(const t of [clothMap,clothNormal,nylonMap,nylonNormal,textures.skinN]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,3);}
+ const clothProps={map:clothMap,normalMap:clothNormal,normalScale:new THREE.Vector2(.43,.43),vertexColors:true};
+ const nylonProps={map:nylonMap,normalMap:nylonNormal,normalScale:new THREE.Vector2(.36,.36)};
+ const shirt=MAT('#848b80',.88,clothProps);const pants=MAT('#5a5a54',.93,clothProps);
+ const skin=MAT('#ffffff',.77,{vertexColors:true,normalMap:textures.skinN,normalScale:new THREE.Vector2(.13,.13)});const glove=MAT('#333735',.90,nylonProps);
+ const helmet=MAT('#727872',.72,{map:clothMap,normalMap:clothNormal,normalScale:new THREE.Vector2(.18,.18)}),nylon=MAT('#484b43',.90,nylonProps),pack=MAT('#7a7467',.92,nylonProps);
+ const strap=MAT('#383b37',.88,nylonProps),sole=MAT('#242625',.88),boot=MAT('#615a4a',.82,nylonProps),buckle=MAT('#797c72',.55,{metalness:.18});
+ const patch=MAT('#b3ad91',.83,nylonProps),patchDark=MAT('#303731',.88,nylonProps),vis=MAT('#273534',.48,{metalness:.15});
+ const prop=MAT('#444e4f',.62,{metalness:.23}),propAccent=MAT('#878d85',.56,{metalness:.18});
+ const clothGeometry=shadeCloth(geo(anatomy.cloth,true)),headGeometry=createHead(),handGeometries={l:geo(anatomy.hands.l),r:geo(anatomy.hands.r)};
  // Static costume templates share geometry/materials for every actor.
  const accessories=new THREE.Group();
  add(accessories,headGeometry,skin,0,0,0);
- const eyeWhite=MAT('#d8cebb',.40),iris=MAT('#554c3c',.45),pupil=MAT('#171c18',.39);
+ const eyeWhite=MAT('#d9d2c5',.55),iris=MAT('#514839',.48),pupil=MAT('#201e18',.39);
  for(const eye of anatomy.eyes){
   add(accessories,new THREE.SphereGeometry(.012,12,8),eyeWhite,...eye);
   add(accessories,new THREE.SphereGeometry(.0063,10,8),iris,eye[0],eye[1],eye[2]-.0098);
@@ -55,9 +83,16 @@ export function makeHumanKit(textures){
  // Generic protective helmet: adult anatomy face survives beneath visor rim.
  // No replica equipment, brands or real-world weapon model.
  const hg=ringGeometry([[.105,1.665],[.116,1.685],[.118,1.704],[.111,1.742],[.094,1.772],[.060,1.796],[.013,ACTOR_HEIGHT_M]],32);
- hg.scale(.91,1,1.06);add(accessories,hg,helmet,0,0,-.041);
- const rim=ringGeometry([[.109,1.667],[.111,1.682],[.116,1.684],[.114,1.669]],28);rim.scale(.92,1,1.08);add(accessories,rim,strap,0,0,-.041);
- add(accessories,box(.058,.038,.026,.007),buckle,0,1.711,-.164);
+ hg.scale(.99,1,1.04);add(accessories,hg,helmet,0,0,-.041);
+ const rim=ringGeometry([[.109,1.667],[.111,1.682],[.116,1.684],[.114,1.669]],28);rim.scale(.99,1,1.08);add(accessories,rim,strap,0,0,-.041);
+ // Realistic fabric-covered helmet: reinforced rim, front fabric badge and side fasteners.
+ add(accessories,box(.052,.028,.011,.006),patchDark,0,1.708,-.163);
+ add(accessories,box(.031,.013,.012,.004),patch,0,1.711,-.170);
+ for(const side of [-1,1]){
+  add(accessories,box(.032,.008,.033,.003),buckle,side*.094,1.706,-.026);
+  add(accessories,box(.021,.008,.040,.003),nylon,side*.103,1.72,.009);
+ }
+
  for(const side of [-1,1]){
   add(accessories,box(.023,.043,.045,.007),strap,side*.104,1.699,-.03);
   add(accessories,box(.012,.024,.018,.003),buckle,side*.113,1.704,-.049);
@@ -66,7 +101,15 @@ export function makeHumanKit(textures){
  }
  // Tailored vest, hiking rig, sewn pockets, webbing and buckles sit on a
  // continuous anatomical garment rather than disconnected doll segments.
- add(accessories,box(.326,.360,.125,.038),nylon,0,1.245,-.112);
+ add(accessories,box(.326,.360,.125,.025),nylon,0,1.245,-.112);
+ // Woven webbing, zipper track, seam piping and identification strips.
+ for(const y of [1.15,1.195,1.24,1.285,1.33])add(accessories,box(.282,.013,.009,.003),strap,0,y,-.182);
+ add(accessories,box(.013,.252,.016,.003),buckle,0,1.272,-.183);
+ for(const side of [-1,1]){
+  add(accessories,box(.108,.020,.009,.003),patchDark,side*.082,1.365,-.171);
+  add(accessories,box(.077,.010,.009,.002),patch,side*.082,1.365,-.177);
+ }
+
  add(accessories,box(.282,.270,.038,.018),pack,0,1.245,-.183);
  for(const side of [-1,1]){
   add(accessories,box(.046,.192,.026,.01),strap,side*.116,1.390,-.126,[.13,0,0]);
@@ -81,7 +124,15 @@ export function makeHumanKit(textures){
   add(accessories,box(.044,.008,.007,.002),buckle,x,1.134,-.251);
  }
  // Rear backpack, seams and smaller accessory pouch.
- add(accessories,box(.265,.343,.156,.042),pack,0,1.247,.149);
+ add(accessories,box(.265,.343,.156,.035),pack,0,1.247,.149);
+ // Soft pack layers, reinforced shoulder straps and weathered zipper seams.
+ add(accessories,box(.224,.176,.036,.019),nylon,0,1.31,.232);
+ add(accessories,box(.192,.012,.009,.003),buckle,0,1.354,.254);
+ for(const side of [-1,1]){
+   add(accessories,box(.022,.260,.018,.004),strap,side*.112,1.249,.227);
+   add(accessories,box(.042,.022,.012,.004),patchDark,side*.091,1.328,.254);
+ }
+
  add(accessories,box(.204,.123,.044,.017),nylon,0,1.149,.246);
  for(const side of [-1,1]){
   add(accessories,box(.028,.290,.010,.003),strap,side*.091,1.253,.235);
@@ -93,7 +144,12 @@ export function makeHumanKit(textures){
  add(footwear,box(.112,.119,.133,.031),boot,0,-.004,-.018);
  add(footwear,box(.118,.072,.217,.037),boot,0,-.038,-.074);
  add(footwear,box(.120,.018,.222,.015),sole,0,-.065,-.076);
- for(let i=0;i<3;i++)add(footwear,box(.071,.010,.009,.002),strap,0,.025-i*.012,-.105+i*.012);
+ for(let i=0;i<5;i++){
+  add(footwear,box(.073,.006,.009,.002),strap,0,.030-i*.008,-.102+i*.009);
+  for(const side of [-1,1])add(footwear,box(.008,.006,.009,.002),buckle,side*.038,.03-i*.008,-.102+i*.009);
+ }
+ for(let j=0;j<6;j++)add(footwear,box(.09,.009,.009,.002),sole,0,-.073,-.16+j*.025);
+
  const pickupProp=new THREE.Group();
  // Purely fictional visually representational game item, no actual firearm
  // engineering or reproduction. Shape changes distinguish game cosmetics.
@@ -124,21 +180,38 @@ export function makeHumanKit(textures){
   return [hip.clone().addScaledVector(axis,along).addScaledVector(normal,off),hip.clone().addScaledVector(axis,length)];
  }
  function make(player){
-  const root=new THREE.Group(),cloth=new THREE.SkinnedMesh(clothGeometry,[shirt,pants]),bones=[];
+  const root=new THREE.Group(),ownedMaterials=new Map(),cloneMaterial=m=>{if(!ownedMaterials.has(m))ownedMaterials.set(m,m.clone());return ownedMaterials.get(m);};
+  const coloredCopy=(parent,m)=>{const c=copyMesh(parent,m);c.material=cloneMaterial(m.material);return c;};
+  const cloth=new THREE.SkinnedMesh(clothGeometry,[cloneMaterial(shirt),cloneMaterial(pants)]),bones=[];
+  let previousAppearance='';
+  function updateAppearance(value){
+   let key=JSON.stringify(value||{});if(key===previousAppearance)return;previousAppearance=key;
+   const a=arenaAppearance(value||{}),w=a.wardrobe||{},h=a.helmet||{};
+   const tint=(mat,c)=>{if(c)cloneMaterial(mat).color.set(c);};
+   tint(shirt,w.jacket);tint(pants,w.pants);tint(nylon,w.vest);tint(pack,w.vest);tint(boot,w.boots);tint(patch,w.accent);
+   tint(helmet,h.shell);tint(strap,h.trim);tint(vis,h.visor);
+   return a;
+  }
+  let appearance=updateAppearance(player.appearance);
+
   cloth.castShadow=true;cloth.receiveShadow=true;cloth.frustumCulled=false;
   for(const b of bonesData){const bn=new THREE.Bone();bn.name=b.name;bn.position.copy(b.a);cloth.add(bn);bones.push(bn);}
   root.add(cloth);cloth.bind(new THREE.Skeleton(bones));
-  for(const m of accessories.children)copyMesh(root,m);
-  const propObject=new THREE.Group();for(const m of pickupProp.children)copyMesh(propObject,m);root.add(propObject);propObject.visible=false;
+  for(const m of accessories.children)coloredCopy(root,m);
+  const propObject=new THREE.Group();for(const m of pickupProp.children)coloredCopy(propObject,m);root.add(propObject);propObject.visible=false;
   for(const prefix of ['l','r']){
    const foot=bones[boneIndex[prefix+'Foot']],hand=bones[boneIndex[prefix+'Hand']];
-   for(const m of footwear.children)copyMesh(foot,m);
+   for(const m of footwear.children)coloredCopy(foot,m);
    const mitten=new THREE.Mesh(handGeometries[prefix],glove);mitten.castShadow=true;hand.add(mitten);
    // Cloth webbing on outer thigh and compact boot/knee reinforcement,
    // anchored to the actual bones and following natural movement.
    const thigh=bones[boneIndex[prefix+'Thigh']],shin=bones[boneIndex[prefix+'Shin']],side=prefix==='l'?1:-1;
-   add(thigh,box(.073,.095,.105,.016),pack,side*.071,-.16,0);
-   add(shin,box(.086,.105,.030,.018),nylon,0,-.008,-.052);
+   add(thigh,box(.074,.125,.105,.012),cloneMaterial(pack),side*.073,-.163,.006);
+   add(thigh,box(.080,.021,.103,.004),cloneMaterial(strap),side*.075,-.11,.004);
+   add(shin,box(.092,.117,.031,.018),cloneMaterial(nylon),0,-.008,-.056);
+   add(shin,box(.093,.013,.036,.003),cloneMaterial(strap),0,-.061,-.054);
+   add(shin,box(.093,.013,.036,.003),cloneMaterial(strap),0,.045,-.054);
+
    add(hand,box(.032,.048,.055,.010),glove,0,-.006,-.012);
   }
   const marker=new THREE.Mesh(new THREE.RingGeometry(.28,.303,32),new THREE.MeshBasicMaterial({color:player.color||'#8ee1cc',transparent:true,opacity:.87,side:THREE.DoubleSide,depthWrite:false}));
@@ -158,14 +231,15 @@ export function makeHumanKit(textures){
    if(p.shield){ctx.fillStyle='#8bd9ef';ctx.fillRect(65,48,126*p.shield/60,4);}labelTex.needsUpdate=true;
   };
   function pose(p,t,own){
-   const moving=Math.hypot(p.vx||0,p.vy||0)>7,phase=(p.travel||0)/34*Math.PI*2;
+   const next=updateAppearance(p.appearance);if(next)appearance=next;
+   const moving=Math.hypot(p.vx||0,p.vy||0)>7,phase=(p.travel||0)/44*Math.PI*2;
    const yaw=-Math.PI/2-(p.aim||0);root.rotation.y=yaw;
    root.position.y=0;const armed=!!p.weapon,hipBob=moving?.012*Math.cos(phase*2):0;
    for(const [prefix,side] of [['l',1],['r',-1]]){
     const i=boneIndex[prefix+'Thigh'],j=boneIndex[prefix+'Shin'],k=boneIndex[prefix+'Foot'];
     const hip=bonesData[i].a.clone();hip.y+=hipBob;
     const stride=moving?side*Math.cos(phase)*.235:0,raised=moving?Math.max(0,side*Math.sin(phase))*.14:0;
-    const target=V(side*.111,.075+raised,-stride);
+    const target=V(side*.124,.075+raised,-stride);
     const [knee,ankle]=twoBone(hip,target,restLengths[i],restLengths[j],V(0,0,-1));
     boneSeg(bones,prefix+'Thigh',hip,knee);boneSeg(bones,prefix+'Shin',knee,ankle);
     bones[k].position.copy(ankle);bones[k].quaternion.setFromAxisAngle(V(1,0,0),moving?.20*side*Math.sin(phase):0);
@@ -173,17 +247,17 @@ export function makeHumanKit(textures){
     shoulder.y+=hipBob*.45;
     let wrist;
     if(armed)wrist=V(side*.078,1.215,-.365);
-    else wrist=V(side*.205,1.02+(moving?.035*Math.abs(Math.cos(phase)):0),moving?stride*.83:-.025);
+    else wrist=V(side*.202,.99+(moving?.035*Math.abs(Math.cos(phase)):0),moving?stride*.85:.015+Math.sin(t*.0018)*.008);
     const [elbow,wristFinal]=twoBone(shoulder,wrist,restLengths[u],restLengths[f],V(side*.8,-.30,.56));
     boneSeg(bones,prefix+'UpperArm',shoulder,elbow);boneSeg(bones,prefix+'Forearm',elbow,wristFinal);
     bones[h].position.copy(wristFinal);bones[h].quaternion.setFromUnitVectors(restDirs[h],wristFinal.clone().sub(elbow).normalize());
    }
    propObject.visible=armed;
-   if(armed){propObject.position.set(0,1.225,-.37);propObject.scale.setScalar(p.weapon==='scout'?1.22:p.weapon==='auto'?1.04:.84);}
-   marker.visible=own;marker.material.color.set('#8ef3c9');updateLabel(p,own);
+   if(armed){propObject.position.set(0,1.225,-.37);propObject.scale.set(p.weapon==='shotgun'?1.15:1,p.weapon==='pistol'?.80:1,p.weapon==='scout'?1.28:p.weapon==='shotgun'?1.10:p.weapon==='pistol'?.48:.94);const w=appearance?.[p.weapon];if(w?.body)cloneMaterial(prop).color.set(w.body);if(w?.accent)cloneMaterial(propAccent).color.set(w.accent);}
+   marker.visible=own&&!p.preview;label.visible=!p.preview;marker.material.color.set('#8ef3c9');if(!p.preview)updateLabel(p,own);
   }
-  function dispose(){labelTex.dispose();label.material.dispose();marker.geometry.dispose();marker.material.dispose();cloth.skeleton.dispose();root.removeFromParent();}
+  function dispose(){labelTex.dispose();label.material.dispose();marker.geometry.dispose();marker.material.dispose();cloth.skeleton.dispose();for(const m of ownedMaterials.values())m.dispose();root.removeFromParent();}
   return {root,pose,dispose};
  }
- return {make,dimensions:{height:ACTOR_HEIGHT_M,shoulders:ACTOR_SHOULDER_M},dispose(){for(const m of [shirt,pants,skin,glove,helmet,nylon,pack,strap,sole,boot,buckle,prop,propAccent,eyeWhite,iris,pupil])m.dispose();clothGeometry.dispose();headGeometry.dispose();handGeometries.l.dispose();handGeometries.r.dispose();for(const g of [accessories,footwear,pickupProp])for(const m of g.children)if(m.geometry&&m.geometry!==headGeometry)m.geometry.dispose();}};
+ return {make,dimensions:{height:ACTOR_HEIGHT_M,shoulders:ACTOR_SHOULDER_M},dispose(){for(const m of [shirt,pants,skin,glove,helmet,nylon,pack,strap,sole,boot,buckle,prop,propAccent,patch,patchDark,vis,eyeWhite,iris,pupil])m.dispose();clothGeometry.dispose();headGeometry.dispose();handGeometries.l.dispose();handGeometries.r.dispose();for(const g of [accessories,footwear,pickupProp])for(const m of g.children)if(m.geometry&&m.geometry!==headGeometry)m.geometry.dispose();}};
 }

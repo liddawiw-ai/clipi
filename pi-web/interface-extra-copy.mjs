@@ -1,6 +1,18 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
   "ساحة كليبي": "Clipi Arena",
+  "مخزن العتاد": "Armory",
+  "ملف الساحة": "Arena profile",
+  "دعوة صديق": "Invite friend",
+  "بندقية رش": "Shotgun",
+  "قنبلة اللعبة": "Game blast",
+  "مهلة البداية": "Opening grace",
+  "الحسم النهائي": "Final zone",
+  "تقلص المنطقة": "Zone shrinks in",
+  "ميكروفون الغرفة": "Room microphone",
+  "صوتك مسموع لجميع الموجودين في البث، وليس للاعبين فقط.": "Everyone in this broadcast can hear you, not just players.",
+  "بعد الموافقة على طلب المايك، يمكنك تشغيل الميكروفون بنفسك.": "After your mic request is approved, you can enable it yourself.",
+  "تعذر تشغيل الميكروفون. حاول مرة أخرى.": "Could not enable microphone. Try again.",
   "حدّث كليبي لتشغيل الساحة ثلاثية الأبعاد": "Refresh Clipi to play the 3D arena",
   "اسحب المشهد لتدوير الكاميرا": "Swipe to rotate the camera",
   "ساحة كليبي غير متاحة الآن": "Clipi Arena is unavailable",

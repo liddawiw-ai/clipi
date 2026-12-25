@@ -153,7 +153,8 @@ export function InviteInbox({request,onJoin,locale,blocked,roomId}){
   const [items,setItems]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const handled=useRef(new Set()),lock=useRef(false),mounted=useRef(false);
   const copy=broadcastWords(locale),menu=accountLabels[locale]||accountLabels.en;
-  const current=items.find(item=>item.room!==roomId&&!blocked.includes(item.sender)&&!handled.current.has(item.room));
+  const inviteKey=item=>item.round?'arena:'+item.round:'room:'+item.room;
+  const current=items.find(item=>item.room!==roomId&&!blocked.includes(item.sender)&&!handled.current.has(inviteKey(item)));
   useEffect(()=>{
     mounted.current=true;let active=true,timer;
     async function refresh(){
@@ -166,10 +167,10 @@ export function InviteInbox({request,onJoin,locale,blocked,roomId}){
     if(!current||lock.current)return;
     lock.current=true;setBusy(true);setError('');
     try{
-      if(join)await onJoin(current.room);
-      await request('/account-number',{op:'dismissRoomInvite',room:current.room});
-      handled.current.add(current.room);
-      if(mounted.current)setItems(list=>list.filter(i=>i.room!==current.room));
+      if(join)await onJoin(current.room,current.round);
+      await request('/account-number',{op:'dismissRoomInvite',room:current.room,...(current.round?{round:current.round}:{})});
+      handled.current.add(inviteKey(current));
+      if(mounted.current)setItems(list=>list.filter(i=>inviteKey(i)!==inviteKey(current)));
     }catch(e){if(mounted.current)setError(uiError(e))}
     finally{lock.current=false;if(mounted.current)setBusy(false)}
   }

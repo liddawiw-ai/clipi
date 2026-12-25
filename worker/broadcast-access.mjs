@@ -1,3 +1,4 @@
+import {arenaInvitationInbox,dismissArenaInvitation} from './arena-profile.mjs';
 const friends='FROM visible_short_follow a JOIN visible_short_follow b ON b.viewer=a.owner AND b.owner=a.viewer';
 export const broadcastAccessSchema=[
   'CREATE TABLE IF NOT EXISTS clipi_app_admin(uid TEXT PRIMARY KEY)',
@@ -39,8 +40,12 @@ export async function roomInvites(q,room,uid,title,input,json) {
   return json({sent:result.meta.changes,invited:saved.results.map(row=>row.recipient)});
 }
 
-export async function invitationInbox(q,uid,input,json){
+export async function invitationInbox(q,uid,input,json,enableArena=false){
   if(input.op==='dismissRoomInvite'){
+    if(input.round!==undefined){
+      if(!enableArena||!await dismissArenaInvitation(q,uid,input))return json({error:'طلب غير صالح'},400);
+      return json({ok:true});
+    }
     if(typeof input.room!=='string'||input.room.length>128)return json({error:'طلب غير صالح'},400);
     await q('UPDATE broadcast_invite SET dismissed=1 WHERE recipient=? AND room=?',uid,input.room).run();
     return json({ok:true});
@@ -53,7 +58,9 @@ export async function invitationInbox(q,uid,input,json){
     WHERE i.recipient=? AND i.dismissed=0 AND host.banned=0 AND host.seen>=? AND NOT EXISTS
     (SELECT 1 FROM room_member me WHERE me.room=i.room AND me.uid=? AND me.banned=1)
     ORDER BY i.created DESC,i.room LIMIT 30`,uid,Math.floor(Date.now()/1000)-90,uid).all();
-  return json({invitations:rows.results});
+  if(!enableArena)return json({invitations:rows.results});
+  const arena=await arenaInvitationInbox(q,uid);
+  return json({invitations:[...arena,...rows.results].slice(0,30)});
 }
 
 export async function manageRoomAdmins(q,root,owner,actor,input,json){

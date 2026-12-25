@@ -40,8 +40,23 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
  try{
    const host=await open(0),guest=await open(1),viewer=await open(2);console.log('ROOMS OPEN');
    await host.getByRole('button',{name:/Clipi Arena/}).first().tap({timeout:8000});
+   await host.getByTestId('arena-armory-open').tap();
+   await host.getByTestId('arena-armory').waitFor({timeout:10000});
+   await host.getByTestId('arena-armory-item-desert-sand').tap();
+   await host.getByTestId('arena-armory-apply').tap();
+   await host.waitForFunction(()=>document.querySelector('[data-testid="arena-armory-apply"]')?.disabled);
+   await host.waitForFunction(()=>document.querySelector('[data-testid="arena-model-preview"]')?.dataset.ready==='true',{},{timeout:60000});
+   if(process.env.ARENA_ARMORY_SCREENSHOT)await host.screenshot({path:process.env.ARENA_ARMORY_SCREENSHOT});
+   if(process.env.ARENA_WEAPON_SCREENSHOT){await host.getByTestId('arena-armory-cat-scout').tap();await host.waitForTimeout(500);await host.screenshot({path:process.env.ARENA_WEAPON_SCREENSHOT});}
+
+   await host.getByTestId('arena-armory-close').tap();
    await host.getByTestId('arena-create').tap();
    await host.getByTestId('arena-join').waitFor({timeout:15000});await host.getByTestId('arena-join').tap();
+   await host.getByTestId('arena-invite-open').tap();
+   await host.getByTestId('arena-invite').getByText('Noor',{exact:true}).waitFor({timeout:12000});
+   await host.getByTestId('arena-send-invite').tap();
+   await host.waitForFunction(()=>document.querySelector('[data-testid="arena-send-invite"]')?.disabled);
+   await host.getByTestId('arena-invite').getByRole('button',{name:'Close'}).tap();
    await guest.getByTestId('arena-spectator-strip').waitFor({timeout:15000});await guest.getByTestId('arena-spectator-strip').getByRole('button').tap();
    await guest.getByTestId('arena-join').tap();
    await guest.locator('.ca-back').tap();
@@ -51,6 +66,7 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
    await host.waitForFunction(()=>document.querySelector('.ca-canvas')?.dataset.arenaArt==='real3d',{},{timeout:60000});console.log('HOST 3D READY');
    assert.equal(await host.locator('.ca-canvas').getAttribute('data-camera-height'),'1.65','Camera eye is physically 1.65 metres');console.log('DRAW CALLS',await host.locator('.ca-canvas').getAttribute('data-arena-draw-calls'));
    assert.ok(Number(await host.locator('.ca-canvas').getAttribute('data-arena-draw-calls'))>0,'Actual WebGL scene rendered');
+   const opened=frames.get(0);assert.equal(opened.duration,480000);assert.equal(opened.zone.phase,'grace');assert.equal(opened.players.find(p=>p.name==='Amir')?.appearance?.wardrobe,'desert-sand','Persisted profile wardrobe is trusted by the server and appears on player');
    assert.ok(await host.locator('.ca-canvas').evaluate(c=>c.clientWidth>c.clientHeight),'Playing surface is landscape in both viewport orientations');
    await host.waitForTimeout(250);
    if(screenshot){
@@ -64,6 +80,11 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
      for(let i=0;i<3;i++){await host.mouse.move(cx,cy);await host.mouse.down();await host.mouse.move(cx-(physicalLandscape?dyaw/.009/3:0),cy-(physicalLandscape?0:dyaw/.009/3));await host.mouse.up();}
      await host.waitForTimeout(500);
      await host.screenshot({path:screenshot});
+     if(process.env.ARENA_FRONT_SCREENSHOT){const yaw0=Number(await host.locator('.ca-canvas').getAttribute('data-camera-yaw')),frontTarget=p.aim+Math.PI+.45,front=Math.atan2(Math.sin(frontTarget-yaw0),Math.cos(frontTarget-yaw0));
+       for(let i=0;i<4;i++){await host.mouse.move(cx,cy);await host.mouse.down();await host.mouse.move(cx-(physicalLandscape?front/.009/4:0),cy-(physicalLandscape?0:front/.009/4));await host.mouse.up();}
+       await host.waitForTimeout(600);await host.screenshot({path:process.env.ARENA_FRONT_SCREENSHOT});
+       for(let i=0;i<4;i++){await host.mouse.move(cx,cy);await host.mouse.down();await host.mouse.move(cx+(physicalLandscape?front/.009/4:0),cy+(physicalLandscape?0:front/.009/4));await host.mouse.up();}
+     }
    }
    if(process.env.ARENA_INTERIOR_PHOTO==='1')return {actualServer:true,eyeHeight:await host.locator('.ca-canvas').getAttribute('data-camera-height'),screenshot,physicalLandscape};
    const previous=frames.get(0).players.find(p=>p.name==='Amir');const movementYaw=Number(await host.locator('.ca-canvas').getAttribute('data-camera-yaw'));
@@ -96,6 +117,12 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
    await host.getByRole('button',{name:'Weekly leaderboard',exact:true}).first().tap({force:true});
    await host.getByText('King of the Arena',{exact:false}).first().waitFor();
    await host.getByText('1 wins',{exact:false}).waitFor();
+   await host.locator('.ca-leaders-title .ca-button').first().tap({force:true});
+   await host.getByTestId('arena-profile-open').tap({force:true});
+   await host.getByTestId('arena-profile-stats').waitFor({timeout:12000});
+   const profile=await host.getByTestId('arena-profile-stats').innerText();assert.ok(profile.includes('1')&&profile.includes('100%'));
+   await host.getByTestId('arena-profile-history').waitFor({timeout:10000});
+   if(process.env.ARENA_PROFILE_SCREENSHOT)await host.screenshot({path:process.env.ARENA_PROFILE_SCREENSHOT});
    for(const p of pages){assert.equal(await p.evaluate(()=>window.mediaMounts),1);assert.equal(await p.evaluate(()=>window.mediaUnmounts),0);}
    assert.deepEqual(errors,[]);
    return {players:2,spectators:1,winner:'Amir',mediaMountsStable:true,persistedWins:rows.length,screenshot,physicalLandscape};

@@ -1,15 +1,31 @@
 // Clipi's fictional island game. Only this server-side pure simulation decides
 // movement, pickups, hits, health, zone damage and results.
 import {ARENA_GEOMETRY_VERSION,ACTOR_HEIGHT_M,PLAYER_RADIUS,WORLD_WIDTH,WORLD_HEIGHT,LAND_RX,LAND_RY,CAR_LENGTH_M,CAR_HEIGHT_M,CAR_WIDTH_M,TREE_MIN_HEIGHT_M,TREE_MAX_HEIGHT_M,ROCK_MIN_HEIGHT_M,units,walkBlocked,onIsland,segmentWalkable,groundColliders,isRect} from '../pi-web/arena-world.mjs';
-export const AX=WORLD_WIDTH, AY=WORLD_HEIGHT, MAX_PLAYERS=20, MAX_DURATION=180_000, LOBBY_DURATION=90_000;
+export const AX=WORLD_WIDTH, AY=WORLD_HEIGHT, MAX_PLAYERS=20, MAX_DURATION=480_000, LOBBY_DURATION=90_000;
+export const ARENA_RULES_VERSION=2, GRACE_DURATION=90_000, LEGACY_DURATION=180_000;
+export const roundDuration=state=>state?.rulesVersion===ARENA_RULES_VERSION?MAX_DURATION:LEGACY_DURATION;
 const CENTER=[AX/2,AY/2], BODY=PLAYER_RADIUS, SPEED=158, SPAWN_SAFE_MS=1900, INPUT_TTL=500;
 const ZONES=[1620,1350,1010,720,440,210,60],LEGACY_ZONES=[660,565,445,325,220,128,52];
+// All times are fictional game pacing. Grace covers the entire playable
+// island; later targets contract monotonically over 60s stages, then 30s.
+export const ZONE_PHASES=Object.freeze([
+  {at:0,r:1700},{at:90_000,r:1700},{at:150_000,r:1320},{at:210_000,r:960},
+  {at:270_000,r:660},{at:330_000,r:410},{at:390_000,r:230},
+  {at:450_000,r:100},{at:MAX_DURATION,r:60}
+].map(Object.freeze));
 const PALETTES=['#5dd2d7','#e2a76d','#a69de9','#9fcd77','#e58aa1','#8bb6ee','#e8cf7f','#73c8ab'];
-export const WEAPONS={
-  pistol: {damage:23, cooldown:310, speed:500, range:355},
-  auto: {damage:13, cooldown:130, speed:615, range:345},
-  scout: {damage:49,cooldown:840,speed:940,range:545},
-};
+// Abstract arcade hit points, not real weapon specifications. No purchases,
+// appearance, equipment catalog, or client-supplied data changes combat.
+export const WEAPONS=Object.freeze({
+  pistol: Object.freeze({damage:23,cooldown:310,speed:500,range:355}),
+  auto: Object.freeze({damage:13,cooldown:130,speed:615,range:345}),
+  shotgun: Object.freeze({damage:44,cooldown:650,speed:500,range:240}),
+  scout: Object.freeze({damage:100,cooldown:1250,speed:940,range:545}),
+});
+const LEGACY_WEAPONS=Object.freeze({
+  pistol:WEAPONS.pistol,auto:WEAPONS.auto,scout:Object.freeze({...WEAPONS.scout,damage:49,cooldown:840})
+});
+const roundWeapons=state=>state.rulesVersion===ARENA_RULES_VERSION?WEAPONS:LEGACY_WEAPONS;
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -67,39 +83,63 @@ function nearbyFree(map,r,origin,existing){
   return randomFree(map,r,p=>existing.every(q=>d(p,q)>24));
 }
 export function makeLobby({id,room,owner,seed,now}){
-  return {version:ARENA_GEOMETRY_VERSION,id,room,owner,seed,status:'lobby',createdAt:now,lobbyEnds:now+LOBBY_DURATION,players:[],pickups:[],pickupSerial:0,shots:[],shotSerial:0,events:[],serial:0,lastTick:now,startedAt:0,endedAt:0,winner:null};
+  return {version:ARENA_GEOMETRY_VERSION,rulesVersion:ARENA_RULES_VERSION,id,room,owner,seed,status:'lobby',createdAt:now,lobbyEnds:now+LOBBY_DURATION,players:[],pickups:[],pickupSerial:0,shots:[],shotSerial:0,soundEvents:[],events:[],serial:0,lastTick:now,startedAt:0,endedAt:0,winner:null};
 }
-export function join(state,{uid,name,visit,id,champion=false},now){
+// This is the server-authenticated ticket's already validated cosmetic
+// selection, not client gameplay input or purchases. Only public item IDs.
+const copyAppearance=value=>value&&typeof value==='object'?Object.fromEntries(
+  ['wardrobe','helmet','pistol','auto','shotgun','scout','medkit'].filter(k=>typeof value[k]==='string').map(k=>[k,value[k]])):null;
+export function join(state,{uid,name,visit,id,champion=false,appearance=null},now){
   if(state.status!=='lobby')return 'ROUND_RUNNING';
   const old=state.players.find(p=>p.uid===uid);
-  if(old){old.visit=visit;old.name=name;old.champion=champion;return null;}
+  if(old){old.visit=visit;old.name=name;old.champion=champion;if(appearance)old.appearance=copyAppearance(appearance);return null;}
   if(state.players.length>=MAX_PLAYERS)return 'ROUND_FULL';
-  state.players.push({uid,id,visit,name:String(name||'Player').slice(0,60),champion:!!champion,color:PALETTES[state.players.length%PALETTES.length],variant:state.players.length%4,alive:true,joinedAt:now,health:100,shield:0,kills:0});
+  state.players.push({uid,id,visit,name:String(name||'Player').slice(0,60),champion:!!champion,appearance:copyAppearance(appearance),color:PALETTES[state.players.length%PALETTES.length],variant:state.players.length%4,alive:true,joinedAt:now,health:100,shield:0,kills:0});
   return null;
 }
 export function start(state,now){
   if(state.version!==ARENA_GEOMETRY_VERSION||state.status!=='lobby'||state.players.length<2)return false;
+  // Rules version is frozen when a lobby is created. Old stored lobbies
+  // and already running matches remain playable under their original cap.
+  const modern=state.rulesVersion===ARENA_RULES_VERSION;
   const r=seeded(state.seed^0xBEDAB1E),map=islandMap(state.seed),placed=[];
   state.status='running';state.startedAt=state.lastTick=now;state.map=map;
   for(const p of state.players){
     const loc=randomFree(map,r,o=>placed.every(q=>d(o,q)>=105))||randomFree(map,r);
     if(!loc)throw Error('Arena spawn unavailable');
-    placed.push(loc);Object.assign(p,loc,{vx:0,vy:0,aim:r()*Math.PI*2,weapon:null,health:100,shield:0,kills:0,alive:true,cooldown:0,lastInput:0,input:{x:0,y:0,fire:false,ax:null,ay:null},travel:0,safeUntil:now+SPAWN_SAFE_MS});
-    const gun=nearbyFree(map,r,loc,state.pickups);if(gun)addPickup(state,pick(r,['pistol','auto','scout']),gun.x,gun.y);
+    placed.push(loc);Object.assign(p,loc,{vx:0,vy:0,aim:r()*Math.PI*2,weapon:null,blast:0,health:100,shield:0,kills:0,alive:true,cooldown:0,lastInput:0,input:{x:0,y:0,fire:false,ax:null,ay:null},travel:0,safeUntil:now+SPAWN_SAFE_MS});
+    const gun=nearbyFree(map,r,loc,state.pickups);if(gun)addPickup(state,pick(r,modern?['pistol','auto','shotgun']:['pistol','auto','scout']),gun.x,gun.y);
   }
   for(let i=0;i<47;i++){
     const spot=randomFree(map,r,p=>state.pickups.every(q=>d(p,q)>=39)&&placed.every(q=>d(p,q)>22));
-    if(spot)addPickup(state,pick(r,['pistol','auto','scout','shield','shield','heal','heal']),spot.x,spot.y);
+    if(spot){
+      // A small, deterministic quantity of sniper pickups is available to
+      // everyone at neutral map locations, never as a paid/spawn entitlement.
+      const kind=modern?(i<2?'scout':i===2?'shotgun':i<6?'blast':pick(r,['pistol','auto','shotgun','shield','shield','heal','heal'])):pick(r,['pistol','auto','scout','shield','shield','heal','heal']);
+      addPickup(state,kind,spot.x,spot.y);
+    }
   }
   return true;
 }
 export function zone(state,now){
+  if(state.rulesVersion===ARENA_RULES_VERSION){
+    const elapsed=clamp(now-state.startedAt,0,MAX_DURATION);
+    let stage=0;
+    while(stage<ZONE_PHASES.length-2&&elapsed>=ZONE_PHASES[stage+1].at)stage++;
+    const from=ZONE_PHASES[stage],to=ZONE_PHASES[stage+1],f=clamp((elapsed-from.at)/(to.at-from.at),0,1);
+    const r=from.r+(to.r-from.r)*f,drift=1-r/ZONE_PHASES[0].r;
+    const x=(state.map?.w??AX)/2+Math.sin(state.seed%110/11)*155*drift;
+    const y=(state.map?.h??AY)/2+Math.cos(state.seed%81/9)*125*drift;
+    return{x,y,r,next:to.r,stage,phase:stage===0?'grace':stage===ZONE_PHASES.length-2?'final':'contract',
+      until:Math.max(0,state.startedAt+to.at-now),nextAt:state.startedAt+to.at};
+  }
   const t=Math.max(0,now-state.startedAt)/30000,i=Math.min(5,Math.floor(t)),f=clamp(t-i,0,1),legacy=state.version!==ARENA_GEOMETRY_VERSION,radii=legacy?LEGACY_ZONES:ZONES,cx=(state.map?.w??(legacy?1500:AX))/2,cy=(state.map?.h??(legacy?1120:AY))/2;
   // Between contractions the outline remains still; last 8s of each
   // 30-second stage visually and physically contract toward the next ring.
   const k=clamp((f-.7333333)/.2666667,0,1),r=radii[i]+(radii[i+1]-radii[i])*k;
   const r2=radii[i+1],drift=1-r/radii[0],x=cx+Math.sin(state.seed%110/11)*(legacy?105:155)*drift,y=cy+Math.cos(state.seed%81/9)*(legacy?85:125)*drift;
-  return{x,y,r,next:r2,stage:i+1,until:Math.max(0,30000-((now-state.startedAt)%30000))};
+  const until=Math.max(0,Math.min(state.startedAt+LEGACY_DURATION-now,30000-((now-state.startedAt)%30000)));
+  return{x,y,r,next:r2,stage:i+1,until,phase:i===5?'final':'contract',nextAt:now+until};
 }
 export function input(state,uid,visit,data,now){
   const p=state.players.find(v=>v.uid===uid&&v.visit===visit&&v.alive);
@@ -142,6 +182,28 @@ function resolveTimeout(state,now){
   const alive=state.players.filter(p=>p.alive).sort((a,b)=>(b.health+b.shield)-(a.health+a.shield)||b.kills-a.kills||d(a,z)-d(b,z)||a.id.localeCompare(b.id));
   finish(state,now,alive[0]??null,alive.length?'time':'draw');
 }
+function recordSound(state,cue){
+  const sounds=state.soundEvents??=[];
+  sounds.push(cue);if(sounds.length>24)sounds.splice(0,sounds.length-24);
+}
+// Pure fictional arcade pulse: one collected item is consumed on use. No
+// real explosive model, projectile physics, client target or item entitlement.
+export function useBlast(state,uid,visit,now){
+  if(!state||state.status!=='running'||state.rulesVersion!==ARENA_RULES_VERSION)return false;
+  const p=state.players.find(v=>v.uid===uid&&v.visit===visit&&v.alive);
+  if(!p||p.blast!==1||now<p.safeUntil)return false;
+  p.blast=0;
+  const ahead={x:p.x+Math.cos(p.aim)*70,y:p.y+Math.sin(p.aim)*70};
+  const center=segmentWalkable(state.map,p,ahead,BODY)?ahead:{x:p.x,y:p.y};
+  recordSound(state,{id:++state.shotSerial,owner:p.id,kind:'blast',x:center.x,y:center.y,time:now});
+  for(const target of state.players){
+    if(!target.alive||target===p||now<target.safeUntil||d(target,center)>85||!segmentWalkable(state.map,center,target,BODY))continue;
+    const points=38,absorb=Math.min(target.shield,points);
+    target.shield-=absorb;target.health-=points-absorb;
+    if(target.health<=0)eliminate(state,target,now,p);
+  }
+  finishIfNeeded(state,now);return true;
+}
 export function finishIfNeeded(state,now){
   if(state.status!=='running')return;
   const alive=state.players.filter(p=>p.alive);
@@ -163,7 +225,7 @@ function boxHit(ax,ay,bx,by,o){
   }return lo;
 }
 function step(state,now,dt){
-  const z=zone(state,now);
+  const z=zone(state,now),weapons=roundWeapons(state);
   for(const p of state.players){
     if(!p.alive)continue;
     const m=now-p.lastInput<=INPUT_TTL?p.input:{x:0,y:0,fire:false,ax:null,ay:null};
@@ -179,16 +241,21 @@ function step(state,now,dt){
       const v=state.pickups[i];if(d(p,v)>BODY+10)continue;
       if(v.kind==='heal'){if(p.health>=100)continue;p.health=Math.min(100,p.health+36);}
       else if(v.kind==='shield'){if(p.shield>=60)continue;p.shield=Math.min(60,p.shield+30);}
-      else if(Object.hasOwn(WEAPONS,v.kind))p.weapon=v.kind;else continue;
+      else if(v.kind==='blast'&&state.rulesVersion===ARENA_RULES_VERSION){if(p.blast)continue;p.blast=1;}
+      else if(Object.hasOwn(weapons,v.kind))p.weapon=v.kind;else continue;
       state.pickups.splice(i,1);
     }
-    if(d(p,z)>z.r){p.health-=dt*(10+z.stage*2);if(p.health<=0){eliminate(state,p,now);continue;}}
-    const w=WEAPONS[p.weapon];
+    if(z.phase!=='grace'&&d(p,z)>z.r){p.health-=dt*(10+z.stage*2);if(p.health<=0){eliminate(state,p,now);continue;}}
+    const w=Object.hasOwn(weapons,p.weapon)?weapons[p.weapon]:null;
     if(w&&m.fire&&now>=p.cooldown&&now>=p.safeUntil&&state.shots.length<100){
       p.cooldown=now+w.cooldown;const vx=Math.cos(p.aim)*w.speed,vy=Math.sin(p.aim)*w.speed;
       // Start at body center so an obstacle between player and muzzle cannot
       // be bypassed. Own-player collision is excluded by ID.
-      state.shots.push({id:++state.shotSerial,owner:p.id,kind:p.weapon,x:p.x,y:p.y,vx,vy,life:w.range/w.speed,damage:w.damage});
+      const shotId=++state.shotSerial;
+      state.shots.push({id:shotId,owner:p.id,kind:p.weapon,x:p.x,y:p.y,vx,vy,life:w.range/w.speed,damage:w.damage});
+      // A short-lived, capped audio cue ring records actual accepted game
+      // shots even if they collide before the next network snapshot.
+      recordSound(state,{id:shotId,owner:p.id,kind:p.weapon,x:p.x,y:p.y,time:now});
     }
   }
   const survivors=[];
@@ -210,11 +277,12 @@ function step(state,now,dt){
 }
 export function advance(state,now){
   if(!state||state.status!=='running')return;
-  finishIfNeeded(state,Math.min(now,state.startedAt+MAX_DURATION));
+  const duration=roundDuration(state);
+  finishIfNeeded(state,Math.min(now,state.startedAt+duration));
   if(state.status!=='running')return;
-  const limit=state.startedAt+MAX_DURATION,target=Math.min(limit,Math.max(state.lastTick,now));
+  const limit=state.startedAt+duration,target=Math.min(limit,Math.max(state.lastTick,now));
   // A long pause is advanced in fixed steps, never gives a player a huge
-  // instantaneous displacement, and never lets the round exceed 3 minutes.
+  // instantaneous displacement, and never lets a round exceed its immutable time cap.
   while(state.lastTick<target&&state.status==='running'){
     const next=Math.min(target,state.lastTick+50);
     step(state,next,(next-state.lastTick)/1000);state.lastTick=next;
@@ -224,10 +292,12 @@ export function advance(state,now){
 export function snapshot(state,now){
   if(!state)return null;
   const num=n=>Math.round((n||0)*10)/10;
-  return {geometryVersion:state.version??1,id:state.id,status:state.status,lobbyEnds:state.lobbyEnds,startedAt:state.startedAt,endedAt:state.endedAt,
-    remaining:state.status==='lobby'?Math.max(0,state.lobbyEnds-now):state.status==='running'?Math.max(0,state.startedAt+MAX_DURATION-now):0,
+  const duration=roundDuration(state);
+  return {geometryVersion:state.version??1,rulesVersion:state.rulesVersion??1,duration,id:state.id,status:state.status,lobbyEnds:state.lobbyEnds,startedAt:state.startedAt,endedAt:state.endedAt,
+    remaining:state.status==='lobby'?Math.max(0,state.lobbyEnds-now):state.status==='running'?Math.max(0,state.startedAt+duration-now):0,
     winner:state.winner,reason:state.reason??null,zone:state.startedAt?zone(state,Math.min(now,state.endedAt||now)):null,now,
-    players:state.players.map(p=>({id:p.id,name:p.name,color:p.color,variant:p.variant,champion:p.champion,alive:p.alive,health:Math.max(0,Math.ceil(p.health)),shield:Math.ceil(p.shield),kills:p.kills,
-      ...(state.startedAt?{x:num(p.x),y:num(p.y),vx:num(p.vx),vy:num(p.vy),aim:num(p.aim),travel:num(p.travel),weapon:p.weapon}:{} )})),
+    players:state.players.map(p=>({id:p.id,name:p.name,color:p.color,variant:p.variant,champion:p.champion,appearance:p.appearance??null,alive:p.alive,health:Math.max(0,Math.ceil(p.health)),shield:Math.ceil(p.shield),kills:p.kills,
+      ...(state.startedAt?{x:num(p.x),y:num(p.y),vx:num(p.vx),vy:num(p.vy),aim:num(p.aim),travel:num(p.travel),weapon:p.weapon,blast:p.blast===1?1:0}:{} )})),
+    soundEvents:(state.soundEvents??[]).filter(e=>now-e.time<=900).map(e=>({...e,x:num(e.x),y:num(e.y)})),
     pickups:state.pickups,shots:state.shots.map(s=>({id:s.id,kind:s.kind,x:num(s.x),y:num(s.y),vx:num(s.vx),vy:num(s.vy)})),events:state.events.slice(-12)};
 }

@@ -637,7 +637,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const [giftTarget,setGiftTarget]=useState(null);
   const [giftOpen,setGiftOpen]=useState(false),[keyboardOn,setKeyboardOn]=useState(false);
   const [practiceWheelOpen,setPracticeWheelOpen]=useState(false);
-  const [arenaOpen,setArenaOpen]=useState(false);
+  const [arenaOpen,setArenaOpen]=useState(Boolean(room.arenaInviteRound));
   const roomRef=firestore().collection('rooms').doc(room.id);
   const [legacyChat,setLegacyChat]=useState([]);
   const [stagePanelVisible,setStagePanelVisible]=useState(false),[blocked,setBlocked]=useState([]);
@@ -1459,7 +1459,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
         <RoomAction gold icon="🎁" label={ui("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
-    {membership.state?.arenaEnabled&&<ClipiArena key={room.id} roomId={room.id} act={membership.act} summary={membership.state.arena} visible={arenaOpen} roomHidden={minimized||keyboardOn} onOpen={()=>setArenaOpen(true)} onClose={()=>setArenaOpen(false)} isHost={isHost} speakerMuted={speakerMuted}/> }
+    {membership.state?.arenaEnabled&&<ClipiArena key={room.id} roomId={room.id} act={membership.act} summary={membership.state.arena} visible={arenaOpen} roomHidden={minimized||keyboardOn} onOpen={()=>setArenaOpen(true)} onClose={()=>setArenaOpen(false)} isHost={isHost} speakerMuted={speakerMuted} voice={{eligible:audio?audioCanPublish:videoCanPublish,locked:micLocked,muted:!!self?.muted,mediaControls,waiting:!!requested,canRequest:!!self&&!isHost&&!onStage&&!pk,onRequest:()=>{if(audio){setAudioMicWanted(false);return membership.act('request',{permissionOnly:true});}setVideoMicWanted(false);return requestHostCall('audio');},onCancel:()=>membership.act('cancel'),onReturn:()=>setArenaOpen(false)}}/> }
     {fx?.gift[7]&&!minimized?<CustomGiftEffect key={fx.key} gift={fx.gift} inRoomGift
       endpoint={MEDIA_ENDPOINT} muted={speakerMuted} onDone={finishGift}/>:videoGiftRide&&!minimized?<RoomEntrance key={'gift:'+fx.key} gift person={{ride:videoGiftRide}}
       muted={speakerMuted} onDone={finishGift}/>:fx&&<div className="room-gift-effect" aria-hidden="true">
@@ -2802,13 +2802,13 @@ export default function App(){
     </div>
     <PolicyModal page={policy} endpoint={MEDIA_ENDPOINT} onClose={()=>setPolicy(null)}/>
     {activeRoom&&user&&<View style={mini?{position:'absolute',width:1,height:1,overflow:'hidden',opacity:0,pointerEvents:'none'}:[StyleSheet.absoluteFillObject,{zIndex:10,backgroundColor:theme.canvas,overflow:'hidden'}]}><Room key={activeRoom.id} helpCoverImage={helpCoverImage} onHelpCoverChange={setHelpCover} inviteFriends={inviteRoomId===activeRoom.id} room={activeRoom} onParticipantProfile={openRoomParticipantProfile} onVisitLive={visitLiveRoom} onOpenMarket={openMarket} locale={locale} userId={user.uid} username={name||'مستخدم'} avatar={avatar} equipped={equipped} diamonds={available} onWallet={()=>{setMini(true);go("wallet")}} minimized={mini} visitingProfile={visitingRoomProfile||visitingRoomMarket} onMinimize={()=>setMini(true)} onNotifications={()=>openNotifications()} notificationUnread={notificationModel.unread} onExit={()=>{roomProfileOrigin.current=null;setRoomProfileUid(null);setActiveRoom(null);setMini(false)}}/></View>}
-    {user?.uid&&<InviteInbox key={user.uid} roomId={activeRoom?.id} locale={locale} blocked={blockedUsers} request={mediaRequest} onJoin={async id=>{
+    {user?.uid&&<InviteInbox key={user.uid} roomId={activeRoom?.id} locale={locale} blocked={blockedUsers} request={mediaRequest} onJoin={async (id,arenaInviteRound)=>{
       if(activeRoom?.ownerUid===user.uid)throw Error(locale==='ar'?appText('أنهِ بثك الحالي قبل الانضمام إلى غرفة أخرى.'):appText('End your current broadcast before joining another room.'));
       if(id===helpRoom.id){enterRoom(helpRoom);return;}
       const doc=await firestore().collection('rooms').doc(id).get();
       if(auth().currentUser?.uid!==user.uid)throw Error(menu.retry);
       if(!doc.exists||doc.data()?.status!=='open')throw Error(ui('انتهى البث'));
-      enterRoom({...doc.data(),id});
+      enterRoom({...doc.data(),id,...(arenaInviteRound?{arenaInviteRound}: {})});
     }}/>}
     {mini&&activeRoom&&<WindowControl label={ui("تكبير الغرفة")} icon="⤢" style={{position:"absolute",right:12,bottom:72}} onPress={returnToRoom}/>}
     {supervision?.manage!==true&&<OwnerMaintenance content={ownerContent?.maintenance} locale={locale}/>}

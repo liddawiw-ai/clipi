@@ -1,10 +1,13 @@
 import {ARENA_GEOMETRY_VERSION} from '../pi-web/arena-world.mjs';
-import {makeLobby,join,start,leave,cancel,input,stopInput,advance,snapshot,finishIfNeeded,MAX_DURATION} from './arena-engine.mjs';
+import {makeLobby,join,start,leave,cancel,input,stopInput,advance,snapshot,finishIfNeeded,roundDuration,useBlast} from './arena-engine.mjs';
 import {isOwnerClosedRoom} from './owner-admin.mjs';
 import {suspendedAccounts} from './moderation.mjs';
 import {appOwnerSql} from './app-owners.mjs';
+import {arenaProfileSchema,arenaSelection,arenaProfileOperation,recordArenaMatch} from './arena-profile.mjs';
+import {normalizeArenaSelection} from '../pi-web/arena-catalog.mjs';
 
 export const arenaSchema=[
+  ...arenaProfileSchema,
   'CREATE TABLE IF NOT EXISTS clipi_arena_active(room TEXT PRIMARY KEY,round TEXT NOT NULL,status TEXT NOT NULL,until_ms INTEGER NOT NULL,winner TEXT,events TEXT NOT NULL DEFAULT \'[]\')',
   'CREATE TABLE IF NOT EXISTS clipi_arena_wins(round TEXT PRIMARY KEY,uid TEXT NOT NULL,name TEXT NOT NULL,ended_ms INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS clipi_arena_wins_week ON clipi_arena_wins(ended_ms,uid)',
@@ -33,6 +36,19 @@ export async function roomArenaOperation({env,q,input,room,user,host,ownerUid,ty
   if(!member||member.banned||member.visit!==input.session||member.seen<now-90||!visitPattern.test(input.session))return err('ARENA_VISIT',403);
   if(!ownerUid||!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=0 AND seen>=?',room,ownerUid,now-90).first())return err('ARENA_ROOM_ENDED',410);
   if(input.op==='arenaLeaderboard')return json(await arenaLeaderboard(q,user,Date.now()));
+  if(['arenaProfile','arenaEquip','arenaInviteChoices','arenaInvite'].includes(input.op)){
+    const result=await arenaProfileOperation({q,room,user,input});
+    if(input.op==='arenaEquip'&&result.ok){
+      const lobby=await arenaSummary(q,room,Date.now());
+      if(lobby?.status==='lobby'){
+        const {selection}=await result.clone().json();
+        try{const stub=env.CLIPI_ARENA.get(env.CLIPI_ARENA.idFromName(room));
+          await stub.fetch('https://arena.internal/appearance',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,round:lobby.id,uid:user,visit:member.visit,appearance:selection})});
+        }catch{/* Saved cosmetics take effect on the next ticket if the lobby is no longer available. */}
+      }
+    }
+    return result;
+  }
   if(input.op!=='arenaTicket'||typeof input.create!=='boolean')return err('ARENA_INVALID',400);
   if(input.create&&!host)return err('ARENA_HOST_ONLY',403);
   if(input.geometryVersion!==ARENA_GEOMETRY_VERSION)return err('ARENA_UPDATE_REQUIRED',409);
@@ -40,7 +56,7 @@ export async function roomArenaOperation({env,q,input,room,user,host,ownerUid,ty
   // Only the existing authenticated room admission path can mint this ticket.
   const stub=env.CLIPI_ARENA.get(env.CLIPI_ARENA.idFromName(room));
   return stub.fetch('https://arena.internal/ticket',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({room,owner:ownerUid,uid:user,visit:member.visit,name:member.name,create:input.create,geometryVersion:input.geometryVersion,champion:(await title(q,user,Date.now()))>0})});
+    body:JSON.stringify({room,owner:ownerUid,uid:user,visit:member.visit,name:member.name,create:input.create,geometryVersion:input.geometryVersion,appearance:await arenaSelection(q,user),champion:(await title(q,user,Date.now()))>0})});
 }
 export async function arenaSocketRoute(request,env){
   const u=new URL(request.url),m=/^\/arena\/socket\/([A-Za-z0-9_-]{1,128})$/.exec(u.pathname);
@@ -78,6 +94,7 @@ export class ClipiArena {
       if(!arenaEnabled(this.env))return err('ARENA_UNAVAILABLE',403);
       const path=new URL(request.url).pathname;
       if(path==='/ticket'&&request.method==='POST')return this.ticket(await request.json());
+      if(path==='/appearance'&&request.method==='POST')return this.updateAppearance(await request.json());
       if(path==='/socket'&&request.headers.get('Upgrade')?.toLowerCase()==='websocket')return this.connect(request);
       return err('ARENA_UNAVAILABLE',404);
     });}catch(e){console.warn('Clipi arena connection unavailable',e?.name);return err('ARENA_RETRY',503);}
@@ -108,6 +125,15 @@ export class ClipiArena {
     this.arm();
     return json({ticket:key,round:this.state.id});
   }
+  async updateAppearance(t){
+    if(!t||this.state?.status!=='lobby'||this.state.room!==t.room||this.state.id!==t.round||typeof t.uid!=='string'||!visitPattern.test(t.visit))return err('ARENA_NO_ROUND',404);
+    const time=now(),member=await this.q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND visit=? AND banned=0 AND seen>=?',t.room,t.uid,t.visit,Math.floor(time/1000)-90).first();
+    if(!member)return err('ARENA_VISIT',403);
+    const appearance=normalizeArenaSelection(t.appearance),p=this.state.players.find(p=>p.uid===t.uid&&p.visit===t.visit),s=this.sockets.get(t.uid);
+    if(s?.visit===t.visit){s.appearance=appearance;s.ws.serializeAttachment({uid:s.uid,visit:s.visit,geometryVersion:s.geometryVersion,name:s.name,champion:s.champion,id:s.id,appearance});}
+    if(p){p.appearance=appearance;await this.persist(time,true);this.broadcast();}
+    return json({ok:true});
+  }
   pruneTickets(time){for(const [k,v] of this.tickets)if(v.expires<=time)this.tickets.delete(k);
     for(const [k,v] of this.issued)if(v<time-30000)this.issued.delete(k);}
   async connect(request){
@@ -125,9 +151,9 @@ export class ClipiArena {
     // Public game IDs are unrelated to account IDs. Reconnection keeps the seat.
     const existing=this.state.players.find(p=>p.uid===t.uid);
     if(existing){existing.visit=t.visit;existing.name=m.name;stopInput(this.state,t.uid,t.visit);}
-    const s={ws:server,uid:t.uid,visit:t.visit,geometryVersion:t.geometryVersion,name:m.name,champion:t.champion,id:existing?.id||makeId(),rateAt:now(),rate:0,inputAt:0,closed:false,mapRound:null};
+    const s={ws:server,uid:t.uid,visit:t.visit,geometryVersion:t.geometryVersion,name:m.name,champion:t.champion,appearance:normalizeArenaSelection(t.appearance),id:existing?.id||makeId(),rateAt:now(),rate:0,inputAt:0,closed:false,mapRound:null};
     this.sockets.set(t.uid,s);
-    server.serializeAttachment({uid:s.uid,visit:s.visit,geometryVersion:s.geometryVersion,name:s.name,champion:s.champion,id:s.id});
+    server.serializeAttachment({uid:s.uid,visit:s.visit,geometryVersion:s.geometryVersion,name:s.name,champion:s.champion,id:s.id,appearance:s.appearance});
     this.send(s,{kind:'hello',geometryVersion:ARENA_GEOMETRY_VERSION,you:s.id,host:s.uid===this.state.owner});
     this.sendState(s,true);this.arm();
     return new Response(null,{status:101,webSocket:client,headers:{'Sec-WebSocket-Protocol':WIRE}});
@@ -196,7 +222,9 @@ export class ClipiArena {
       s.inputAt=arrived;
       input(this.state,s.uid,s.visit,m,time);return;
     }
-    if(m.op==='join'){
+    if(m.op==='blast'){
+      if(time-arrived>500||!useBlast(this.state,s.uid,s.visit,time))return;
+    }else if(m.op==='join'){
       const code=join(this.state,s,time);if(code)return reject(code);
     }else if(m.op==='leave'){
       leave(this.state,s.uid,s.visit,time);
@@ -261,8 +289,9 @@ export class ClipiArena {
           ]);
         }else{st.winner=null;st.reason='cancelled';st.events=st.events.filter(e=>e.type!=='win');await this.ctx.storage.put('round',st);}
       }
+      if(st.status==='finished')await recordArenaMatch(this.env.PI_GIFTS_DB,this.q.bind(this),st);
       const result=st.players.find(p=>p.id===st.winner);
-      const until=st.status==='lobby'?st.lobbyEnds+30000:st.status==='running'?st.startedAt+MAX_DURATION+RESULT_MS:st.endedAt+RESULT_MS;
+      const until=st.status==='lobby'?st.lobbyEnds+30000:st.status==='running'?st.startedAt+roundDuration(st)+RESULT_MS:st.endedAt+RESULT_MS;
       await this.q(`INSERT INTO clipi_arena_active(room,round,status,until_ms,winner,events) VALUES(?,?,?,?,?,?)
         ON CONFLICT(room) DO UPDATE SET round=excluded.round,status=excluded.status,until_ms=excluded.until_ms,winner=excluded.winner,events=excluded.events`,
         st.room,st.id,st.status,until,result?.name||null,JSON.stringify(st.events.slice(-8))).run();

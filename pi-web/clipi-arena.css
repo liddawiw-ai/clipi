@@ -56,3 +56,6 @@
 .ca-landscape .ca-match-news{top:64px}
 @media(orientation:landscape){.ca-landscape .ca-top{padding-left:max(9px,env(safe-area-inset-left));padding-right:max(9px,env(safe-area-inset-right));}}
 @media(orientation:portrait){.ca-landscape .ca-top{padding-left:max(9px,env(safe-area-inset-top));padding-right:max(9px,env(safe-area-inset-bottom));}}
+.ca-game-tools{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.ca-game-tools .ca-button{flex:1;min-width:80px;padding:8px 10px;border:1px solid #b9c5b74a;background:#2f4848;color:#e6eee9;font-weight:700}
+.ca-landscape .ca-top .ca-voice-toggle{width:34px}.ca-landscape .ca-hud{left:28%;right:31%}
+.ca-blast{position:absolute;right:22px;bottom:94px;width:54px;height:54px;border-radius:50%;border:1.5px solid #e3c796bd;background:#353e3bd9;color:#f4d2a8;display:grid;align-content:center;justify-items:center;z-index:3;touch-action:manipulation;font:inherit}.ca-blast span{font-size:21px;line-height:22px}.ca-blast small{font-size:8px;font-weight:700}.ca-blast:active{background:#c89d6d;color:#202524}

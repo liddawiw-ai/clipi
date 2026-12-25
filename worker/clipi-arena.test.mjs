@@ -40,16 +40,16 @@ test('weapons/pickups/shield/game damage, obstacle blocking, danger damage, surv
  assert.equal(s.status,'finished');assert.equal(s.winner,a.id);assert.equal(a.kills,1);assert.equal(s.events.filter(e=>e.type==='out').length,1);
  const before=JSON.stringify(snapshot(s,begin+6000));advance(s,begin+100000);assert.equal(snapshot(s,begin+6000).winner,a.id);
 });
-test('circle contracts each 30 seconds, timeout is hard cap, exactly one winner or fair draw',()=>{
+test('circle waits 90 seconds then contracts, timeout is hard cap, exactly one winner or fair draw',()=>{
  const s=game(3);start(s,begin);s.map.obstacles=[];s.pickups=[];
  const [a,b,c]=s.players;Object.assign(a,{x:AX/2,y:AY/2,health:100});Object.assign(b,{x:AX/2,y:AY/2,health:95});Object.assign(c,{x:AX/2,y:AY/2,health:60});
- assert.ok(zone(s,begin+30000).r<zone(s,begin).r);assert.ok(zone(s,begin+60000).r<zone(s,begin+30000).r);
+ assert.equal(zone(s,begin+90000).r,zone(s,begin).r);assert.ok(zone(s,begin+150000).r<zone(s,begin+90000).r);
  // Put a survivor in the safe final circle to verify real elapsed cap.
  const end=zone(s,begin+MAX_DURATION);for(const p of s.players){p.x=end.x;p.y=end.y;}
  advance(s,begin+MAX_DURATION+5000);
  assert.equal(s.status,'finished');assert.equal(s.endedAt,begin+MAX_DURATION);assert.equal(s.winner,a.id);assert.equal(s.reason,'time');
- const out=game();start(out,begin);out.map.obstacles=[];out.pickups=[];Object.assign(out.players[0],{x:AX/2,y:AY/2});Object.assign(out.players[1],{x:75,y:AY/2});
- advance(out,begin+8000);assert.ok(out.players[1].health<100);assert.ok(out.players[0].health===100);
+ const out=game();start(out,begin);out.map.obstacles=[];out.pickups=[];Object.assign(out.players[0],{x:AX/2,y:AY/2});Object.assign(out.players[1],{x:AX/2-1600,y:AY/2});
+ advance(out,begin+90000);assert.equal(out.players[1].health,100);advance(out,begin+110000);assert.ok(out.players[1].health<100);assert.ok(out.players[0].health===100);
 });
 test('host close and simultaneous room departure do not fabricate a winner',()=>{
  const s=game();start(s,begin);leave(s,s.players[0].uid,visit,begin+50,false);leave(s,s.players[1].uid,visit,begin+50,false);advance(s,begin+100);assert.equal(s.winner,null);assert.equal(s.status,'finished');

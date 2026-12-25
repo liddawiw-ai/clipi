@@ -1,4 +1,4 @@
-import {arenaSocketRoute} from './clipi-arena.mjs';
+import {arenaSocketRoute,arenaEnabled} from './clipi-arena.mjs';
 import {isOwnerClosedRoom,isOwnerVerifiedAccount,ownerAdmin,ownerAdminOperations,ownerCosmetics,ownerCosmeticOps,ownerCosmeticLooks,ownerManagedGifts,ownerMediaRead,ownerMediaUpload,ownerPublicContent,ownerPiPacks} from './owner-admin.mjs';
 import {ownerAssetPath} from '../pi-web/owner-admin-catalog.mjs';
 import {customGiftCatalog,customGiftPath,dreamShipGiftPath,manageCustomGift,publishCustomGift,serveCustomGift} from './custom-gifts.mjs';
@@ -545,7 +545,7 @@ export default {
         return tagRoom(q,uid,input.room,input,json);
       }
       if(['roomInviteInbox','dismissRoomInvite'].includes(input?.op))
-        return invitationInbox(qAccount,uid,input,json);
+        return invitationInbox(qAccount,uid,input,json,piNumbers&&arenaEnabled(env));
       if(input?.op==='hostLevels'){
         const owner=input.owner??uid;
         if(typeof owner!=='string'||!owner||owner.length>128)return json({error:'الحساب غير صالح'},400);
