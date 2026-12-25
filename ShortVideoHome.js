@@ -362,7 +362,7 @@ function useAndroidVideoPaging({list,active,setActive,height,count,locked,onPull
   return {manual,handlers:manual?responder.panHandlers:{}};
 }
 
-export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],onVisitLive,onAuthor,onCommentAuthor=onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onRooms,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,profileFeed,canDeleteAsAppOwner=false,homePending=false,onHomeSettled}){
+export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabels,liveRooms=[],onVisitLive,onAuthor,onCommentAuthor=onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onRooms,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,profileFeed,canDeleteAsAppOwner=false,homePending=false,onHomeSettled}){
   const goLiveLabel=['ar','en'].includes(interfaceLocale())?'Go Live':roomLabels?.startBroadcast||translate('ابدأ البث');
   const fromProfile=!!profileFeed;
   const [homeItems,setItems]=useState(null),[active,setActiveIndex]=useState(0),[height,setHeight]=useState(0),[error,setError]=useState('');
@@ -505,7 +505,7 @@ export function ShortVideoHome({onSearch,onHiddenClip,roomLabels,liveRooms=[],on
         style={({pressed})=>[s.goLive,s.accountPill,pressed&&s.pressed]}>
         <Text style={s.liveLabel} numberOfLines={2}>{roomLabels.otherAccount}</Text>
       </Pressable>
-      {onSearch&&<SearchButton onPress={onSearch}/>}
+      {notificationBell}{onSearch&&<SearchButton onPress={onSearch}/>}
       <Pressable accessibilityRole="button" accessibilityLabel={goLiveLabel} accessibilityState={{expanded:liveMenu}} onPress={()=>setLiveMenu(true)} style={({pressed})=>[s.goLive,pressed&&s.pressed]}>
         <Image accessible={false} source={liveBroadcastIcon} style={{width:20,height:20}}/>
         <Text style={s.liveLabel}>{goLiveLabel}</Text>

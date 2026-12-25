@@ -20,8 +20,9 @@ function getNotifications(){
   return notifications;
 }
 
-export function useSocialNotifications({uid,locale,request,onOpen}){
-  const open=useRef(onOpen);
+export function useSocialNotifications({uid,locale,request,onOpen,onReceive}){
+  const open=useRef(onOpen),receive=useRef(onReceive);
+  receive.current=onReceive;
   const registration=useRef(null);
   const closing=useRef(false);
   const activate=useRef(null);
@@ -51,6 +52,7 @@ export function useSocialNotifications({uid,locale,request,onOpen}){
       try{
         await api.setNotificationChannelAsync(channel,{
           name:'Clipi',importance:api.AndroidImportance.HIGH,
+          lockscreenVisibility:api.AndroidNotificationVisibility.SECRET,
         });
         let permission=await api.getPermissionsAsync();
         if(!permission.granted&&permission.canAskAgain&&mounted&&!closing.current&&
@@ -101,6 +103,7 @@ export function useSocialNotifications({uid,locale,request,onOpen}){
       void api.clearLastNotificationResponseAsync().catch(()=>{});
     }
     const tapped=api.addNotificationResponseReceivedListener(handle);
+    const arrivals=api.addNotificationReceivedListener(event=>{if(mounted&&!closing.current&&event?.request?.content?.data?.recipient===uid)receive.current?.();});
     const refreshed=api.addPushTokenListener(devicePushToken=>{void register({force:true,devicePushToken});});
     const foreground=AppState.addEventListener('change',state=>{if(state==='active')void register();});
     void api.getLastNotificationResponseAsync().then(handle).catch(()=>{});
@@ -109,6 +112,7 @@ export function useSocialNotifications({uid,locale,request,onOpen}){
       mounted=false;
       activate.current=null;
       tapped.remove();
+      arrivals.remove();
       refreshed.remove();
       foreground.remove();
     };

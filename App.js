@@ -1,3 +1,5 @@
+import {NotificationBell,NotificationList,NotificationPreferences,useNotificationInbox} from './NotificationCenter';
+import {notificationDestination} from './notification-model.mjs';
 import {applyRoomReceiveVolume,restoreRoomOutput} from './room-audio-output.mjs';
 import ChatStickerPicker,{StickerImage,StickerDraft} from './ChatStickers';
 import {appendEmoji,stickerCaption,validSticker} from './chat-stickers.mjs';
@@ -2299,17 +2301,17 @@ export default function App(){
     return ()=>sub.remove();
   },[]);
   const [user,setUser]=useState(null);
+  const [notificationDetail,setNotificationDetail]=useState(null);
   const {status:notificationStatus,activate:activateNotifications,unregister:unregisterSocialNotifications}=useSocialNotifications({
-    uid:user?.uid,locale,request:mediaRequest,onOpen:({kind,target})=>{
-      if(typeof target!=='string'||!/^[A-Za-z0-9_:-]{1,128}$/.test(target))return;
-      if(kind==='audioLive'||kind==='videoLive')void visitLiveRoom(target);
-      else if(kind==='message')openMessages({uid:target});
-      else if(kind==='follow')openPerson({uid:target});
-      else if(['video','like','comment'].includes(kind)){setInitialShort(target);go('home');}
-    },
+    uid:user?.uid,locale,request:mediaRequest,onOpen:data=>{
+      if(data?.id!=null)void notificationInbox.markRead(data.id);
+      openNotification(data);void notificationInbox.refresh();
+    },onReceive:()=>void notificationInbox.refresh(),
   });
   const [homeReadyUid,setHomeReadyUid]=useState(null);
   const homePending=Platform.OS==='android'&&page==='home'&&!!user?.uid&&homeReadyUid!==user.uid;
+  const notificationInbox=useNotificationInbox({uid:user?.uid,enabled:!homePending,request:mediaRequest});
+  useEffect(()=>{setNotificationDetail(null)},[user?.uid]);
   const settleHome=useCallback(()=>{
     const uid=user?.uid;
     if(uid&&auth().currentUser?.uid===uid)setHomeReadyUid(uid);
@@ -3262,6 +3264,29 @@ export default function App(){
     }catch(cause){Alert.alert(appText('تعذّر مسح ذاكرة التخزين المؤقت'),uiError(cause));}
   }
   const socialProfile=owner=>({request:mediaRequest,locale,fromRoom:!!activeRoom&&mini&&roomProfileUid===owner,owner,viewer:user?.uid,viewerName:name||user?.displayName,viewerAvatar:avatar,blocked:blockedUsers,openPerson,openMessages,followRevision,onFollowChange});
+  function openNotifications(){
+    if(activeRoomRef.current)setMini(true);
+    go('notifications',true);void notificationInbox.refresh();
+  }
+  function openNotification(row){
+    const uid=user?.uid;
+    if(!uid||auth().currentUser?.uid!==uid)return;
+    const destination=notificationDestination(row);
+    if(!destination){Alert.alert(appText('الإشعارات'),appText('هذا المحتوى لم يعد متاحًا'));return;}
+    const {page:targetPage,target}=destination;
+    if(targetPage==='room'){void visitLiveRoom(target);return;}
+    if(['person','message'].includes(targetPage)&&blockedUsers.includes(target))return Alert.alert(appText('هذا المحتوى لم يعد متاحًا'));
+    if(activeRoomRef.current)setMini(true);
+    if(targetPage==='message'){openMessages({uid:target});return;}
+    if(targetPage==='person'){openPerson({uid:target});return;}
+    if(targetPage==='video'){setInitialShort(target);go('home',true);return;}
+    if(targetPage==='event'||targetPage==='announcement'){
+      setNotificationDetail({uid,row,event:targetPage==='event'?target:null});go('notificationDetail',true);
+      if(targetPage==='event')void mediaRequest('/account-number',{op:'eventList'}).then(data=>{
+        if(auth().currentUser?.uid===uid)setEvents(data.events||[]);
+      }).catch(()=>{});
+    }
+  }
   function openMessages(peer){
     if(!peer?.uid||peer.uid===user?.uid||blockedUsers.includes(peer.uid))return;
     setMessagePeer(peer);go('conversation',true);
@@ -3390,10 +3415,25 @@ export default function App(){
   if(page==='watchHistory'||page==='adminDecisions'&&visibleNumber?.canManageAppAdmins)return <HubScreen title={appText(page==='watchHistory'?'سجل المشاهدة':'سجل قرارات الإدارة')}
     action={{label:menu.back,onPress:back}} dock={nav()}><ActivityList key={page} audit={page==='adminDecisions'} request={mediaRequest} openVideo={playFoundVideo}/></HubScreen>;
   if(page==='home'&&user?.uid&&!PLAY_STORE_TEST&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={()=>setWelcomeSeen(user.uid)}/>;
+  if(page==='notifications')return <HubScreen title={appText('الإشعارات')} action={{label:menu.back,onPress:back}} dock={nav()}>
+    <NotificationList model={notificationInbox} onOpen={openNotification} onSettings={()=>go('notificationSettings')}/>
+  </HubScreen>;
+  if(page==='notificationSettings')return <HubScreen title={appText('إعدادات الإشعارات')} action={{label:menu.back,onPress:back}} dock={nav()}>
+    <NotificationPreferences key={user.uid} uid={user.uid} request={mediaRequest}/>
+    {Platform.OS==='android'&&<Small title={appText('تفعيل الإشعارات أو إعادة المحاولة')} onPress={activateNotifications}/>}
+  </HubScreen>;
+  if(page==='notificationDetail'){
+    const detail=notificationDetail?.uid===user.uid?notificationDetail:null;
+    const event=detail?.event?events.find(item=>item.id===detail.event):null;
+    return <HubScreen title={appText('الإشعارات')} action={{label:menu.back,onPress:back}} dock={nav()}>
+      {detail?<View style={S.card}><Text style={S.title}>{appText(detail.row.title||'الإشعارات')}</Text><Text style={S.muted}>{appText(detail.row.body||'')}</Text>
+      {detail.event&&(event?<UpcomingRooms uid={user.uid} locale={locale} events={[event]} onRemind={e=>changeEvent('eventRemind',e,!e.interested)} onCancel={e=>changeEvent('eventCancel',e)} onStart={e=>createRoom(e.type,e.name,null,e)}/>:<Text style={S.muted}>{appText('هذا المحتوى لم يعد متاحًا')}</Text>)}</View>:<Text style={S.muted}>{appText('هذا المحتوى لم يعد متاحًا')}</Text>}
+    </HubScreen>;
+  }
   if(page==='home'){
     const dock=nav();
     return <RoomFailureBoundary key={user?.uid} label={appText('الفيديوهات')} dock={dock}>
-      <ShortVideoHome onSearch={()=>{searchMemory.current={};go('clipiSearch');}} roomLabels={menu} {...shortPlayerProps}
+      <ShortVideoHome notificationBell={<NotificationBell unread={notificationInbox.unread} onPress={openNotifications} dark/>} onSearch={()=>{searchMemory.current={};go('clipiSearch');}} roomLabels={menu} {...shortPlayerProps}
         canDeleteAsAppOwner={Platform.OS==='android'&&supervision?.manage===true} dock={dock} initialId={initialShort}
         request={mediaRequest} endpoint={MEDIA_ENDPOINT} homePending={homePending} onHomeSettled={settleHome}
         onRooms={kind=>{setDiscoveryFilter(kind);setRoomSearch('');go('rooms');}}/>
@@ -3622,7 +3662,7 @@ export default function App(){
   if(page==='profilePrivacy'||page==='profileMessageSettings')return <HubScreen
     title={appText(page==='profilePrivacy'?'إعدادات الخصوصية':'إعدادات الرسائل')}
     action={{label:menu.back,onPress:back}} dock={nav()}>
-    {page==='profileMessageSettings'&&<HubRows items={[{label:appText('الرسائل'),onPress:()=>go('inbox')}]}/>}
+    {page==='profileMessageSettings'&&<HubRows items={[{label:appText('الرسائل'),onPress:()=>go('inbox')},{label:appText('الإشعارات'),onPress:openNotifications},{label:appText('إعدادات الإشعارات'),onPress:()=>go('notificationSettings')}]}/>}
     {page==='profileMessageSettings'&&Platform.OS==='android'&&<View style={S.card}>
       <Text style={S.title}>{appText('إشعارات الهاتف')}</Text>
       <Text style={S.muted}>{appText({
@@ -3749,6 +3789,8 @@ export default function App(){
         ...(canModerateAccounts?[{label:appText('إدارة حسابات كليبي'),onPress:()=>go('accountModeration')}]:[]),
         ...(supervision?.failed?[{label:appText('تحديث صلاحيات الحساب'),onPress:retryAccess}]:[]),
         {label:menu.edit,onPress:openOwnProfileEdit},
+        {label:appText('الإشعارات')+(notificationInbox.unread?' · '+notificationInbox.unread:''),onPress:openNotifications},
+        {label:appText('إعدادات الإشعارات'),onPress:()=>go('notificationSettings')},
         {label:appText('صندوق الوارد والدعم'),onPress:()=>go('help')},
         {label:appText('طلب حذف الحساب'),destructive:true,onPress:deleteAccount},
         {label:appText('سياسة الخصوصية'),onPress:()=>setPolicy('privacy')},

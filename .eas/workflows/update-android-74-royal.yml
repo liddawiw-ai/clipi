@@ -32,4 +32,4 @@ jobs:
         - name: Run Android release and Royal room regressions
           run: |
             npm run test:ci
-            node --test tests/android-interface-language.test.mjs tests/android-chat-photo.test.mjs tests/android-control-selection.test.mjs tests/android-royal-live.test.mjs tests/android-wealth-gate.test.mjs tests/android-feed-live-resume.test.mjs tests/android-room-opening.test.mjs tests/android-short-reactions.test.mjs tests/chat-stickers.test.mjs tests/android-room-audio.test.mjs
+            node --test tests/android-interface-language.test.mjs tests/android-chat-photo.test.mjs tests/android-control-selection.test.mjs tests/android-royal-live.test.mjs tests/android-wealth-gate.test.mjs tests/android-feed-live-resume.test.mjs tests/android-room-opening.test.mjs tests/android-short-reactions.test.mjs tests/chat-stickers.test.mjs tests/android-room-audio.test.mjs tests/android-notifications-center.test.mjs
