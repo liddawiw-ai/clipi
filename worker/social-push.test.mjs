@@ -71,35 +71,19 @@ test('social push targets only the relevant active devices, deduplicates events 
   sql.close();
 });
 
-test('Pi requires consent for the same account and delivers without exposing private messages',async()=>{
+test('legacy Pi provider is disabled and existing tokens are purged without calling Pi',async()=>{
   const {q,sql}=await store();
   const uid='pi:recipient';
-  const env={PI_NETWORK_API_KEY:'test-key'};
-  const settings=(op,send)=>piNotificationSettings(q,uid,{op,accessToken:'consent',locale:'ar'},env,json,send);
-  const verify=(uid,scopes)=>async(url,{headers})=>{
-    assert.equal(url,'https://api.minepi.com/v2/me');
-    assert.equal(headers.Authorization,'Bearer consent');
-    return Response.json({uid,credentials:{scopes}});
-  };
-  assert.equal((await settings('piNotificationEnable',verify('someone-else',['in_app_notifications']))).status,403);
-  assert.equal((await settings('piNotificationEnable',verify('recipient',['username']))).status,403);
+  const settings=op=>piNotificationSettings(q,uid,{op,accessToken:'legacy',locale:'ar'},{PI_NETWORK_API_KEY:'test-key'},json);
+  assert.equal((await settings('piNotificationEnable')).status,410);
   assert.deepEqual((await settings('piNotificationStatus')).body,{enabled:false});
-  assert.deepEqual((await settings('piNotificationEnable',verify('recipient',['in_app_notifications']))).body,{enabled:true});
+  await q("INSERT INTO social_push_device VALUES('pi-notify:pi:recipient','pi:recipient','ar',unixepoch())").run();
   await q("INSERT INTO short_follow(viewer,owner) VALUES('pi:actor','pi:recipient'),('pi:recipient','pi:actor')").run();
-  await q("DELETE FROM social_push_delivery WHERE kind='follow'").run();
   await q("INSERT INTO direct_message(low,high,sender,nonce,body,created) VALUES('pi:actor','pi:recipient','pi:actor','nonce','private text',unixepoch())").run();
-  const sent=[];
-  await deliverSocialPush(q,env,async(url,request)=>{
-    assert.equal(url,'https://api.minepi.com/v2/in_app_notifications/notify');
-    assert.equal(request.headers.Authorization,'Key test-key');
-    sent.push(...JSON.parse(request.body).notifications);
-    return Response.json({success:true,delivered_notifications:sent.map((n,i)=>({...n,id:'mock-'+i}))},{status:201});
-  });
-  assert.equal(sent.length,1);
-  assert.equal(sent[0].user_uid,'recipient');
-  assert.equal(sent[0].subroute,'/?notice=message&target=pi%3Aactor');
-  assert.equal(sent[0].body.includes('private text'),false);
-  await settings('piNotificationDisable');
-  assert.deepEqual((await settings('piNotificationStatus')).body,{enabled:false});
+  let calls=0;
+  await deliverSocialPush(q,{PI_NETWORK_API_KEY:'test-key'},async()=>{calls++;throw Error('unexpected provider')});
+  assert.equal(calls,0);
+  assert.equal(await q("SELECT 1 FROM social_push_device WHERE uid=?",uid).first(),undefined);
+  assert.deepEqual((await settings('piNotificationDisable')).body,{enabled:false});
   sql.close();
 });

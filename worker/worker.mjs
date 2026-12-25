@@ -5,6 +5,7 @@ import {ownerAssetPath} from '../pi-web/owner-admin-catalog.mjs';
 import {customGiftCatalog,customGiftPath,dreamShipGiftPath,manageCustomGift,publishCustomGift,serveCustomGift} from './custom-gifts.mjs';
 import {notificationAccount,notificationOps} from './notification-center.mjs';
 import {enqueueLivePush,piNotificationSettings,registerSocialPush} from './social-push.mjs';
+import {piPhoneAccount,piPhoneOps} from './pi-phone-notifications.mjs';
 import {marketplace} from './marketplace.mjs';
 import {marketFilePath,marketFileRequest} from './market-files.mjs';
 import {serveEntranceFilm} from './entrance-film.mjs';
@@ -56,6 +57,7 @@ import {agencyAccount} from './agencies.mjs';
 import {agencyMembership,agencyJoinOperations} from './agency-membership.mjs';
 import {agencyBroadcastOperation,agencyBroadcastReport} from './agency-broadcast.mjs';
 import {shortAccount,receiveShort,serveShort,deleteShort} from './short-videos.mjs';
+import {publicReactionNames} from './reaction-public-names.mjs';
 import {supportCase} from './support-case.mjs';
 import {accountCheckout,externalPayment} from './external-checkout.mjs';
 import {linkHostWallet,unlinkHostWallet,readWallet,readPiPurchaseHistory} from './diamond-wallet.mjs';
@@ -442,6 +444,12 @@ export default {
         }):json({error:'غير مصرح'},403);
       if(['pushRegister','pushUnregister'].includes(input?.op))
         return mobile?registerSocialPush(qAccount,uid,input,json):json({error:'الإشعارات متاحة في تطبيق الهاتف'},403);
+      if(piPhoneOps.includes(input?.op)){
+        if(env.PI_GIFTS_NETWORK!=='mainnet'||!(mobile||piNumbers))return json({error:'غير مصرح'},403);
+        if(['phonePiCode','piPhonePair'].includes(input.op)&&env.WALLET_WRITE_RATE&&!(await env.WALLET_WRITE_RATE.limit({key:'pi-phone-notification:'+uid})).success)
+          return json({error:'محاولات كثيرة، حاول لاحقاً'},429);
+        return piPhoneAccount(qAccount,uid,mobile?'phone':'pi',input,json);
+      }
       if(['piNotificationStatus','piNotificationEnable','piNotificationDisable'].includes(input?.op))
         return piNumbers?piNotificationSettings(qAccount,uid,input,env,json):json({error:'سجّل الدخول بحساب Pi'},403);
       if(input?.op==='musicList'&&env.PI_GIFTS_NETWORK==='mainnet')return musicList(qAccount,uid,env,json);
@@ -597,7 +605,9 @@ export default {
       });
       if(typeof input?.op==='string'&&input.op.startsWith('short')){
         const adaptive=Boolean(piNumbers&&env.CLIPI_STREAM&&input.adaptive===true);
-        return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile,piNumbers,adaptive);
+        return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile,piNumbers,adaptive,{
+          actorName:identity.displayName,resolveNames:uids=>publicReactionNames(env,uids)
+        });
       }
       if(input?.op==='externalStoreAccount'&&input.store==='PLAY_STORE'&&!mobile)
         return json({error:'الشراء عبر Google Play متاح في تطبيق أندرويد'},403);

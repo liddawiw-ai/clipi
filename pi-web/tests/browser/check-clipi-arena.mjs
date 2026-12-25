@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {buildAppFixture} from './check-navigation.mjs';
 
 // Run against a local Worker emulator which serves actual roomArenaOperation
@@ -8,6 +9,8 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
  const bundle=await buildAppFixture(true),specs=['arena-host','arena-lina','arena-viewer'],pages=[],errors=[];
  const frames=new Map(),maps=new Map();
  const names=['Amir','Lina','Samir'];
+ const fromMenu=process.env.ARENA_MENU_ENTRY==='1';
+ const openRoomGames=async page=>{await page.getByTestId('room-games-button').tap();await page.getByTestId('room-games-menu').getByRole('button',{name:/Clipi Arena/}).tap();await page.getByTestId('clipi-arena').waitFor();};
  const open=async(index)=>{
    const name=specs[index],page=await browser.newPage({viewport,deviceScaleFactor:Math.max(1,Math.min(2,Number(process.env.ARENA_DEVICE_SCALE)||1)),isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 PiBrowser'});
    pages.push(page);page.on('pageerror',e=>{errors.push(e.message);console.log('PAGEERROR',index,e.message);});page.on('console',m=>{if(m.type()==='warning'||m.type()==='error')console.log('BROWSER',index,m.text().slice(0,300));});
@@ -17,6 +20,7 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
      const {pathname,origin:target}=new URL(route.request().url());
      if(target!==origin)return route.abort();
      if(pathname==='/room')return route.continue();
+     if(pathname==='/game-art/sky-guardian.svg')return route.fulfill({contentType:'image/svg+xml',body:readFileSync(new URL('../../assets/arena/sky-guardian.svg',import.meta.url))});
      if(bundle.has(pathname))return route.fulfill({contentType:pathname.endsWith('.js')?'application/javascript':'text/css',body:Buffer.from(bundle.get(pathname))});
      const input=route.request().postDataJSON();
      const media={token:'fixture',serverUrl:'wss://fixture.example',canPublish:index===0};
@@ -32,14 +36,41 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
      const fixtures={profilePhotoRead:{avatar:null},read:{number:'1234567'},shortList:{clips:[]},shortProfileList:{clips:[]},roomInviteInbox:{invites:[]}};
      return route.fulfill({json:pathname==='/active-rooms'?{rooms:[roomId]}:(fixtures[input?.op]??{})});
    });
-   await page.goto(origin+'/room?arenaFixture=1&room='+roomId);
-   await page.getByRole('button',{name:/Clipi Arena/}).first().waitFor({timeout:20000});
+   await page.goto(origin+'/room?arenaFixture=1&'+(fromMenu?'open=games':'room='+roomId));
+   if(fromMenu){
+     await page.getByTestId('game-tile-clipi-arena').waitFor({timeout:20000});
+     if(index===0&&process.env.ARENA_MENU_TILE_SCREENSHOT)await page.screenshot({path:process.env.ARENA_MENU_TILE_SCREENSHOT});
+     await page.getByTestId('game-tile-clipi-arena').tap();
+     await page.getByTestId('arena-entry-lobby').waitFor({timeout:10000});
+     if(index===0&&process.env.ARENA_MENU_LOBBY_SCREENSHOT){await page.getByRole('button',{name:'Back',exact:true}).first().waitFor();await page.waitForTimeout(200);await page.screenshot({path:process.env.ARENA_MENU_LOBBY_SCREENSHOT});}
+     assert.equal(await page.evaluate(()=>window.mediaMounts),0,'Main game tile never starts a broadcast');
+     await page.getByTestId('arena-join-room-'+roomId).tap();
+     await page.getByTestId('clipi-arena').waitFor({timeout:20000});
+     await page.locator('.ca-back').tap();
+   }
+   await page.getByTestId('room-games-button').waitFor({timeout:20000});
    await page.waitForFunction(()=>window.mediaMounts===1,{},{timeout:15000});
+   if(fromMenu&&index===0&&roomId==='cover-audio'){
+     // Existing current room resumes through the main games tile without
+     // remounting the underlying live media or creating a new room.
+     await page.getByTestId('room-overflow').tap();
+     await page.getByRole('button',{name:'Minimize room',exact:true}).tap();
+     await page.getByTestId('arena-entry-lobby').waitFor({timeout:12000});
+     await page.getByRole('button',{name:'Back',exact:true}).first().tap();
+     await page.getByTestId('game-tile-clipi-arena').tap();
+     await page.getByTestId('clipi-arena').waitFor({timeout:15000});
+     assert.equal(await page.evaluate(()=>window.mediaMounts),1);
+     assert.equal(await page.evaluate(()=>window.mediaUnmounts),0);
+     await page.locator('.ca-back').tap();
+   }
    return page;
  };
  try{
    const host=await open(0),guest=await open(1),viewer=await open(2);console.log('ROOMS OPEN');
-   await host.getByRole('button',{name:/Clipi Arena/}).first().tap({timeout:8000});
+   await host.getByTestId('room-games-button').tap();
+   const gameMenu=host.getByTestId('room-games-menu');await gameMenu.waitFor();
+   if(process.env.ARENA_ROOM_GAMES_SCREENSHOT)await host.screenshot({path:process.env.ARENA_ROOM_GAMES_SCREENSHOT});
+   await gameMenu.getByRole('button',{name:/Clipi Arena/}).tap();
    await host.getByTestId('arena-armory-open').tap();
    await host.getByTestId('arena-armory').waitFor({timeout:10000});
    await host.getByTestId('arena-armory-item-desert-sand').tap();
@@ -112,9 +143,9 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
    // Leave through real UI. A real server resolves the surviving host and
    // writes the title and leaderboard; all viewers receive the same entrance.
    guest.once('dialog',d=>d.accept());await guest.getByRole('button',{name:'Leave round',exact:true}).tap();
-   for(const p of pages){await p.getByTestId('arena-winner-entrance').waitFor({timeout:12000});assert.ok((await p.getByTestId('arena-winner-entrance').innerText()).includes('Amir'));}
+   await Promise.all(pages.map(async p=>{await p.getByTestId('arena-winner-entrance').waitFor({timeout:18000});assert.ok((await p.getByTestId('arena-winner-entrance').innerText()).includes('Amir'));}));
    const rows=await readRows();assert.equal(rows.length,1);assert.equal(rows[0].uid,'pi:arena-host');
-   await host.getByRole('button',{name:/Clipi Arena/}).first().tap({force:true});
+   await openRoomGames(host);
    await host.getByRole('button',{name:'Weekly leaderboard',exact:true}).first().tap({force:true});
    await host.getByText('King of the Arena',{exact:false}).first().waitFor();
    await host.getByText('1 wins',{exact:false}).waitFor();

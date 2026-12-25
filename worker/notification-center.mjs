@@ -51,7 +51,7 @@ export const notificationSchema=[
  "INSERT OR IGNORE INTO social_push_delivery(event,token,recipient,actor,kind,target,created) SELECT NEW.id,token,NEW.uid,NEW.actor,NEW.kind,NEW.target,NEW.created FROM social_push_device WHERE uid=NEW.uid")
 ];
 export const enqueueLiveNotification=(q,room,uid,type)=>q(insert(key('live','f.owner','?'),'?','?','f.owner','f.viewer','FROM visible_short_follow f','f.owner=?',type==='audio'?"'audioLive'":"'videoLive'"),room,type==='audio'?'audioLive':'videoLive',room,uid).run();
-const visible="n.uid=? AND n.created>=unixepoch()-2592000 AND "+noticeUnblocked('n.uid','n.actor')+
+export const notificationVisibleSql="n.created>=unixepoch()-2592000 AND "+noticeUnblocked('n.uid','n.actor')+
  " AND NOT EXISTS(SELECT 1 FROM pi_account_deletion WHERE uid IN(n.actor,n.uid))"+
  " AND (n.kind<>'like' OR EXISTS(SELECT 1 FROM short_like l WHERE l.clip=n.target AND l.uid=n.actor))"+
  " AND (n.kind<>'comment' OR EXISTS(SELECT 1 FROM visible_short_comments v WHERE v.uid=n.actor AND v.clip=n.target AND n.id=json_array('comment',v.uid,v.nonce)))"+
@@ -60,7 +60,7 @@ const visible="n.uid=? AND n.created>=unixepoch()-2592000 AND "+noticeUnblocked(
  " AND (n.kind NOT IN('video','audioLive','videoLive') OR EXISTS(SELECT 1 FROM visible_short_follow f WHERE f.viewer=n.uid AND f.owner=n.actor))"+
  " AND (n.kind<>'invite' OR EXISTS(SELECT 1 FROM broadcast_invite i WHERE i.room=n.target AND i.recipient=n.uid AND i.dismissed=0))"+
  " AND (n.kind<>'event' OR EXISTS(SELECT 1 FROM live_event e WHERE e.id=n.target))";
-const windowSql="WITH entries AS (SELECT id,kind,target,created,read,NULL document,(SELECT name FROM short_profile p WHERE p.uid=n.actor) actorName FROM clipi_notification n WHERE "+visible+
+const windowSql="WITH entries AS (SELECT id,kind,target,created,read,NULL document,(SELECT name FROM short_profile p WHERE p.uid=n.actor) actorName FROM clipi_notification n WHERE n.uid=? AND "+notificationVisibleSql+
  " UNION ALL SELECT "+founderId+",'event',n.id,CAST(json_extract(n.document,'$.sendAt')/1000 AS INTEGER),"+
  " EXISTS(SELECT 1 FROM clipi_founder_notice_read r WHERE r.uid=? AND r.id=n.id),n.document,NULL FROM "+owner+" WHERE "+recentFounder+
  " AND NOT EXISTS(SELECT 1 FROM clipi_notification_pref WHERE uid=? AND category='events' AND enabled=0)) ";

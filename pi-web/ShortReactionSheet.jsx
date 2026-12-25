@@ -32,14 +32,15 @@ export function ShortReactionDetails({tab,owner,api,selected,onSelect,close,tran
     const id=++sequence.current;
     setBusy(true);setError(false);
     try{
-      const result=await api('shortReactions',before===null?{}:{before});
+      const result=await api('shortReactions',{kind:tab,...(before===null?{}:{before})});
+      if(!Array.isArray(result?.items))throw Error('Invalid reactions');
       if(!active.current||sequence.current!==id)return;
       setItems(old=>before===null?result.items:[...old,...result.items.filter(row=>!old.some(item=>item.uid===row.uid))]);
-      setCursor(result.nextCursor);setLoaded(true);
+      setCursor(result.nextCursor??null);setLoaded(true);
     }catch{if(active.current&&sequence.current===id)setError(true)}
     finally{if(active.current&&sequence.current===id)setBusy(false)}
   }
-  useEffect(()=>{active.current=true;void read();return()=>{active.current=false;sequence.current++}},[owner]);
+  useEffect(()=>{active.current=true;setItems([]);setCursor(null);setLoaded(false);void read();return()=>{active.current=false;sequence.current++}},[owner,tab]);
   async function choose(){
     if(savingRef.current)return;
     savingRef.current=true;setSaving(true);
@@ -61,7 +62,7 @@ export function ShortReactionDetails({tab,owner,api,selected,onSelect,close,tran
       <h3>{translate('الأشخاص المتفاعلون')}</h3>
       {people.map(row=><button key={row.uid} type="button" className="clipi-reaction-person" onClick={()=>{close();onAuthor?.(row.uid,row.name||translate('مستخدم'),null,false,row.avatar)}}>
         <Avatar name={row.name||translate('مستخدم')} avatar={row.avatar} size={34}/>
-        <span>{row.name||translate('مستخدم')}{row.number&&<small>ID: {row.number}</small>}</span><b aria-hidden="true">{emoji}</b>
+        <span dir="auto">{row.name||translate('مستخدم')}{row.number&&<small dir="ltr">ID: {row.number}</small>}</span><b aria-hidden="true">{emoji}</b>
       </button>)}
       {loaded&&!people.length&&cursor==null&&!busy&&<p>{translate('لا توجد تفاعلات بعد')}</p>}
       {busy&&<p role="status">{translate('جارٍ التحميل…')}</p>}
