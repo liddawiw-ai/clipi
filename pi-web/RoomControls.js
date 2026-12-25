@@ -1,4 +1,4 @@
-import {GiftCreateButton,OwnerGiftForm,useGiftCatalog} from './GiftCatalog';
+import {GiftCreateButton,GiftEditButton,OwnerGiftEditor,OwnerGiftForm,useGiftCatalog} from './GiftCatalog';
 import {giftQuantities} from '../room-gift-presentation.mjs';
 import {luckGiftOdds} from '../room-video-gifts.mjs';
 import {interfaceLocale,ui as appText} from './interface-language.mjs';
@@ -105,6 +105,7 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
     setPending(true);
     try{await onSend(selected,moral,quantity)}finally{sending.current=false;setPending(false)}
   }
+  if(editing==='edit'&&owner)return <View style={s.sheet}><OwnerGiftEditor translate={translate} onCancel={()=>setEditing(false)} onSaved={()=>{refresh();setEditing(false);setSelected(null);setCategory(allLabel);}}/></View>;
   if(editing&&owner)return <View style={s.sheet}>
     <OwnerGiftForm translate={translate} onCancel={()=>setEditing(false)}
       onCreated={()=>{refresh();setEditing(false);setCategory(allLabel);}}/>
@@ -120,7 +121,7 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
       </View>
       <RoomAction icon="×" label={appText(copy.close)} onPress={onClose}/>
     </View>
-    {owner&&<GiftCreateButton translate={translate} disabled={pending} onPress={()=>setEditing(true)}/>}
+    {owner&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}><GiftCreateButton translate={translate} disabled={pending} onPress={()=>setEditing(true)}/><GiftEditButton translate={translate} disabled={pending} onPress={()=>setEditing('edit')}/></View>}
     {recipientPicker}
     {!luckSelected&&Number.isSafeInteger(moralBalance)&&<TouchableOpacity accessibilityRole="button"
       accessibilityState={{selected:moral,disabled:pending}} disabled={pending}
