@@ -46,8 +46,8 @@ function SoundControl({playerRef,muted,setMuted,iconOnly=false}){
     <FeedIcon name={muted?'muted':'sound'} size={18}/>{!iconOnly&&label}
   </button>;
 }
-function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted}){
-  const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState('');
+function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,initialComments,onInitialCommentsOpened}){
+  const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState(''),[commentTab,setCommentTab]=useState('comments');
   const playerRef=useRef(null);
   const [paused,setPaused]=useState(false);
   const [playing,setPlaying]=useState(false),[streamFailed,setStreamFailed]=useState(false);
@@ -167,7 +167,8 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   async function run(fn){
     try{await fn();}catch(e){if(alive.current&&e.name!=='AbortError')setMessage(uiError(e,'تعذّرت العملية'));}
   }
-  function openComments(){setMessage('');setDialog('comments');setViewMode('half');}
+  function openComments(tab='comments'){setCommentTab(typeof tab==='string'?tab:'comments');setMessage('');setDialog('comments');setViewMode('half');}
+  useEffect(()=>{if(isCurrent&&initialComments?.id===item.id){openComments(initialComments.tab);onInitialCommentsOpened?.();}},[isCurrent,initialComments,item.id]);
   function closeComments(){setVisibleVideoHeight(null);setDialog('');setViewMode('');}
   async function follow(){
     if(lock.current||!stats?.social)return;
@@ -261,7 +262,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
         ...(onReport?[{icon:'flag',label:appText(isPhotoPost?'الإبلاغ عن منشور الصور':'إبلاغ عن الفيديو'),onClick:()=>{setDialog('');setViewMode('');onReport(item.id);}}]:[])
       ]}/>}
     </>}
-    {showing&&<ShortCommentsSheet onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={ownerUid} viewer={viewer} request={request} count={commentCount}
+    {showing&&<ShortCommentsSheet onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} initialTab={commentTab} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={ownerUid} viewer={viewer} request={request} count={commentCount}
       reactions={{owner:ownPost,api,selected:reaction,counts:reactionCounts,onSelect:value=>{setMessage('');return selectReaction(value)},onAuthor,translate,error:message}}
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
     {dialog==='gift'&&<RoomGiftSheet visible recipientReady={confirmedClip===item.id} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
@@ -272,7 +273,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   </View>;
 }
 
-export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onOpenLive,onOpenMarket,onOpenGames,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,profileFeed}){
+export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onOpenLive,onOpenMarket,onOpenGames,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,profileFeed,initialComments,onInitialCommentsOpened}){
   const goLiveLabel=['ar','en'].includes(interfaceLocale())?'Go Live':roomLabels?.startBroadcast||translate('ابدأ البث');
   const fromProfile=!!profileFeed;
   const ahead=shortsLookahead();
@@ -336,9 +337,10 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
           const {clip}=await request('/account-number',{op:'shortLookup',clip:initialId,adaptive:true,includePhotos:true});
           if(!current)return;
           if(clip&&!removed.current.has(clip.id))all.unshift(clip);
-          else if(new URLSearchParams(location.hash.slice(1)).get('short')===initialId)setNotice(translate('هذا الفيديو لم يعد متاحًا'));
+          else setNotice(translate('هذا الفيديو لم يعد متاحًا'));
         }
         else if(selected)all.unshift(...all.splice(all.indexOf(selected),1));
+        else if(initialId)setNotice(translate('هذا الفيديو لم يعد متاحًا'));
         page.current=clips.length===30?clips.at(-1).cursor:null;
         setItems(all);setCatalogReady(true);setError('');
       }catch{
@@ -403,7 +405,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   }
   function renderClip(item,index){
     if(index<active-1||index>active+ahead)return null;
-    return <Clip key={item.id} isCurrent={index===active} preload={playable?'auto':'metadata'} initialVideo={profileFeed?.initialVideos?.get(item.id)} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted}}/>;
+    return <Clip key={item.id} isCurrent={index===active} preload={playable?'auto':'metadata'} initialVideo={profileFeed?.initialVideos?.get(item.id)} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,initialComments,onInitialCommentsOpened}}/>;
   }
   // Feed pagination stays near the tail, including a first catalog shorter
   // than a viewport. The request's existing in-flight/cursor guard prevents

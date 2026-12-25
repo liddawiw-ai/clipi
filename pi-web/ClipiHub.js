@@ -19,9 +19,9 @@ const covers = ['#d0eadf', '#dce6f9', '#f6e2d0', '#e9e1f2'];
 
 export function ClipiDock({items, page, onNavigate}) {
   return <div className="clipi-dock" role="tablist">
-    {items.map(({id,label})=><button type="button" key={id} role="tab" aria-selected={id===page}
-      data-create={id==='create'} onClick={()=>onNavigate(id)}>
-      <span><FeedIcon name={id} size={id==='create'?20:23}/></span><span>{label}</span>
+    {items.map(({id,label,badge})=><button type="button" key={id} role="tab" aria-selected={id===page}
+      data-create={id==='create'} data-notice={id==='notifications'} aria-label={label+(badge?' · '+badge:'')} onClick={()=>onNavigate(id)}>
+      <span className="clipi-dock-icon"><FeedIcon name={id} size={id==='create'?20:23}/>{badge>0&&<b className="clipi-notice-count" aria-hidden="true">{badge>99?'99+':badge}</b>}</span><span className="clipi-dock-label">{label}</span>
     </button>)}
   </div>;
 }

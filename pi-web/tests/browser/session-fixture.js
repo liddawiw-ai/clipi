@@ -42,7 +42,13 @@ const query = {
 };
 export const firestore = () => query;
 export const Alert = { alert() {} };
-export const piSdk = () => ({}),
+export const piSdk = () => params.has('noticeConsent')?{
+  async authenticate(scopes){
+    window.noticeConsentScopes=scopes;
+    if(params.get('noticeConsent')==='deny')throw Error('fixture permission denied');
+    return {accessToken:'fixture-notice-consent'};
+  }
+}:({}),
   piLogin = async () => { sessionStorage.removeItem('fixtureSignedOut'); user=fixtureAccount; await onSessionChange?.(user); };
 
 export const functions = () => ({httpsCallable: () => async () => ({data:{}})});

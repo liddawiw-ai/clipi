@@ -1,0 +1,30 @@
+.clipi-notice-center{display:flex;flex:1;flex-direction:column;min-height:0;background:#f4f8f5;color:#214637;font-family:system-ui,sans-serif}
+.clipi-notice-center button,.clipi-notice-bell{font:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.clipi-notice-center header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 10px;border-bottom:1px solid #d7e6dd;background:#fff}
+.clipi-notice-center header h1{font-size:19px;margin:0;flex:1;text-align:center;font-weight:800}
+.clipi-notice-center header button{border:1px solid #d7e6dd;border-radius:12px;min-width:44px;min-height:44px;background:#eef6f0;color:#214637;font-size:25px}
+.clipi-notice-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:white;border-bottom:1px solid #d7e6dd;font-size:13px}
+.clipi-notice-tools button,.clipi-notice-more,.clipi-notice-retry{border:1px solid #b8d2c5;background:#e6f3eb;color:#245b43;border-radius:10px;padding:9px 12px;min-height:42px;font-weight:700}
+.clipi-notice-center button:disabled{opacity:.6;cursor:default}
+.clipi-notice-list,.clipi-notice-settings{overflow-y:auto;flex:1;min-height:0;padding:8px 12px 24px;overscroll-behavior:contain}
+.clipi-notice-list>p,.clipi-notice-settings>p{padding:15px;text-align:center;color:#586f63}
+.clipi-notice-row{display:flex;align-items:center;width:100%;text-align:start;gap:12px;border:1px solid #dbe8df;background:#fff;border-radius:14px;padding:13px;margin:6px 0;color:#264539;min-height:76px}
+.clipi-notice-row.unread{background:#e5f4eb;border-color:#acd6bb}
+.clipi-notice-row.highlighted{outline:2px solid #2b9877;outline-offset:-2px}
+.clipi-notice-icon{font-size:23px;display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border-radius:13px;color:#176f52;background:#c9e9d7}
+.clipi-notice-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere;white-space:pre-wrap}
+.clipi-notice-text strong{font-size:15px;color:#184b37}
+.clipi-notice-text span{font-size:13px;color:#455f52}
+.clipi-notice-text time{font-size:11px;color:#597266}
+.clipi-notice-dot{flex:none;width:9px;height:9px;border-radius:50%;background:#167b58}
+.clipi-notice-more,.clipi-notice-retry{display:block;width:100%;margin:10px 0}
+.clipi-notice-setting{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #dbe8df;background:#fff;min-height:48px;border-radius:9px;font-weight:600}
+.clipi-notice-setting input{width:21px;height:21px;accent-color:#218a61}
+.clipi-notice-bell{position:relative;display:grid;place-items:center;border:1px solid #766b4c;background:#143c37;color:#fff;border-radius:20px;width:40px;min-width:40px;height:40px}
+.clipi-notice-count{position:absolute;top:-4px;inset-inline-end:-5px;min-width:17px;height:17px;box-sizing:border-box;background:#ce414f;color:white;font:700 10px/17px system-ui,sans-serif;border-radius:20px;padding:0 4px;text-align:center;border:1px solid #fff}
+.clipi-dock .clipi-dock-icon{position:relative}
+.clipi-dock .clipi-dock-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Keep the historic centered upload control with the additional bell tab. */
+.clipi-dock:has([data-notice=true]) button{padding-inline:0;flex:1 1 0}
+.clipi-dock:has([data-notice=true]) button:nth-child(-n+2){flex:1.5 1 0}
