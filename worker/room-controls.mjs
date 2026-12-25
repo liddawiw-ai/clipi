@@ -1,3 +1,4 @@
+import {arcadeProgressSchema,arcadeProgressDeletionSchema} from './arcade-progress.mjs';
 import {arenaEnabled,arenaSchema,arenaSummary,roomArenaOperation} from './clipi-arena.mjs';
 import {arenaProfileDeletionSchema} from './arena-profile.mjs';
 import {validSticker,stickerText} from '../chat-stickers.mjs';
@@ -70,6 +71,7 @@ const audioOps=['audioMode','audioJoin','audioLeave','audioStart','audioMove','a
 const publicNumbersSchema='CREATE TABLE IF NOT EXISTS public_numbers(number TEXT PRIMARY KEY,uid TEXT NOT NULL,cost INTEGER NOT NULL)';
 const tables = [
   ...arenaSchema,
+  arcadeProgressSchema,
   customGiftSchema,
   ...customGiftVisibilitySchema,
   ...ownerReleaseSchema,
@@ -158,6 +160,7 @@ const tables = [
   ...trialSchema,
   ...moralSupportSchema,
   ...shortSchema,
+  arcadeProgressDeletionSchema,
   arenaProfileDeletionSchema,
   ...socialPushSchema,
   ...notificationSchema,

@@ -140,3 +140,8 @@
 .rally-dash-top i{font-style:normal;font-size:13px;color:#95c6ca;line-height:1}
 .rally-dash-top i.turn-active{color:#ffc56d;text-shadow:0 0 7px #ffda6caa}
 .rally-dash-top b{font:700 10px/1 system-ui;color:#e2e5df}
+
+/* Campaign resume status is separate from a single race's distance meter. */
+.rally-campaign{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#a5ece2;border:1px solid #71dbcc50;border-radius:12px;background:#252c39;padding:10px 12px;font-size:13px}
+.rally-campaign bdi{font-variant-numeric:tabular-nums;color:#ffe1a8}
+.rally-campaign span{color:#fff0e2}

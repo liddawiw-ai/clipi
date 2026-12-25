@@ -1,3 +1,4 @@
+import {arcadeProgressAccount} from './arcade-progress.mjs';
 import {arenaSocketRoute,arenaEnabled} from './clipi-arena.mjs';
 import {isOwnerClosedRoom,isOwnerVerifiedAccount,ownerAdmin,ownerAdminOperations,ownerCosmetics,ownerCosmeticOps,ownerCosmeticLooks,ownerManagedGifts,ownerMediaRead,ownerMediaUpload,ownerPublicContent,ownerPiPacks} from './owner-admin.mjs';
 import {ownerAssetPath} from '../pi-web/owner-admin-catalog.mjs';
@@ -480,6 +481,7 @@ export default {
         if (!mobile || !nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)) return json({error:'غير مصرح'},403);
         return rechargeAgentAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       }
+      if(['arcadeProgress','arcadeStageClear'].includes(input?.op))return arcadeProgressAccount(qAccount,uid,input,json,piNumbers||(env.PI_GIFTS_TESTNET==='1'&&verifiedPlayer(identity,token)),mobile);
       if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(qAccount,uid,input,env,json,piNumbers,mobile);
       if(input?.op==='shortOfficialState'||input?.op==='shortOfficialFollow'){
         const owner=(await qAccount('SELECT uid FROM public_numbers WHERE number=? AND cost=0','9056366').first())?.uid;
