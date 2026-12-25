@@ -20,13 +20,15 @@ export function startProfileVideo(source, poster, playable, preparedVideo) {
 }
 
 export function Player({source, adaptive=false, initialVideo, active=true, muted=true, preload='auto', playerRef,
-  onMuteRequired, onPlayBlocked, onPlaybackError, poster, onTimeUpdate, onPlayingChange, onBufferingChange, fit='cover'}) {
+  onMuteRequired, onPlayBlocked, onPlaybackError, poster, onTimeUpdate, onPlayingChange, onBufferingChange, onFirstFrame, prepare=true, retain=false, fit='cover'}) {
   const container = useRef(null);
   const [video] = useState(() => initialVideo || document.createElement('video'));
-  const callbacks = useRef({});
+  const callbacks = useRef({}), attachedSource=useRef(initialVideo?source:null), streamRef=useRef(null), streamWanted=useRef(null);
+  const prepared=prepare||(retain&&attachedSource.current===source&&video.readyState>=2);
   const useMediaSource = adaptive && !video.canPlayType('application/vnd.apple.mpegurl');
-  const loadStream = useMediaSource && (active || preload === 'auto');
-  callbacks.current = {onMuteRequired, onPlayBlocked, onPlayingChange, onBufferingChange, onTimeUpdate, onPlaybackError};
+  const loadStream = useMediaSource && prepared;
+  streamWanted.current=active||preload==='auto';
+  callbacks.current = {onMuteRequired, onPlayBlocked, onPlayingChange, onBufferingChange, onTimeUpdate, onPlaybackError,onFirstFrame};
   useImperativeHandle(playerRef, () => video, [video]);
 
   useLayoutEffect(() => {
@@ -45,7 +47,9 @@ export function Player({source, adaptive=false, initialVideo, active=true, muted
     const playing = () => {
       callbacks.current.onPlayingChange?.(true);
       callbacks.current.onBufferingChange?.(false);
+      if(video.readyState>=2)callbacks.current.onFirstFrame?.();
     };
+    const decoded=()=>{if(video.readyState>=2)callbacks.current.onFirstFrame?.();};
     const paused = () => {
       callbacks.current.onPlayingChange?.(false);
       callbacks.current.onBufferingChange?.(false);
@@ -54,6 +58,7 @@ export function Player({source, adaptive=false, initialVideo, active=true, muted
     const time = event => callbacks.current.onTimeUpdate?.(event);
     const failed = () => callbacks.current.onPlaybackError?.();
     video.addEventListener('playing', playing);
+    video.addEventListener('loadeddata', decoded);
     video.addEventListener('pause', paused);
     video.addEventListener('waiting', waiting);
     video.addEventListener('timeupdate', time);
@@ -61,6 +66,7 @@ export function Player({source, adaptive=false, initialVideo, active=true, muted
     if (!video.paused && video.readyState >= 3) playing();
     return () => {
       video.removeEventListener('playing', playing);
+      video.removeEventListener('loadeddata', decoded);
       video.removeEventListener('pause', paused);
       video.removeEventListener('waiting', waiting);
       video.removeEventListener('timeupdate', time);
@@ -76,9 +82,18 @@ export function Player({source, adaptive=false, initialVideo, active=true, muted
   useLayoutEffect(() => {video.defaultMuted = video.muted = muted;}, [video, muted]);
   useLayoutEffect(() => {
     video.preload = preload;
-    if (poster) video.poster = poster;
-    if (!useMediaSource && video.getAttribute('src') !== source) video.src = source;
-  }, [video, preload, poster, source, useMediaSource]);
+    if (poster) video.poster = poster;else if(!initialVideo||!prepared)video.removeAttribute('poster');
+    if(!prepared){
+      // An interrupted swipe must not keep downloading an unseen movie.
+      // Removing the source and load() abort native WebKit range requests.
+      if(video.getAttribute('src')||video.srcObject){video.pause();video.removeAttribute('src');video.load();}
+      attachedSource.current=null;return;
+    }
+    if (!useMediaSource && video.getAttribute('src') !== source) {
+      attachedSource.current=source;video.src=source;
+    }else if(!useMediaSource)attachedSource.current=source;
+    if(active&&video.readyState>=2)callbacks.current.onFirstFrame?.();
+  }, [video, preload, poster, source, useMediaSource,prepared,active]);
 
   useLayoutEffect(() => {
     if (!loadStream) return;
@@ -87,17 +102,38 @@ export function Player({source, adaptive=false, initialVideo, active=true, muted
     import('hls.js/light').then(({default: Hls}) => {
       if (disposed) return;
       if (!Hls.isSupported()) { failed(); return; }
-      stream = new Hls({maxBufferLength: 6, maxMaxBufferLength: 12, backBufferLength: 4, lowLatencyMode: false});
+      // Neighbor metadata may fetch a manifest, but must not start segment
+      // buffering until it becomes the current movie.
+      const start=streamWanted.current;
+      stream = new Hls({autoStartLoad:start,maxBufferLength:6,maxMaxBufferLength:12,backBufferLength:4,lowLatencyMode:false});
+      streamRef.current={stream,loading:start};
       stream.on(Hls.Events.ERROR, (_event, error) => { if (error.fatal) failed(); });
+      attachedSource.current=source;
       stream.loadSource(source);
       stream.attachMedia(video);
+      if(streamWanted.current&&!start){stream.startLoad(-1);streamRef.current.loading=true;}
     }).catch(failed);
-    return () => { disposed = true; stream?.destroy(); };
+    return () => {
+      disposed = true;
+      if(streamRef.current?.stream===stream)streamRef.current=null;
+      stream?.destroy();
+      if(attachedSource.current===source)attachedSource.current=null;
+    };
   }, [video, source, loadStream]);
+
+  useLayoutEffect(()=>{
+    const current=streamRef.current;if(!current)return;
+    const wanted=active||preload==='auto';
+    if(wanted===current.loading)return;
+    current.loading=wanted;
+    if(wanted)current.stream.startLoad(-1);
+    else current.stream.stopLoad();
+  },[video,active,preload]);
+
 
   useLayoutEffect(() => {
     let current=true,pending=false,denied=false,readyWhilePending=false;
-    const eligible=()=>current&&active&&!document.hidden;
+    const eligible=()=>current&&active&&prepared&&!document.hidden;
     video.autoplay=active;
     if(active){video.setAttribute('autoplay','');if(video.muted)video.setAttribute('muted','');}
     else video.removeAttribute('autoplay');
@@ -163,7 +199,7 @@ export function Player({source, adaptive=false, initialVideo, active=true, muted
       window.removeEventListener('focus',visible);
       video.pause();
     };
-  },[video,source,active]);
+  },[video,source,active,prepared]);
 
   return <span ref={container}/>;
 }

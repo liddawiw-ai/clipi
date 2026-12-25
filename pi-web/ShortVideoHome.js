@@ -21,6 +21,7 @@ import ShortCommentsSheet,{ShortAvatar} from './ShortCommentsSheet';
 import VideoTapSurface from './VideoTapSurface';
 import ShortSeekBar from './ShortSeekBar';
 import DeleteVideoDialog from './DeleteVideoDialog';
+import {canWarmShortNeighbor,shortFeedMediaMode,shortFeedMediaOptions,shortPlaybackKind} from './short-playback-policy.mjs';
 import {Player,shortsLookahead,shareShort,shortVideoUrl,shortStreamUrl,copyShortLink,saveShort,nonce,ShortFilePicker,releaseDraft} from './ShortMedia';
 import {RoomGiftSheet} from './RoomControls';
 
@@ -46,11 +47,11 @@ function SoundControl({playerRef,muted,setMuted,iconOnly=false}){
     <FeedIcon name={muted?'muted':'sound'} size={18}/>{!iconOnly&&label}
   </button>;
 }
-function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,initialComments,onInitialCommentsOpened}){
+function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,initialComments,onInitialCommentsOpened}){
   const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState(''),[commentTab,setCommentTab]=useState('comments');
   const playerRef=useRef(null);
   const [paused,setPaused]=useState(false);
-  const [playing,setPlaying]=useState(false),[streamFailed,setStreamFailed]=useState(false);
+  const [playing,setPlaying]=useState(false),[failedSources,setFailedSources]=useState({});
   const [buffering,setBuffering]=useState(false),[loadingVideo,setLoadingVideo]=useState(false);
   const [playbackBlocked,setPlaybackBlocked]=useState(false);
   const isPhotoPost=Boolean(item.photoCount);
@@ -123,8 +124,17 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
     }
   }
   const source=shortVideoUrl(endpoint,item.id);
-  const usingStream=item.streamReady&&!streamFailed&&!initialVideo;
+  const playbackKind=shortPlaybackKind(item,failedSources,!!initialVideo);
+  const usingStream=playbackKind==='stream';
   const playbackSource=usingStream?shortStreamUrl(endpoint,item.id):source;
+  function playbackError(){
+    setPlaying(false);
+    if(!playbackKind){setPlaybackBlocked(true);return;}
+    const next={...failedSources,[playbackKind]:true};
+    if(shortPlaybackKind(item,next,!!initialVideo))setFailedSources(next);
+    else setPlaybackBlocked(true);
+  }
+
   const api=(op,body={})=>request('/account-number',{op,clip:item.id,includePhotos:true,...body});
   const {liked,likes,like,select:selectReaction,initialize,reaction,counts:reactionCounts}=useClipReaction(
     async(wanted,previous)=>wanted==='like'&&!previous?api('shortLike',{liked:true,likeOnly:true,withReactions:true,profile:await shortProfile(viewer)}):wanted===null&&previous==='like'?api('shortLike',{liked:false,likeOnly:true,withReactions:true}):api('shortReaction',{reaction:wanted,...(wanted?{profile:await shortProfile(viewer)}:{})}),
@@ -209,16 +219,16 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   },[dialog,item.id]);
   return <View style={s.fill}>
     <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{isPhotoPost?<div className="clipi-feed-album">
-      <img src={photoUrl} alt={translate('منشور صور')+' '+(photoIndex+1)} draggable={false}/>
+      <img src={prepare||isCurrent?photoUrl:undefined} loading={isCurrent?'eager':'lazy'} alt={translate('منشور صور')+' '+(photoIndex+1)} draggable={false}/>
       {stats?.photos?.[photoIndex]&&<span className="clipi-feed-photo-note" dir="auto">{stats.photos[photoIndex]}</span>}
       {item.photoCount>1&&<div className="clipi-feed-photo-pages" dir="ltr">
         <button type="button" aria-label={translate('الصورة السابقة')} disabled={photoIndex===0} onClick={()=>setPhotoIndex(i=>Math.max(0,i-1))}>‹</button>
         <span aria-live="polite">{photoIndex+1} / {item.photoCount}</span>
         <button type="button" aria-label={translate('الصورة التالية')} disabled={photoIndex===item.photoCount-1} onClick={()=>setPhotoIndex(i=>Math.min(item.photoCount-1,i+1))}>›</button>
       </div>}
-      </div>:<Player source={playbackSource} adaptive={usingStream} initialVideo={initialVideo} preload={preload} poster={item.poster}
+      </div>:<Player source={playbackSource} adaptive={usingStream} initialVideo={initialVideo} preload={preload} prepare={prepare} retain={retain} poster={prepare||isCurrent?item.poster:undefined}
       onPlayingChange={value=>{setPlaying(value);if(value)setPlaybackBlocked(false);}} onBufferingChange={setBuffering}
-      onPlaybackError={()=>{setPlaying(false);if(usingStream)setStreamFailed(true);else setPlaybackBlocked(true);}}
+      onFirstFrame={()=>{if(isCurrent)onFirstFrame?.(item.id);}} onPlaybackError={playbackError}
       fit={showing?'contain':'cover'} onPlayBlocked={()=>{setPlaying(false);setPlaybackBlocked(true);}} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>}
       {dialog==='delete' && <DeleteVideoDialog isPhotoPost={isPhotoPost} translate={translate} busy={busyDelete} error={message}
         onCancel={cancelDelete} onConfirm={confirmDelete}/>}
@@ -284,6 +294,9 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   const [homeItems,setItems]=useState([]),[active,setActive]=useState(firstIndex),[height,setHeight]=useState(windowHeight),[error,setError]=useState('');
   const [retry,setRetry]=useState(0),[notice,setNotice]=useState('');
   const items=profileFeed?.clips ?? homeItems;
+  const [pageVisible,setPageVisible]=useState(()=>!document.hidden),[decodedId,setDecodedId]=useState(null),[warmFor,setWarmFor]=useState(null);
+  useEffect(()=>{const visible=()=>setPageVisible(!document.hidden);document.addEventListener('visibilitychange',visible);return()=>document.removeEventListener('visibilitychange',visible);},[]);
+
   const removed=useRef(new Set()),list=useRef(null),webList=useRef(null);
   const web=Platform.OS==='web';
   const activeRef=useRef(active);activeRef.current=active;
@@ -310,6 +323,16 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     locked.current=mode;setViewModeState(mode);
   }
   const topHeight=Math.round(openedHeight.current*(viewMode==='expanded'?.30:.5));
+  const currentClip=items[active],currentId=currentClip?.id;
+  const currentDecoded=decodedId===currentId||!!currentClip?.photoCount;
+  function firstFrame(id){if(itemsRef.current[activeRef.current]?.id===id)setDecodedId(previous=>previous===id?previous:id);}
+  useEffect(()=>{
+    if(!currentId||!currentDecoded||!playable||!pageVisible||viewMode||!canWarmShortNeighbor()){setWarmFor(null);return;}
+    // Rapid swipe visits should not initiate new prefetches. After the first
+    // decoded frame and a brief dwell, grant one next clip metadata only.
+    const timer=setTimeout(()=>setWarmFor(currentId),150);return()=>clearTimeout(timer);
+  },[currentId,currentDecoded,playable,pageVisible,viewMode]);
+
   const page=useRef(null),loading=useRef(false),mounted=useRef(true);
   const generation=useRef(0),failedRead=useRef(null);
   function retryRead(){
@@ -406,7 +429,9 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   }
   function renderClip(item,index){
     if(index<active-1||index>active+ahead)return null;
-    return <Clip key={item.id} isCurrent={index===active} preload={playable?'auto':'metadata'} initialVideo={profileFeed?.initialVideos?.get(item.id)} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,initialComments,onInitialCommentsOpened}}/>;
+    const initialVideo=profileFeed?.initialVideos?.get(item.id);
+    const mode=shortFeedMediaMode({index,active,playable,visible:pageVisible,locked:!!viewMode,warm:warmFor===currentId,prepared:!!initialVideo});
+    return <Clip key={item.id} isCurrent={index===active} {...shortFeedMediaOptions(mode)} onFirstFrame={firstFrame} initialVideo={initialVideo} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,initialComments,onInitialCommentsOpened}}/>;
   }
   // Feed pagination stays near the tail, including a first catalog shorter
   // than a viewport. The request's existing in-flight/cursor guard prevents
