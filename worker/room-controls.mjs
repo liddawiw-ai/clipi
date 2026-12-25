@@ -1,6 +1,7 @@
 import {validSticker,stickerText} from '../chat-stickers.mjs';
 import {chatPhotoId,parseChatPhoto,photoScope,validPhotoAccount,photoInputError,photoQuotaError,photoUnavailable,photoQuotaAvailable,reservePhoto,storeChatPhoto,deleteChatPhoto,getChatPhoto,upgradeChatPhotos} from './chat-photos.mjs';
 import {managedGiftEligibility,ownerAdminSchema,ownerCosmeticLooks} from './owner-admin.mjs';
+import {notificationSchema} from './notification-center.mjs';
 import {socialPushSchema} from './social-push.mjs';
 import {marketplaceSchema,upgradeMarketplace} from './marketplace.mjs';
 import {recordedEntrances} from './android-entrance-catalog.mjs';
@@ -155,6 +156,7 @@ const tables = [
   ...moralSupportSchema,
   ...shortSchema,
   ...socialPushSchema,
+  ...notificationSchema,
   ...marketplaceSchema,
   ...tableSchema,
   'CREATE INDEX IF NOT EXISTS recent_paid_room_gifts ON paid_room_gift(room)',

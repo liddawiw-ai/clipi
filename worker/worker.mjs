@@ -1,6 +1,7 @@
 import {isOwnerClosedRoom,isOwnerVerifiedAccount,ownerAdmin,ownerAdminOperations,ownerCosmetics,ownerCosmeticOps,ownerCosmeticLooks,ownerManagedGifts,ownerMediaRead,ownerMediaUpload,ownerPublicContent,ownerPiPacks} from './owner-admin.mjs';
 import {ownerAssetPath} from '../pi-web/owner-admin-catalog.mjs';
 import {customGiftCatalog,customGiftPath,dreamShipGiftPath,manageCustomGift,publishCustomGift,serveCustomGift} from './custom-gifts.mjs';
+import {notificationAccount,notificationOps} from './notification-center.mjs';
 import {enqueueLivePush,piNotificationSettings,registerSocialPush} from './social-push.mjs';
 import {marketplace} from './marketplace.mjs';
 import {marketFilePath,marketFileRequest} from './market-files.mjs';
@@ -432,6 +433,10 @@ export default {
       if(music)return putMusic(request,qAccount,uid,env,music[1],json);
       if(env.PI_GIFTS_NETWORK==='mainnet'&&['dmInbox','dmThread','dmSend','dmPhoto','dmBlock','dmBlockSync'].includes(input?.op))
         return directMessages(qAccount,uid,input,json,{env,mobile});
+      if(notificationOps.includes(input?.op))
+        return mobile||piNumbers?notificationAccount(qAccount,uid,mobile?'phone':'pi',input,json,{
+          locale:input.locale==='en'?'en':'ar',db:env.PI_GIFTS_DB,
+        }):json({error:'غير مصرح'},403);
       if(['pushRegister','pushUnregister'].includes(input?.op))
         return mobile?registerSocialPush(qAccount,uid,input,json):json({error:'الإشعارات متاحة في تطبيق الهاتف'},403);
       if(['piNotificationStatus','piNotificationEnable','piNotificationDisable'].includes(input?.op))

@@ -1,5 +1,9 @@
+import {enqueueLiveNotification,notificationCategorySql} from './notification-center.mjs';
 const expoToken = /^(?:Expo|Exponent)PushToken\[[A-Za-z0-9_-]{8,200}\]$/;
 const messages = {
+  gift: ['هدية جديدة','New gift','أرسل لك هدية','sent you a gift'],
+  invite: ['دعوة إلى بث','Live invitation','دعاك إلى بث','invited you to a live room'],
+  event: ['فعالية مباشرة','Live event','بدأ الفعالية','started an event'],
   comment: ['تعليق جديد', 'New comment', 'علّق على منشورك', 'commented on your post'],
   message: ['رسالة جديدة', 'New message', 'أرسل لك رسالة', 'sent you a message'],
   follow: ['متابع جديد', 'New follower', 'بدأ بمتابعتك', 'started following you'],
@@ -12,6 +16,9 @@ const blocked = (a,b) => `NOT EXISTS(SELECT 1 FROM direct_block
   WHERE blocked=1 AND ((uid=${a} AND peer=${b}) OR (uid=${b} AND peer=${a})))`;
 
 export const socialPushSchema = [
+  'CREATE TABLE IF NOT EXISTS clipi_pi_notify_admission(uid TEXT PRIMARY KEY)',
+  'CREATE TABLE IF NOT EXISTS clipi_pi_notify_budget(uid TEXT NOT NULL,stamp INTEGER NOT NULL,event TEXT NOT NULL,PRIMARY KEY(uid,event))',
+  'CREATE INDEX IF NOT EXISTS clipi_pi_notify_budget_window ON clipi_pi_notify_budget(uid,stamp)',
   `CREATE TABLE IF NOT EXISTS social_push_device(
     token TEXT PRIMARY KEY,uid TEXT NOT NULL,locale TEXT NOT NULL,updated INTEGER NOT NULL)`,
   'CREATE INDEX IF NOT EXISTS social_push_devices_by_user ON social_push_device(uid)',
@@ -99,6 +106,7 @@ export async function piNotificationSettings(q,uid,input,env,json,send=fetch){
 }
 
 export async function enqueueLivePush(q,room,uid,type){
+  await enqueueLiveNotification(q,room,uid,type);
   await q(`INSERT OR IGNORE INTO social_push_delivery(event,token,recipient,actor,kind,target,created)
     SELECT ?,d.token,d.uid,?,?,?,unixepoch()
     FROM visible_short_follow f JOIN social_push_device d ON d.uid=f.viewer
@@ -137,9 +145,28 @@ async function collectReceipts(q,env,send){
 
 async function deliverPiPush(q,env,send,rows,payload){
   if(!rows.length||!env.PI_NETWORK_API_KEY)return;
-  const notifications=rows.map((row,index)=>{
-    const {title,body}=payload[index];
-    const subroute=['video','like','comment'].includes(row.kind)
+  // Atomic reservations count attempts (not only successful receipts). An uncertain
+  // provider result never results in an automatic second push for this event.
+  const ready=[];
+  for(let i=0;i<rows.length;i++){
+    const row=rows[i];
+    if(env.CLIPI_PI_NOTIFICATIONS_APPROVED!=='1'){
+      await q(`INSERT OR IGNORE INTO clipi_pi_notify_admission(uid) SELECT ?
+        WHERE (SELECT COUNT(*) FROM clipi_pi_notify_admission)<20`,row.recipient).run();
+      if(!await q('SELECT 1 FROM clipi_pi_notify_admission WHERE uid=?',row.recipient).first())continue;
+    }
+    const reservation=await q(`INSERT OR IGNORE INTO clipi_pi_notify_budget(uid,stamp,event)
+      SELECT ?,unixepoch(),? WHERE (SELECT COUNT(*) FROM clipi_pi_notify_budget WHERE uid=? AND stamp>unixepoch()-86400)<48`,row.recipient,row.event,row.recipient).run();
+    if(!reservation.meta.changes)continue;
+    const finalized=await q('UPDATE social_push_delivery SET sent=-1 WHERE event=? AND token=? AND sent=0',row.event,row.token).run();
+    if(finalized.meta.changes)ready.push({row,copy:payload[i]});
+  }
+  if(!ready.length)return;
+  const notifications=ready.map(({row,copy})=>{
+    const {title,body}=copy;
+    const subroute=row.event.startsWith('[')
+      ?'/room?open=notifications&notification='+encodeURIComponent(row.event)
+      :['video','like','comment'].includes(row.kind)
       ?'/#short='+encodeURIComponent(row.target)
       :row.kind==='ownerNotice'?'/':'/?notice='+encodeURIComponent(row.kind)+'&target='+encodeURIComponent(row.target);
     return {title,body,user_uid:row.recipient.slice(3),subroute};
@@ -151,19 +178,38 @@ async function deliverPiPush(q,env,send,rows,payload){
   if(!response.ok){console.warn('Clipi Pi push service status:',response.status);return;}
   const result=await response.json();
   if(result.success!==true||!Array.isArray(result.delivered_notifications))return;
-  // Pi omits notifications for recipients who disabled delivery or withdrew consent.
-  await Promise.all(rows.map(({event,token})=>
-    q('UPDATE social_push_delivery SET sent=1 WHERE event=? AND token=?',event,token).run()));
+  const responseKey=({user_uid,subroute,title,body})=>JSON.stringify([user_uid,subroute,title,body]);
+  const delivered=new Map();
+  for(const ack of result.delivered_notifications)if(ack?.id){
+    const key=responseKey(ack);
+    delivered.set(key,(delivered.get(key)??0)+1);
+  }
+  for(let i=0;i<ready.length;i++){
+    const key=responseKey(notifications[i]),count=delivered.get(key)??0;
+    if(count>0){
+      delivered.set(key,count-1);
+      const {event,token}=ready[i].row;
+      await q('UPDATE social_push_delivery SET sent=1 WHERE event=? AND token=? AND sent=-1',event,token).run();
+    }
+  }
 }
 
 export async function deliverSocialPush(q,env,send=fetch){
   await q("DELETE FROM social_push_delivery WHERE created<unixepoch()-604800").run();
+  await q("DELETE FROM clipi_notification WHERE created<unixepoch()-2592000").run();
+  await q("DELETE FROM clipi_founder_notice_read WHERE stamp<unixepoch()-604800").run();
+  await q("DELETE FROM clipi_pi_notify_budget WHERE stamp<=unixepoch()-86400").run();
   await collectReceipts(q,env,send).catch(()=>console.warn('Clipi push receipt request failed'));
   const {results:batch}=await q(`UPDATE social_push_delivery SET next=unixepoch()+90,attempts=attempts+1
     WHERE rowid IN (SELECT i.rowid FROM social_push_delivery i
       JOIN social_push_device d ON d.token=i.token AND d.uid=i.recipient
       WHERE i.sent=0 AND i.next<=unixepoch() AND i.attempts<5 AND i.created>=unixepoch()-3600
+      AND NOT EXISTS(SELECT 1 FROM clipi_notification_pref p WHERE p.uid=i.recipient AND p.category=${notificationCategorySql('i.kind')} AND p.enabled=0)
       AND (i.kind='ownerNotice' OR ${blocked('i.recipient','i.actor')})
+      AND NOT EXISTS(SELECT 1 FROM pi_account_deletion WHERE uid IN(i.actor,i.recipient))
+      AND (i.kind<>'message' OR (EXISTS(SELECT 1 FROM visible_short_follow WHERE viewer=i.recipient AND owner=i.actor) AND EXISTS(SELECT 1 FROM visible_short_follow WHERE viewer=i.actor AND owner=i.recipient)))
+      AND (i.kind<>'invite' OR EXISTS(SELECT 1 FROM broadcast_invite n WHERE n.room=i.target AND n.recipient=i.recipient AND n.dismissed=0))
+      AND (i.kind<>'event' OR EXISTS(SELECT 1 FROM live_event e WHERE e.id=i.target))
       AND (i.kind NOT IN ('video','audioLive','videoLive') OR EXISTS(
         SELECT 1 FROM visible_short_follow f WHERE f.viewer=i.recipient AND f.owner=i.actor))
       AND (i.kind NOT IN ('video','like','comment') OR EXISTS(
@@ -180,7 +226,7 @@ export async function deliverSocialPush(q,env,send=fetch){
     JSON.stringify(batch.map(row=>row.token))).all();
   const byToken=new Map(devices.map(device=>[device.token,device]));
   const byUid=new Map(profiles.map(profile=>[profile.uid,profile.name]));
-  const ready=batch.filter(row=>byToken.get(row.token)?.uid===row.recipient);
+  const ready=batch.filter(row=>byToken.get(row.token)?.uid===row.recipient&&Boolean(messages[row.kind]||row.kind==='ownerNotice'));
   if(!ready.length)return;
   const ids=ready.filter(row=>row.kind==='ownerNotice').map(row=>row.target);
   const notices=ids.length?(await q(`SELECT id,document FROM owner_admin_current
@@ -195,7 +241,7 @@ export async function deliverSocialPush(q,env,send=fetch){
     return {
       to:row.token,channelId:'clipi-social',sound:'default',priority:'high',ttl:3600,
       title:notice?(english?notice.nameEn:notice.nameAr):copy[english?1:0],
-      body:notice?(english?notice.bodyEn:notice.bodyAr):name+' '+copy[english?3:2],
+      body:notice?(english?notice.bodyEn:notice.bodyAr):row.kind==='message'?(english?'Open Clipi to read it.':'افتح كليبي لقراءة الرسالة.'):name+' '+copy[english?3:2],
       data:{kind:row.kind,target:row.target,recipient:row.recipient},
     };
   });

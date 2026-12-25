@@ -85,13 +85,15 @@ test('Pi requires consent for the same account and delivers without exposing pri
   assert.equal((await settings('piNotificationEnable',verify('recipient',['username']))).status,403);
   assert.deepEqual((await settings('piNotificationStatus')).body,{enabled:false});
   assert.deepEqual((await settings('piNotificationEnable',verify('recipient',['in_app_notifications']))).body,{enabled:true});
+  await q("INSERT INTO short_follow(viewer,owner) VALUES('pi:actor','pi:recipient'),('pi:recipient','pi:actor')").run();
+  await q("DELETE FROM social_push_delivery WHERE kind='follow'").run();
   await q("INSERT INTO direct_message(low,high,sender,nonce,body,created) VALUES('pi:actor','pi:recipient','pi:actor','nonce','private text',unixepoch())").run();
   const sent=[];
   await deliverSocialPush(q,env,async(url,request)=>{
     assert.equal(url,'https://api.minepi.com/v2/in_app_notifications/notify');
     assert.equal(request.headers.Authorization,'Key test-key');
     sent.push(...JSON.parse(request.body).notifications);
-    return Response.json({success:true,delivered_notifications:sent},{status:201});
+    return Response.json({success:true,delivered_notifications:sent.map((n,i)=>({...n,id:'mock-'+i}))},{status:201});
   });
   assert.equal(sent.length,1);
   assert.equal(sent[0].user_uid,'recipient');
