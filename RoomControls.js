@@ -1,5 +1,5 @@
 import {GiftCreateButton,OwnerGiftForm,useGiftCatalog} from './GiftCatalog';
-import {giftQuantities} from './room-gift-presentation.mjs';
+import {giftQuantityPresets,giftQuantityCost} from './room-gift-presentation.mjs';
 import {luckGiftOdds} from './room-video-gifts.mjs';
 import DiamondFundingChoice from './DiamondFundingChoice';
 import {ui as appText} from './interface-language.mjs';
@@ -121,15 +121,16 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
   const luckReady=selected?.[4]==='هدايا الحظ'&&luckTest?.balance>=selected[2]&&luckTest?.fund>=selected[2]*10;
 
   useEffect(()=>{if(selected&&!gifts.includes(selected))setSelected(null);},[gifts,selected]);
-  const insufficient=!luckSelected&&selected&&Number.isSafeInteger(balance)&&balance<selected[2]*quantity;
-  const canSend=Boolean(selected && gifts.includes(selected) && !pending && (!luckSelected||luckReady));
+  const total=selected&&!luckSelected?giftQuantityCost(selected[2],quantity):null;
+  const insufficient=!luckSelected&&total!==null&&Number.isSafeInteger(balance)&&balance<total;
+  const canSend=Boolean(selected && gifts.includes(selected) && !pending && (luckSelected?luckReady:recipientReady&&total!==null&&!insufficient));
   const status=pending?translate("جارٍ إرسال الهدية"):feedback||
     (!luckSelected&&!recipientReady?translate("اختر مستلمًا للهدية"):insufficient?translate(copy.insufficient||"رصيد الماس المشترى غير كافٍ"):'');
   async function send(){
     if(!canSend||sending.current)return;
     sending.current=true;
     setPending(true);
-    try{await onSend(selected,quantity)}finally{sending.current=false;setPending(false)}
+    try{await onSend(selected,luckSelected?1:quantity)}finally{sending.current=false;setPending(false)}
   }
   if(editing&&owner)return <View style={s.sheet}>
     <OwnerGiftForm translate={translate} onCancel={()=>setEditing(false)}
@@ -153,7 +154,7 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
       {categories.map(item=><TouchableOpacity key={item} accessibilityRole="tab"
         disabled={pending} accessibilityState={{selected:category===item}} onPress={()=>{
           setCategory(item);
-          if(item!==allLabel&&selected?.[4]!==item)setSelected(null);
+          if(item!==allLabel&&selected?.[4]!==item){setSelected(null);setQuantity(1);}
         }} style={[s.tab,category===item&&s.active]}>
         <Text style={[s.sub,category===item&&s.activeGlyph]}>{translate(item)}</Text>
       </TouchableOpacity>)}
@@ -170,15 +171,15 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
           <Text style={s.price}>{gift[2]} 💎</Text>
         </TouchableOpacity>}
     />
-    {selected&&!luckSelected&&<View>
-      <Text style={s.sub}>{translate('الكمية')} · {translate('الإجمالي')} {(selected[2]*quantity).toLocaleString()} 💎</Text>
-      <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}>
-        {giftQuantities.map(count=><TouchableOpacity key={count} accessibilityRole="radio"
-          accessibilityState={{selected:quantity===count}} disabled={pending}
-          onPress={()=>setQuantity(count)} style={[s.tab,quantity===count&&s.active]}>
-          <Text style={[s.sub,quantity===count&&s.activeGlyph]}>{count.toLocaleString()}</Text>
+    {!luckSelected&&<View style={s.quantityPanel} testID="room-gift-quantity-panel">
+      <Text style={s.quantityTotal} accessibilityLiveRegion="polite">{translate('الكمية')} · {translate('الإجمالي')} {total===null?'—':total.toLocaleString()} 💎</Text>
+      <View style={s.quantityRow} accessibilityRole="radiogroup">
+        {giftQuantityPresets.map(count=><TouchableOpacity key={count} testID={'room-gift-quantity-'+count} accessibilityRole="radio"
+          accessibilityLabel={translate('الكمية')+' '+count} accessibilityState={{selected:quantity===count,disabled:pending||!selected}} disabled={pending||!selected}
+          onPress={()=>setQuantity(count)} style={[s.quantityButton,quantity===count&&s.quantityActive,!selected&&s.disabled]}>
+          <Text style={[s.quantityText,quantity===count&&s.activeGlyph]}>{count.toLocaleString()}</Text>
         </TouchableOpacity>)}
-      </ScrollView>
+      </View>
     </View>}
     {luckSelected&&<Text style={s.sub}>
       {translate('اختبار المالك برصيد تجريبي')} · {translate('صندوق الجوائز')} {luckTest.fund.toLocaleString()} 💎
@@ -221,7 +222,7 @@ const s=StyleSheet.create({
   overlay:{...StyleSheet.absoluteFillObject,zIndex:150,elevation:30,justifyContent:'flex-end',backgroundColor:theme.scrim},
   gridRow:{justifyContent:'flex-start'},
   errorTitle:{flex:1},
-  sheet:{backgroundColor:'#fff',borderTopLeftRadius:26,borderTopRightRadius:26,padding:14,maxHeight:'72%',borderWidth:1,borderColor:theme.line},
+  sheet:{backgroundColor:'#fff',borderTopLeftRadius:26,borderTopRightRadius:26,padding:14,maxHeight:'88%',borderWidth:1,borderColor:theme.line},
   sheetHeading:{flexDirection:'row',alignItems:'center',gap:8,marginBottom:8},
   title:{fontSize:20,fontWeight:'800',color:theme.ink},
   sub:{fontSize:12,color:theme.secondary},
@@ -236,7 +237,9 @@ const s=StyleSheet.create({
   tabs:{flexGrow:0,maxHeight:43,marginBottom:8},
   tabContent:{alignItems:'center',gap:6},
   tab:{backgroundColor:'transparent',paddingVertical:8,paddingHorizontal:11,borderRadius:0,borderBottomWidth:1,borderBottomColor:theme.line},
-  catalog:{maxHeight:234,minHeight:80},
+  catalog:{maxHeight:234,minHeight:50,flexGrow:0,flexShrink:1},
+  quantityPanel:{flexShrink:0,paddingTop:6},quantityRow:{flexDirection:'row',alignItems:'center',gap:3},
+  quantityTotal:{color:theme.ink,fontSize:13,fontWeight:'700',marginBottom:3},quantityButton:{flex:1,minWidth:0,minHeight:44,borderRadius:9,borderWidth:1,borderColor:theme.line,alignItems:'center',justifyContent:'center'},quantityActive:{borderColor:theme.accent,backgroundColor:theme.mint},quantityText:{color:theme.ink,fontSize:13,fontWeight:'700'},
   gift:{width:'20%',minHeight:83,marginBottom:5,backgroundColor:theme.canvas,borderWidth:1,borderColor:theme.line,borderRadius:12,padding:4,alignItems:'center'},
   check:{position:'absolute',top:2,right:5,color:theme.accent,fontSize:15,fontWeight:'900'},
   selectedGift:{borderColor:theme.accent,backgroundColor:theme.mint},

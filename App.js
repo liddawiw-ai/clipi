@@ -8,7 +8,7 @@ import {retryOpening,createReservedRoom,transientOpeningError} from './android-r
 import {canRetryAdmission,definitivelyInvalidAccount,observePlayAuthSession,recoverableAdmission,verifyWithRecovery} from './android-admission-retry.mjs';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
-import {roomChatRows,roomGiftLabel} from './room-gift-presentation.mjs';
+import {roomChatRows,roomGiftLabel,giftQuantityCost} from './room-gift-presentation.mjs';
 import LanguageDropdown from './LanguageDropdown';
 import SecretInput from './SecretInput';
 import {useSocialNotifications} from './SocialNotifications';
@@ -1545,7 +1545,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       return;
     }
     setGiftIssue('');
-    const cost=gift[2]*quantity;
+    const cost=giftQuantityCost(gift[2],quantity);
+    if(cost===null){setGiftIssue(appText('تعذّر تأكيد الهدية. أعد المحاولة.'));return}
     const key=JSON.stringify([room.id,giftSource,recipientUid,gift[1],quantity]);
     giftSending.current=true;
     try{

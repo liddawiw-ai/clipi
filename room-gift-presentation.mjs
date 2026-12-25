@@ -1,4 +1,10 @@
-export const giftQuantities=Object.freeze([1,2,4,6,8,10,20]);
+// Preserve already stored legacy quantities while offering the seven new presets.
+export const giftQuantities=Object.freeze([1,2,4,6,8,10,16,20,32,64]);
+export const giftQuantityPresets=Object.freeze([1,2,4,8,16,32,64]);
+export function giftQuantityCost(unitPrice,quantity){
+  const cost=unitPrice*quantity;
+  return giftQuantities.includes(quantity)&&Number.isSafeInteger(unitPrice)&&unitPrice>0&&Number.isSafeInteger(cost)&&cost>0?cost:null;
+}
 
 export function roomGiftLabel(event,gift,viewer,translate){
   const sender=event.senderName||translate('مستخدم كليبي');
