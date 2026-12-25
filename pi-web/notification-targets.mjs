@@ -12,7 +12,10 @@ export const noticeCategories=Object.freeze([
 export function notificationDestination(item){
  const target=item?.target,kind=item?.kind;
  if(typeof target!=='string'||!idPattern.test(target)||!noticeKinds.includes(kind))return null;
- if(['like','comment','video'].includes(kind))return {page:'video',id:target,comments:kind!=='video'};
+ if(['like','comment','video'].includes(kind)){
+  const tab=kind==='like'&&['like','love','laugh','wow','sad','angry'].includes(item.reaction)?item.reaction:'comments';
+  return {page:'video',id:target,comments:kind!=='video',...(kind==='like'?{tab}:{})};
+ }
  if(kind==='follow')return {page:'profile',id:target};
  if(kind==='message')return {page:'message',id:target};
  if(['audioLive','videoLive','invite','gift'].includes(kind))return {page:'room',id:target};

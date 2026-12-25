@@ -22,7 +22,7 @@ export function useNotifications(uid,request,centerOpen=false){
    if(session.current!==s||s.version!==version)return;
    setState(old=>({uid,items:mergeNoticeItems(cursor!==null&&old.uid===uid?old.items:[],out.items||[]),unread:safeUnread(out.unread),nextCursor:out.nextCursor??null,ready:true,error:false}));
   }catch{
-   if(session.current===s&&s.version===version&&!quiet)setState(old=>({...old,uid,ready:true,error:true}));
+   if(session.current===s&&s.version===version&&!quiet)setState(old=>({...(old.uid===uid?old:empty),uid,ready:true,error:true}));
   }finally{s.reading=false;}
  },[uid]);
  useEffect(()=>{

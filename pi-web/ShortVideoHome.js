@@ -47,7 +47,7 @@ function SoundControl({playerRef,muted,setMuted,iconOnly=false}){
   </button>;
 }
 function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,initialComments,onInitialCommentsOpened}){
-  const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState('');
+  const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState(''),[commentTab,setCommentTab]=useState('comments');
   const playerRef=useRef(null);
   const [paused,setPaused]=useState(false);
   const [playing,setPlaying]=useState(false),[streamFailed,setStreamFailed]=useState(false);
@@ -167,8 +167,8 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   async function run(fn){
     try{await fn();}catch(e){if(alive.current&&e.name!=='AbortError')setMessage(uiError(e,'تعذّرت العملية'));}
   }
-  function openComments(){setMessage('');setDialog('comments');setViewMode('half');}
-  useEffect(()=>{if(isCurrent&&initialComments===item.id){openComments();onInitialCommentsOpened?.();}},[isCurrent,initialComments,item.id]);
+  function openComments(tab='comments'){setCommentTab(typeof tab==='string'?tab:'comments');setMessage('');setDialog('comments');setViewMode('half');}
+  useEffect(()=>{if(isCurrent&&initialComments?.id===item.id){openComments(initialComments.tab);onInitialCommentsOpened?.();}},[isCurrent,initialComments,item.id]);
   function closeComments(){setVisibleVideoHeight(null);setDialog('');setViewMode('');}
   async function follow(){
     if(lock.current||!stats?.social)return;
@@ -262,7 +262,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
         ...(onReport?[{icon:'flag',label:appText(isPhotoPost?'الإبلاغ عن منشور الصور':'إبلاغ عن الفيديو'),onClick:()=>{setDialog('');setViewMode('');onReport(item.id);}}]:[])
       ]}/>}
     </>}
-    {showing&&<ShortCommentsSheet onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={ownerUid} viewer={viewer} request={request} count={commentCount}
+    {showing&&<ShortCommentsSheet onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} initialTab={commentTab} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={ownerUid} viewer={viewer} request={request} count={commentCount}
       reactions={{owner:ownPost,api,selected:reaction,counts:reactionCounts,onSelect:value=>{setMessage('');return selectReaction(value)},onAuthor,translate,error:message}}
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
     {dialog==='gift'&&<RoomGiftSheet visible recipientReady={confirmedClip===item.id} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
@@ -337,9 +337,10 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
           const {clip}=await request('/account-number',{op:'shortLookup',clip:initialId,adaptive:true,includePhotos:true});
           if(!current)return;
           if(clip&&!removed.current.has(clip.id))all.unshift(clip);
-          else if(initialComments===initialId||new URLSearchParams(location.hash.slice(1)).get('short')===initialId)setNotice(translate('هذا الفيديو لم يعد متاحًا'));
+          else setNotice(translate('هذا الفيديو لم يعد متاحًا'));
         }
         else if(selected)all.unshift(...all.splice(all.indexOf(selected),1));
+        else if(initialId)setNotice(translate('هذا الفيديو لم يعد متاحًا'));
         page.current=clips.length===30?clips.at(-1).cursor:null;
         setItems(all);setCatalogReady(true);setError('');
       }catch{

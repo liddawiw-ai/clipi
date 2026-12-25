@@ -1823,7 +1823,7 @@ export default function App(){
     if((kind==='profile'||kind==='message')&&blockedUsers.includes(id))return;
     if(kind==='video'){
       if(activeRoom&&!mini)setMini(true);
-      setInitialShort(id);setNoticeComments(destination.comments?id:null);
+      setInitialShort(id);setNoticeComments(destination.comments?{id,tab:destination.tab||'comments'}:null);
       go('home');return;
     }
     if(kind==='profile'){openListedPerson({uid:id,name:appText('مستخدم كليبي')});return;}

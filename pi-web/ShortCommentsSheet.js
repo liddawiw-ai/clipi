@@ -63,8 +63,8 @@ function CommentRow({row,owner,nested,social,onReply,onLike,onToggle,open,onFlag
   </View>;
 }
 const emptyPage={rows:[],next:null};
-export default function ShortCommentsSheet({onReportComment,firstComments,invalidateComments,clip,owner,viewer,request,count,onCount,topHeight,expanded,onExpand,onClose,onVisibleHeight,reactions}) {
-  const [outgoing,setOutgoing]=useState(null),[tab,setTab]=useState('comments');
+export default function ShortCommentsSheet({onReportComment,firstComments,invalidateComments,clip,owner,viewer,request,count,onCount,topHeight,expanded,onExpand,onClose,onVisibleHeight,reactions,initialTab='comments'}) {
+  const [outgoing,setOutgoing]=useState(null),[tab,setTab]=useState(initialTab);
   const [main,setMain]=useState(emptyPage),[threads,setThreads]=useState({}),[open,setOpen]=useState({});
   const [draft,setDraft]=useState(''),[attachment,setAttachment]=useState(''),[reply,setReply]=useState(null);
   const [tools,setTools]=useState(''),[sending,setSending]=useState(false),[loading,setLoading]=useState(true),[social,setSocial]=useState(false),[error,setError]=useState('');

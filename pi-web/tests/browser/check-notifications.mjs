@@ -11,9 +11,10 @@ export async function checkNotifications(browser){
   {id:followNotice,kind:'follow',target:'pi:friend',title:'New follower',created:now-1000,read:false},
   {id:dmNotice,kind:'message',target:'pi:friend',title:'New message',created:now-2000,read:false},
   {id:'malicious-fixture',kind:'video',target:'https://bad.example',title:'Invalid target',created:now-3000,read:false},
-  {id:'founder:announcement',kind:'event',target:'announcement',title:'Founder announcement',created:now-4000,read:false}
+  {id:'founder:announcement',kind:'event',target:'announcement',title:'Founder announcement',created:now-4000,read:false},
+  {id:'remaining-fixture',kind:'gift',target:'cover-audio',title:'Unread gift',created:now-5000,read:false}
  ];
- let reads=0,enableRequests=0,settings={reactions:true,comments:true,follows:true,videos:true,live:true,invites:true,messages:true,gifts:true,events:true},writes=[];
+ let reads=0,enableRequests=0,piEnabled=false,settings={reactions:true,comments:true,follows:true,videos:true,live:true,invites:true,messages:true,gifts:true,events:true},writes=[];
  const fixturePhoto=readFileSync(new URL('../../assets/arena/ludo.jpg',import.meta.url));
  const errors=[],page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 PiBrowser'});
  page.on('pageerror',error=>errors.push(error.message));
@@ -28,12 +29,13 @@ export async function checkNotifications(browser){
    const input=route.request().postDataJSON(),op=input?.op;
    if(op?.startsWith('notification')||op?.startsWith('piNotification')){
     assert.equal(route.request().headers().authorization,'Bearer fixture');
-    if(op==='notificationList'){reads++;return route.fulfill({json:{items:records.slice(input.cursor?3:0,input.cursor?5:3),unread:records.filter(r=>!r.read).length,nextCursor:input.cursor?null:'second-page'}});}
+    if(op==='notificationList'){reads++;return route.fulfill({json:{items:records.slice(input.cursor?3:0,input.cursor?records.length:3),unread:records.filter(r=>!r.read).length,nextCursor:input.cursor?null:'second-page'}});}
     if(op==='notificationRead'){writes.push(input.id);records.find(r=>r.id===input.id).read=true;return route.fulfill({json:{ok:true}});}
     if(op==='notificationReadAll'){records.forEach(r=>r.read=true);return route.fulfill({json:{ok:true}});}
     if(op==='notificationSettings'){if(input.settings)settings={...settings,...input.settings};return route.fulfill({json:{settings}});}
-    if(op==='piNotificationStatus')return route.fulfill({json:{enabled:false}});
-    if(op==='piNotificationEnable'){enableRequests++;return route.fulfill({json:{enabled:true}});}
+    if(op==='piNotificationStatus')return route.fulfill({json:{enabled:piEnabled}});
+    if(op==='piNotificationEnable'){enableRequests++;assert.equal(input.accessToken,'fixture-notice-consent');piEnabled=true;return route.fulfill({json:{enabled:piEnabled}});}
+    if(op==='piNotificationDisable'){piEnabled=false;return route.fulfill({json:{enabled:piEnabled}});}
    }
    return route.fulfill({json:path==='/active-rooms'?{rooms:[]}:
     ({read:{number:'1234567'},wallet:{diamonds:0,history:[]},shortList:{clips:[{id:clip,title:'Notice photo',owner:'pi:friend',photoCount:1}]},
@@ -47,7 +49,7 @@ export async function checkNotifications(browser){
   const bell=page.locator('.clipi-dock').getByRole('tab',{name:/Notifications/});
   await bell.waitFor();await bell.tap();
   const center=page.locator('.clipi-notice-center');await center.getByText('Someone commented').waitFor();
-  assert.match(await center.locator('.clipi-notice-tools').innerText(),/5/);
+  assert.match(await center.locator('.clipi-notice-tools').innerText(),/6/);
   const upload=await page.locator('.clipi-dock [data-create=true]').boundingBox(),dock=await page.locator('.clipi-dock').boundingBox();
   assert.ok(Math.abs(upload.x+upload.width/2-(dock.x+dock.width/2))<2,JSON.stringify({upload,dock}));
   await center.getByRole('button',{name:'Notification settings'}).tap();
@@ -84,6 +86,14 @@ export async function checkNotifications(browser){
   await bell.tap();await center.getByRole('button',{name:'Mark all as read'}).tap();
   await page.waitForFunction(()=>document.querySelector('.clipi-notice-tools')?.textContent.includes('0'));
   assert.ok(records.every(r=>r.read));
+  await page.goto('https://clipi.local/room?noticeConsent=allow&open=notifications');
+  await center.getByRole('button',{name:'Notification settings'}).tap();
+  await center.getByRole('button',{name:'Enable Pi notifications',exact:true}).tap();
+  await center.getByRole('button',{name:'Disable Pi notifications',exact:true}).waitFor();
+  assert.equal(enableRequests,1);assert.equal(piEnabled,true);
+  await center.getByRole('button',{name:'Disable Pi notifications',exact:true}).tap();
+  await center.getByRole('button',{name:'Enable Pi notifications',exact:true}).waitFor();
+  assert.equal(piEnabled,false);
   assert.deepEqual(errors,[]);
   console.log('PASS signed-out deep link cannot read notifications, mobile bell + centered upload, unread/read-all, paging, settings, denied Pi consent preserves session, opaque ID deep link, no unsafe redirect, and comment/DM/follow destinations');
  }finally{await page.close();}
