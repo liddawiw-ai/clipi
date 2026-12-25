@@ -1,6 +1,6 @@
-// Pi-only fictional game cosmetics. The price is fixed by this server-shared
-// catalog (integer millionths of Pi). Flight stats and score are identical.
-// Approved price ladder: keep existing prices; append new cosmetics at the
+// Pi-only fictional arcade aircraft. Prices are fixed by this server-shared
+// catalog (integer millionths of Pi); arcade abilities are local game state.
+// Approved price ladder: keep existing prices; append new aircraft at the
 // next whole Pi (4, 5, …) instead of increasing earlier models' prices.
 export const defaultAircraft='guardian-aurora';
 export const guardianAircraft=Object.freeze([

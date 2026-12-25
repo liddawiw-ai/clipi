@@ -236,3 +236,66 @@ test('a compact impact flash differs from the layered boss explosion and both re
   assert.ok(boss.filter(c=>c[0]==='createRadialGradient').length>hit.filter(c=>c[0]==='createRadialGradient').length+20);
   assert.ok(Math.max(...boss.filter(c=>c[0]==='arc').map(c=>c[3]))>6*Math.max(...hit.filter(c=>c[0]==='arc').map(c=>c[3])));
 });
+
+test('each owned aircraft gives distinct fictional arcade abilities and fixed-price power progression',async()=>{
+  const {arcadeVolley,arcadeAircraftStyle}=await import('../sky-guardian-rules.mjs');
+  const {guardianAircraft,defaultAircraft,activeAircraft}=await import('../sky-guardian-catalog.mjs');
+  assert.deepEqual(guardianAircraft.map(c=>c.price),[0,1000000,2000000,3000000]);
+  const state={weapon:1,power:1,player:{x:195,y:500},volleyNumber:0};
+  const totals=guardianAircraft.map(c=>{
+    const game={...state,aircraft:c.id};let damage=0;
+    for(let i=0;i<8;i++)damage+=arcadeVolley(game).reduce((sum,shot)=>sum+shot.damage,0);
+    return damage;
+  });
+  assert.equal(totals[0],16);
+  for(let i=1;i<totals.length;i++)assert.ok(totals[i]>totals[i-1]);
+  assert.ok(totals[3]<totals[0]*2.2);
+  const first=guardianAircraft.map(c=>arcadeVolley({...state,aircraft:c.id}));
+  assert.deepEqual(first.map(s=>s[0].kind),['bolt','plasma','laser','laser']);
+  assert.ok(first[1][0].width>first[0][0].width);
+  assert.ok(first[2][0].length>first[1][0].length);
+  assert.equal(first[3].filter(s=>s.kind==='side-pulse').length,2);
+  assert.deepEqual(first[3].filter(s=>s.kind==='side-pulse').map(s=>s.x),[165,225]);
+  assert.ok(arcadeVolley({...state,aircraft:guardianAircraft[3].id,volleyNumber:1}).every(s=>s.kind==='laser'));
+  assert.ok(arcadeVolley({...state,power:3,weapon:4,aircraft:guardianAircraft[3].id}).length<=7);
+  assert.equal(arcadeAircraftStyle('unknown'),arcadeAircraftStyle(defaultAircraft));
+  assert.equal(activeAircraft(guardianAircraft[3].id,[defaultAircraft]),defaultAircraft);
+  assert.equal(activeAircraft(guardianAircraft[3].id,[defaultAircraft,guardianAircraft[3].id]),guardianAircraft[3].id);
+});
+
+test('all aircraft ability labels are translated and the old hangar promise is absent',async()=>{
+  const {gameActions}=await import('../interface-extra-copy.mjs');
+  const {guardianAircraft}=await import('../sky-guardian-catalog.mjs');
+  const {arcadeAircraftStyle}=await import('../sky-guardian-rules.mjs');
+  const {readFileSync}=await import('node:fs');
+  const cards=guardianAircraft.map(c=>arcadeAircraftStyle(c.id).label);
+  for(const [code,rows] of Object.entries(gameActions))for(const label of cards){
+    const key=Object.keys(gameActions.ar).find(key=>gameActions.ar[key]===label);
+    assert.ok(key&&rows[key],code+' '+label);
+    if(code!=='ar')assert.notEqual(rows[key],label);
+  }
+  const ui=readFileSync(new URL('../GuardianHangar.jsx',import.meta.url),'utf8');
+  assert.doesNotMatch(ui,/مظاهر تجميلية فقط، قدرات الطيران متساوية/);
+  assert.match(ui,/arcadeAircraftStyle\(item.id\)/);
+});
+
+test('plasma, laser and wing pulse render different silhouettes without leaking canvas state',async()=>{
+  const {drawArcadeBolt}=await import('../sky-guardian-scene.mjs');
+  const {arcadeVolley}=await import('../sky-guardian-rules.mjs');
+  const {guardianAircraft}=await import('../sky-guardian-catalog.mjs');
+  function render(shot,craft){
+    const calls=[],gradient={addColorStop(){}};
+    const ctx=new Proxy({}, {get(_,key){
+      return (...args)=>{calls.push([key,...args]);if(key==='createLinearGradient')return gradient;};
+    },set(_,key,value){calls.push(['set',key,value]);return true;}});
+    drawArcadeBolt(ctx,shot,craft);
+    assert.deepEqual(calls[0],['save']);assert.deepEqual(calls.at(-1),['restore']);
+    return calls;
+  }
+  const state={weapon:1,power:1,player:{x:195,y:500},volleyNumber:0};
+  const [free,plasma,laser,gold]=guardianAircraft.map(c=>arcadeVolley({...state,aircraft:c.id}));
+  assert.ok(!render(free[0],guardianAircraft[0]).some(c=>c[0]==='arc'));
+  assert.ok(render(plasma[0],guardianAircraft[1]).some(c=>c[0]==='arc'));
+  assert.ok(render(laser[0],guardianAircraft[2]).some(c=>c[0]==='moveTo'&&c[2]===42));
+  assert.ok(render(gold.find(s=>s.kind==='side-pulse'),guardianAircraft[3]).filter(c=>c[0]==='closePath').length===2);
+});

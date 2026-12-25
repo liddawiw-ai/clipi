@@ -1,3 +1,4 @@
+import {guardianAircraftById} from './sky-guardian-catalog.mjs';
 export const shotPatterns=[
   [-7,7],
   [-14,0,14],
@@ -51,6 +52,33 @@ export function upgradeLevel(level){
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 export const projectileSpeed=760;
 export function fireInterval(speed=1){return Math.max(.078,.17-(Math.max(1,Math.min(4,speed))-1)*.03)}
+// Abstract pixel-art game effects only. Purchased aircraft enhance local play,
+// never alter ownership, wallet balances, stage timers, or monetary rewards.
+const arcadeAircraftStyles=Object.freeze({
+  hero:Object.freeze({kind:'bolt',damage:1,width:5,length:25,radius:0,side:false,label:'طلقات أساسية'}),
+  crimson:Object.freeze({kind:'plasma',damage:1.25,width:8,length:30,radius:2,side:false,label:'بلازما أقوى'}),
+  phantom:Object.freeze({kind:'laser',damage:1.5,width:7,length:42,radius:2,side:false,label:'ليزر أزرق'}),
+  gold:Object.freeze({kind:'laser',damage:1.7,width:9,length:48,radius:3,side:true,label:'ليزر وصواريخ جانبية'}),
+});
+export function arcadeAircraftStyle(id){return arcadeAircraftStyles[guardianAircraftById(id).art]||arcadeAircraftStyles.hero;}
+export function arcadeVolley(state){
+  const style=arcadeAircraftStyle(state.aircraft),count=shotPattern(state.weapon),spread=Math.min(30,11+count.length*3);
+  const power=clamp(Math.floor(state.power)||1,1,3);
+  const number=Math.max(0,Math.floor(state.volleyNumber)||0)+1;
+  state.volleyNumber=number;
+  const shots=count.map(offset=>({
+    x:state.player.x+offset*spread/25,y:state.player.y-35,vx:offset*.65,vy:-projectileSpeed,
+    damage:power*style.damage,kind:style.kind,width:style.width,length:style.length,hitRadius:style.radius
+  }));
+  if(style.side&&number%8===1){
+    for(const side of [-1,1])shots.push({
+      x:state.player.x+side*30,y:state.player.y-9,vx:side*12,vy:-projectileSpeed*.86,
+      damage:power*2,kind:'side-pulse',width:12,length:36,hitRadius:4
+    });
+  }
+  return shots;
+}
+
 export function playerBounds(width,height){
   return {left:Math.min(31,width/2),right:Math.max(width-31,width/2),
     top:Math.min(146,height*.36),bottom:Math.max(Math.min(146,height*.36),height-Math.min(186,height*.34))};
@@ -124,7 +152,8 @@ export function bossHitSegment(x1,y1,x2,y2,boss,width){
   return segmentHits((x1-boss.x)/hitRx,(y1-boss.y)/hitRy,(x2-boss.x)/hitRx,(y2-boss.y)/hitRy,0,0,1);
 }
 
-// Fictional arcade difficulty is independent of the selected cosmetic aircraft.
+// Boss health is independent of aircraft identity: better arcade abilities help,
+// but every aircraft still encounters the same three-phase challenge.
 export const lossAnimationSeconds=1.45;
 export const bossVictorySeconds=1.08;
 export function bossPhase(hp,max){
@@ -133,7 +162,7 @@ export function bossPhase(hp,max){
 }
 export function bossHealthForLoadout(rules,loadout){
   // More powerful earned upgrades still help, while no loadout erases a boss
-  // in one short volley. Purchased skins never enter this calculation.
+  // in one short volley. Aircraft-specific abilities never inflate boss health.
   const weapon=clamp(Math.floor(loadout.weapon)||1,1,4);
   const power=clamp(Math.floor(loadout.power)||1,1,3);
   const speed=clamp(Math.floor(loadout.fireSpeed)||1,1,4);

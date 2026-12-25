@@ -10,7 +10,7 @@ const guardianSoundUrls={hit:hitSound,boss:bossSound,defeat:defeatSound,engine:e
 import GuardianHangar,{useGuardianHangar} from './GuardianHangar';
 import {defaultAircraft,guardianAircraftById} from './sky-guardian-catalog.mjs';
 import {drawCitadel,drawGuardian,drawDrone,drawCapitalShip,drawPowerCell,drawAidField,drawArcadeBolt,drawHostileOrb,preloadGuardianSprites,drawAsteroid,drawBlast,drawDebris,drawBossWarning} from './sky-guardian-scene.mjs';
-import {castleMissLimit,nextCombo,shotPattern,stageProgress,stageRules,upgradeLevel,waveCount,movePlayer,playerBounds,projectileSpeed,fireInterval,segmentHits,aidDurations,pickupKinds,waveAidKind,applyPickup,tickAids,enemyMotionFactor,movePickup,formationRow,shouldSpawnFinalBoss,bossDimensions,bossHitSegment,lossAnimationSeconds,bossVictorySeconds,createFinalBoss,applyBossHit,bossArcadePattern,rockForStage,moveRock,rockCollision,tickFinale} from './sky-guardian-rules.mjs';
+import {castleMissLimit,nextCombo,stageProgress,stageRules,upgradeLevel,waveCount,movePlayer,playerBounds,arcadeVolley,fireInterval,segmentHits,aidDurations,pickupKinds,waveAidKind,applyPickup,tickAids,enemyMotionFactor,movePickup,formationRow,shouldSpawnFinalBoss,bossDimensions,bossHitSegment,lossAnimationSeconds,bossVictorySeconds,createFinalBoss,applyBossHit,bossArcadePattern,rockForStage,moveRock,rockCollision,tickFinale} from './sky-guardian-rules.mjs';
 
 const BEST_KEY='clipi.skyGuardian.best.v1';
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -41,7 +41,7 @@ function tone(audio,kind){
 
 function freshGame(stage=1,score=0,aircraft=defaultAircraft){
   return {stage,score,aircraft,pulse:0,rules:stageRules(stage),hearts:3,weapon:1,power:1,fireSpeed:1,combo:0,comboAge:9,
-    player:{x:0,targetX:null,targetY:null,y:0},invulnerable:0,shield:0,fireTimer:0,spawnTimer:.3,
+    player:{x:0,targetX:null,targetY:null,y:0},invulnerable:0,shield:0,fireTimer:0,volleyNumber:0,spawnTimer:.3,
     wave:0,formation:0,misses:0,aids:{magnet:0,slow:0},waveAidGiven:false,enemyMotionTime:0,enemies:[],shots:[],hostile:[],drops:[],particles:[],
     rocks:[],rockTimer:4.2,rockSequence:0,blasts:[],deathTimer:0,victoryTimer:0,
     boss:null,bossDefeated:false,bossShot:1.2,elapsed:0};
@@ -261,8 +261,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
       const previousPlayer={x:player.x,y:player.y};
       movePlayer(player,controls.current,dt,width,height);s.fireTimer-=dt;
       if(s.fireTimer<=0){
-        const count=shotPattern(s.weapon),spread=Math.min(30,11+count.length*3);
-        count.forEach(offset=>s.shots.push({x:player.x+offset*spread/25,y:player.y-35,vx:offset*.65,vy:-projectileSpeed,damage:s.power}));
+        s.shots.push(...arcadeVolley(s));
         s.fireTimer+=fireInterval(s.fireSpeed);
         if(now-shotSoundAt>150){tone(audioRef.current,'fire');shotSoundAt=now;}
       }
@@ -283,13 +282,13 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
       }
       for(let i=s.shots.length-1;i>=0;i--){
         const shot=s.shots[i],previousX=shot.x,previousY=shot.y;shot.x+=shot.vx*dt;shot.y+=shot.vy*dt;
-        if(shot.y<-20){s.shots.splice(i,1);continue;}
+        if(shot.y<-(shot.length||25)){s.shots.splice(i,1);continue;}
         let hit=false;
         // A nearer asteroid absorbs the arcade bolt, and can break into debris
         // without awarding currency or manipulating the stage score.
         for(let j=s.rocks.length-1;j>=0;j--){
           const rock=s.rocks[j];
-          if(segmentHits(previousX,previousY,shot.x,shot.y,rock.x,rock.y,rock.radius+3)){
+          if(segmentHits(previousX,previousY,shot.x,shot.y,rock.x,rock.y,rock.radius+3+(shot.hitRadius||0))){
             rock.hp-=shot.damage;hit=true;
             if(rock.hp<=0){s.rocks.splice(j,1);addExplosion(s,rock.x,rock.y,'rock');}
             else addExplosion(s,shot.x,shot.y,'hit','#d7c4ab');
@@ -308,7 +307,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
           }else if(result.hit)audioRef.current?.effects.play('hit');
         }else if(!hit)for(let j=s.enemies.length-1;j>=0;j--){
           const enemy=s.enemies[j];
-          if(segmentHits(previousX,previousY,shot.x,shot.y,enemy.x,enemy.y,enemy.radius+6)){
+          if(segmentHits(previousX,previousY,shot.x,shot.y,enemy.x,enemy.y,enemy.radius+6+(shot.hitRadius||0))){
             enemy.hp-=shot.damage;hit=true;addExplosion(s,shot.x,shot.y,'hit');
             if(enemy.hp<=0){s.enemies.splice(j,1);award(s,enemy)}else audioRef.current?.effects.play('hit');
             break;

@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ui,uiError,interfaceLocale} from './interface-language.mjs';
 import {guardianAircraft,guardianAircraftById,defaultAircraft,activeAircraft} from './sky-guardian-catalog.mjs';
+import {arcadeAircraftStyle} from './sky-guardian-rules.mjs';
 import {GUARDIAN_SPRITES} from './sky-guardian-sprites.mjs';
 
 const emptyState={owned:[defaultAircraft],selected:defaultAircraft,enabled:false,pending:[],prices:{}};
@@ -43,7 +44,7 @@ export function useGuardianHangar(uid,request){
   }
   function equip(id){
     if(!verified||!active.owned.includes(id))return;
-    void run(async()=>{await ask({op:'premiumGuardianEquip',sku:id});return ui('تم تحديث المظهر');});
+    void run(async()=>{await ask({op:'premiumGuardianEquip',sku:id});return ui('مفعّلة');});
   }
   function buy(id){
     const item=guardianAircraftById(id),pendingId=active.pending.find(p=>p.sku===id)?.payment;
@@ -66,15 +67,15 @@ export default function GuardianHangar({hangar,onBack}){
   return <section className="clipi-sky-dialog clipi-hangar">
     <p className="clipi-sky-kicker">CLIPI SKY GUARDIAN</p>
     <h1>{ui('حظيرة الطائرات')}</h1>
-    <p className="clipi-hangar-sub">{ui('مظاهر تجميلية فقط، قدرات الطيران متساوية.')}</p>
     <div className="clipi-hangar-grid">
       {guardianAircraft.map(item=>{
         const owned=hangar.owned.includes(item.id),selected=hangar.selected===item.id;
         const pending=hangar.pending.find(p=>p.sku===item.id);
-        const price=hangar.prices[item.id]??item.price;
+        const price=hangar.prices[item.id]??item.price,style=arcadeAircraftStyle(item.id);
         return <article key={item.id} className={'clipi-hangar-card'+(selected?' selected':'')} style={{'--craft':item.color}}>
           <div className="clipi-hangar-art"><img src={GUARDIAN_SPRITES[item.art]} alt={ui(item.label)}/><i/></div>
           <strong>{ui(item.label)}</strong>
+          <small className="clipi-hangar-ability">{ui(style.label)} · <bdi>×{new Intl.NumberFormat(interfaceLocale(),{maximumFractionDigits:2}).format(style.damage)}</bdi></small>
           <bdi>{item.price===0?ui('مجاني'):amount(price)}</bdi>
           {selected?<span className="clipi-hangar-selected">{ui('مفعّلة')}</span>:owned?
             <button type="button" disabled={hangar.busy||!hangar.verified} onClick={()=>hangar.equip(item.id)}>{ui('استخدام')}</button>:

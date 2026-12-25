@@ -364,15 +364,28 @@ export function drawCapitalShip(ctx,boss,time){
   ctx.restore();
 }
 
-// Bright jade bolts are never confused with the warm hostile orbs. The dual
-// outline and white core preserve contrast on very bright mobile displays.
+// Distinct arcade-only visual silhouettes, bright cores and bounded glow.
 export function drawArcadeBolt(ctx,shot,aircraft=guardianAircraftById()){
   ctx.save();ctx.translate(shot.x,shot.y);
   ctx.rotate(Math.atan2(shot.vx,-shot.vy));
-  const gradient=linear(ctx,0,16,0,-13,[[0,aircraft.color+'00'],[.38,aircraft.color],[.82,aircraft.core],[1,'#ffffff']]);
-  ctx.strokeStyle=gradient;ctx.lineWidth=5;ctx.lineCap='round';
-  ctx.shadowColor=aircraft.color;ctx.shadowBlur=11;ctx.beginPath();ctx.moveTo(0,15);ctx.lineTo(0,-10);ctx.stroke();
-  ctx.shadowBlur=0;ctx.strokeStyle=aircraft.core;ctx.lineWidth=2.1;ctx.beginPath();ctx.moveTo(0,-3);ctx.lineTo(0,-11);ctx.stroke();ctx.restore();
+  const kind=shot.kind||'bolt',width=shot.width||5,length=shot.length||25;
+  if(kind==='side-pulse'){
+    // Stylized gold wing comet: white crystal head and amber energy trail.
+    const tail=linear(ctx,0,length,0,0,[[0,'#ffb34000'],[.50,'#ff963abf'],[1,'#fff8bd']]);
+    ctx.fillStyle=tail;ctx.beginPath();ctx.moveTo(-5,3);ctx.lineTo(0,length);ctx.lineTo(5,3);ctx.closePath();ctx.fill();
+    ctx.shadowColor='#f9dd68';ctx.shadowBlur=12;ctx.fillStyle='#fff7ce';
+    ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(6,0);ctx.lineTo(4,8);ctx.lineTo(-4,8);ctx.lineTo(-6,0);ctx.closePath();ctx.fill();
+    ctx.shadowBlur=0;ctx.strokeStyle='#e5a436';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();return;
+  }
+  const trail=kind==='laser'?length:15+Math.max(0,length-25);
+  const gradient=linear(ctx,0,trail,0,-13,[[0,aircraft.color+'00'],[.25,aircraft.color],[.82,aircraft.core],[1,'#ffffff']]);
+  ctx.strokeStyle=gradient;ctx.lineWidth=width;ctx.lineCap='round';
+  ctx.shadowColor=aircraft.color;ctx.shadowBlur=kind==='laser'?14:11;
+  ctx.beginPath();ctx.moveTo(0,trail);ctx.lineTo(0,-10);ctx.stroke();
+  ctx.shadowBlur=0;ctx.strokeStyle=aircraft.core;ctx.lineWidth=kind==='laser'?width*.32:2.1;
+  ctx.beginPath();ctx.moveTo(0,kind==='laser'?trail*.75:-3);ctx.lineTo(0,-11);ctx.stroke();
+  if(kind==='plasma'){ctx.fillStyle=aircraft.core;ctx.beginPath();ctx.arc(0,-8,width*.35,0,Math.PI*2);ctx.fill();}
+  ctx.restore();
 }
 export function drawHostileOrb(ctx,shot){
   ctx.save();ctx.translate(shot.x,shot.y);
