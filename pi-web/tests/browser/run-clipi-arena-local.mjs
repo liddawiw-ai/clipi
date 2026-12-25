@@ -7,6 +7,7 @@ const require=createRequire(repo+'/pi-web/package.json');
 const {build}=require('esbuild'),{chromium}=require(process.env.ARENA_PLAYWRIGHT_MODULE||'playwright');
 const {arenaSchema}=await import(repo+'/worker/clipi-arena.mjs');
 const {checkClipiArena}=await import(repo+'/pi-web/tests/browser/check-clipi-arena.mjs');
+const fixedSeed=process.env.ARENA_FIXTURE_SEED,plugins=fixedSeed&&/^\d{1,9}$/.test(fixedSeed)?[{name:'arena-fixture-seed',setup(build){build.onLoad({filter:/worker\/clipi-arena\.mjs$/},args=>({contents:readFileSync(args.path,'utf8').replace('const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];','const seed=()=>'+fixedSeed+';'),loader:'js'}))}}]:[];
 const script=(await build({stdin:{resolveDir:repo,loader:'js',contents:`
 import {arenaSocketRoute,roomArenaOperation,arenaSummary,ClipiArena} from './worker/clipi-arena.mjs';
 export {ClipiArena};
@@ -26,7 +27,7 @@ export default {async fetch(request,env){
  if(['arenaTicket','arenaLeaderboard'].includes(input.op))return roomArenaOperation({env,q,input,room,user,host:idx===0,ownerUid:owner,type:'audio',member,mobile:false,now:time});
  return Response.json({arenaEnabled:true,arena:await arenaSummary(q,room,Date.now()),people:users.map((uid,i)=>({uid,name:names[i],seat:i===0?0:-1,muted:false,joined:time})),chat:[{id:1,userUid:users[1],userName:'Lina',text:'Live room chat remains'}],lockedSlots:[],micFree:true,supportBalance:0,giftEvents:[],media:{token:'fixture',serverUrl:'wss://fixture.example',canPublish:idx===0}});
 }};
-`},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022'})).outputFiles[0].text;
+`},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',plugins})).outputFiles[0].text;
 let browser;const mf=new Miniflare({modules:true,script,compatibilityDate:'2025-10-01',durableObjects:{CLIPI_ARENA:{className:'ClipiArena',useSQLite:true}},bindings:{PI_GIFTS_NETWORK:'mainnet',CLIPI_ARENA_ENABLED:'1',CLIPI_OWNER_UID:'pi:arena-host',TEST_PAGE:readFileSync(repo+'/pi-web/index.html','utf8')},d1Databases:{PI_GIFTS_DB:'arena-test-db'}});
 try{
  const db=await mf.getD1Database('PI_GIFTS_DB');

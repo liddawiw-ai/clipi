@@ -63,3 +63,20 @@ export function cameraRelativeVector(x,y,yaw){
   const fx=Math.cos(yaw),fz=Math.sin(yaw);
   return{x:x*(-fz)-y*fx,y:x*fx-y*fz};
 }
+
+// Collision-safe third-person boom with lateral recovery. Returns physical
+// eye coordinates at exactly 1.65m; no model clipping if a wall/trunk is near.
+const cameraColliders=new WeakMap();
+export function cameraBoom(map,x,z,yaw){
+ const fx=Math.cos(yaw),fz=Math.sin(yaw),rx=-fz,rz=fx;
+ let colliders=cameraColliders.get(map);if(!colliders){colliders=map.obstacles.flatMap(o=>groundColliders(map,o));cameraColliders.set(map,colliders);}
+ const blocked=(px,pz)=>{const [wx,wy]=worldToScreen(px,pz,map);return colliders.some(c=>isRect(c)?rectangleCollision(c,wx,wy,units(.09)):Math.hypot(c.x-wx,c.y-wy)<c.r+units(.08));};
+ function trace(side,back){
+  const dx=-fx*back+rx*side,dz=-fz*back+rz*side;let allowed=1;
+  for(let i=1;i<=36;i++){const f=i/36;if(blocked(x+dx*f,z+dz*f)){allowed=Math.max(.05,(i-2)/36);break;}}
+  return{x:x+dx*allowed,y:CAMERA_EYE_M,z:z+dz*allowed,distance:Math.hypot(dx,dz)*allowed};
+ }
+ const preferred=trace(.52,3.65);if(preferred.distance>=2.65)return preferred;
+ const alternatives=[preferred,trace(-.62,3.65),trace(1.75,3.0),trace(-1.75,3.0),trace(2.7,1.75),trace(-2.7,1.75)];
+ alternatives.sort((a,b)=>b.distance-a.distance);return alternatives[0];
+}

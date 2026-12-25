@@ -33,3 +33,10 @@
 .ca-fire{width:70px;height:70px;right:19px;bottom:23px;border-width:1.6px}.ca-fire svg{width:32px;height:32px}.ca-fire span{font-size:10px}.ca-fire.active{box-shadow:0 0 16px #f2bf8a99}@media(max-height:560px){.ca-fire{width:62px;height:62px;bottom:12px}.ca-fire svg{width:28px;height:28px}}
 
 .ca-canvas-3d{touch-action:none;cursor:grab}.ca-canvas-3d:active{cursor:grabbing}.ca-orbit-hint{position:absolute;top:89px;right:9px;color:#e5f2df;font-size:10px;line-height:1.35;background:#14282685;border-radius:6px;padding:4px 6px;pointer-events:none;max-width:112px;text-align:center;text-shadow:0 1px 4px #000}
+
+/* Orientation belongs to the running Arena only. Actual landscape devices
+   use their natural viewport; portrait WebViews receive a reversible 90°
+   game surface without fullscreen or affecting the underlying room. */
+.ca-shell.ca-landscape{position:fixed;inset:0;max-width:none;max-height:none;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.ca-landscape .ca-top{min-height:43px;padding:5px 10px}.ca-landscape .ca-hud{min-height:41px;padding:4px 12px}.ca-landscape .ca-player-status{top:7px;left:9px}.ca-landscape .ca-minimap{width:112px;height:84px}.ca-landscape .ca-orbit-hint{top:96px}.ca-landscape .ca-joystick{width:92px;height:92px;left:18px;bottom:10px}.ca-landscape .ca-fire{width:70px;height:70px;right:18px;bottom:12px}.ca-landscape .ca-board-wrap{min-height:100px}.ca-landscape .ca-match-footer{min-height:32px;padding:3px 8px}
+@media(orientation:portrait){.ca-shell.ca-landscape{position:fixed;inset:auto;left:50%;top:50%;width:100vh;height:100vw;width:100dvh;height:100dvw;max-width:none;max-height:none;transform:translate(-50%,-50%) rotate(90deg);transform-origin:center;overflow:hidden;padding-top:env(safe-area-inset-right);padding-right:env(safe-area-inset-bottom);padding-bottom:env(safe-area-inset-left);padding-left:env(safe-area-inset-top);z-index:75;}}

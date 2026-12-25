@@ -4,11 +4,12 @@ import {buildAppFixture} from './check-navigation.mjs';
 // Run against a local Worker emulator which serves actual roomArenaOperation
 // and ClipiArena WebSockets, with only Firebase and media infrastructure mocked.
 export async function checkClipiArena(browser,{origin,roomId='cover-audio',screenshot,readRows}){
+ const physicalLandscape=process.env.ARENA_LANDSCAPE==='1',viewport=physicalLandscape?{width:844,height:390}:{width:390,height:844};
  const bundle=await buildAppFixture(true),specs=['arena-host','arena-lina','arena-viewer'],pages=[],errors=[];
  const frames=new Map(),maps=new Map();
  const names=['Amir','Lina','Samir'];
  const open=async(index)=>{
-   const name=specs[index],page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 PiBrowser'});
+   const name=specs[index],page=await browser.newPage({viewport,isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 PiBrowser'});
    pages.push(page);page.on('pageerror',e=>{errors.push(e.message);console.log('PAGEERROR',index,e.message);});page.on('console',m=>{if(m.type()==='warning'||m.type()==='error')console.log('BROWSER',index,m.text().slice(0,300));});
    page.on('websocket',ws=>ws.on('framereceived',frame=>{try{const data=JSON.parse(frame.payload);if(data.kind==='state')frames.set(index,data.state);if(data.kind==='map')maps.set(index,data.map);}catch{}}));
    await page.addInitScript(name=>{localStorage.setItem('clipi.language.v2','en');sessionStorage.setItem('fixturePlayer',name);sessionStorage.setItem('clipi.welcome.user','pi:'+name);window.mediaMounts=0;window.mediaUnmounts=0;},name);
@@ -48,8 +49,9 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
    await host.getByTestId('arena-start').tap();console.log('ROUND STARTED');
    await host.locator('.ca-canvas').waitFor({timeout:15000});
    await host.waitForFunction(()=>document.querySelector('.ca-canvas')?.dataset.arenaArt==='real3d',{},{timeout:60000});console.log('HOST 3D READY');
-   assert.equal(await host.locator('.ca-canvas').getAttribute('data-camera-height'),'1.65','Camera eye is physically 1.65 metres');
+   assert.equal(await host.locator('.ca-canvas').getAttribute('data-camera-height'),'1.65','Camera eye is physically 1.65 metres');console.log('DRAW CALLS',await host.locator('.ca-canvas').getAttribute('data-arena-draw-calls'));
    assert.ok(Number(await host.locator('.ca-canvas').getAttribute('data-arena-draw-calls'))>0,'Actual WebGL scene rendered');
+   assert.ok(await host.locator('.ca-canvas').evaluate(c=>c.clientWidth>c.clientHeight),'Playing surface is landscape in both viewport orientations');
    await host.waitForTimeout(250);
    if(screenshot){
      // Point the eye-height camera toward the nearest house using the same
@@ -59,39 +61,42 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
      const current=Number(await host.locator('.ca-canvas').getAttribute('data-camera-yaw'));
      const target=Math.atan2(house.y-p.y,house.x-p.x),dyaw=Math.atan2(Math.sin(target-current),Math.cos(target-current));
      const board=await host.locator('.ca-canvas').boundingBox(),cx=board.x+board.width*.50,cy=board.y+board.height*.48;
-     for(let i=0;i<3;i++){await host.mouse.move(cx,cy);await host.mouse.down();await host.mouse.move(cx-dyaw/.009/3,cy);await host.mouse.up();}
+     for(let i=0;i<3;i++){await host.mouse.move(cx,cy);await host.mouse.down();await host.mouse.move(cx-(physicalLandscape?dyaw/.009/3:0),cy-(physicalLandscape?0:dyaw/.009/3));await host.mouse.up();}
      await host.waitForTimeout(500);
      await host.screenshot({path:screenshot});
    }
+   const previous=frames.get(0).players.find(p=>p.name==='Amir');const movementYaw=Number(await host.locator('.ca-canvas').getAttribute('data-camera-yaw'));
+   const joystick=host.getByTestId('arena-joystick');
+   const box=await joystick.boundingBox();
+   assert.ok(box.width>=90&&box.x>=0&&box.x+box.width<=viewport.width+1&&box.y+box.height<=viewport.height+1);
+   const fire=await host.getByTestId('arena-fire').boundingBox();assert.ok(fire.width>=48&&fire.width<=73&&fire.height>=48&&fire.x+fire.width<=viewport.width+1&&fire.y+fire.height<=viewport.height+1,'Compact fire button remains a comfortable tap target');
+   // Pointer simulation with touch input semantics, press and hold movement;
+   // browser emits real pointer events while the server decides position.
+   await host.mouse.move(box.x+box.width/2,box.y+box.height/2);
+   await host.mouse.down();await host.mouse.move(box.x+box.width/2+(physicalLandscape?32:0),box.y+box.height/2+(physicalLandscape?0:32));await host.waitForTimeout(600);await host.mouse.up();
+   await host.waitForTimeout(250);const moved=frames.get(0).players.find(p=>p.name==='Amir');const rightProjection=(moved.x-previous.x)*(-Math.sin(movementYaw))+(moved.y-previous.y)*Math.cos(movementYaw);assert.ok(rightProjection>4,'Rightward touch in landscape moves the actual server player in camera-right direction');
+   const selected=await joystick.evaluate(el=>{const s=getSelection();s.removeAllRanges();s.selectAllChildren(el);const value=getComputedStyle(el).userSelect;s.removeAllRanges();return value;});assert.equal(selected,'none');
+   for(const p of pages){assert.equal(await p.evaluate(()=>window.mediaMounts),1);assert.equal(await p.evaluate(()=>window.mediaUnmounts),0);}
+   await host.locator('.ca-back').tap();assert.equal(await host.locator('.ca-landscape').count(),0,'Room returns to ordinary layout');
    await viewer.getByTestId('arena-spectator-strip').getByRole('button').tap();
-   await viewer.locator('.ca-canvas').waitFor({timeout:30000});
+   await viewer.locator('.ca-canvas').waitFor({timeout:30000}).catch(async error=>{await viewer.screenshot({path:'/tmp/arena-viewer-failure.png'});console.log('VIEWER BODY',(await viewer.locator('body').innerText()).slice(-1000));throw error;});
    await viewer.waitForFunction(()=>document.querySelector('.ca-canvas')?.dataset.arenaArt==='real3d',{},{timeout:30000});
    assert.equal(await viewer.getByTestId('arena-joystick').count(),0);
    await viewer.locator('.ca-back').tap();
    await guest.getByTestId('arena-spectator-strip').getByRole('button').tap();
    await guest.locator('.ca-canvas').waitFor({timeout:30000});
    await guest.waitForFunction(()=>document.querySelector('.ca-canvas')?.dataset.arenaArt==='real3d',{},{timeout:30000});
-   const previous=frames.get(0).players.find(p=>p.name==='Amir');
-   const joystick=host.getByTestId('arena-joystick');
-   const box=await joystick.boundingBox();
-   assert.ok(box.width>=90&&box.x>=0&&box.x+box.width<390);
-   const fire=await host.getByTestId('arena-fire').boundingBox();assert.ok(fire.width>=48&&fire.width<=73&&fire.height>=48&&fire.x+fire.width<=390,'Compact fire button remains a comfortable tap target');
-   // Pointer simulation with touch input semantics, press and hold movement;
-   // browser emits real pointer events while the server decides position.
-   await host.mouse.move(box.x+box.width/2,box.y+box.height/2);
-   await host.mouse.down();await host.mouse.move(box.x+box.width/2+32,box.y+box.height/2);await host.waitForTimeout(600);await host.mouse.up();
-   const selected=await joystick.evaluate(el=>{const s=getSelection();s.removeAllRanges();s.selectAllChildren(el);const value=getComputedStyle(el).userSelect;s.removeAllRanges();return value;});assert.equal(selected,'none');
-   for(const p of pages){assert.equal(await p.evaluate(()=>window.mediaMounts),1);assert.equal(await p.evaluate(()=>window.mediaUnmounts),0);}
    // Leave through real UI. A real server resolves the surviving host and
    // writes the title and leaderboard; all viewers receive the same entrance.
    guest.once('dialog',d=>d.accept());await guest.getByRole('button',{name:'Leave round',exact:true}).tap();
    for(const p of pages){await p.getByTestId('arena-winner-entrance').waitFor({timeout:12000});assert.ok((await p.getByTestId('arena-winner-entrance').innerText()).includes('Amir'));}
    const rows=await readRows();assert.equal(rows.length,1);assert.equal(rows[0].uid,'pi:arena-host');
+   await host.getByRole('button',{name:/Clipi Arena/}).first().tap({force:true});
    await host.getByRole('button',{name:'Weekly leaderboard',exact:true}).first().tap({force:true});
    await host.getByText('King of the Arena',{exact:false}).first().waitFor();
    await host.getByText('1 wins',{exact:false}).waitFor();
    for(const p of pages){assert.equal(await p.evaluate(()=>window.mediaMounts),1);assert.equal(await p.evaluate(()=>window.mediaUnmounts),0);}
    assert.deepEqual(errors,[]);
-   return {players:2,spectators:1,winner:'Amir',mediaMountsStable:true,persistedWins:rows.length,screenshot};
+   return {players:2,spectators:1,winner:'Amir',mediaMountsStable:true,persistedWins:rows.length,screenshot,physicalLandscape};
  }finally{await Promise.all(pages.map(p=>p.close()));}
 }

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {makeHumanKit} from './arena-human-3d.mjs';
-import {ARENA_GEOMETRY_VERSION,CAMERA_EYE_M,ACTOR_HEIGHT_M,DOOR_WIDTH_M,DOOR_HEIGHT_M,CEILING_M,WALL_THICKNESS_M,CAR_LENGTH_M,CAR_HEIGHT_M,CAR_WIDTH_M,meters,units,toWorld,worldToScreen,housePhysical,groundColliders,rectangleCollision,isRect,walkBlocked} from './arena-world.mjs';
+import {ARENA_GEOMETRY_VERSION,CAMERA_EYE_M,ACTOR_HEIGHT_M,DOOR_WIDTH_M,DOOR_HEIGHT_M,CEILING_M,WALL_THICKNESS_M,CAR_LENGTH_M,CAR_HEIGHT_M,CAR_WIDTH_M,meters,units,toWorld,worldToScreen,housePhysical,groundColliders,rectangleCollision,isRect,walkBlocked,cameraBoom} from './arena-world.mjs';
 import grass from './assets/arena/real3d/grass-color.webp';import grassN from './assets/arena/real3d/grass-normal.webp';
 import dirt from './assets/arena/real3d/dirt-color.webp';import dirtN from './assets/arena/real3d/dirt-normal.webp';
 import sand from './assets/arena/real3d/sand-color.webp';import sandN from './assets/arena/real3d/sand-normal.webp';
@@ -110,7 +110,7 @@ function buildHouse(group,mats,o,map){
  const [cx,cz]=toWorld(o.x,o.y,map),p=housePhysical(o),house=new THREE.Group();house.position.set(cx,0,cz);group.add(house);
  const w=p.width,d=p.depth,t=p.wall,floors=p.floors;
  // Flat ground-floor interior exactly measured; no hidden stair or false door.
- const floor=staticBox(house,mats.wood,w-2*t,.045,d-2*t,0,-.023,0);floor.castShadow=false;
+ const floor=staticBox(house,mats.wood,w-2*t,.045,d-2*t,0,.005,0);floor.castShadow=false;
  staticBox(house,mats.concrete,w+.15,.14,d+.15,0,-.077,0);
  for(let f=0;f<floors;f++){
   windowsOnWall(house,mats,0,d/2-t/2,w,'x',f,f===0);
@@ -124,7 +124,7 @@ function buildHouse(group,mats,o,map){
   if(f>0)staticBox(house,mats.trim,w+.048,.13,d+.048,0,f*CEILING_M,0);
  }
  // Real door threshold flush with floor, porch slab outside the .90m gap.
- staticBox(house,mats.concrete,1.30,.06,.62,0,-.03,d/2+.18);
+ staticBox(house,mats.concrete,1.30,.06,.62,0,.002,d/2+.18);
  const top=floors*CEILING_M+.09,rise=.58;
  for(const side of [-1,1]){
    roofPanel(house,mats,w+.42,d+.42,top,rise,side);
@@ -274,22 +274,7 @@ function makePickup(p,mats){
  const ring=new THREE.Mesh(new THREE.RingGeometry(.21,.235,24),new THREE.MeshBasicMaterial({color:medical?'#ff9d89':shield?'#91dcf1':'#efd297',transparent:true,side:THREE.DoubleSide,depthWrite:false}));
  ring.rotation.x=-PI/2;ring.position.y=.014;group.add(ring);return group;
 }
-function cameraPoint(map,x,z,yaw){
- // Third-person eye exactly 1.65m; test the same ground collision geometry
- // to keep the camera on the traversable side of a wall/car/large prop.
- const fx=Math.cos(yaw),fz=Math.sin(yaw),rx=-fz,rz=fx;
- const desired=V(x-fx*3.65+rx*.52,CAMERA_EYE_M,z-fz*3.65+rz*.52);
- const start=V(x,CAMERA_EYE_M,z),delta=desired.clone().sub(start);
- let allowed=1;
- for(let i=1;i<=36;i++){
-   const t=i/36,p=start.clone().addScaledVector(delta,t),[wx,wy]=worldToScreen(p.x,p.z,map);
-   // Camera may look across water at the shoreline but cannot go through
-   // actual obstacle walls; use only physical obstacle collision here.
-   const hit=map.obstacles.some(o=>groundColliders(map,o).some(c=>isRect(c)?rectangleCollision(c,wx,wy,units(.09)):Math.hypot(c.x-wx,c.y-wy)<c.r+units(.08)));
-   if(hit){allowed=Math.max(.07,(i-2)/36);break;}
- }
- return start.addScaledVector(delta,allowed);
-}
+function cameraPoint(map,x,z,yaw){const p=cameraBoom(map,x,z,yaw);return V(p.x,p.y,p.z);}
 export function createArena3D(canvas,mini,assets,map){
  if(map.version!==ARENA_GEOMETRY_VERSION)throw Error('Arena geometry version mismatch');
  const q=quality(),renderer=new THREE.WebGLRenderer({canvas,antialias:!q.low,powerPreference:'high-performance',alpha:false});
@@ -324,7 +309,7 @@ export function createArena3D(canvas,mini,assets,map){
   for(const p of state.players){if(!p.alive)continue;active.add(p.id);
    let model=humans.get(p.id);if(!model){model=kit.make(p);humans.set(p.id,model);scene.add(model.root);}
    const [x,z]=toWorld(p.x+(p.vx||0)*delta,p.y+(p.vy||0)*delta,map);model.root.position.set(x,0,z);
-   sphere.center.set(x,.9,z);model.root.visible=p.id===viewer||frustum.intersectsSphere(sphere);
+   sphere.center.set(x,.9,z);model.root.visible=(p.id===viewer?dist>=.95:frustum.intersectsSphere(sphere));
    if(model.root.visible)model.pose({...p,travel:(p.travel||0)+Math.hypot(p.vx||0,p.vy||0)*delta},now,p.id===ownId);
   }
   for(const [id,model] of humans)if(!active.has(id)){model.dispose();humans.delete(id);}

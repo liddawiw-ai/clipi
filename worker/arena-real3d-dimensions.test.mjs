@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {islandMap,makeLobby,join,start,input,advance} from './arena-engine.mjs';
-import {ARENA_GEOMETRY_VERSION as VERSION,ACTOR_HEIGHT_M,ACTOR_SHOULDER_M,CAMERA_EYE_M,DOOR_WIDTH_M,DOOR_HEIGHT_M,CEILING_M,CAR_LENGTH_M,CAR_HEIGHT_M,TREE_MIN_HEIGHT_M,TREE_MAX_HEIGHT_M,ROCK_MIN_HEIGHT_M,housePhysical,units,meters,walkBlocked,segmentWalkable} from '../pi-web/arena-world.mjs';
+import {ARENA_GEOMETRY_VERSION as VERSION,ACTOR_HEIGHT_M,ACTOR_SHOULDER_M,CAMERA_EYE_M,DOOR_WIDTH_M,DOOR_HEIGHT_M,CEILING_M,CAR_LENGTH_M,CAR_HEIGHT_M,TREE_MIN_HEIGHT_M,TREE_MAX_HEIGHT_M,ROCK_MIN_HEIGHT_M,housePhysical,units,meters,walkBlocked,segmentWalkable,cameraBoom,toWorld} from '../pi-web/arena-world.mjs';
 test('actual common meter geometry adheres to the requested human and scenery sizes',()=>{
  assert.equal(ACTOR_HEIGHT_M,1.8);assert.equal(ACTOR_SHOULDER_M,.45);assert.equal(CAMERA_EYE_M,1.65);
  assert.equal(DOOR_WIDTH_M,.9);assert.equal(DOOR_HEIGHT_M,2.1);assert.equal(CEILING_M,3);
@@ -48,4 +48,14 @@ test('four authoritative players walk through the actual door and stand apart in
   assert.ok(Math.abs(p.x-h.x)<h.w/2-units(.24+.225)&&Math.abs(p.y-h.y)<h.h/2-units(.24+.225));
  }
  for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)assert.ok(Math.hypot(s.players[i].x-s.players[j].x,s.players[i].y-s.players[j].y)>units(.45));
+});
+
+test('eye-level camera recovers laterally beside trees and in doorways without crossing a wall',()=>{
+ const map=islandMap(153),house=map.obstacles.find(o=>o.kind==='house'&&o.floors===2);
+ for(const y of [house.y+house.h/2+units(.7),house.y+house.h/2,house.y,house.y-house.h/2+units(.36)]){
+  const [x,z]=toWorld(house.x,y,map);
+  for(const yaw of [0,Math.PI/2,Math.PI,Math.PI*1.5]){const camera=cameraBoom(map,x,z,yaw);assert.equal(camera.y,CAMERA_EYE_M);assert.ok(camera.distance>.12);}
+ }
+ const open={...map,obstacles:[{kind:'tree',x:map.w/2-units(1.5),y:map.h/2+units(.20),r:units(.45),height:7}]};
+ const c=cameraBoom(open,0,0,0);assert.equal(c.y,CAMERA_EYE_M);assert.ok(c.distance>2.5);
 });

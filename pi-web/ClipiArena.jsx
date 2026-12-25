@@ -20,6 +20,10 @@ const ZERO=()=>({x:0,y:0,fire:false,ax:null,ay:null});
 const Button=({children,onClick,disabled,kind='',label,testID})=><button type="button" data-clipi-control="true" data-testid={testID}
   aria-label={label} className={'ca-button '+kind} disabled={disabled} onClick={onClick}>{children}</button>;
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+// CSS landscape fallback rotates the gameplay surface clockwise, but browser
+// pointer events remain in physical viewport coordinates. Convert to game axes.
+const rotatedGame=()=>window.matchMedia('(orientation: portrait)').matches;
+export const gamePointerDelta=(x,y,rotated=rotatedGame())=>rotated?{x:y,y:-x}:{x,y};
 
 function ArenaCanvas({latest,mapRef,viewer,enabled,cameraYawRef,onFailure}){
  const canvasRef=useRef(null),miniRef=useRef(null),viewRef=useRef({viewer,enabled,onFailure}),drag=useRef(null);
@@ -48,8 +52,8 @@ function ArenaCanvas({latest,mapRef,viewer,enabled,cameraYawRef,onFailure}){
    raf=requestAnimationFrame(draw);
    return()=>{alive=false;cancelAnimationFrame(raf);renderer?.dispose();};
  },[latest,mapRef,cameraYawRef]);
- function down(e){if(drag.current)return;e.preventDefault();drag.current={id:e.pointerId,x:e.clientX};e.currentTarget.setPointerCapture(e.pointerId);}
- function move(e){const d=drag.current;if(!d||d.id!==e.pointerId)return;const dx=e.clientX-d.x;d.x=e.clientX;cameraYawRef.current-=dx*.009;}
+ function down(e){if(drag.current)return;e.preventDefault();drag.current={id:e.pointerId,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);}
+ function move(e){const d=drag.current;if(!d||d.id!==e.pointerId)return;const p=gamePointerDelta(e.clientX-d.x,e.clientY-d.y);d.x=e.clientX;d.y=e.clientY;cameraYawRef.current-=p.x*.009;}
  function up(e){if(drag.current?.id===e.pointerId)drag.current=null;}
  return <div className="ca-board" dir="ltr"><canvas className="ca-canvas ca-canvas-3d" ref={canvasRef} aria-label={ui('جزيرة ساحة كليبي')}
    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}/>
@@ -63,11 +67,11 @@ function TouchControls({inputRef,active,onChange,release}){
   function emit(){onChange();}
   function changeJoy(e){
     const j=joy.current;if(!j||j.id!==e.pointerId)return;
-    const x=(e.clientX-j.x)/39,y=(e.clientY-j.y)/39,n=Math.max(1,Math.hypot(x,y));
+    const point=gamePointerDelta(e.clientX-j.x,e.clientY-j.y);const x=point.x/39,y=point.y/39,n=Math.max(1,Math.hypot(x,y));
     inputRef.current.x=x/n;inputRef.current.y=y/n;setThumb([x/n*33,y/n*33]);emit();
   }
   function changeFire(e){
-    const f=fire.current;if(!f||f.id!==e.pointerId)return;const x=e.clientX-f.x,y=e.clientY-f.y,n=Math.hypot(x,y);
+    const f=fire.current;if(!f||f.id!==e.pointerId)return;const point=gamePointerDelta(e.clientX-f.x,e.clientY-f.y);const x=point.x,y=point.y,n=Math.hypot(x,y);
     if(n>9){inputRef.current.ax=x/n;inputRef.current.ay=y/n;}else{inputRef.current.ax=null;inputRef.current.ay=null;}emit();
   }
   function upJoy(e){if(joy.current?.id!==e.pointerId)return;joy.current=null;inputRef.current.x=0;inputRef.current.y=0;setThumb([0,0]);emit();}
@@ -234,6 +238,8 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
     const t=setInterval(()=>{if(!document.hidden)sendInput(true);},85);return()=>{clearInterval(t);release();};
   },[playing,release,sendInput]);
   useEffect(()=>{if(!visible)setLeaderOpen(false);},[visible]);
+  const landscapeMatch=visible&&!roomHidden&&snap?.status==='running';
+  useEffect(()=>{if(!landscapeMatch)return;let alive=true,locked=false;const orientation=window.screen?.orientation;const attempt=()=>{if(orientation?.lock&&!locked)Promise.resolve(orientation.lock('landscape')).then(()=>{if(alive)locked=true;else orientation.unlock?.();}).catch(()=>{});};attempt();window.addEventListener('pointerup',attempt,{once:true});return()=>{alive=false;window.removeEventListener('pointerup',attempt);if(locked)try{orientation.unlock?.();}catch{}};},[landscapeMatch]);
   useEffect(()=>{artMounted.current=true;return()=>{artMounted.current=false;};},[]);
   useEffect(()=>{if(visible&&!roomHidden&&!artReady&&!artFailed)loadArt();},[visible,roomHidden,artReady,artFailed,loadArt]);
   async function openLobby(){
@@ -264,7 +270,7 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
       <button type="button" className="ca-strip-open" onClick={onOpen} data-clipi-control="true"><span>◈</span> {gameName()} <b>{phase==='running'?ui('شاهد الجولة'):ui('انضم إلى الجولة')}</b></button>
       {news&&<span key={news.id} role="status" className="ca-strip-news">{news.name} · {ui('خرج من الجولة')}</span>}
     </div>}
-    {visible&&!roomHidden&&<section className="ca-shell" aria-label={gameName()} data-testid="clipi-arena" dir={isRTL()?'rtl':'ltr'}>
+    {visible&&!roomHidden&&<section className={'ca-shell'+(landscapeMatch?' ca-landscape':'')} aria-label={gameName()} data-testid="clipi-arena" dir={isRTL()?'rtl':'ltr'}>
       <header className="ca-top">
         <button type="button" className="ca-back" aria-label={ui('العودة إلى البث')} onClick={hide}>‹</button>
         <div className="ca-brand"><span className="ca-brand-icon">◈</span><div><b>{gameName()}</b><small>CLIPI ARENA</small></div></div>
