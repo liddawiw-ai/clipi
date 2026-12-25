@@ -55,6 +55,7 @@ import {agencyAccount} from './agencies.mjs';
 import {agencyMembership,agencyJoinOperations} from './agency-membership.mjs';
 import {agencyBroadcastOperation,agencyBroadcastReport} from './agency-broadcast.mjs';
 import {shortAccount,receiveShort,serveShort,deleteShort} from './short-videos.mjs';
+import {publicReactionNames} from './reaction-public-names.mjs';
 import {supportCase} from './support-case.mjs';
 import {accountCheckout,externalPayment} from './external-checkout.mjs';
 import {linkHostWallet,unlinkHostWallet,readWallet,readPiPurchaseHistory} from './diamond-wallet.mjs';
@@ -595,7 +596,9 @@ export default {
       });
       if(typeof input?.op==='string'&&input.op.startsWith('short')){
         const adaptive=Boolean(piNumbers&&env.CLIPI_STREAM&&input.adaptive===true);
-        return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile,piNumbers,adaptive);
+        return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile,piNumbers,adaptive,{
+          actorName:identity.displayName,resolveNames:uids=>publicReactionNames(env,uids)
+        });
       }
       if(input?.op==='externalStoreAccount'&&input.store==='PLAY_STORE'&&!mobile)
         return json({error:'الشراء عبر Google Play متاح في تطبيق أندرويد'},403);

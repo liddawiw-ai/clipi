@@ -40,3 +40,45 @@ test('legacy and new reactions are one per distinct account; only author can pag
   assert.equal((await q('SELECT COUNT(*) count FROM short_reaction WHERE clip=?',clip).first()).count,0);
   sql.close();
 });
+
+test('owner sees five distinct named likes and one love; per-kind pages never hide matching older people',async()=>{
+  const sql=new DatabaseSync(':memory:');
+  const db={prepare(query){return {bind(...args){return {run:()=>({meta:sql.prepare(query).run(...args)}),all:()=>({results:sql.prepare(query).all(...args)}),first:()=>sql.prepare(query).get(...args)}},query}},batch(stmts){return Promise.resolve(stmts.map(s=>s.all?s.all():sql.exec(s.query)))}};
+  const q=await roomStore(db),clip=crypto.randomUUID(),owner='pi:owner',other='phone-viewer';
+  const names=new Map([['pi:old-pi','محمد'],['legacy-phone','أحمد'],['pi:generic','ليلى']]);
+  let resolves=[];
+  const api=(uid,op,body={},actorName='')=>shortAccount(q,uid,{clip,op,...body},(data,status=200)=>({status,...data}),true,!uid.startsWith('pi:'),uid.startsWith('pi:'),false,{actorName,resolveNames:async ids=>{resolves.push(ids);return names}});
+  await q('INSERT INTO short_clip VALUES(?,?,?,?)',clip,owner,'Test post','cloud/test').run();
+  for(const id of ['pi:old-pi','legacy-phone','pi:generic'])await q('INSERT INTO short_like VALUES(?,?)',clip,id).run();
+  await q('INSERT INTO short_profile VALUES(?,?,?)','pi:generic','مستخدم كليبي','').run();
+  await api('phone-new','shortLike',{liked:true,likeOnly:true},'Samir');
+  await api('pi:new','shortReaction',{reaction:'like',profile:{name:'Noor',avatar:'🌟'}});
+  await api('phone-love','shortReaction',{reaction:'love',profile:{name:'Lina',avatar:'❤️'}});
+  const status=await api(owner,'shortState');
+  assert.equal(status.canViewReactions,true);assert.equal(status.reactionCounts.like,5);assert.equal(status.reactionCounts.love,1);
+  assert.deepEqual((await api(owner,'shortReactions',{kind:'like'})).items.map(r=>r.name).sort(),['محمد','أحمد','ليلى','Samir','Noor'].sort());
+  assert.deepEqual((await api(owner,'shortReactions',{kind:'love'})).items.map(r=>[r.name,r.avatar]),[['Lina','❤️']]);
+  assert.deepEqual(resolves,[['pi:generic','legacy-phone','pi:old-pi']]);
+  const denied=await api(other,'shortReactions',{kind:'like',owner});
+  assert.equal(denied.status,403);assert.equal(denied.items,undefined);
+  const publicState=await api(other,'shortState');
+  assert.equal(publicState.canViewReactions,false);assert.equal(publicState.reactionCounts.like,5);assert.equal(publicState.items,undefined);
+  assert.equal((await api(owner,'shortReactions',{kind:'bad'})).status,400);
+  for(let i=0;i<25;i++)await api('pi:other'+i,'shortReaction',{reaction:'wow',profile:{name:'Player '+i}});
+  // Old behavior: first page contains zero likes; selecting Like gave only a count.
+  assert.equal((await api(owner,'shortReactions')).items.filter(row=>row.reaction==='like').length,0);
+  const filtered=await api(owner,'shortReactions',{kind:'like'});
+  assert.equal(filtered.items.length,5);assert.equal(filtered.nextCursor,null);
+  const wowPage=await api(owner,'shortReactions',{kind:'wow'});
+  const wowNext=await api(owner,'shortReactions',{kind:'wow',before:wowPage.nextCursor});
+  assert.equal(wowPage.items.length,20);assert.equal(wowNext.items.length,5);
+  assert.equal(new Set([...wowPage.items,...wowNext.items].map(row=>row.uid)).size,25);
+  const listed=await api(owner,'shortProfileList');
+  assert.equal(listed.clips[0].owner,owner);
+  await api('pi:new','shortReaction',{reaction:'like',profile:{name:'مستخدم كليبي'}});
+  assert.equal((await q('SELECT name FROM short_profile WHERE uid=?','pi:new').first()).name,'Noor');
+  await q("INSERT INTO pi_account_deletion(uid,actor,token,number,reason) VALUES(?,?,?,?,?)",'pi:old-pi',owner,crypto.randomUUID(),'1234567','fixture removed').run();
+  assert.equal((await api(owner,'shortState')).reactionCounts.like,4);
+  assert.equal((await api(owner,'shortReactions',{kind:'like'})).items.some(row=>row.uid==='pi:old-pi'||row.name==='محمد'),false);
+  sql.close();
+});

@@ -85,7 +85,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   const alive=useRef(true),lock=useRef(false),pending=useRef(null);
   const deleting=useRef(false);
   const [busyDelete,setBusyDelete]=useState(false);
-  const ownerUid=item.owner || stats?.owner;
+  const ownerUid=stats?.owner || item.owner;
   const [caption,setCaption]=useState('');
   useEffect(()=>{
     if(isPhotoPost||!playable||!stats?.cues?.length){setCaption('');return}
@@ -100,6 +100,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   },[isPhotoPost,playable,stats?.cues]);
   const liveRoom=ownerUid&&liveRooms?.find(room=>room.ownerUid===ownerUid);
   const ownPost=!!viewer?.uid&&ownerUid===viewer.uid;
+  const canViewReactions=ownPost&&stats?.canViewReactions!==false;
   const canDelete=viewer?.canModeratePosts===true||(stats?.canDelete ?? item.canDelete ?? ownPost);
   function openDelete(){
     if(!canDelete)return;
@@ -126,7 +127,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
   const playbackSource=usingStream?shortStreamUrl(endpoint,item.id):source;
   const api=(op,body={})=>request('/account-number',{op,clip:item.id,includePhotos:true,...body});
   const {liked,likes,like,select:selectReaction,initialize,reaction,counts:reactionCounts}=useClipReaction(
-    (wanted,previous)=>wanted==='like'&&!previous?api('shortLike',{liked:true,likeOnly:true,withReactions:true,profile:viewer}):wanted===null&&previous==='like'?api('shortLike',{liked:false,likeOnly:true,withReactions:true}):api('shortReaction',{reaction:wanted,profile:viewer}),
+    async(wanted,previous)=>wanted==='like'&&!previous?api('shortLike',{liked:true,likeOnly:true,withReactions:true,profile:await shortProfile(viewer)}):wanted===null&&previous==='like'?api('shortLike',{liked:false,likeOnly:true,withReactions:true}):api('shortReaction',{reaction:wanted,...(wanted?{profile:await shortProfile(viewer)}:{})}),
     ()=>setMessage(translate('تعذّر حفظ الإعجاب. حاول مرة ثانية'))
   );
   const firstPage=useRef(null);
@@ -263,7 +264,7 @@ function Clip({item,isCurrent,preload,initialVideo,liveRooms,onVisitLive,onAutho
       ]}/>}
     </>}
     {showing&&<ShortCommentsSheet onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} initialTab={commentTab} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={ownerUid} viewer={viewer} request={request} count={commentCount}
-      reactions={{owner:ownPost,api,selected:reaction,counts:reactionCounts,onSelect:value=>{setMessage('');return selectReaction(value)},onAuthor,translate,error:message}}
+      reactions={{owner:canViewReactions,api,selected:reaction,counts:reactionCounts,onSelect:value=>{setMessage('');return selectReaction(value)},onAuthor,translate,error:message}}
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
     {dialog==='gift'&&<RoomGiftSheet visible recipientReady={confirmedClip===item.id} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
       recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>{setConfirmedClip(null);setDialog('');setViewMode('');}}
