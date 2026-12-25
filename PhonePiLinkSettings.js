@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {View,Text} from 'react-native';
+import {View} from 'react-native';
+import {Text} from './ControlSurface';
 
 // This view receives the Expo token from the already authenticated registration
 // hook. Only the temporary public-to-owner pairing code is displayed.

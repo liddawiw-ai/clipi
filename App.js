@@ -2303,7 +2303,7 @@ export default function App(){
   },[]);
   const [user,setUser]=useState(null);
   const [notificationDetail,setNotificationDetail]=useState(null);
-  const {status:notificationStatus,deviceToken:notificationDeviceToken,activate:activateNotifications,unregister:unregisterSocialNotifications}=useSocialNotifications({
+  const {status:notificationStatus,activate:activateNotifications,unregister:unregisterSocialNotifications,deviceToken:notificationDeviceToken}=useSocialNotifications({
     uid:user?.uid,locale,request:mediaRequest,onOpen:data=>{
       if(data?.kind==='piRelay'){openNotification(data);return;}
       if(data?.id!=null)void notificationInbox.markRead(data.id);
