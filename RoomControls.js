@@ -93,6 +93,30 @@ export function RoomGiftSheet({visible, inRoom, recipientPicker, gifts, allLabel
   </Modal>;
 }
 
+// Only receives verified owner test results from the private local room state.
+export function OwnerTrialGiftResult({outcome,translate,onDismiss}) {
+  const [expanded,setExpanded]=useState(false);
+  return <View testID="owner-trial-gift-result" pointerEvents="box-none" style={s.trialGiftResult}>
+    <View accessibilityLiveRegion="polite" style={s.trialGiftCard}>
+      <Text style={s.trialGiftHeading}>{translate('اختبار المالك برصيد تجريبي')} · {translate('نتيجة تجريبية')}</Text>
+      <Text style={s.trialGiftMultiplier}>×{outcome.multiplier.toLocaleString()}</Text>
+      <Text style={s.trialGiftAward}>{translate('المكافأة')} · {outcome.award.toLocaleString()} 💎</Text>
+      <View style={s.trialGiftActions}>
+        <TouchableOpacity testID="owner-trial-gift-details" accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>setExpanded(v=>!v)} style={s.trialGiftAction}>
+          <Text style={s.trialGiftActionText}>{translate('تفاصيل النتيجة')} {expanded?'▴':'▾'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity testID="owner-trial-gift-dismiss" accessibilityRole="button" onPress={onDismiss} style={s.trialGiftAction}>
+          <Text style={s.trialGiftActionText}>{translate('إغلاق')}</Text>
+        </TouchableOpacity>
+      </View>
+      {expanded&&<View testID="owner-trial-gift-split" style={s.trialGiftDetails}>
+        <Text style={s.trialGiftDetailText}>{translate('للمضيف')} · {outcome.hostShare.toLocaleString()} 💎</Text>
+        <Text style={s.trialGiftDetailText}>{translate('للتطبيق')} · {outcome.platformShare.toLocaleString()} 💎</Text>
+      </View>}
+    </View>
+  </View>;
+}
+
 class GiftPanelBoundary extends React.Component {
   state={failed:false};
   static getDerivedStateFromError(){return {failed:true};}
@@ -208,6 +232,12 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
 }
 
 const s=StyleSheet.create({
+  trialGiftResult:{position:'absolute',top:'16%',left:20,right:20,zIndex:140,elevation:28},
+  trialGiftCard:{padding:12,borderRadius:14,borderWidth:1,borderColor:royalColors.gold,backgroundColor:'#122B2A',alignItems:'center'},
+  trialGiftHeading:{color:royalColors.gold,fontSize:13,fontWeight:'700'},trialGiftMultiplier:{color:'#FFF',fontSize:32,fontWeight:'800'},
+  trialGiftAward:{color:'#FFF',fontSize:17,fontWeight:'700'},trialGiftActions:{flexDirection:'row',justifyContent:'space-between',gap:10},
+  trialGiftAction:{minHeight:44,justifyContent:'center',paddingHorizontal:12},trialGiftActionText:{color:'#F8D87D',fontSize:13,fontWeight:'700'},
+  trialGiftDetails:{alignSelf:'stretch',borderTopWidth:1,borderTopColor:'#335751',paddingTop:6},trialGiftDetailText:{color:'#DDD',fontSize:13,textAlign:'center'},
   royalAction:{width:46,height:46,borderRadius:23,backgroundColor:'#1C393B',borderWidth:1,borderColor:royalColors.outline,gap:0},
   royalActive:{borderColor:'#91DABE99',backgroundColor:'#244D48'},
   royalGift:{width:51,height:48,borderRadius:13,backgroundColor:'#E4C16B',borderColor:'#F9E5AA',borderWidth:1.5,elevation:2},

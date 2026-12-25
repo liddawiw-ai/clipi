@@ -1,6 +1,7 @@
 // Android-specific, app-owned labels omitted from the original translation catalog.
 // Never pass account names, comments, imported media titles or other user text here.
 export const androidCopy = {
+  "تفاصيل النتيجة":"Result details",
   "إعدادات المقاطع":"Feed preferences",
   "تخصيص المقاطع لك":"Personalize For You",
   "تعذّر حفظ إعدادات المقاطع":"Could not save feed preferences",

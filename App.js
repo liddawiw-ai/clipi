@@ -68,7 +68,7 @@ import {LoginCover,RoomStudio,BalanceCard} from './ClipiSurfaces';
 import ClipiStore from './ClipiStore';
 import PremiumBenefits from './PremiumBenefits';
 import ClipiCollection from './ClipiCollection';
-import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption} from './RoomControls';
+import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption, OwnerTrialGiftResult} from './RoomControls';
 import {RoyalHeaderRow,RoyalVoiceBackdrop,RoyalVideoShade} from './RoyalRoomChrome';
 import {royalRoom as royal,roomViewerCount,roomSessionGiftTotal,micSlots} from './royal-room-ui.mjs';
 import {roomGiftRecipient} from './room-gift-recipient.mjs';
@@ -1282,11 +1282,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const [giftComments,setGiftComments]=useState([]);
   const [giftIssue,setGiftIssue]=useState('');
   const [trialGiftOutcome,setTrialGiftOutcome]=useState(null);
-  useEffect(()=>{
-    if(!trialGiftOutcome)return;
-    const timer=setTimeout(()=>setTrialGiftOutcome(current=>current===trialGiftOutcome?null:current),10000);
-    return ()=>clearTimeout(timer);
-  },[trialGiftOutcome]);
+
   const [giftOpen,setGiftOpen]=useState(false),[keyboardOn,setKeyboardOn]=useState(false);
   const giftsVisible=giftOpen&&!minimized;
   const roomRef=firestore().collection('rooms').doc(room.id);
@@ -1540,8 +1536,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         setTrialGiftOutcome({...outcome,nonce,userId,roomId:room.id});
         luckNonce.current=null;
         setGiftOpen(false);
-        const text=appText(gift[1])+' · '+appText('نتيجة تجريبية')+' ×'+receipt.multiplier+' · '+appText('المكافأة')+' '+fmt(receipt.award)+' 💎 · '+
-          appText('للمضيف')+' '+fmt(receipt.hostShare)+' · '+appText('للتطبيق')+' '+fmt(receipt.platformShare);
+        const text=appText(gift[1])+' · '+appText('نتيجة تجريبية')+' ×'+receipt.multiplier+' · '+appText('المكافأة')+' '+fmt(receipt.award)+' 💎';
         const afterId=membership.state?.chat?.at(-1)?.id??0;
         setGiftComments(rows=>[...rows.slice(-59),{key:'luck:'+nonce,afterId,sender:userId,text}]);
         showGift('luck-test|'+userId+'|'+nonce,gift);
@@ -2138,13 +2133,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   </KeyboardAvoidingView>;
   return <View style={S.room}>
     {roomContent}
-    {trialGiftOutcome&&trialGiftOutcome.userId===userId&&trialGiftOutcome.roomId===room.id&&membership.state?.luckTest&&!minimized&&!giftOpen&&<View testID="owner-trial-gift-result" pointerEvents="none" accessibilityLiveRegion="polite"
-      style={{position:'absolute',top:'16%',left:20,right:20,padding:12,borderRadius:14,borderWidth:1,borderColor:royal.gold,backgroundColor:'#122B2A',zIndex:140,elevation:28,alignItems:'center'}}>
-      <Text style={{color:royal.gold,fontSize:13,fontWeight:'700'}}>{appText('اختبار المالك برصيد تجريبي')} · {appText('نتيجة تجريبية')}</Text>
-      <Text style={{color:'#FFFFFF',fontSize:32,fontWeight:'800'}}>×{fmt(trialGiftOutcome.multiplier)}</Text>
-      <Text style={{color:'#FFFFFF',fontSize:17,fontWeight:'700'}}>{appText('المكافأة')} · {fmt(trialGiftOutcome.award)} 💎</Text>
-      <Text style={{color:'#DDDDDD',fontSize:12}}>{appText('للمضيف')} {fmt(trialGiftOutcome.hostShare)} · {appText('للتطبيق')} {fmt(trialGiftOutcome.platformShare)}</Text>
-    </View>}
+    {trialGiftOutcome&&trialGiftOutcome.userId===userId&&trialGiftOutcome.roomId===room.id&&membership.state?.luckTest&&!minimized&&!giftOpen&&
+      <OwnerTrialGiftResult key={trialGiftOutcome.nonce} outcome={trialGiftOutcome} translate={appText} onDismiss={()=>setTrialGiftOutcome(null)}/>}
     <RoomGiftSheet inRoom funding={ANDROID_TRIAL_DIAMONDS?{value:giftSource,onChange:value=>{
         if(giftSending.current)return;
         setGiftSource(value);setGiftIssue('');setGiftTarget(null);
