@@ -86,9 +86,10 @@ try{
  assert.ok(samples.every(s=>s.slice(1).every(Number.isFinite)),'Finite visual locomotion');
  const steps=samples.slice(1).map((s,i)=>Math.hypot(s[1]-samples[i][1],s[2]-samples[i][2]));
  const excess=steps.map((step,i)=>step-(samples[i+1][0]-samples[i][0])*.205);console.log('Motion metrics',JSON.stringify({samples:samples.length,maxStep:Math.max(...steps),maxExcess:Math.max(...excess),finalGait:samples.at(-1)[3]}));assert.ok(Math.max(...excess)<22,'No visual teleport beyond elapsed-time movement under delayed packet arrivals');
- assert.ok(samples.at(-1)[3]<.35,'Gait eases to idle on release');
+ await page.waitForFunction(()=>Number(document.querySelector('.ca-canvas')?.dataset.motionBlend)<.25,{},{timeout:12000});
+ const settled=Number(await canvas.getAttribute('data-motion-blend'));assert.ok(settled<.25,'Gait eases to idle after authoritative stop');
  assert.ok(await page.evaluate(()=>window.audioStarts)>0,'Real game gesture unlocks actual game audio');
- console.log('MOTION REAL BROWSER',JSON.stringify({samples:samples.length,serverTravel:traveled,maxVisualStep:Math.max(...steps),finalGait:samples.at(-1)[3],audioStarts:await page.evaluate(()=>window.audioStarts),latencyMs:120,downloadKbps:600}));
+ console.log('MOTION REAL BROWSER',JSON.stringify({samples:samples.length,serverTravel:traveled,maxVisualStep:Math.max(...steps),finalGait:settled,audioStarts:await page.evaluate(()=>window.audioStarts),latencyMs:120,downloadKbps:600}));
  
  // Leave the match from the second user; authoritative winner/profile persist.
  await pages[1].locator('.ca-match-foot button').tap();
