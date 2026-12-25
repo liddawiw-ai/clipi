@@ -24,7 +24,9 @@ test('For You interleaves positive-reaction and followed creators only inside ea
    const authors=['liked','discovery-a','followed','discovery-b'];
    for(let i=1;i<=65;i++)await t.clip(i,authors[i%4],i===64?'pi-display/'+clipId(i)+'/lease.mp4':undefined);
    await t.like(4,'love');await t.follow('followed');
-   const raw=await t.list({personalize:false}),page=await t.list();
+   const raw=await t.list({personalize:false});t.queries.length=0;const page=await t.list();
+   assert.equal(t.queries.length,1,'personalized startup is one D1 query');
+   assert.match(t.queries[0],/WITH page AS MATERIALIZED/);assert.match(t.queries[0],/recent AS MATERIALIZED/);
    assert.equal(page.clips.length,30);assert.equal(raw.nextCursor,36);assert.equal(page.nextCursor,36);
    assert.deepEqual([...ids(page.clips)].sort(),[...ids(raw.clips)].sort());
    assert.deepEqual(page.clips.slice(0,3).map(x=>x.owner),['liked','followed','discovery-a']);
@@ -43,7 +45,7 @@ test('For You interleaves positive-reaction and followed creators only inside ea
    const noHistory=await t.list({},'pi:new');const optOut=await t.list({personalize:false});
    assert.deepEqual(ids(noHistory.clips),ids(optOut.clips));
    t.queries.length=0;const omitted=await t.api({op:'shortList',mode:'forYou'});
-   assert.deepEqual(ids(omitted.clips),ids(optOut.clips));assert.equal(t.queries.some(q=>q.includes('WITH recent AS MATERIALIZED')),false);
+   assert.deepEqual(ids(omitted.clips),ids(optOut.clips));assert.equal(t.queries.some(q=>q.includes('recent AS MATERIALIZED')),false);
    const legacy=await t.api({op:'shortList'});assert.equal('nextCursor' in legacy,false);assert.deepEqual(ids(legacy.clips),ids(optOut.clips));
    const mobile=await t.list({},viewer,false);assert.equal(mobile.clips[0].progressiveReady,undefined);
  }finally{t.sql.close();}

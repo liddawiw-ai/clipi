@@ -30,25 +30,6 @@ function eligibility(uid,mode){
     ${mode==='following'?`AND ${source}.owner IN (SELECT f.owner FROM visible_short_follow f WHERE f.viewer=?)`:''}`,
     args:[uid,uid,uid,...(mode==='following'?[uid]:[])]};
 }
-async function interestedOwners(q,uid,page){
-  const candidates=JSON.stringify([...new Set(page.map(clip=>clip.owner))].filter(owner=>owner!==uid));
-  // Limit before joining reactions/authors; even millions of old likes do
-  // not increase the 100-row history work. Legacy likes count as positive.
-  const {results}=await q(`WITH recent AS MATERIALIZED (
-      SELECT clip FROM short_like WHERE uid=? ORDER BY rowid DESC LIMIT ${RECENT_LIKES}
-    )
-    SELECT c.owner AS owner FROM recent l
-      JOIN visible_short_clips c ON c.id=l.clip
-      LEFT JOIN short_reaction r ON r.clip=l.clip AND r.uid=?
-      WHERE COALESCE(r.kind,'like') IN ('like','love')
-        AND c.owner IN (SELECT value FROM json_each(?))
-        AND NOT EXISTS(SELECT 1 FROM short_hidden h WHERE h.viewer=? AND h.clip=c.id)
-    UNION
-    SELECT f.owner FROM visible_short_follow f
-      WHERE f.viewer=? AND f.owner IN (SELECT value FROM json_each(?))`,
-    uid,uid,candidates,uid,uid,candidates).all();
-  return new Set(results.map(row=>row.owner));
-}
 function blendPage(page,interested){
   if(!interested.size)return page;
   const familiar=page.filter(row=>interested.has(row.owner));
@@ -67,14 +48,37 @@ function blendPage(page,interested){
 // order. The 31st eligible row is used only as a sentinel.
 export async function shortDiscoveryPage(q,uid,input,columns,mediaFilter){
   const {sql,args}=eligibility(uid,input.mode),before=input.before??Number.MAX_SAFE_INTEGER;
-  const {results}=await q(`SELECT ${columns} rowid AS cursor,id,title,owner FROM ${source}
+  const chronological=`SELECT ${columns} rowid AS cursor,id,title,owner FROM ${source}
     WHERE object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<? ${sql}
-    ORDER BY rowid DESC LIMIT ${PAGE_SIZE+1}`,before,...args).all();
+    ORDER BY rowid DESC LIMIT ${PAGE_SIZE+1}`;
+  const personalized=input.mode==='forYou'&&input.personalize===true;
+  // A personalized page also uses exactly one D1 request. Materialize the
+  // eligible 31-row window first, and the latest 100 existing likes before
+  // joining author/reaction signals. The final sort is only the page window.
+  const {results}=personalized?await q(`WITH page AS MATERIALIZED (${chronological}),
+    recent AS MATERIALIZED (
+      SELECT clip FROM short_like WHERE uid=? ORDER BY rowid DESC LIMIT ${RECENT_LIKES}
+    ),
+    interested AS MATERIALIZED (
+      SELECT c.owner AS owner FROM recent l
+        JOIN visible_short_clips c ON c.id=l.clip
+        LEFT JOIN short_reaction r ON r.clip=l.clip AND r.uid=?
+        WHERE COALESCE(r.kind,'like') IN ('like','love')
+          AND c.owner IN (SELECT owner FROM page WHERE owner<>?)
+          AND NOT EXISTS(SELECT 1 FROM short_hidden h WHERE h.viewer=? AND h.clip=c.id)
+      UNION
+      SELECT f.owner FROM visible_short_follow f
+        WHERE f.viewer=? AND f.owner IN (SELECT owner FROM page WHERE owner<>?)
+    )
+    SELECT page.*,EXISTS(SELECT 1 FROM interested i WHERE i.owner=page.owner) AS interested
+    FROM page ORDER BY cursor DESC`,before,...args,uid,uid,uid,uid,uid,uid).all()
+    :await q(chronological,before,...args).all();
   const raw=results.slice(0,PAGE_SIZE);
   const nextCursor=results.length>PAGE_SIZE?raw.at(-1).cursor:null;
-  const page=input.mode==='forYou'&&input.personalize===true&&raw.length>1
-    ?blendPage(raw,await interestedOwners(q,uid,raw)):raw;
-  return {clips:page.map(row=>({...row,canDelete:row.owner===uid})),nextCursor};
+  const interested=new Set(raw.filter(row=>row.interested===1).map(row=>row.owner));
+  const page=personalized?blendPage(raw,interested):raw;
+  // Never expose the derived ranking signal, even to the querying account.
+  return {clips:page.map(({interested:_private,...row})=>({...row,canDelete:row.owner===uid})),nextCursor};
 }
 export async function shortDiscoveryLookup(q,uid,input,columns,mediaFilter){
   const {sql,args}=eligibility(uid,input.mode);
