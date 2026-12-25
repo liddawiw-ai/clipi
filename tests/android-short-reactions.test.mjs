@@ -14,12 +14,22 @@ test('one reaction per account, total count only changes on adding/removing, leg
  assert.equal(optimisticReaction({reaction:null,total:6},'like').total,7);
  assert.equal(reactionSnapshot({liked:true,likes:4}).counts.like,4);
 });
-test('only actual owner sees identities; viewers get count and own selected reaction',()=>{
+test('authenticated viewers request server-consented identities; preferences and account changes are guarded',()=>{
  assert.equal(mayViewReactions('owner','owner'),true);
  for(const viewer of ['moderator','viewer',undefined,null])assert.equal(mayViewReactions('owner',viewer),false);
  assert.equal(mayViewReactions(undefined,undefined),false);
  const app=code('ShortVideoHome.js'),list=code('ShortReactionPeople.js');
- assert.match(app,/canSeeReactions=mayViewReactions\(ownerUid,viewer\?\.uid\)/);
+ assert.match(app,/canSeeReactions=!!viewer\?\.uid&&stats\?\.canViewReactions!==false/);
+ assert.match(app,/sameReactionAccount=\(\)=>!!viewer\?\.uid&&auth\(\).currentUser\?\.uid===viewer.uid/);
+ assert.match(app,/requireReactionAccount\(\);\s*reactionPreference.current=chosen/);
+ assert.match(app,/const profile=wanted\?await shortProfile\(viewer\):null;\s*requireReactionAccount\(\);/);
+ assert.match(app,/<ShortClipBoundary key=\{viewer\?\.uid\+':'\+item.id\}/);
+ assert.match(app,/publicReaction:!!wanted&&reactionPreference.current===true/);
+ assert.match(app,/sessionReactionPreferences.set\(uid,reactionPreference.current\)/);
+ assert.match(list,/const allowed=!!viewer/);
+ assert.match(list,/row.canFollow&&<Pressable/);
+ assert.match(list,/request\('shortProfileFollow',\{owner:row.uid/);
+ assert.match(list,/publicReaction:!ownPublic,publicPreference:!ownPublic/);
  assert.doesNotMatch(app,/setDialog\('react'\)|setDialog\('reactionPeople'\)/);
  assert.match(app,/renderPeople:filter=>canSeeReactions\?<ShortReactionPeople/);
  const sheet=code('ShortCommentsSheet.js');

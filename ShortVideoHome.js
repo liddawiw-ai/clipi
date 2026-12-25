@@ -9,7 +9,7 @@ import {shortPreloadWindow} from './short-playback.mjs';
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {useRandomShort} from './useRandomShort';
 import {useClipReaction} from './useClipReaction';
-import {mayViewReactions} from './short-reactions.mjs';
+import auth from '@react-native-firebase/auth';
 import {shortProfile} from './photo';
 import ShortReactionPeople from './ShortReactionPeople';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
@@ -167,11 +167,29 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
 
   const [slide,setSlide]=useState(0);
   const shareUrl=item.photoCount||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
-  const api=(op,body={})=>request('/account-number',{op,clip:item.id,...body});
+  const sameReactionAccount=()=>!!viewer?.uid&&auth().currentUser?.uid===viewer.uid;
+  const requireReactionAccount=()=>{if(!sameReactionAccount())throw Object.assign(Error('Account changed'),{name:'AbortError'});};
+  const api=(op,body={})=>{
+    if(['shortReaction','shortProfileFollow','shortReactions'].includes(op))requireReactionAccount();
+    return request('/account-number',{op,clip:item.id,...body});
+  };
   const reactionPreference=useRef(null);
   useEffect(()=>{if(typeof stats?.reactionPreference==='boolean'&&!sessionReactionPreferences.has(viewer?.uid)){reactionPreference.current=stats.reactionPreference;sessionReactionPreferences.set(viewer?.uid,stats.reactionPreference)}},[stats?.reactionPreference]);
   const {reaction,total:reactionTotal,counts:reactionCounts,react,like,initialize}=useClipReaction(
-    async wanted=>{if(wanted&&sessionReactionPreferences.has(viewer?.uid))reactionPreference.current=sessionReactionPreferences.get(viewer.uid);if(wanted&&reactionPreference.current===null)reactionPreference.current=await new Promise(resolve=>Alert.alert(translate('خصوصية التفاعل'),translate('هل تريد إظهار اسمك وصورتك العامة للمشاهدين مع تفاعلاتك الجديدة؟ يمكنك تغيير هذا الاختيار لاحقًا.'),[{text:translate('احتفظ به خاصًا'),onPress:()=>resolve(false)},{text:translate('مشاركة التفاعل'),onPress:()=>resolve(true)}],{cancelable:true,onDismiss:()=>resolve(false)}));if(wanted&&viewer?.uid)sessionReactionPreferences.set(viewer.uid,reactionPreference.current);return api('shortReaction',{reaction:wanted,publicReaction:!!wanted&&reactionPreference.current===true,...(wanted?{publicPreference:reactionPreference.current,profile:await shortProfile(viewer)}:{})})},
+    async wanted=>{
+      requireReactionAccount();
+      const uid=viewer.uid;
+      if(wanted&&sessionReactionPreferences.has(uid))reactionPreference.current=sessionReactionPreferences.get(uid);
+      if(wanted&&reactionPreference.current===null){
+        const chosen=await new Promise(resolve=>Alert.alert(translate('خصوصية التفاعل'),translate('هل تريد إظهار اسمك وصورتك العامة للمشاهدين مع تفاعلاتك الجديدة؟ يمكنك تغيير هذا الاختيار لاحقًا.'),[{text:translate('احتفظ به خاصًا'),onPress:()=>resolve(false)},{text:translate('مشاركة التفاعل'),onPress:()=>resolve(true)}],{cancelable:true,onDismiss:()=>resolve(false)}));
+        requireReactionAccount();
+        reactionPreference.current=chosen;
+      }
+      const profile=wanted?await shortProfile(viewer):null;
+      requireReactionAccount();
+      if(wanted)sessionReactionPreferences.set(uid,reactionPreference.current);
+      return api('shortReaction',{reaction:wanted,publicReaction:!!wanted&&reactionPreference.current===true,...(wanted?{publicPreference:reactionPreference.current,profile}:{})});
+    },
     ()=>setMessage(translate('تعذّر حفظ الإعجاب. حاول مرة ثانية'))
   );
   const canSeeReactions=!!viewer?.uid&&stats?.canViewReactions!==false;
@@ -487,7 +505,7 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
       scrollEventThrottle={32} onEndReached={more} onEndReachedThreshold={0.5}
       renderItem={({item,index})=><View style={[{height},Platform.OS==='web'&&{scrollSnapAlign:'start'}]}>
         {shortPreloadWindow(index,active,playable)&&
-          <ShortClipBoundary key={item.id} clip={item} translate={translate}>
+          <ShortClipBoundary key={viewer?.uid+':'+item.id} clip={item} translate={translate}>
             {(preferOriginal,attempt)=><Clip key={attempt} preferOriginal={preferOriginal}
               showDeleteButton={!fromProfile} canDeleteAsAppOwner={canDeleteAsAppOwner} onSettled={setSettledClip}
               onHide={hideFromFeed} isCurrent={index===active} playback={playback}
