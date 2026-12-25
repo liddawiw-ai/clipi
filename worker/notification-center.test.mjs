@@ -118,3 +118,20 @@ test('mock provider: consent verified, caps, terminal omitted, Expo privacy and 
  await deliverSocialPush(q,env,transport);
  assert.equal(calls.length,2);
 });
+
+test('official founder notification opens the authenticated notification center',async()=>{
+ const {q}=setup();
+ const env={PI_NETWORK_API_KEY:'mock-only'};
+ await piNotificationSettings(q,'pi:reader',{op:'piNotificationEnable',accessToken:'mock',locale:'en'},env,
+  (body,status=200)=>({body,status}),async()=>Response.json({uid:'reader',credentials:{scopes:['in_app_notifications']}}));
+ q("INSERT INTO owner_admin_current VALUES('notice','pi','notifications',1,0,?)",JSON.stringify({recipient:'pi:reader',nameEn:'Notice',bodyEn:'Update',nameAr:'إعلان',bodyAr:'تحديث',sendAt:Date.now()-1000})).run();
+ q("INSERT INTO social_push_delivery(event,token,recipient,actor,kind,target,created) VALUES('founder-notice','pi-notify:pi:reader','pi:reader','pi:founder','ownerNotice','notice',unixepoch())").run();
+ const received=[];
+ await deliverSocialPush(q,env,async(url,{body})=>{
+  assert.ok(url.endsWith('/notify'));
+  const {notifications}=JSON.parse(body);received.push(...notifications);
+  return Response.json({success:true,delivered_notifications:notifications.map(n=>({...n,id:'provider-id'}))});
+ });
+ assert.equal(received.length,1);
+ assert.equal(received[0].subroute,'/room?open=notifications&notification=founder%3Anotice');
+});

@@ -168,7 +168,7 @@ async function deliverPiPush(q,env,send,rows,payload){
       ?'/room?open=notifications&notification='+encodeURIComponent(row.event)
       :['video','like','comment'].includes(row.kind)
       ?'/#short='+encodeURIComponent(row.target)
-      :row.kind==='ownerNotice'?'/':'/?notice='+encodeURIComponent(row.kind)+'&target='+encodeURIComponent(row.target);
+      :row.kind==='ownerNotice'?'/room?open=notifications&notification='+encodeURIComponent('founder:'+row.target):'/?notice='+encodeURIComponent(row.kind)+'&target='+encodeURIComponent(row.target);
     return {title,body,user_uid:row.recipient.slice(3),subroute};
   });
   const response=await send('https://api.minepi.com/v2/in_app_notifications/notify',{
