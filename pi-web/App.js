@@ -76,7 +76,8 @@ import {Image} from 'react-native';
 import {useRoomSession} from './useRoomSession';
 import ClipiArena from './ClipiArena';
 import ArenaEntryLobby from './ArenaEntryLobby';
-import {isEligibleArenaRoom,eligibleArenaRooms,arenaEntryDecision} from './arena-menu-routing.mjs';
+import ArenaPublicLobby from './ArenaPublicLobby';
+import {isEligibleArenaRoom,eligibleArenaRooms} from './arena-menu-routing.mjs';
 import {retryOpeningStep,createReservedRoom} from './room-opening.mjs';
 import {copyRoomInvitation,roomInvitationId,roomInvitationUrl,shareRoomInvitation} from './room-invitations.mjs';
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
@@ -1860,11 +1861,6 @@ export default function App(){
   function openArenaFromGames(){
     if(!user?.uid?.startsWith('pi:'))return;
     arenaEntryOrigin.current=pageRef.current==='profileGames'?'profileGames':'games';
-    const decision=arenaEntryDecision(activeRoom,user.uid,blockedUsers,helpRoom.id);
-    if(decision==='resume'){
-      const id=activeRoom.id,token=crypto.randomUUID();
-      setActiveRoom(current=>current?.id===id?{...current,arenaMenuEntryToken:token}:current);setMini(false);return;
-    }
     showPage('arenaEntry');
   }
   function returnToArenaGames(){
@@ -2509,9 +2505,10 @@ export default function App(){
     onOpenLive={id=>{if(id)setInitialShort(id);openBroadcastPage('liveOptions');}}
     onOpenMarket={user.uid.startsWith('pi:')?id=>{if(id)setInitialShort(id);openMarket()}:undefined}/>
     <DailyLoginRewards key={user.uid} request={supportRequest}/></>;
+  if(page==='arenaPublic'&&user?.uid?.startsWith('pi:'))return <ArenaPublicLobby key={user.uid} uid={user.uid} request={mediaRequest} onExit={()=>showPage('arenaEntry')}/>;
   if(page==='arenaEntry'&&user?.uid?.startsWith('pi:')){
     const current=isEligibleArenaRoom(activeRoom,user.uid,blockedUsers,helpRoom.id)?activeRoom:null;
-    return <HubScreen title={ui('ساحة كليبي')} action={{label:menu.back,onPress:returnToArenaGames}} dock={nav()}><ArenaEntryLobby rooms={eligibleArenaRooms(rooms,user.uid,blockedUsers,helpRoom.id)} activeRoom={current} hostBlocked={!!activeRoom&&activeRoom.ownerUid===user.uid&&!current} roomError={roomError} onEnter={enterArenaRoom} onResume={()=>enterArenaRoom(current)} onCreate={prepareArenaBroadcast}/></HubScreen>;
+    return <HubScreen title={ui('ساحة كليبي')} action={{label:menu.back,onPress:returnToArenaGames}} dock={nav()}><ArenaEntryLobby rooms={eligibleArenaRooms(rooms,user.uid,blockedUsers,helpRoom.id)} activeRoom={current} hostBlocked={!!activeRoom&&activeRoom.ownerUid===user.uid&&!current} roomError={roomError} onEnter={enterArenaRoom} onResume={()=>enterArenaRoom(current)} onStandalone={()=>showPage('arenaPublic')} onCreate={prepareArenaBroadcast}/></HubScreen>;
   }
   if(page==='games'||page==='game'||page==='profileGames')return <HubScreen title={menu.games}
     action={{label:menu.back,onPress:page==='games'?closeGames:()=>go('profile')}} dock={nav()}>

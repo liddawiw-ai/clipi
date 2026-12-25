@@ -1,0 +1,58 @@
+// Real Durable Object + D1 matchmaking and 3D browser game, local-only.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+const require=createRequire(new URL('../../package.json',import.meta.url));
+const {build}=require('esbuild'),{chromium}=require(process.env.ARENA_PLAYWRIGHT_MODULE||'playwright');
+const {Miniflare}=await import(process.env.ARENA_MINIFLARE_MODULE||'miniflare');
+const repo=new URL('../../../',import.meta.url).pathname;
+const {arenaSchema}=await import(repo+'worker/clipi-arena.mjs');
+const script=(await build({stdin:{resolveDir:repo,loader:'js',contents:`
+ import {arenaSocketRoute,arenaEnabled,arenaLeaderboard,ClipiArena} from './worker/clipi-arena.mjs';
+ import {standaloneArenaAccount} from './worker/arena-public.mjs';
+ import {arenaSelection,arenaProfileOperation} from './worker/arena-profile.mjs';
+ import {ARENA_GEOMETRY_VERSION} from './pi-web/arena-world.mjs';
+ export {ClipiArena};
+ export default {async fetch(request,env){
+  const path=new URL(request.url).pathname;
+  if(path==='/')return new Response(env.TEST_PAGE,{headers:{'content-type':'text/html'}});
+  if(path.startsWith('/arena/socket/'))return arenaSocketRoute(request,env);
+  if(path!='/account-number')return new Response('Not found',{status:404});
+  const uid=request.headers.get('x-fixture-uid'),input=await request.json(),q=(sql,...args)=>env.PI_GIFTS_DB.prepare(sql).bind(...args);
+  return standaloneArenaAccount({q,env,uid,input,verified:['pi:one','pi:two'].includes(uid),mobile:false,arenaEnabled,arenaLeaderboard,arenaProfileOperation,arenaSelection,geometryVersion:ARENA_GEOMETRY_VERSION});
+ }};
+`},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022'})).outputFiles[0].text;
+const bundle=await build({stdin:{resolveDir:repo+'pi-web/',loader:'jsx',contents:`
+ import React from 'react';import {createRoot} from 'react-dom/client';
+ import ArenaPublicLobby from './ArenaPublicLobby.jsx';
+ const uid=new URLSearchParams(location.hash.slice(1)).get('uid');
+ const request=async(path,input)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','x-fixture-uid':uid},body:JSON.stringify(input)});const p=await r.json();if(!r.ok)throw Object.assign(Error(p.error),{status:r.status});return p};
+ createRoot(document.getElementById('root')).render(<ArenaPublicLobby uid={uid} request={request} onExit={()=>{}}/>);
+`},bundle:true,write:false,outfile:'app.js',format:'iife',loader:{'.js':'jsx','.css':'css','.webp':'dataurl','.png':'dataurl','.jpg':'dataurl','.mp3':'dataurl'}});
+const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text;
+const html='<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style></head><body><div id="root"></div><script>'+js.replace(/<\/script/gi,'<\\/script')+'</script></body></html>';
+let browser;
+const mf=new Miniflare({modules:true,script,compatibilityDate:'2025-10-01',durableObjects:{CLIPI_ARENA:{className:'ClipiArena',useSQLite:true}},bindings:{PI_GIFTS_NETWORK:'mainnet',CLIPI_ARENA_ENABLED:'1',TEST_PAGE:html},d1Databases:{PI_GIFTS_DB:'arena-public-test'}});
+try{
+ const db=await mf.getD1Database('PI_GIFTS_DB');for(const sql of [...arenaSchema,'CREATE TABLE public_numbers(uid,cost)','CREATE TABLE short_profile(uid,name)','CREATE TABLE pi_account_deletion(uid PRIMARY KEY)','CREATE TABLE case_action(target,action,lifted_by)','CREATE TABLE account_freeze(target,expires)','CREATE TABLE direct_block(uid,peer,blocked)','CREATE TABLE clipi_app_owner(uid PRIMARY KEY)'])await db.prepare(sql).run();
+ for(const [uid,name] of [['pi:one','Amir'],['pi:two','Lina']]){await db.prepare('INSERT INTO public_numbers VALUES(?,0)').bind(uid).run();await db.prepare('INSERT INTO short_profile VALUES(?,?)').bind(uid,name).run();}
+ const url=await mf.ready;
+ browser=await chromium.launch({headless:true,executablePath:process.env.ARENA_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets']});
+ const pages=[];for(const uid of ['pi:one','pi:two']){
+  const context=await browser.newContext({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+  const page=await context.newPage();page.on('dialog',d=>d.accept());page.on('pageerror',e=>console.error('page',e.message));pages.push(page);
+  await page.goto(url.origin+'/#uid='+encodeURIComponent(uid));
+  await page.getByTestId('arena-public-search').tap();
+  if(uid==='pi:one'){await page.getByTestId('arena-public-waiting').waitFor();assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM clipi_arena_active').first()).n,0);await page.waitForTimeout(1000);}
+ }
+ for(const page of pages){
+  await page.getByTestId('arena-alive').waitFor({timeout:45000});
+  assert.match(await page.getByTestId('arena-alive').innerText(),/2/);
+  assert.equal(await page.getByTestId('arena-voice').count(),0);
+ }
+ assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM clipi_arena_active WHERE status='running'").first()).n,1);
+ // Leave the match from the second user; authoritative winner/profile persist.
+ await pages[1].locator('.ca-match-foot button').tap();
+ await pages[0].getByTestId('arena-winner-entrance').waitFor({timeout:45000});
+ assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM clipi_arena_match').first()).n,2);
+ console.log('PASS actual standalone online Arena: solo waiting, two distinct registered Pi fixtures matched, both running same authoritative round without microphone, leaving persists winner and two profiles');
+}finally{await browser?.close();await mf.dispose()}

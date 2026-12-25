@@ -1,5 +1,12 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
+  "العب عبر الإنترنت دون فتح بث":"Play online without a broadcast",
+  "تبدأ الجولة تلقائيًا عند توفر لاعبين حقيقيين على الأقل من كليبي.":"The match starts automatically when at least two real Clipi players are ready.",
+  "جارٍ البحث عن لاعبين…":"Searching for players…",
+  "إلغاء البحث":"Cancel search",
+  "ابحث عن لاعبين":"Find players",
+  "لن يبدأ الميكروفون أو الكاميرا أو البث.":"No microphone, camera, or broadcast starts.",
+  "مباراة عبر الإنترنت":"Online match",
   "ساحة كليبي": "Clipi Arena",
   "ألعاب الغرفة": "Room games",
   "انضم": "Join",
