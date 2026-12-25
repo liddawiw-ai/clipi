@@ -1,6 +1,13 @@
 // Android-specific, app-owned labels omitted from the original translation catalog.
 // Never pass account names, comments, imported media titles or other user text here.
 export const androidCopy = {
+  "خصوصية التفاعل":"Reaction privacy",
+  "هل تريد إظهار اسمك وصورتك العامة للمشاهدين مع تفاعلك؟ يمكنك إبقاؤه خاصًا.":"Share your public name and profile photo with viewers alongside your reaction? You may keep it private.",
+  "احتفظ به خاصًا":"Keep private",
+  "مشاركة التفاعل":"Share reaction",
+  "تظهر الأسماء عند موافقة أصحاب التفاعلات على مشاركتها مع المشاهدين.":"Names are shown when people choose to share their reaction with viewers.",
+  "إخفاء تفاعلي عن المشاهدين":"Hide my reaction identity from viewers",
+  "إظهار اسمي مع تفاعلي للمشاهدين":"Show my name with my reaction to viewers",
   "الإشعارات":"Notifications",
   "إعدادات الإشعارات":"Notification settings",
   "تحديد الكل كمقروء":"Mark all as read",

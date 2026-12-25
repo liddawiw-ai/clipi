@@ -13,7 +13,7 @@ import {mayViewReactions} from './short-reactions.mjs';
 import {shortProfile} from './photo';
 import ShortReactionPeople from './ShortReactionPeople';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {AccessibilityInfo,ActivityIndicator,FlatList,Image,Linking,Modal,PanResponder,Platform,ScrollView,StyleSheet,TextInput,useWindowDimensions,View} from 'react-native';
+import {AccessibilityInfo,ActivityIndicator,Alert,FlatList,Image,Linking,Modal,PanResponder,Platform,ScrollView,StyleSheet,TextInput,useWindowDimensions,View} from 'react-native';
 import {Pressable,Text} from './ControlSurface';
 import ShortCommentsSheet,{ShortAvatar} from './ShortCommentsSheet';
 import VideoTapSurface from './VideoTapSurface';
@@ -168,10 +168,10 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   const shareUrl=item.photoCount||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
   const api=(op,body={})=>request('/account-number',{op,clip:item.id,...body});
   const {reaction,total:reactionTotal,counts:reactionCounts,react,like,initialize}=useClipReaction(
-    async wanted=>api('shortReaction',{reaction:wanted,...(wanted&&viewer?.name?{profile:await shortProfile(viewer)}:{})}),
+    async wanted=>{const publicReaction=!!wanted&&await new Promise(resolve=>Alert.alert(translate('خصوصية التفاعل'),translate('هل تريد إظهار اسمك وصورتك العامة للمشاهدين مع تفاعلك؟ يمكنك إبقاؤه خاصًا.'),[{text:translate('احتفظ به خاصًا'),onPress:()=>resolve(false)},{text:translate('مشاركة التفاعل'),onPress:()=>resolve(true)}],{cancelable:true,onDismiss:()=>resolve(false)}));return api('shortReaction',{reaction:wanted,publicReaction,...(wanted&&viewer?.name?{profile:await shortProfile(viewer)}:{})})},
     ()=>setMessage(translate('تعذّر حفظ الإعجاب. حاول مرة ثانية'))
   );
-  const canSeeReactions=mayViewReactions(ownerUid,viewer?.uid)&&stats?.canViewReactions!==false;
+  const canSeeReactions=!!viewer?.uid&&stats?.canViewReactions!==false;
   const firstPage=useRef(null);
   function firstComments(){
     if(firstPage.current && Date.now()-firstPage.current.time<15000)return firstPage.current.result;
@@ -295,7 +295,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
       closeComments();
       onCommentAuthor(row.uid,row.name||appText('مستخدم كليبي'),item.id,row.uid===viewer?.uid,row.avatar);
     }:undefined} onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={stats?.owner} viewer={viewer} request={request} count={commentCount}
-      engagement={{reaction,counts:reactionCounts,total:reactionTotal,error:message,react:value=>{setMessage('');return react(value)},owner:canSeeReactions,renderPeople:filter=>canSeeReactions?<ShortReactionPeople key={filter+':'+reactionTotal+':'+reaction} owner={ownerUid} viewer={viewer?.uid} request={api} translate={translate} filter={filter}/>:null}}
+      engagement={{reaction,counts:reactionCounts,total:reactionTotal,error:message,react:value=>{setMessage('');return react(value)},owner:canSeeReactions,renderPeople:filter=>canSeeReactions?<ShortReactionPeople key={filter+':'+reactionTotal+':'+reaction} owner={ownerUid} viewer={viewer?.uid} viewerProfile={viewer} selected={reaction} request={api} translate={translate} filter={filter} onProfile={row=>{closeComments();onCommentAuthor?.(row.uid,row.name||appText('مستخدم كليبي'),item.id,row.uid===viewer?.uid,row.avatar)}}/>:null}}
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
     {dialog==='gift'&&<RoomGiftSheet visible recipientReady={isCurrent} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
       recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>setDialog('')}

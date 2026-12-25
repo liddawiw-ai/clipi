@@ -2,12 +2,14 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,StyleSheet,View} from 'react-native';
 import {Pressable,Text} from './ControlSurface';
 import {ShortAvatar} from './ShortCommentsSheet';
-import {reactions,mayViewReactions} from './short-reactions.mjs';
+import {shortProfile} from './photo';
+import {reactions} from './short-reactions.mjs';
 import {isRTL} from './interface-language.mjs';
 
-export default function ShortReactionPeople({owner,viewer,request,translate,filter}){
- const allowed=mayViewReactions(owner,viewer);
+export default function ShortReactionPeople({owner,viewer,viewerProfile,selected,request,translate,filter,onProfile}){
+ const allowed=!!viewer;
  const [items,setItems]=useState([]),[cursor,setCursor]=useState(null),[loading,setLoading]=useState(true),[error,setError]=useState(false);
+ const [ownPublic,setOwnPublic]=useState(false),[changing,setChanging]=useState(false),[followBusy,setFollowBusy]=useState(null);
  const alive=useRef(true),busy=useRef(false),last=useRef(null);
  async function load(before=null){
    if(!allowed||busy.current)return;
@@ -17,19 +19,23 @@ export default function ShortReactionPeople({owner,viewer,request,translate,filt
      if(!alive.current)return;
      if(!Array.isArray(data?.items))throw Error('Invalid reactions');
      setItems(old=>before==null?data.items:old.concat(data.items.filter(row=>!old.some(x=>x.uid===row.uid))));
-     setCursor(data.nextCursor??null);
+     setCursor(data.nextCursor??null);setOwnPublic(data.ownPublic===true);
    }catch{if(alive.current)setError(true);}
    finally{busy.current=false;if(alive.current)setLoading(false);}
  }
  useEffect(()=>{alive.current=true;void load();return()=>{alive.current=false}},[]);
+ async function visibility(){if(changing||!selected)return;setChanging(true);try{await request('shortReaction',{reaction:selected,publicReaction:!ownPublic,profile:await shortProfile(viewerProfile)});await load()}catch{setError(true)}finally{setChanging(false)}}
+ async function follow(row){if(followBusy||!row.canFollow)return;setFollowBusy(row.uid);try{const result=await request('shortProfileFollow',{owner:row.uid,following:!row.following,profile:await shortProfile(viewerProfile)});setItems(old=>old.map(p=>p.uid===row.uid?{...p,following:!!result.following}:p))}catch{setError(true)}finally{setFollowBusy(null)}}
  if(!allowed)return null;
  const visible=filter?items.filter(row=>row.reaction===filter):items,rtl=isRTL();
  return <View testID="owner-short-reactions">
   <Text style={s.title}>{translate('الأشخاص الذين تفاعلوا')}</Text>
+  <Text style={s.number}>{translate('تظهر الأسماء عند موافقة أصحاب التفاعلات على مشاركتها مع المشاهدين.')}</Text>
+  {selected===filter&&<Pressable disabled={changing} accessibilityRole="button" onPress={visibility}><Text style={s.link}>{translate(ownPublic?'إخفاء تفاعلي عن المشاهدين':'إظهار اسمي مع تفاعلي للمشاهدين')}</Text></Pressable>}
   {visible.map(row=><View key={row.uid} style={[s.row,{direction:'ltr',flexDirection:rtl?'row-reverse':'row'}]}>
-    <ShortAvatar name={row.name||translate('مستخدم كليبي')} avatar={row.avatar}/>
-    <View style={{flex:1}}><Text selectable style={[s.name,{textAlign:rtl?'right':'left',writingDirection:'auto'}]}>{row.name||translate('مستخدم كليبي')}</Text>{row.number!=null&&<Text selectable style={[s.number,{textAlign:rtl?'right':'left',writingDirection:'ltr'}]}>{String(row.number)}</Text>}</View>
-    <Text style={s.emoji}>{reactions[row.reaction]?.[0]||''}</Text>
+    <Pressable accessibilityRole="button" onPress={()=>onProfile?.(row)}><ShortAvatar name={row.name||translate('مستخدم كليبي')} avatar={row.avatar}/></Pressable>
+    <View style={{flex:1}}><Text selectable style={[s.name,{textAlign:rtl?'right':'left',writingDirection:'auto'}]}>{row.name||translate('مستخدم كليبي')}</Text></View>
+    {row.canFollow&&<Pressable accessibilityRole="button" disabled={followBusy===row.uid} onPress={()=>follow(row)}><Text style={s.link}>{translate(row.following?'متابَع':'متابعة')}</Text></Pressable>}<Text style={s.emoji}>{reactions[row.reaction]?.[0]||''}</Text>
   </View>)}
   {!visible.length&&!loading&&!error&&cursor==null&&<Text style={s.name}>{translate('لا توجد تفاعلات بعد')}</Text>}
   {loading?<ActivityIndicator/>:error?<Pressable accessibilityRole="button" onPress={()=>load(last.current)}><Text style={s.link}>{translate('إعادة المحاولة')}</Text></Pressable>:cursor!=null?<Pressable accessibilityRole="button" onPress={()=>load(cursor)}><Text style={s.link}>{translate('عرض المزيد')}</Text></Pressable>:null}
