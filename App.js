@@ -3274,6 +3274,7 @@ export default function App(){
     const destination=notificationDestination(row);
     if(!destination){Alert.alert(appText('الإشعارات'),appText('هذا المحتوى لم يعد متاحًا'));return;}
     const {page:targetPage,target}=destination;
+    if(targetPage==='inbox'){openNotifications();return;}
     if(targetPage==='room'){void visitLiveRoom(target);return;}
     if(['person','message'].includes(targetPage)&&blockedUsers.includes(target))return Alert.alert(appText('هذا المحتوى لم يعد متاحًا'));
     if(activeRoomRef.current)setMini(true);
