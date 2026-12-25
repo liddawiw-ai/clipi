@@ -2,6 +2,8 @@ export const notificationCategories=Object.freeze({reactions:'الإعجابات
 export const notificationKinds=Object.freeze({like:'تفاعل',comment:'تعليق',follow:'متابعة',video:'فيديو جديد',audioLive:'بث صوتي',videoLive:'بث فيديو',invite:'دعوة للغرفة',message:'رسالة',gift:'هدية',event:'حدث',announcement:'إعلان'});
 const targetId=value=>typeof value==='string'&&/^[A-Za-z0-9_:-]{1,128}$/.test(value);
 export function notificationDestination(row){
+ // Pi relay banners contain no Pi identity or content destination. Never route into a phone account's private pages.
+ if(row?.kind==='piRelay')return {page:'piRelay'};
  // Legacy authenticated Expo ownerNotice contains only a target, not the authoritative announcement text.
  if(row?.kind==='ownerNotice')return targetId(row.target)?{page:'inbox'}:null;
  if(!row||!Object.hasOwn(notificationKinds,row.kind))return null;

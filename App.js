@@ -1,4 +1,5 @@
 import {NotificationBell,NotificationList,NotificationPreferences,useNotificationInbox} from './NotificationCenter';
+import PhonePiLinkSettings from './PhonePiLinkSettings';
 import {notificationDestination} from './notification-model.mjs';
 import {applyRoomReceiveVolume,restoreRoomOutput} from './room-audio-output.mjs';
 import ChatStickerPicker,{StickerImage,StickerDraft} from './ChatStickers';
@@ -2302,8 +2303,9 @@ export default function App(){
   },[]);
   const [user,setUser]=useState(null);
   const [notificationDetail,setNotificationDetail]=useState(null);
-  const {status:notificationStatus,activate:activateNotifications,unregister:unregisterSocialNotifications}=useSocialNotifications({
+  const {status:notificationStatus,deviceToken:notificationDeviceToken,activate:activateNotifications,unregister:unregisterSocialNotifications}=useSocialNotifications({
     uid:user?.uid,locale,request:mediaRequest,onOpen:data=>{
+      if(data?.kind==='piRelay'){openNotification(data);return;}
       if(data?.id!=null)void notificationInbox.markRead(data.id);
       openNotification(data);void notificationInbox.refresh();
     },onReceive:()=>void notificationInbox.refresh(),
@@ -3274,6 +3276,9 @@ export default function App(){
     const destination=notificationDestination(row);
     if(!destination){Alert.alert(appText('الإشعارات'),appText('هذا المحتوى لم يعد متاحًا'));return;}
     const {page:targetPage,target}=destination;
+    if(targetPage==='piRelay'){
+      Alert.alert(locale==='ar'?'إشعار من كليبي Pi':'Clipi Pi notification',locale==='ar'?'افتح كليبي في Pi Browser للاطلاع على نشاط حساب Pi. الحسابان منفصلان.':'Open Clipi in Pi Browser to view your Pi account activity. Your accounts remain separate.');return;
+    }
     if(targetPage==='inbox'){openNotifications();return;}
     if(targetPage==='room'){void visitLiveRoom(target);return;}
     if(['person','message'].includes(targetPage)&&blockedUsers.includes(target))return Alert.alert(appText('هذا المحتوى لم يعد متاحًا'));
@@ -3422,6 +3427,7 @@ export default function App(){
   if(page==='notificationSettings')return <HubScreen title={appText('إعدادات الإشعارات')} action={{label:menu.back,onPress:back}} dock={nav()}>
     <NotificationPreferences key={user.uid} uid={user.uid} request={mediaRequest}/>
     {Platform.OS==='android'&&<Small title={appText('تفعيل الإشعارات أو إعادة المحاولة')} onPress={activateNotifications}/>}
+    {Platform.OS==='android'&&<PhonePiLinkSettings key={user.uid} uid={user.uid} token={notificationDeviceToken} request={mediaRequest} locale={locale} activate={activateNotifications} cardStyle={S.card} titleStyle={S.title} textStyle={S.muted} button={Btn}/>}
   </HubScreen>;
   if(page==='notificationDetail'){
     const detail=notificationDetail?.uid===user.uid?notificationDetail:null;
@@ -3674,6 +3680,7 @@ export default function App(){
       {notificationStatus!=='unavailable'&&<Small title={appText('تفعيل الإشعارات أو إعادة المحاولة')}
         onPress={activateNotifications}/>}
     </View>}
+    {page==='profileMessageSettings'&&Platform.OS==='android'&&<PhonePiLinkSettings key={user.uid} uid={user.uid} token={notificationDeviceToken} request={mediaRequest} locale={locale} activate={activateNotifications} cardStyle={S.card} titleStyle={S.title} textStyle={S.muted} button={Btn}/>}
     <View style={S.card}>
       <Text style={S.title}>{appText('الحسابات المحظورة')} · {blockedUsers.length}</Text>
       {!blockedUsers.length&&<Text style={S.muted}>{appText('لا توجد حسابات محظورة')}</Text>}

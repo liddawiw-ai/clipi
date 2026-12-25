@@ -27,9 +27,11 @@ export function useSocialNotifications({uid,locale,request,onOpen,onReceive}){
   const closing=useRef(false);
   const activate=useRef(null);
   const [status,setStatus]=useState('checking');
+  const [registeredDevice,setRegisteredDevice]=useState(null);
   open.current=onOpen;
 
   useEffect(()=>{
+    setRegisteredDevice(null);
     if(!uid)return;
     const api=getNotifications();
     const projectId=Constants.easConfig?.projectId??Constants.expoConfig?.extra?.eas?.projectId;
@@ -64,7 +66,7 @@ export function useSocialNotifications({uid,locale,request,onOpen,onReceive}){
         if(!mounted||closing.current)return;
         const channelDisabled=configuredChannel?.importance===api.AndroidImportance.NONE;
         if(!permission.granted||channelDisabled){
-          setStatus('permission');
+          setStatus('permission');setRegisteredDevice(null);
           const previous=registration.current;
           if(previous?.uid===uid){
             await request('/account-number',{op:'pushUnregister',token:previous.token});
@@ -80,7 +82,7 @@ export function useSocialNotifications({uid,locale,request,onOpen,onReceive}){
         const previous=registration.current;
         await request('/account-number',{op:'pushRegister',token,locale});
         if(!mounted||closing.current)return;
-        registration.current={uid,token};
+        registration.current={uid,token};setRegisteredDevice({uid,token});
         refreshedAt=Date.now();
         setStatus('registered');
         if(previous?.uid===uid&&previous.token!==token)
@@ -103,7 +105,7 @@ export function useSocialNotifications({uid,locale,request,onOpen,onReceive}){
       void api.clearLastNotificationResponseAsync().catch(()=>{});
     }
     const tapped=api.addNotificationResponseReceivedListener(handle);
-    const arrivals=api.addNotificationReceivedListener(event=>{if(mounted&&!closing.current&&event?.request?.content?.data?.recipient===uid)receive.current?.();});
+    const arrivals=api.addNotificationReceivedListener(event=>{if(mounted&&!closing.current&&event?.request?.content?.data?.recipient===uid&&event.request.content.data.kind!=='piRelay')receive.current?.();});
     const refreshed=api.addPushTokenListener(devicePushToken=>{void register({force:true,devicePushToken});});
     const foreground=AppState.addEventListener('change',state=>{if(state==='active')void register();});
     void api.getLastNotificationResponseAsync().then(handle).catch(()=>{});
@@ -119,7 +121,7 @@ export function useSocialNotifications({uid,locale,request,onOpen,onReceive}){
   },[uid,locale,request]);
 
   async function unregister(){
-    closing.current=true;
+    closing.current=true;setRegisteredDevice(null);
     const previous=registration.current;
     if(previous?.uid===uid){
       const controller=new AbortController();
@@ -131,5 +133,5 @@ export function useSocialNotifications({uid,locale,request,onOpen,onReceive}){
     }
     await getNotifications()?.dismissAllNotificationsAsync().catch(()=>{});
   }
-  return {status,activate:()=>activate.current?.(),unregister};
+  return {status,deviceToken:status==='registered'&&registeredDevice?.uid===uid?registeredDevice.token:null,activate:()=>activate.current?.(),unregister};
 }
