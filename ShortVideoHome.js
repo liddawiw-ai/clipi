@@ -9,7 +9,7 @@ import {shortPreloadWindow} from './short-playback.mjs';
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {useRandomShort} from './useRandomShort';
 import {useClipReaction} from './useClipReaction';
-import {reactions,mayViewReactions} from './short-reactions.mjs';
+import {mayViewReactions} from './short-reactions.mjs';
 import ShortReactionPeople from './ShortReactionPeople';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {AccessibilityInfo,ActivityIndicator,FlatList,Image,Linking,Modal,PanResponder,Platform,ScrollView,StyleSheet,TextInput,useWindowDimensions,View} from 'react-native';
@@ -166,7 +166,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   const [slide,setSlide]=useState(0);
   const shareUrl=item.photoCount||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
   const api=(op,body={})=>request('/account-number',{op,clip:item.id,...body});
-  const {reaction,total:likes,react,like,initialize}=useClipReaction(
+  const {reaction,total:reactionTotal,counts:reactionCounts,react,like,initialize}=useClipReaction(
     wanted=>api('shortReaction',{reaction:wanted,...(viewer?.name?{profile:{name:viewer.name}}:{})}),
     ()=>setMessage(translate('تعذّر حفظ الإعجاب. حاول مرة ثانية'))
   );
@@ -260,11 +260,10 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
           style={{backgroundColor:'#992449',borderColor:'white',borderWidth:1,borderRadius:15,minHeight:44,marginBottom:6,paddingHorizontal:6,justifyContent:'center'}}
           onPress={()=>onVisitLive(liveRoom)}><Text style={{color:'white',fontSize:12}}>{appText('مباشر الآن')}</Text></Pressable>}
         {stats?.social&&stats.owner!==viewer?.uid&&<Pressable accessibilityRole="button" accessibilityLabel={stats.friends?(followLabels?.friends??appText('أصدقاء')):stats.following?(followLabels?.followed??appText('متابَع')):stats.followsYou?appText('ردّ المتابعة'):(followLabels?.follow??appText('متابعة'))} accessibilityState={{selected:!!stats.following}} onPress={follow} style={s.follow}><Text style={s.followText}>{stats.friends?(followLabels?.friends??appText('أصدقاء')):stats.following?(followLabels?.followed??appText('متابَع')):stats.followsYou?appText('ردّ المتابعة'):(followLabels?.follow??appText('متابعة'))}</Text></Pressable>}</View>
-      <Button label={reaction?appText('إلغاء التفاعل'):appText('إعجاب')} selected={!!reaction} onPress={()=>like()} onLongPress={()=>setDialog('react')}>
-        {reaction==='like'?<Image source={redHeart} style={s.heart}/>:<Text style={s.icon}>{reaction?reactions[reaction]?.[0]:'♥'}</Text>}
+      <Button label={reaction==='like'?appText('إلغاء الإعجاب'):appText('إعجاب')} selected={reaction==='like'} onPress={()=>like()}>
+        {reaction==='like'?<Image source={redHeart} style={s.heart}/>:<Text style={s.icon}>♥</Text>}
+        {reactionTotal!=null&&<Text style={s.count}>{reactionCounts.like??0}</Text>}
       </Button>
-      {canSeeReactions?<Pressable accessibilityRole="button" accessibilityLabel={appText('الأشخاص الذين تفاعلوا')} onPress={()=>setDialog('reactionPeople')} style={{minWidth:48,minHeight:32,alignItems:'center',justifyContent:'center'}}><Text style={s.count}>{likes??0}</Text></Pressable>:likes!=null&&<Text style={s.count}>{likes}</Text>}
-      <Button label={appText('اختيار تفاعل')} onPress={()=>setDialog('react')}><Text style={s.icon}>☺</Text></Button>
       <Button label={appText("التعليقات")} onPress={openComments}><Image source={commentIcon} style={s.commentIcon}/>{commentCount!=null&&<Text style={s.count}>{commentCount}</Text>}</Button>
       <Button label={appText(isPhotoPost?"مشاركة الصور":"مشاركة الفيديو")} onPress={()=>run(()=>shareShort(shareUrl))}><Image source={require('./assets/actions/share-left.png')} style={s.soundIcon}/><Text style={s.count}>{appText("مشاركة")}</Text></Button>
       <Button label={appText(isPhotoPost?"تنزيل الصورة":"تنزيل الفيديو")} onPress={()=>run(()=>saveShort(item.id,item.photoCount?source+'?photo='+slide:source,!!item.photoCount))}><Image source={require('./assets/actions/download.png')} style={s.soundIcon}/></Button>
@@ -286,18 +285,13 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
         ...(onReport?[{label:translate('إبلاغ عن الفيديو'),onPress:()=>{setDialog('');onReport(item.id);}}]:[])
     ]}/>}
     </>}
-    {dialog==='react'&&isCurrent&&<Panel closeLabel={translate('إغلاق')} onClose={()=>setDialog('')}>
-      <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'center',gap:8}}>
-      {Object.entries(reactions).map(([key,[emoji,label]])=><Pressable key={key} accessibilityRole="button" accessibilityLabel={translate(label)} accessibilityState={{selected:reaction===key}} onPress={()=>{void react(reaction===key?null:key);setDialog('')}} style={{padding:9,borderRadius:12,backgroundColor:reaction===key?'#c9eadd':'#eee'}}><Text style={{fontSize:28}}>{emoji}</Text></Pressable>)}
-      </View>
-    </Panel>}
-    {dialog==='reactionPeople'&&isCurrent&&canSeeReactions&&<Panel closeLabel={translate('إغلاق')} onClose={()=>setDialog('')}><ShortReactionPeople owner={ownerUid} viewer={viewer?.uid} request={api} translate={translate}/></Panel>}
     {dialog==='delete'&&<DeleteVideoDialog translate={translate} isPhotoPost={isPhotoPost} busy={busyDelete} error={message} onCancel={cancelDelete} onConfirm={confirmDelete}/>}
     {dialog==='insights'&&isCurrent&&<VideoInsights request={request} clip={item.id} onClose={()=>setDialog('')}/>}
     {showing&&<ShortCommentsSheet onProfile={onCommentAuthor?row=>{
       closeComments();
       onCommentAuthor(row.uid,row.name||appText('مستخدم كليبي'),item.id,row.uid===viewer?.uid,row.avatar);
     }:undefined} onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={stats?.owner} viewer={viewer} request={request} count={commentCount}
+      engagement={{reaction,counts:reactionCounts,total:reactionTotal,error:message,react:value=>{setMessage('');return react(value)},owner:canSeeReactions,renderPeople:filter=>canSeeReactions?<ShortReactionPeople key={filter+':'+reactionTotal+':'+reaction} owner={ownerUid} viewer={viewer?.uid} request={api} translate={translate} filter={filter}/>:null}}
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
     {dialog==='gift'&&<RoomGiftSheet visible recipientReady={isCurrent} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
       recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>setDialog('')}

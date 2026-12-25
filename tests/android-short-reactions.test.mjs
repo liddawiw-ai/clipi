@@ -8,11 +8,11 @@ test('one reaction per account, total count only changes on adding/removing, leg
  assert.deepEqual(Object.keys(reactions),['like','love','laugh','wow','sad','angry']);
  assert.equal(validReaction('unknown'),false);assert.equal(validReaction(null),true);
  const state=reactionSnapshot({reaction:'love',reactionCounts:{love:3,like:4},reactions:7,liked:false,likes:4});
- assert.deepEqual(state,{reaction:'love',total:7});
- assert.deepEqual(optimisticReaction(state,'laugh'),{reaction:'laugh',total:7});
- assert.deepEqual(optimisticReaction(state,null),{reaction:null,total:6});
- assert.deepEqual(optimisticReaction({reaction:null,total:6},'like'),{reaction:'like',total:7});
- assert.deepEqual(reactionSnapshot({liked:true,likes:4}),{reaction:'like',total:4});
+ assert.equal(state.reaction,'love');assert.equal(state.total,7);assert.equal(state.counts.love,3);assert.equal(state.counts.like,4);
+ assert.equal(optimisticReaction(state,'laugh').total,7);assert.equal(optimisticReaction(state,'laugh').counts.laugh,1);assert.equal(optimisticReaction(state,'laugh').counts.love,2);
+ assert.equal(optimisticReaction(state,null).total,6);
+ assert.equal(optimisticReaction({reaction:null,total:6},'like').total,7);
+ assert.equal(reactionSnapshot({liked:true,likes:4}).counts.like,4);
 });
 test('only actual owner sees identities; viewers get count and own selected reaction',()=>{
  assert.equal(mayViewReactions('owner','owner'),true);
@@ -20,7 +20,15 @@ test('only actual owner sees identities; viewers get count and own selected reac
  assert.equal(mayViewReactions(undefined,undefined),false);
  const app=code('ShortVideoHome.js'),list=code('ShortReactionPeople.js');
  assert.match(app,/canSeeReactions=mayViewReactions\(ownerUid,viewer\?\.uid\)/);
- assert.match(app,/dialog==='reactionPeople'&&isCurrent&&canSeeReactions/);
+ assert.doesNotMatch(app,/setDialog\('react'\)|setDialog\('reactionPeople'\)/);
+ assert.match(app,/renderPeople:filter=>canSeeReactions\?<ShortReactionPeople/);
+ const sheet=code('ShortCommentsSheet.js');
+ assert.match(sheet,/short-comment-engagement-tabs/);assert.match(sheet,/short-comment-reaction-actions/);
+ assert.match(sheet,/engagement\?\.owner\?engagement.renderPeople\(reactionTab\)/);
+ assert.match(sheet,/short-comment-composer/);assert.match(sheet,/CommentKeyboard/);
+ assert.match(list,/items.filter\(row=>row.reaction===filter\)/);
+ assert.match(app,/selected=\{reaction==='like'\} onPress=\{\(\)=>like\(\)\}/);
+ assert.match(code('useClipReaction.js'),/wanted===true\?'like':current==='like'\?null:'like'/);
  assert.match(list,/if\(!allowed\|\|busy.current\)return/);
  assert.match(list,/request\('shortReactions'/);
  assert.match(app,/onDoubleTap=\{confirm=>like\(true,confirm\)\}/);

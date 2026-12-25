@@ -1,6 +1,8 @@
 // Android-specific, app-owned labels omitted from the original translation catalog.
 // Never pass account names, comments, imported media titles or other user text here.
 export const androidCopy = {
+  "تفاعلك":"Your reaction",
+  "تفاعلات":"Reactions",
   "الأشخاص الذين تفاعلوا":"People who reacted",
   "لا توجد تفاعلات بعد":"No reactions yet",
   "اختيار تفاعل":"Choose reaction",

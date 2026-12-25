@@ -1,3 +1,4 @@
+import {reactions} from './short-reactions.mjs';
 import {ui as appText,interfaceLocale} from './interface-language.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,Clipboard,Image,Keyboard,Modal,Platform,ScrollView,StyleSheet,TextInput,View} from 'react-native';
@@ -77,7 +78,8 @@ function CommentRow({row,owner,nested,social,onReply,onLike,onToggle,open,onFlag
   </View>;
 }
 const emptyPage={rows:[],next:null};
-export default function ShortCommentsSheet({onProfile,onReportComment,firstComments,invalidateComments,clip,owner,viewer,request,count,onCount,topHeight,expanded,onExpand,onClose,onVisibleHeight}) {
+export default function ShortCommentsSheet({onProfile,onReportComment,firstComments,invalidateComments,clip,owner,viewer,request,count,onCount,topHeight,expanded,onExpand,onClose,onVisibleHeight,engagement}) {
+  const [reactionTab,setReactionTab]=useState('comments');
   const [outgoing,setOutgoing]=useState(null);
   const [main,setMain]=useState(emptyPage),[threads,setThreads]=useState({}),[open,setOpen]=useState({});
   const [draft,setDraft]=useState(''),[attachment,setAttachment]=useState(''),[reply,setReply]=useState(null);
@@ -144,6 +146,7 @@ export default function ShortCommentsSheet({onProfile,onReportComment,firstComme
     catch(e){if(alive.current){replaceRow(row.id,{liked:row.liked,likes:row.likes});setError(e.message||appText('تعذّر حفظ الإعجاب'));}}finally{busy.current.delete(key);}
   }
   async function send() {
+    setReactionTab('comments');
     const body=draft.trim(),parent=reply?.id??null;
     if((!body&&!attachment)||busy.current.has('send'))return;
     busy.current.add('send');setSending(true);setError('');
@@ -180,7 +183,7 @@ export default function ShortCommentsSheet({onProfile,onReportComment,firstComme
   const [composerHeight,setComposerHeight]=useState(96);
   // Make room for a readable section of the thread before reserving space for video.
   const threadHeight=Math.min(168,Math.max(80,Math.round(viewport*.23)));
-  const fixedSpace=46+composerHeight+(focused?keyboardHeight:0)+threadHeight+16+(error?24:0);
+  const fixedSpace=46+(engagement?42:0)+composerHeight+(focused?keyboardHeight:0)+threadHeight+16+((error||engagement?.error)?24:0);
   const top=available?Math.max(0,Math.min(topHeight,viewport-fixedSpace)):topHeight;
   useEffect(()=>{onVisibleHeight?.(top);},[top,onVisibleHeight]);
   function requestClose(){if(focused)hideKeyboard();else onClose();}
@@ -193,7 +196,11 @@ export default function ShortCommentsSheet({onProfile,onReportComment,firstComme
           <View style={s.headActions}><Action label={appText("إغلاق التعليقات")} onPress={onClose}><Text style={s.close}>×</Text></Action>
             <Action label={expanded?appText('تصغير التعليقات'):appText('توسيع التعليقات')} onPress={onExpand}><Image source={iconExpand} style={s.smallIcon}/></Action></View>
         </View>
-        <ScrollView ref={list} testID="short-comment-list" style={s.list} keyboardShouldPersistTaps="handled" contentContainerStyle={s.listInner}>
+        {engagement&&<View style={s.engagementTabs} testID="short-comment-engagement-tabs"><ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <Pressable accessibilityRole="tab" accessibilityState={{selected:reactionTab==='comments'}} onPress={()=>{hideKeyboard();setReactionTab('comments')}} style={[s.engagementTab,reactionTab==='comments'&&s.engagementSelected]}><Text style={s.engagementText}>{appText('التعليقات')} {count??''}</Text></Pressable>
+          {Object.entries(reactions).map(([key,[emoji,label]])=><Pressable key={key} accessibilityRole="tab" accessibilityLabel={appText(label)} accessibilityState={{selected:reactionTab===key}} onPress={()=>{hideKeyboard();setReactionTab(key)}} style={[s.engagementTab,reactionTab===key&&s.engagementSelected]}><Text style={s.engagementText}>{emoji} {appText(label)} {engagement.counts?.[key]??0}</Text></Pressable>)}
+        </ScrollView></View>}
+        {reactionTab==='comments'?<ScrollView ref={list} testID="short-comment-list" style={s.list} keyboardShouldPersistTaps="handled" contentContainerStyle={s.listInner}>
           {outgoing&&outgoing.parent==null&&<CommentRow row={outgoing} owner={owner}/>}
           {main.rows.map(row=><View key={row.id}>{rowView(row)}
             {open[row.id]&&outgoing?.parent===row.id&&<CommentRow row={outgoing} nested owner={owner}/>}
@@ -202,9 +209,12 @@ export default function ShortCommentsSheet({onProfile,onReportComment,firstComme
           </View>)}
           {!main.rows.length&&!outgoing&&!error&&<Text style={s.empty}>{loading?appText('جارٍ تحميل التعليقات…'):appText('كن أول من يعلّق')}</Text>}
           {!!main.next&&<Action label={appText("المزيد من التعليقات")} onPress={()=>load(null,main.next)}><Text>{appText("المزيد من التعليقات")}</Text></Action>}
-        </ScrollView>
-        {!!error&&<Text accessibilityLiveRegion="polite" style={s.error}>{appText(error)}</Text>}
+        </ScrollView>:<ScrollView style={s.list} contentContainerStyle={s.listInner} keyboardShouldPersistTaps="handled" testID="short-comment-reaction-list">
+          {engagement?.owner?engagement.renderPeople(reactionTab):<Text style={s.empty}>{reactions[reactionTab]?.[0]} {appText(reactions[reactionTab]?.[1]||'تفاعلات')} · {engagement?.counts?.[reactionTab]??0}{engagement?.reaction===reactionTab?' · '+appText('تفاعلك'):''}</Text>}
+        </ScrollView>}
+        {!!(error||engagement?.error)&&<Text accessibilityLiveRegion="polite" style={s.error}>{appText(error||engagement.error)}</Text>}
         <View testID="short-comment-composer" style={s.composeArea} onLayout={e=>setComposerHeight(e.nativeEvent.layout.height)}>
+          {engagement&&<View testID="short-comment-reaction-actions" style={s.reactionActions}>{Object.entries(reactions).map(([key,[emoji,label]])=><Pressable accessibilityRole="button" accessibilityLabel={appText(label)} accessibilityState={{selected:engagement.reaction===key}} key={key} onPress={()=>void engagement.react(engagement.reaction===key?null:key)} style={[s.reactionAction,engagement.reaction===key&&s.engagementSelected]}><Text style={s.reactionGlyph}>{emoji}</Text></Pressable>)}</View>}
           {!!reply&&<Action label={appText("إلغاء الرد")} style={s.context} onPress={()=>setReply(null)}><Text>{appText("رد على ")}{reply.name}　×</Text></Action>}
           {!!attachment&&<Action label={appText("إزالة المرفق")} style={s.context} onPress={()=>setAttachment('')}>{focused?<Text style={s.author}>{appText(stickerNames[attachment]||'صورة مرفقة')}</Text>:<Media value={attachment}/>}<Text>×</Text></Action>}
           {tools==='gif'&&<View style={s.picker}>{Object.keys(stickers).map(key=><Action key={key} label={appText(stickerNames[key])} onPress={()=>{setAttachment(key);setTools('');}}><Media value={key}/></Action>)}</View>}
@@ -215,7 +225,7 @@ export default function ShortCommentsSheet({onProfile,onReportComment,firstComme
               <TextInput ref={input} accessibilityLabel={appText("اكتب تعليقك")} value={draft} onChangeText={changeDraft} maxLength={450} inputMode="none" showSoftInputOnFocus={false} selection={selection}
                 onSelectionChange={e=>{caret.current=e.nativeEvent.selection;}} editable={!sending}
                 multiline returnKeyType="send" enterKeyHint="send" submitBehavior="submit" blurOnSubmit={false}
-                onSubmitEditing={send} onFocus={()=>setFocused(true)}
+                onSubmitEditing={send} onFocus={()=>{setReactionTab('comments');setFocused(true)}}
                 onKeyPress={Platform.OS==='web'?e=>{if(e.nativeEvent.key==='Escape'){e.preventDefault();hideKeyboard();return;}if(e.nativeEvent.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send();}}:undefined}
                 onContentSizeChange={e=>setInputHeight(Math.min(94,Math.max(40,e.nativeEvent.contentSize.height)))}
                 placeholder={appText("اكتب تعليقك…")} placeholderTextColor="#777" style={[s.input,{height:compact?Math.min(56,inputHeight):inputHeight}]}/>
@@ -233,6 +243,7 @@ export default function ShortCommentsSheet({onProfile,onReportComment,firstComme
   </Modal>;
 }
 const s=StyleSheet.create({
+  engagementTabs:{height:42,borderBottomWidth:1,borderColor:'#e5e9e8'},engagementTab:{minHeight:40,paddingHorizontal:10,justifyContent:'center',borderBottomWidth:2,borderColor:'transparent'},engagementSelected:{borderColor:'#08745f',backgroundColor:'#e4f5ef'},engagementText:{fontSize:13,color:'#172321',fontWeight:'700'},reactionActions:{flexDirection:'row',justifyContent:'space-between',paddingBottom:4},reactionAction:{minHeight:34,minWidth:36,alignItems:'center',justifyContent:'center',borderRadius:8,borderWidth:1,borderColor:'transparent'},reactionGlyph:{fontSize:22},
   overlay:{flex:1,alignItems:'stretch'},sheet:{flex:1,minHeight:0,alignSelf:'center',width:'100%',maxWidth:Platform.OS==='web'?510:undefined,overflow:'hidden',borderTopLeftRadius:18,borderTopRightRadius:18,backgroundColor:'#fff',paddingBottom:Platform.OS==='web'?'env(safe-area-inset-bottom, 0px)':4},
   head:{height:46,alignItems:'center',justifyContent:'center'},headActions:{position:'absolute',left:4,top:0,direction:'ltr',flexDirection:'row'},action:{minHeight:42,minWidth:36,alignItems:'center',justifyContent:'center'},title:{fontSize:16,fontWeight:'700',color:'#202020'},close:{fontSize:27,color:'#222',lineHeight:32},smallIcon:{width:20,height:20},
   list:{flex:1,minHeight:0},listInner:{paddingHorizontal:14,paddingBottom:8},empty:{padding:18,textAlign:'center',color:'#666'},row:{flexDirection:'row-reverse',direction:'ltr',alignItems:'flex-start',gap:9,paddingVertical:9},nested:{marginRight:26},avatar:{alignItems:'center',justifyContent:'center'},copy:{flex:1,minWidth:0,alignItems:'flex-end'},author:{fontSize:13,fontWeight:'700',color:'#666',textAlign:'right'},body:{fontSize:16,lineHeight:22,color:'#131313',textAlign:'right',writingDirection:'auto'},meta:{flexDirection:'row-reverse',direction:'ltr',alignItems:'center',gap:10},metaText:{fontSize:12,color:'#686868'},inline:{minHeight:30,minWidth:32},thread:{minHeight:34,alignSelf:'flex-end'},threadLabel:{fontSize:13,fontWeight:'600',color:'#616161'},creator:{backgroundColor:'#f2f2f2',alignSelf:'flex-end',color:'#555',fontSize:12,paddingHorizontal:5},like:{width:34},heart:{fontSize:24,color:'#646464'},liked:{color:'#e44559'},

@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {reactionSnapshot,optimisticReaction,validReaction} from './short-reactions.mjs';
 
 export function useClipReaction(save,onError){
- const model=useRef({saved:{reaction:null,total:null},desired:undefined,saving:false,confirmed:false});
+ const model=useRef({saved:reactionSnapshot(null),desired:undefined,saving:false,confirmed:false});
  const alive=useRef(true);
  const [view,setView]=useState(model.current.saved);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
@@ -29,7 +29,7 @@ export function useClipReaction(save,onError){
  }
  function like(wanted,onTap){
    const m=model.current,current=m.desired===undefined?m.saved.reaction:m.desired;
-   return react(wanted===true?(current||'like'):current?null:'like',onTap);
+   return react(wanted===true?'like':current==='like'?null:'like',onTap);
  }
  return {...view,react,like,initialize};
 }
