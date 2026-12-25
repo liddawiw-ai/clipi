@@ -294,7 +294,11 @@ function makePickup(p,mats){
   if(shotgun)part(length*.45,.038,.092,length*.12,.057,0,mats.gearLight,.010);
  }
  const ring=new THREE.Mesh(new THREE.RingGeometry(.24,.252,24),new THREE.MeshBasicMaterial({color:medical?'#ff9d89':shield?'#91dcf1':blast?'#ffc375':'#efd297',transparent:true,side:THREE.DoubleSide,depthWrite:false}));
- ring.rotation.x=-PI/2;ring.position.y=.014;group.add(ring);return group;
+ ring.rotation.x=-PI/2;ring.position.y=.014;group.add(ring);
+ const batches=new Map();
+ for(const mesh of [...group.children]){mesh.updateMatrix();let geom=mesh.geometry.clone().applyMatrix4(mesh.matrix);if(geom.index){const next=geom.toNonIndexed();geom.dispose();geom=next;}const list=batches.get(mesh.material)||[];list.push(geom);batches.set(mesh.material,list);group.remove(mesh);mesh.geometry.dispose();}
+ for(const [material,geos] of batches){const geom=mergeGeometries(geos,false);for(const g of geos)g.dispose();if(geom){const mesh=new THREE.Mesh(geom,material);mesh.castShadow=false;mesh.receiveShadow=true;group.add(mesh);}}
+ return group;
 }
 function cameraPoint(map,x,z,yaw){const p=cameraBoom(map,x,z,yaw);return V(p.x,p.y,p.z);}
 export function createArena3D(canvas,mini,assets,map){
@@ -318,12 +322,13 @@ export function createArena3D(canvas,mini,assets,map){
   const width=Math.max(1,canvas.clientWidth),height=Math.max(1,canvas.clientHeight);
   // Native backing pixels on capable displays; lower resolution only after
   // sustained slow frames, with hysteresis, never upscale a blurred buffer.
-  if(lastFrame&&now-lastFrame<1500){frameMs=frameMs*.94+(now-lastFrame)*.06;samples++;}
+  if(lastFrame&&now-lastFrame<2500){frameMs=frameMs*.90+Math.min(320,now-lastFrame)*.10;samples++;}
   lastFrame=now;
-  if(samples>45&&now-qualityAt>2500){
+  if(samples>14&&now-qualityAt>1400){
    let next=pixelRatio;
-   if(frameMs>46&&pixelRatio>1.0)next=Math.max(1,pixelRatio-.18);
-   else if(frameMs<29&&pixelRatio<q.dpr&&samples>100)next=Math.min(q.dpr,pixelRatio+.10);
+   if(frameMs>65&&pixelRatio>1.0)next=Math.max(1,pixelRatio-.28);
+   else if(samples>32&&frameMs>46&&pixelRatio>1.0)next=Math.max(1,pixelRatio-.18);
+   else if(frameMs<29&&pixelRatio<q.dpr&&samples>100&&now-qualityAt>4500)next=Math.min(q.dpr,pixelRatio+.10);
    if(Math.abs(next-pixelRatio)>.025){pixelRatio=next;renderer.setPixelRatio(pixelRatio);renderer.setSize(width,height,false);qualityAt=now;samples=0;}
   }
 

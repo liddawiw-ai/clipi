@@ -87,7 +87,7 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
        for(let i=0;i<4;i++){await host.mouse.move(cx,cy);await host.mouse.down();await host.mouse.move(cx+(physicalLandscape?front/.009/4:0),cy+(physicalLandscape?0:front/.009/4));await host.mouse.up();}
      }
    }
-   if(process.env.ARENA_INTERIOR_PHOTO==='1')return {actualServer:true,eyeHeight:await host.locator('.ca-canvas').getAttribute('data-camera-height'),screenshot,physicalLandscape};
+   if(process.env.ARENA_INTERIOR_PHOTO==='1'||process.env.ARENA_CAPTURE_ONLY==='1')return {actualServer:true,eyeHeight:await host.locator('.ca-canvas').getAttribute('data-camera-height'),screenshot,physicalLandscape};
    const previous=frames.get(0).players.find(p=>p.name==='Amir');const movementYaw=Number(await host.locator('.ca-canvas').getAttribute('data-camera-yaw'));
    const joystick=host.getByTestId('arena-joystick');
    const box=await joystick.boundingBox();
