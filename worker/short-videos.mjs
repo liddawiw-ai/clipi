@@ -13,6 +13,7 @@ import {validMusic} from './music-library.mjs';
 import {moderationSchema} from './moderation.mjs';
 import {isAppOwner} from './app-owners.mjs';
 import {differentAccountOwners} from './pi-account-link.mjs';
+import {shortDiscoverySchema,validDiscoveryInput,shortDiscoveryPage,shortDiscoveryLookup} from './short-discovery.mjs';
 import {normalizedReactionName} from './reaction-public-names.mjs';
 const compatibleClipId='840715e8-739e-401c-824d-059ca0b8e210';
 const compatibleClipKey='android-h264-v1/'+compatibleClipId;
@@ -64,6 +65,7 @@ export const shortSchema = [
   'CREATE TABLE IF NOT EXISTS short_clip(id TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT NOT NULL, object_key TEXT)',
   'CREATE INDEX IF NOT EXISTS published_shorts_by_owner ON short_clip(owner) WHERE object_key IS NOT NULL',
   'CREATE TABLE IF NOT EXISTS short_like(clip TEXT NOT NULL, uid TEXT NOT NULL, PRIMARY KEY(clip,uid))',
+  ...shortDiscoverySchema,
   `CREATE TABLE IF NOT EXISTS short_reaction(clip TEXT NOT NULL,uid TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('like','love','laugh','wow','sad','angry')),PRIMARY KEY(clip,uid))`,
   'CREATE TABLE IF NOT EXISTS short_reaction_public(clip TEXT NOT NULL,uid TEXT NOT NULL,PRIMARY KEY(clip,uid))',
   'CREATE TABLE IF NOT EXISTS short_reaction_preference(uid TEXT PRIMARY KEY,public INTEGER NOT NULL CHECK(public IN (0,1)))',
@@ -165,6 +167,10 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     return json({clips,canDelete:uid === owner,nextCursor:results.length > 30 ? clips.at(-1).cursor : null});
   }
   if (op === 'shortList') {
+    if(input.mode!==undefined){
+      if(!validDiscoveryInput(input,true))return json({error:'طلب غير صالح'},400);
+      return json(await shortDiscoveryPage(q,uid,input,`${photos}${stream}${poster}${progressive}`,mediaFilter));
+    }
     const before = Number(input.before) || Number.MAX_SAFE_INTEGER;
     const rows = await q(`SELECT ${photos}${stream}${poster}${progressive} rowid AS cursor,id,title,owner FROM visible_short_clips
       WHERE object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<?
@@ -185,6 +191,12 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     return json({clip:row ? {...row,canDelete:row.owner === uid} : null});
   }
   if (op === 'shortLookup') {
+    if(input.mode!==undefined){
+      if(!validDiscoveryInput(input))return json({error:'طلب غير صالح'},400);
+      const row=typeof clip==='string'&&publishedId.test(clip)&&await shortDiscoveryLookup(q,uid,input,
+        `${photos}${stream}${poster}${progressive}`,mediaFilter);
+      return json({clip:row?{...row,canDelete:row.owner===uid}:null});
+    }
     const row = publishedId.test(clip) && await q(`SELECT ${photos}${stream}${poster}${progressive} id,title,owner FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL ${mediaFilter}`,clip).first();
     return json({clip: row ? {...row,canDelete:row.owner === uid} : null});
   }

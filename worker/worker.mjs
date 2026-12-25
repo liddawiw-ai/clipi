@@ -1,5 +1,8 @@
 import {arcadeProgressAccount} from './arcade-progress.mjs';
-import {arenaSocketRoute,arenaEnabled} from './clipi-arena.mjs';
+import {arenaSocketRoute,arenaEnabled,arenaLeaderboard} from './clipi-arena.mjs';
+import {standaloneArenaAccount} from './arena-public.mjs';
+import {arenaProfileOperation,arenaSelection} from './arena-profile.mjs';
+import {ARENA_GEOMETRY_VERSION} from '../pi-web/arena-world.mjs';
 import {isOwnerClosedRoom,isOwnerVerifiedAccount,ownerAdmin,ownerAdminOperations,ownerCosmetics,ownerCosmeticOps,ownerCosmeticLooks,ownerManagedGifts,ownerMediaRead,ownerMediaUpload,ownerPublicContent,ownerPiPacks} from './owner-admin.mjs';
 import {ownerAssetPath} from '../pi-web/owner-admin-catalog.mjs';
 import {customGiftCatalog,customGiftPath,dreamShipGiftPath,manageCustomGift,publishCustomGift,serveCustomGift} from './custom-gifts.mjs';
@@ -489,6 +492,7 @@ export default {
         if (!mobile || !nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)) return json({error:'غير مصرح'},403);
         return rechargeAgentAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       }
+      if(['arenaPublicProfile','arenaPublicEquip','arenaPublicLeaderboard','arenaPublicQueue','arenaPublicTicket'].includes(input?.op))return standaloneArenaAccount({q:qAccount,env,uid,input,verified:piNumbers,mobile,arenaEnabled,arenaLeaderboard,arenaProfileOperation,arenaSelection,geometryVersion:ARENA_GEOMETRY_VERSION});
       if(['arcadeProgress','arcadeStageClear'].includes(input?.op))return arcadeProgressAccount(qAccount,uid,input,json,piNumbers||(env.PI_GIFTS_TESTNET==='1'&&verifiedPlayer(identity,token)),mobile);
       if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(qAccount,uid,input,env,json,piNumbers,mobile);
       if(input?.op==='shortOfficialState'||input?.op==='shortOfficialFollow'){
