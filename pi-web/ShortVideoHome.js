@@ -437,7 +437,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     if(fromProfile)return;
     window.addEventListener('online',retryRead);
     return ()=>window.removeEventListener('online',retryRead);
-  },[fromProfile,request]);
+  },[fromProfile,request,catalogIdentity,loadedIdentity]);
   useEffect(()=>{
     if(fromProfile)return;
     let current=true;mounted.current=true;
