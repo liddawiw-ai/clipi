@@ -1,3 +1,4 @@
+import {publicArenaDeletionSchema} from './arena-public.mjs';
 import {arcadeProgressSchema,arcadeProgressDeletionSchema} from './arcade-progress.mjs';
 import {arenaEnabled,arenaSchema,arenaSummary,roomArenaOperation} from './clipi-arena.mjs';
 import {arenaProfileDeletionSchema} from './arena-profile.mjs';
@@ -163,6 +164,7 @@ const tables = [
   ...shortSchema,
   arcadeProgressDeletionSchema,
   arenaProfileDeletionSchema,
+  publicArenaDeletionSchema,
   ...socialPushSchema,
   ...notificationSchema,
   ...piPhoneSchema,

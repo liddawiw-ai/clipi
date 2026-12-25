@@ -44,6 +44,14 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
      await page.getByTestId('arena-entry-lobby').waitFor({timeout:10000});
      if(index===0&&process.env.ARENA_MENU_LOBBY_SCREENSHOT){await page.getByRole('button',{name:'Back',exact:true}).first().waitFor();await page.waitForTimeout(200);await page.screenshot({path:process.env.ARENA_MENU_LOBBY_SCREENSHOT});}
      assert.equal(await page.evaluate(()=>window.mediaMounts),0,'Main game tile never starts a broadcast');
+     assert.equal(await page.getByTestId('arena-public-open').count(),1,'Standalone is a separate explicit choice');
+     if(index===0){
+       await page.getByTestId('arena-public-open').tap();
+       await page.getByTestId('arena-public-search').waitFor({timeout:10000});
+       assert.equal(await page.evaluate(()=>window.mediaMounts),0,'Standalone entry never mounts live media');
+       await page.getByTestId('arena-public-lobby').getByRole('button',{name:'Back',exact:true}).tap();
+       await page.getByTestId('arena-entry-lobby').waitFor({timeout:10000});
+     }
      await page.getByTestId('arena-join-room-'+roomId).tap();
      await page.getByTestId('clipi-arena').waitFor({timeout:20000});
      await page.locator('.ca-back').tap();
@@ -58,6 +66,8 @@ export async function checkClipiArena(browser,{origin,roomId='cover-audio',scree
      await page.getByTestId('arena-entry-lobby').waitFor({timeout:12000});
      await page.getByRole('button',{name:'Back',exact:true}).first().tap();
      await page.getByTestId('game-tile-clipi-arena').tap();
+     await page.getByTestId('arena-entry-lobby').waitFor({timeout:15000});
+     await page.getByTestId('arena-resume-room').tap();
      await page.getByTestId('clipi-arena').waitFor({timeout:15000});
      assert.equal(await page.evaluate(()=>window.mediaMounts),1);
      assert.equal(await page.evaluate(()=>window.mediaUnmounts),0);
