@@ -1,5 +1,15 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
+  "المتابعات": "Follows",
+  "الدعوات": "Invites",
+  "المناسبات والإعلانات": "Events and announcements",
+  "إعدادات الإشعارات": "Notification settings",
+  "غير مقروءة": "Unread",
+  "قراءة الكل": "Mark all as read",
+  "تعذّر تحميل الإشعارات. حاول مجددًا.": "Could not load notifications. Try again.",
+  "لا توجد إشعارات بعد": "No notifications yet",
+  "تعذّر تحديث الإشعارات. حاول مجددًا.": "Could not update notifications. Try again.",
+
   "التفاعلات":"Reactions",
   "الأشخاص المتفاعلون":"People who reacted",
   "لا توجد تفاعلات بعد":"No reactions yet",

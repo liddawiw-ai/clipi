@@ -19,6 +19,8 @@ import OwnerProfileActions from './OwnerProfileActions';
 import AccountModeration from './AccountModeration';
 import {nameColors,nameSizes,validNameStyle,defaultNameStyle} from './profile-name-style.mjs';
 import DirectMessages from './DirectMessages';
+import NotificationCenter,{useNotifications,NoticeBell} from './NotificationCenter';
+import {notificationDestination,notificationLink} from './notification-targets.mjs';
 import ChatPhoto,{encodeChatPhoto,useChatPhotoCache} from './ChatPhoto';
 import Marketplace,{RoomMarketActions} from './Marketplace';
 import {GamePlayerMic} from './RoomGameLayout';
@@ -577,7 +579,7 @@ const mediaStyles=StyleSheet.create({
   requests:{maxHeight:110,backgroundColor:theme.paper},
 });
 
-function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onParticipantProfile,onVisitLive,onOpenMarket,userId,username,avatar,equipped,diamonds,onExit,onMinimize,onWallet,minimized,visitingProfile}){
+function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onParticipantProfile,onVisitLive,onOpenMarket,userId,username,avatar,equipped,diamonds,onExit,onMinimize,onWallet,minimized,visitingProfile,onNotifications,notificationUnread}){
   const [chatVisible,setChatVisible]=useState(true);
   const [micStageHeight,setMicStageHeight]=useState(0);
   const {height:roomViewport}=useWindowDimensions();
@@ -1313,6 +1315,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
         {!audio&&<View testID="room-live-badge" style={S.liveBadge}><Text style={S.liveBadgeText}>LIVE</Text></View>}
         <View style={S.roomIdentityCluster}>
         {!minimized&&roomSettingsButton}
+        {!minimized&&onNotifications&&<NoticeBell compact unread={notificationUnread} onClick={onNotifications}/>}
         <View style={S.roomIdentity}>
           {!!room.name&&room.name.trim()!==displayHostName.trim()&&<Text style={[S.roomName,S.onVideo]} numberOfLines={1}>{room.name}</Text>}
           {!minimized&&(officialHelp?<Image accessible accessibilityLabel={appText(helpRoom.name)} source={helpCoverImage} resizeMode="contain" style={{width:38,height:38,borderRadius:10}}/>:
@@ -1553,6 +1556,7 @@ function PiNotificationSettings({locale}){
       const input={op:enabled?'piNotificationDisable':'piNotificationEnable',locale};
       if(!enabled){
         const session=await piSdk().authenticate(['username','in_app_notifications'],()=>{});
+        if(!session?.accessToken)throw Error('Pi notification consent was not granted');
         input.accessToken=session.accessToken;
       }
       const result=await mediaRequest('/account-number',input);
@@ -1603,6 +1607,8 @@ export default function App(){
   const [reportComment,setReportComment]=useState(null);
   const [initialShort,setInitialShort]=useState(()=>new URLSearchParams(location.hash.slice(1)).get('short'));
   const [user,setUser]=useState(null),[stoppedUid,setStoppedUid]=useState(null);
+  const notificationModel=useNotifications(user?.uid&&stoppedUid!==user.uid?user.uid:null,mediaRequest,page==='notifications');
+  const notificationOrigin=useRef({page:'home',room:false}),[noticeHighlight,setNoticeHighlight]=useState(null),[noticeComments,setNoticeComments]=useState(null),[noticeEvent,setNoticeEvent]=useState(null);
   useEffect(()=>{
     const onStopped=event=>{if(event.detail&&auth().currentUser?.uid===event.detail)setStoppedUid(event.detail)};
     window.addEventListener('clipi-account-stopped',onStopped);
@@ -1798,6 +1804,33 @@ export default function App(){
     if(!SHOW_UNRELEASED_DEMOS&&['earnings','payout','gifts'].includes(p))return;
     profileTrail.current=[];setPeopleList(null);showPage(p);
   };
+  function openNotifications(highlight=null){
+    if(!user?.uid||stoppedUid===user.uid)return;
+    if(pageRef.current!=='notifications'){
+      notificationOrigin.current={page:['loading','login'].includes(pageRef.current)?'home':pageRef.current,room:!!activeRoom&&!mini};
+      if(activeRoom&&!mini)setMini(true);
+    }
+    setNoticeHighlight(highlight);showPage('notifications');
+  }
+  function closeNotifications(){
+    setNoticeHighlight(null);
+    const origin=notificationOrigin.current;showPage(origin.page||'home');
+    if(origin.room&&activeRoom)setMini(false);
+  }
+  function openNotice(destination){
+    if(!destination||auth().currentUser?.uid!==user?.uid)return;
+    const {page:kind,id}=destination;
+    if((kind==='profile'||kind==='message')&&blockedUsers.includes(id))return;
+    if(kind==='video'){
+      if(activeRoom&&!mini)setMini(true);
+      setInitialShort(id);setNoticeComments(destination.comments?id:null);
+      go('home');return;
+    }
+    if(kind==='profile'){openListedPerson({uid:id,name:appText('مستخدم كليبي')});return;}
+    if(kind==='message'){openMessages({uid:id});return;}
+    if(kind==='room'){void visitLiveRoom(id);return;}
+    if(kind==='event'){setDiscoveryFilter('all');setRoomSearch('');setSearchTags({language:'',topic:''});setNoticeEvent(id);go('rooms');}
+  }
   function openGames(){
     const url=new URL(location.href);
     url.searchParams.set('open','games');
@@ -1882,6 +1915,7 @@ export default function App(){
       // Local demo data must never leak between Firebase accounts on the same device.
       if(currentSessionUidRef.current!==u?.uid){
         currentSessionUidRef.current=u?.uid;
+        setNoticeHighlight(null);setNoticeComments(null);setNoticeEvent(null);notificationOrigin.current={page:'home',room:false};
         leaveOpeningRoom();
         setName(u?.displayName||'');
         photoRevision.current++;setEmojiDraft(null);setAvatar('');
@@ -2297,12 +2331,14 @@ export default function App(){
       {id:'rooms',icon:'◫',label:ui('الغرف')},
       {id:'create',icon:'+',label:ui('رفع فيديو')},
       {id:'myVideos',icon:'▤',label:ui('فيديوهاتي')},
-      {id:'profile',icon:'◎',label:ui('حسابي')}
+      {id:'profile',icon:'◎',label:ui('حسابي')},
+      {id:'notifications',icon:'🔔',label:ui('الإشعارات'),badge:notificationModel.unread}
     ];
     const current=page.startsWith('profile')||['accountSettings','accountLanguage','earningsWallet'].includes(page)?'profile':page;
     return <ClipiDock items={items} page={page==='premiumServices'?premiumView.origin:current} onNavigate={destination=>{
       if(destination==='home'||destination==='rooms'){setDiscoveryFilter('all');setRoomSearch('')}
-      if(destination==='rooms')openBroadcastPage('rooms');
+      if(destination==='notifications')openNotifications();
+      else if(destination==='rooms')openBroadcastPage('rooms');
       else go(destination==='create'?'uploadShort':destination);
     }}/>;
   }
@@ -2381,14 +2417,19 @@ export default function App(){
   const ownerContent=useOwnerPublicContent(mediaRequest,user?.uid);
   useEffect(()=>{
     if(!user?.uid||page==='loading'||page==='login'||registrationAge.form)return;
+    const link=notificationLink(location);
+    if(link){
+      link.url.searchParams.delete('open');link.url.searchParams.delete('notification');
+      history.replaceState(history.state,'',link.url);
+      openNotifications(link.id);return;
+    }
     const url=new URL(location.href);
     const kind=url.searchParams.get('notice'),target=url.searchParams.get('target');
-    if(!['message','follow','audioLive','videoLive'].includes(kind)||!target||!/^[A-Za-z0-9_:-]{1,128}$/.test(target))return;
+    if(!['message','follow','audioLive','videoLive'].includes(kind))return;
+    const destination=notificationDestination({kind,target});if(!destination)return;
     url.searchParams.delete('notice');url.searchParams.delete('target');
     window.history.replaceState(window.history.state,'',url);
-    if(kind==='message')openMessages({uid:target});
-    else if(kind==='follow')openListedPerson({uid:target});
-    else void visitLiveRoom(target);
+    openNotice(destination);
   },[user?.uid,page,registrationAge.form]);
   function renderPage(){
     if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error} onRetry={openingRoom.retry}/>;
@@ -2407,12 +2448,17 @@ export default function App(){
       </>}
     {location.pathname!=='/delete-account'&&<PiAccountGuide locale={locale} inPiBrowser={inPiBrowser}/>}
   </>);
+  if(page==='notifications')return <View style={{flex:1,minHeight:0}}>
+    <NotificationCenter key={user.uid} uid={user.uid} request={mediaRequest} model={notificationModel} onBack={closeNotifications} onOpen={openNotice} highlight={noticeHighlight}
+      consent={user.uid.startsWith('pi:')?<PiNotificationSettings key={user.uid} locale={locale}/>:null}/>
+    {nav()}
+  </View>;
   if(page==='home'&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={finishWelcome}/>;
   if(page==='home')return <><ShortVideoHome roomLabels={menu} onOpenGames={openGames} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{
     setInitialShort(clip);
     if(own || uid===user.uid){go('profile');return;}
     setRoomProfileUid(null);setShortAuthor({uid,name:authorName,avatar:authorAvatar});go('shortAuthor');
-  }} {...shortPlayerProps} translate={ui} key={user?.uid} dock={nav()} initialId={initialShort} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
+  }} {...shortPlayerProps} translate={ui} key={user?.uid} dock={nav()} initialId={initialShort} initialComments={noticeComments} onInitialCommentsOpened={()=>setNoticeComments(null)} request={mediaRequest} endpoint={MEDIA_ENDPOINT}
     onOpenLive={id=>{if(id)setInitialShort(id);openBroadcastPage('liveOptions');}}
     onOpenMarket={user.uid.startsWith('pi:')?id=>{if(id)setInitialShort(id);openMarket()}:undefined}/>
     <DailyLoginRewards key={user.uid} request={supportRequest}/></>;
@@ -2465,7 +2511,7 @@ export default function App(){
     };
     return <HubScreen title={ui('الغرف')} dock={nav()}>
       <RoomDiscovery extraDiscovery={<View><ProgramOptions all value={searchTags} choose={setSearchTags}/>
-        <UpcomingRooms uid={user.uid} locale={locale} events={events.filter(e=>!blockedUsers.includes(e.owner)&&(discoveryFilter==='all'||e.type===discoveryFilter)&&(!searchTags.language||e.language===searchTags.language)&&(!searchTags.topic||e.topic===searchTags.topic)&&(!query||e.name.toLowerCase().includes(query)))}
+        <UpcomingRooms uid={user.uid} locale={locale} events={events.filter(e=>!blockedUsers.includes(e.owner)&&(discoveryFilter==='all'||e.type===discoveryFilter)&&(!searchTags.language||e.language===searchTags.language)&&(!searchTags.topic||e.topic===searchTags.topic)&&(!query||e.name.toLowerCase().includes(query))).sort((a,b)=>Number(b.id===noticeEvent)-Number(a.id===noticeEvent))}
           onRemind={e=>changeEvent('eventRemind',e,!e.interested)} onCancel={e=>changeEvent('eventCancel',e)} onStart={e=>createRoom(e.type,e.name,null,e)}/></View>} helpRoom={helpRoom} helpImage={helpCoverImage} hostField={discoveryFilter==='all'?null:hostField} copy={copy} userId={user?.uid} rooms={visibleRooms} error={roomError}
         filter={discoveryFilter} onFilter={setDiscoveryFilter} search={roomSearch} onSearch={setRoomSearch} onSearchById={enterRoomById}
         busy={busy} onCreate={()=>{
@@ -2647,7 +2693,7 @@ export default function App(){
       {label:ui('سياسة الخصوصية'),onPress:()=>setPolicy('privacy')},
     ]}/></>}
     {page==='profileMessageSettings'&&<HubRows items={[{label:ui('الرسائل'),onPress:()=>openMessages()}]}/>}
-    {page==='profileMessageSettings'&&user.uid.startsWith('pi:')&&<PiNotificationSettings key={user.uid} locale={locale}/>}
+    {page==='profileMessageSettings'&&<HubRows items={[{label:ui('الإشعارات'),onPress:()=>openNotifications()}]}/>}
     {['profilePrivacy','profileMessageSettings'].includes(page)&&<View style={S.card}>
       <Text style={S.title}>{ui('الحسابات المحظورة')} · {blockedUsers.length}</Text>
       {!blockedUsers.length&&<Text style={S.muted}>{ui('لا توجد حسابات محظورة')}</Text>}
@@ -2677,6 +2723,7 @@ export default function App(){
       else if(destination==='messages')openMessages();
       else if(destination==='premium')openPremium();
       else if(destination==='profileFamily')go('family');
+      else if(destination==='notifications')openNotifications();
       else if(destination==='rooms')openBroadcastPage('rooms');
       else go(destination);
     }} adminItems={[
@@ -2750,7 +2797,7 @@ export default function App(){
       {(!activeRoom||mini)&&renderPage()}
     </div>
     <PolicyModal page={policy} endpoint={MEDIA_ENDPOINT} onClose={()=>setPolicy(null)}/>
-    {activeRoom&&user&&<View style={mini?{position:'absolute',width:1,height:1,overflow:'hidden',opacity:0,pointerEvents:'none'}:[StyleSheet.absoluteFillObject,{zIndex:10,backgroundColor:theme.canvas,overflow:'hidden'}]}><Room key={activeRoom.id} helpCoverImage={helpCoverImage} onHelpCoverChange={setHelpCover} inviteFriends={inviteRoomId===activeRoom.id} room={activeRoom} onParticipantProfile={openRoomParticipantProfile} onVisitLive={visitLiveRoom} onOpenMarket={openMarket} locale={locale} userId={user.uid} username={name||'مستخدم'} avatar={avatar} equipped={equipped} diamonds={available} onWallet={()=>{setMini(true);go("wallet")}} minimized={mini} visitingProfile={visitingRoomProfile||visitingRoomMarket} onMinimize={()=>setMini(true)} onExit={()=>{roomProfileOrigin.current=null;setRoomProfileUid(null);setActiveRoom(null);setMini(false)}}/></View>}
+    {activeRoom&&user&&<View style={mini?{position:'absolute',width:1,height:1,overflow:'hidden',opacity:0,pointerEvents:'none'}:[StyleSheet.absoluteFillObject,{zIndex:10,backgroundColor:theme.canvas,overflow:'hidden'}]}><Room key={activeRoom.id} helpCoverImage={helpCoverImage} onHelpCoverChange={setHelpCover} inviteFriends={inviteRoomId===activeRoom.id} room={activeRoom} onParticipantProfile={openRoomParticipantProfile} onVisitLive={visitLiveRoom} onOpenMarket={openMarket} locale={locale} userId={user.uid} username={name||'مستخدم'} avatar={avatar} equipped={equipped} diamonds={available} onWallet={()=>{setMini(true);go("wallet")}} minimized={mini} visitingProfile={visitingRoomProfile||visitingRoomMarket} onMinimize={()=>setMini(true)} onNotifications={()=>openNotifications()} notificationUnread={notificationModel.unread} onExit={()=>{roomProfileOrigin.current=null;setRoomProfileUid(null);setActiveRoom(null);setMini(false)}}/></View>}
     {user?.uid&&<InviteInbox key={user.uid} roomId={activeRoom?.id} locale={locale} blocked={blockedUsers} request={mediaRequest} onJoin={async id=>{
       if(activeRoom?.ownerUid===user.uid)throw Error(locale==='ar'?appText('أنهِ بثك الحالي قبل الانضمام إلى غرفة أخرى.'):appText('End your current broadcast before joining another room.'));
       if(id===helpRoom.id){enterRoom(helpRoom);return;}
