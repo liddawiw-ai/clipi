@@ -75,6 +75,8 @@ import {choosePhoto} from './photo';
 import {Image} from 'react-native';
 import {useRoomSession} from './useRoomSession';
 import ClipiArena from './ClipiArena';
+import ArenaEntryLobby from './ArenaEntryLobby';
+import {isEligibleArenaRoom,eligibleArenaRooms,arenaEntryDecision} from './arena-menu-routing.mjs';
 import {retryOpeningStep,createReservedRoom} from './room-opening.mjs';
 import {copyRoomInvitation,roomInvitationId,roomInvitationUrl,shareRoomInvitation} from './room-invitations.mjs';
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
@@ -638,6 +640,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const [giftOpen,setGiftOpen]=useState(false),[keyboardOn,setKeyboardOn]=useState(false);
   const [practiceWheelOpen,setPracticeWheelOpen]=useState(false);
   const [arenaOpen,setArenaOpen]=useState(Boolean(room.arenaInviteRound));
+  const arenaMenuEntryHandled=useRef(null);
   const roomRef=firestore().collection('rooms').doc(room.id);
   const [legacyChat,setLegacyChat]=useState([]);
   const [stagePanelVisible,setStagePanelVisible]=useState(false),[blocked,setBlocked]=useState([]);
@@ -701,6 +704,13 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const hostSummary=useRoomHost(membership.act,!officialHelp&&!!membership.state&&!minimized,lastGiftId);
   const hostPhoto=isHost?avatar:hostSummary.avatar;
   const displayHostName=room.ownerName||room.host||hostSummary.profileName||'';
+  useEffect(()=>{
+    const token=room.arenaMenuEntryToken;
+    if(!token||arenaMenuEntryHandled.current===token||!membership.state||minimized)return;
+    arenaMenuEntryHandled.current=token;
+    if(membership.state.arenaEnabled===true)setArenaOpen(true);
+    else Alert.alert(ui('ساحة كليبي'),ui('هذه الغرفة لا تدعم ساحة كليبي الآن.'));
+  },[room.arenaMenuEntryToken,membership.state,minimized]);
   const roster=membership.state?.people;
   const portraitAction=useRef(membership.act),portraitsInFlight=useRef(false);
   portraitAction.current=membership.act;
@@ -1129,7 +1139,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       <TouchableOpacity accessible={false} style={StyleSheet.absoluteFillObject} onPress={closeRoomMenu}/>
       <KeyboardAvoidingView style={S.roomMenuPanel} behavior={Platform.OS==='ios'?'padding':undefined}>
         <View style={S.hostSettingsHeading}>
-          <Text style={S.title}>{roomMenu==='callRequests'?ui('طلبات الاتصال'):roomMenu==='guest'?ui('إدارة الضيف'):roomMenu==='bans'?ui('المحظورون من الغرفة'):roomMenu==='roomGames'?appText('نوع الغرفة'):roomMenu==='cover'?appText('غلاف البث'):roomMenu==='admins'?appText('أدمن الغرفة'):roomMenu==='friends'?broadcast.invite:roomMenu==='filter'?ui('الكلمات المحظورة'):roomMenu==='people'?ui('المشاركون'):roomMenu==='themes'?ui("ثيمات الغرفة"):ui("إعدادات الغرفة")}</Text>
+          <Text style={S.title}>{roomMenu==='callRequests'?ui('طلبات الاتصال'):roomMenu==='guest'?ui('إدارة الضيف'):roomMenu==='bans'?ui('المحظورون من الغرفة'):roomMenu==='liveGames'?ui('ألعاب الغرفة'):roomMenu==='roomGames'?appText('نوع الغرفة'):roomMenu==='cover'?appText('غلاف البث'):roomMenu==='admins'?appText('أدمن الغرفة'):roomMenu==='friends'?broadcast.invite:roomMenu==='filter'?ui('الكلمات المحظورة'):roomMenu==='people'?ui('المشاركون'):roomMenu==='themes'?ui("ثيمات الغرفة"):ui("إعدادات الغرفة")}</Text>
           <WindowControl icon={roomSettingsSubmenu?'‹':'×'} label={roomSettingsSubmenu?ui("رجوع"):ui("إغلاق")} onPress={goBackFromRoomMenu}/>
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={S.roomMenuItems}>
@@ -1140,7 +1150,13 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
               <Small title={ui('قبول')} onPress={()=>act('approve',{uid:item.uid})}/>
               <Small title={ui('رفض')} onPress={()=>act('reject',{uid:item.uid})}/>
             </View>)}
-          </>:roomMenu==='roomGames'&&canChangeRoomType?<RoomGamePicker kind={roomGame} choose={changeGame}/>:roomMenu==='guest'&&!audio&&canApprove?<View>
+          </>:roomMenu==='liveGames'?<View testID="room-games-menu">
+            {membership.state?.arenaEnabled&&<RoomOption title={'🎮 '+ui('ساحة كليبي')} onPress={()=>{closeRoomMenu();setArenaOpen(true)}}/>}
+            {membership.state?.arenaEnabled&&<Text style={S.muted}>{ui('افتح الساحة داخل البث دون إيقافه.')}</Text>}
+            {audio&&roomGame&&<RoomOption title={ui('العودة إلى لعبة الطاولة الحالية')} onPress={closeRoomMenu}/>}
+            {canChangeRoomType&&<RoomGamePicker kind={roomGame} choose={changeGame}/>}
+            {audio&&!officialHelp&&<RoomOption title={ui('عجلة الفواكه التدريبية')} onPress={()=>{closeRoomMenu();setPracticeWheelOpen(true)}}/>}
+          </View>:roomMenu==='roomGames'&&canChangeRoomType?<RoomGamePicker kind={roomGame} choose={changeGame}/>:roomMenu==='guest'&&!audio&&canApprove?<View>
             {activeVideoGuest&&<Text selectable dataSet={{clipiSelectable:'true'}} style={S.white}>{activeVideoGuest.name}</Text>}
             {videoGuestActions(activeVideoGuest).map(option=><RoomOption key={option.text} title={option.text} onPress={option.onPress}/>)}
             {!activeVideoGuest&&<Text style={S.white}>{ui('المشارك غير متاح')}</Text>}
@@ -1330,7 +1346,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       {!minimized&&<View style={S.roomHeaderDetails}>
         {officialHelp&&<Small plain title={ui('اترك طلب مساعدة')} onPress={()=>startReport('help',room.id)}/>}
         {userId.startsWith('pi:')&&<RoomMarketActions seller={room.ownerUid} uid={userId} request={mediaRequest} onOpen={onOpenMarket}/>}
-        {membership.state?.arenaEnabled&&<Small title={'◈ '+ui('ساحة كليبي')} onPress={()=>setArenaOpen(true)}/>}
+        {(membership.state?.arenaEnabled||canChangeRoomType||audio&&roomGame)&&<TouchableOpacity testID="room-games-button" accessibilityRole="button" accessibilityLabel={ui('ألعاب الغرفة')} style={[S.small,S.compact,{backgroundColor:'#31564a',borderWidth:1,borderColor:'#e2cc8c'}]} onPress={()=>setRoomMenu('liveGames')}><Text style={[S.white,{fontWeight:'800'}]}>🎮 {ui('ألعاب')}</Text></TouchableOpacity>}
       </View>}
     </View>
     {audio&&<RoomMedia onGiftPacket={onGiftPacket} gameSeats={roomGame&&!roomGameFinished?{players:audioTable.players,show:showAudioSeats,toggle:()=>setShowAudioSeats(v=>!v)}:null} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} autoMic={audioMicWanted??!mediaMinimized} onMicIntent={setAudioMicWanted} promptMic audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} resumeRevision={membership.resumeRevision} key={String(audioCanPublish)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted} registerPlayback={registerPlayback}/>}
@@ -1784,6 +1800,9 @@ export default function App(){
   const [helpCover,setHelpCover]=useState(null);
   const helpCoverImage=helpCover?{uri:MEDIA_ENDPOINT+'/room-covers/'+helpRoom.id+'/'+helpCover+'.jpg'}:brandIcon;
   const [rooms,setRooms]=useState([]),[roomName,setRoomName]=useState('غرفتي'),[roomType,setRoomType]=useState('video'),[activeRoom,setActiveRoom]=useState(null);
+  const arenaEntryOrigin=useRef('games');
+  const [arenaStudioOrigin,setArenaStudioOrigin]=useState(false);
+  useEffect(()=>{if(page!=='create'&&arenaStudioOrigin)setArenaStudioOrigin(false);},[page,arenaStudioOrigin]);
   const visitingRoomProfile=!!(mini&&activeRoom&&roomProfileUid);
   const activeRoomRef=useRef(null);activeRoomRef.current=activeRoom;
   const [paymentMethod,setPaymentMethod]=useState('usd'),[piRate,setPiRate]=useState('');
@@ -1834,6 +1853,30 @@ export default function App(){
     if(kind==='message'){openMessages({uid:id});return;}
     if(kind==='room'){void visitLiveRoom(id);return;}
     if(kind==='event'){setDiscoveryFilter('all');setRoomSearch('');setSearchTags({language:'',topic:''});setNoticeEvent(id);go('rooms');}
+  }
+  function openArenaFromGames(){
+    if(!user?.uid?.startsWith('pi:'))return;
+    arenaEntryOrigin.current=pageRef.current==='profileGames'?'profileGames':'games';
+    const decision=arenaEntryDecision(activeRoom,user.uid,blockedUsers,helpRoom.id);
+    if(decision==='resume'){
+      const id=activeRoom.id,token=crypto.randomUUID();
+      setActiveRoom(current=>current?.id===id?{...current,arenaMenuEntryToken:token}:current);setMini(false);return;
+    }
+    showPage('arenaEntry');
+  }
+  function returnToArenaGames(){
+    setArenaStudioOrigin(false);go(arenaEntryOrigin.current||'games');
+  }
+  function enterArenaRoom(room){
+    if(!isEligibleArenaRoom(room,user?.uid,blockedUsers,helpRoom.id))return;
+    if(activeRoom?.ownerUid===user.uid&&activeRoom.id!==room.id)return Alert.alert(ui('ساحة كليبي'),ui('أنهِ بثك الحالي قبل فتح بث آخر أو الانضمام إلى غرفة أخرى.'));
+    const token=crypto.randomUUID();
+    if(activeRoom?.id===room.id){setActiveRoom(current=>current?.id===room.id?{...current,arenaMenuEntryToken:token}:current);setMini(false);return;}
+    enterRoom({...room,arenaMenuEntryToken:token});
+  }
+  function prepareArenaBroadcast(){
+    if(activeRoom?.ownerUid===user?.uid)return Alert.alert(ui('ساحة كليبي'),ui('أنهِ بثك الحالي قبل فتح بث آخر أو الانضمام إلى غرفة أخرى.'));
+    setArenaStudioOrigin(true);go('create');
   }
   function openGames(){
     const url=new URL(location.href);
@@ -1931,7 +1974,7 @@ export default function App(){
         setPayoutBankName('');setPayoutSwift('');setPayoutAmount('');
       }
       setUser(u);
-      setDraftCover(null);setRooms([]);setActiveRoom(null);setBroadcastName('');setInviteAll(false);setInviteRoomId(null);setRoomProfileUid(null);roomProfileOrigin.current=null;
+      setDraftCover(null);setRooms([]);setActiveRoom(null);setArenaStudioOrigin(false);setBroadcastName('');setInviteAll(false);setInviteRoomId(null);setRoomProfileUid(null);roomProfileOrigin.current=null;
       if(u){
         // Account creation or SMS confirmation owns profile creation and navigation until it finishes.
         if(profileSetupRef.current)return;
@@ -2144,7 +2187,7 @@ export default function App(){
     catch(e){Alert.alert(ui("تعذر الخروج"),uiError(e))}
   }
 
-  async function createRoom(kind,title,previous=null,event=null,reservedRef=null){
+  async function createRoom(kind,title,previous=null,event=null,reservedRef=null,arenaFromGames=false){
     if(creatingRoom.current)return;
     if(!user?.uid)return Alert.alert(ui("الحساب"),ui("سجّل الدخول أولًا"));
     const host=(broadcastName.trim()||name?.trim()||user.displayName?.trim()||'Clipi').slice(0,35);
@@ -2172,7 +2215,8 @@ export default function App(){
       }
       setOpeningRoom(null);
       setInviteRoomId(inviteAll?room.id:null);setInviteAll(false);setBroadcastName('');
-      handedOff=enterRoom({...room,cameraPreview,initialGame:kind==='audio'?draftGame:null})===true;setDraftGame(null);
+      if(arenaFromGames){setArenaStudioOrigin(false);showPage('arenaEntry');}
+      handedOff=enterRoom({...room,cameraPreview,initialGame:kind==='audio'?draftGame:null,...(arenaFromGames?{arenaMenuEntryToken:crypto.randomUUID()}: {})})===true;setDraftGame(null);
       const notice=message=>setActiveRoom(current=>current?.id===room.id?{...current,entryNotice:message}:current);
       void assignDraftCover(room.id).catch(()=>notice(appText('تعذّر حفظ غلاف البث')));
       if(!previous){
@@ -2466,11 +2510,15 @@ export default function App(){
     onOpenLive={id=>{if(id)setInitialShort(id);openBroadcastPage('liveOptions');}}
     onOpenMarket={user.uid.startsWith('pi:')?id=>{if(id)setInitialShort(id);openMarket()}:undefined}/>
     <DailyLoginRewards key={user.uid} request={supportRequest}/></>;
+  if(page==='arenaEntry'&&user?.uid?.startsWith('pi:')){
+    const current=isEligibleArenaRoom(activeRoom,user.uid,blockedUsers,helpRoom.id)?activeRoom:null;
+    return <HubScreen title={ui('ساحة كليبي')} action={{label:menu.back,onPress:returnToArenaGames}} dock={nav()}><ArenaEntryLobby rooms={eligibleArenaRooms(rooms,user.uid,blockedUsers,helpRoom.id)} activeRoom={current} hostBlocked={!!activeRoom&&activeRoom.ownerUid===user.uid&&!current} roomError={roomError} onEnter={enterArenaRoom} onResume={()=>enterArenaRoom(current)} onCreate={prepareArenaBroadcast}/></HubScreen>;
+  }
   if(page==='games'||page==='game'||page==='profileGames')return <HubScreen title={menu.games}
     action={{label:menu.back,onPress:page==='games'?closeGames:()=>go('profile')}} dock={nav()}>
     {page==='profileGames'&&<HubRows items={[{label:ui('عجلة الفواكه التدريبية'),onPress:()=>go('practiceWheel')}]}/>}
     <ProfileGames invitation={tableInvite} onDismissInvitation={dismissTableInvite} key={user.uid}
-      uid={user.uid} name={name||user.displayName} request={mediaRequest}/>
+      uid={user.uid} name={name||user.displayName} request={mediaRequest} onOpenArena={user.uid.startsWith('pi:')?openArenaFromGames:undefined}/>
   </HubScreen>;
   if(page==='liveOptions'){
     function openRooms(kind){
@@ -2525,7 +2573,7 @@ export default function App(){
       <HubRows items={[{label:menu.previousRooms,onPress:()=>go('previousRooms')}]}/>
     </HubScreen>;
   }
-  if(page==='create')return <RoomStudio hostField={hostField} name={roomName} setName={setRoomName} kind={roomType} setKind={setRoomType} onStart={()=>createRoom(roomType,roomName)} onClose={()=>go('home')} busy={busy} copy={{close:ui("رجوع"),title:ui("إنشاء غرفة"),name:ui("اسم الغرفة"),mode:ui("نوع الغرفة"),audio:ui("🎙 صوت"),video:ui("📹 فيديو"),start:ui("فتح الغرفة"),note:ui("الغرفة عامة للمستخدمين المسجلين.")}}/>;
+  if(page==='create')return <RoomStudio hostField={hostField} name={roomName} setName={setRoomName} kind={roomType} setKind={setRoomType} onStart={()=>createRoom(roomType,roomName,null,null,null,arenaStudioOrigin)} onClose={()=>{if(arenaStudioOrigin){setArenaStudioOrigin(false);go('arenaEntry');}else go('home')}} busy={busy} copy={{close:ui("رجوع"),title:ui("إنشاء غرفة"),name:ui("اسم الغرفة"),mode:ui("نوع الغرفة"),audio:ui("🎙 صوت"),video:ui("📹 فيديو"),start:ui("فتح الغرفة"),note:ui("الغرفة عامة للمستخدمين المسجلين.")}}/>;
   if(!SHOW_UNRELEASED_DEMOS&&['wallet','earningsWallet','diamondShop'].includes(page))return <HubScreen title={ui('المحفظة')} action={{label:ui('رجوع'),onPress:()=>go('profile')}} dock={nav()}><DiamondWallet key={user.uid} uid={user.uid} openPacks={page==='diamondShop'} onEarnings={()=>go('earningsWallet')} onHelp={()=>go('help')}/></HubScreen>;
   if(page==='wallet')return layout(ui("محفظة Clipi").replace(/Clipi/gi,'clipi'),<><View style={S.card}><Text style={S.title}>{ui("💎 الرصيد التجريبي")}</Text><Text style={S.big}>{fmt(total)}</Text><Text style={S.white}>{ui("هدية الترحيب: ")}{fmt(wallet.welcome)}</Text><Text style={S.white}>{ui("المشتَرى: ")}{fmt(wallet.purchased)}</Text>{ownerDemo&&<Text style={S.gold}>{ui("معاينة المالك: ")}{fmt(wallet.owner)}</Text>}</View><Text style={S.title}>{ui("طريقة الشراء")}</Text><View style={S.row}><Btn title={ui("💵 دولار")} color={paymentMethod==='usd'?PINK:theme.sea} onPress={()=>setPaymentMethod('usd')}/><Btn title="🪙 PI" color={paymentMethod==='pi'?PINK:theme.sea} onPress={()=>setPaymentMethod('pi')}/></View>{paymentMethod==='pi'&&<><Text style={S.label}>{ui("سعر PI بالدولار (يدوي للمعاينة)")}</Text><TextInput style={S.input} keyboardType="decimal-pad" value={piRate} onChangeText={setPiRate} placeholder={ui("مثال: 0.50")}/></>}{PACKS.map(pack=><View key={pack} style={S.shop}><View style={{flex:1}}><Text style={S.gold}>💎 {fmt(paymentMethod==='pi'?Math.round((pack/DIAMONDS_PER_USD)*DIAMONDS_PER_PI_USD):pack)}</Text><Text style={S.white}>{paymentMethod==='usd'?`${(pack/DIAMONDS_PER_USD).toFixed(2)}`:Number(piRate)>0?`${((pack/DIAMONDS_PER_USD)/Number(piRate)).toFixed(6)} PI`:ui("أدخل سعر PI")}</Text></View><Small title={ui("شراء")} color={PINK} onPress={()=>purchase(pack)}/></View>)}<Text style={S.muted}>{ui("الأسعار المرجعية: 1 دولار = 1,000 ماسة، وما يعادل 1 دولار من PI = 1,200 ماسة. يتغير سعر PI صعودًا وهبوطًا من حين إلى آخر؛ أدخل سعر PI الحالي بالدولار للمعاينة، ولا يُحدَّث السعر تلقائيًا. زر شراء للمعاينة فقط ولا يتم خصم أي أموال. الربط بمتجر Apple / Google ومعالجة PI يحتاجان إعدادات دفع فعلية.")}</Text></>);
   if(page==='earnings')return layout(appText('أرباح المضيف'),<><Btn title={appText("💼 فتح محفظة النقاط")} onPress={()=>go('earningsWallet')}/>

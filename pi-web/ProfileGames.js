@@ -12,6 +12,7 @@ import {practiceAction} from './PracticeOpponent.mjs';
 import {Die,PlayingCard,LastCard} from './TableArt';
 import {gameSound,unlockGameAudio,soundEnabled,setGameSound} from './GameAudio';
 import ClipiGames,{arcadeGames} from './ClipiGames';
+import arenaBadge from './assets/arena/arena-game-tile.webp';
 
 const practice=new Map();
 const colors={surface:'#101a29',ink:'#f8e8c6',line:'#785d35',green:'#e5bd69'};
@@ -273,7 +274,7 @@ function GameBody({playing,children}){return playing?<View style={{flex:1,minHei
 function PoolBadge(){
   return <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><defs><linearGradient id="clipiPoolBlue" x2="0" y2="1"><stop stopColor="#13b9ec"/><stop offset="1" stopColor="#034879"/></linearGradient><radialGradient id="clipiPoolGloss" cx=".28" cy=".2" r=".85"><stop stopColor="#fff" stopOpacity=".85"/><stop offset=".32" stopColor="#fff" stopOpacity="0"/><stop offset="1" stopColor="#000" stopOpacity=".45"/></radialGradient></defs><rect width="64" height="64" rx="12" fill="url(#clipiPoolBlue)"/>{[[19,24,14,'#ffcc29',1],[44,22,14,'#e22532',3],[34,36,18,'#13171e',8]].map(([x,y,r,color,n])=><g key={n}><ellipse cx={x+1} cy={y+r*.8} rx={r} ry={r*.45} fill="#002d47" opacity=".4"/><circle cx={x} cy={y} r={r} fill={color}/><circle cx={x} cy={y} r={r} fill="url(#clipiPoolGloss)"/><circle cx={x} cy={y} r={r*.5} fill="#fff9e5"/><text x={x} y={y+r*.22} textAnchor="middle" fontSize={r*.78} fontWeight="900" fill="#13171e">{n}</text></g>)}<path d="M-3 62 L22 44" stroke="#bc782b" strokeWidth="8" strokeLinecap="round"/><path d="M14 50 L24 42" stroke="#d9b873" strokeWidth="5" strokeLinecap="round"/><path d="M23 43 L26 41" stroke="#a7dded" strokeWidth="4"/></svg>;
 }
-export default function ProfileGames({uid,name,request,invitation,onDismissInvitation}){
+export default function ProfileGames({uid,name,request,invitation,onDismissInvitation,onOpenArena}){
   const [challenge,setChallenge]=useState(()=>new URLSearchParams(window.location.hash.slice(1)).get('rally'));
   const [kind,setKind]=useState(()=>invitation?.kind||(challenge?'moon-rally':null));
   const [waiting,setWaiting]=useState({});
@@ -309,16 +310,17 @@ export default function ProfileGames({uid,name,request,invitation,onDismissInvit
   const entries=[
     ...Object.entries(games).map(([id,label],index)=>({id,label,color:['#203c34','#3a2920','#123d3d'][index]})),
     ...arcadeGames,
+    ...(uid?.startsWith('pi:')&&onOpenArena?[{id:'clipi-arena',label:'ساحة كليبي',image:arenaBadge,color:'#294c43',roomOnly:true}]:[]),
   ];
   return <View testID="game-folder" style={{gap:12,backgroundColor:'#101a29',padding:12,borderRadius:22}}>
     <div className="clipi-game-icons">
-      {entries.map(({id,label,color,image})=><Pressable key={id} accessibilityRole="button" accessibilityLabel={appText(label)} onPress={()=>setKind(id)} style={{minWidth:0,alignItems:'center',gap:6,paddingVertical:6}}>
+      {entries.map(({id,label,color,image,roomOnly})=><Pressable key={id} testID={roomOnly?'game-tile-clipi-arena':undefined} accessibilityRole="button" accessibilityLabel={appText(label)} onPress={()=>roomOnly?onOpenArena():setKind(id)} style={{minWidth:0,alignItems:'center',gap:6,paddingVertical:6}}>
         <View accessible={false} style={{width:64,height:64,overflow:'hidden',borderRadius:15,borderWidth:1,borderColor:'#a78c60',backgroundColor:color||colors.surface,alignItems:'center',justifyContent:'center'}}>
           {id==='ludo'?<View style={{width:58,height:58}}><LudoBadge/></View>:
             id==='pool'?<PoolBadge/>:<Image source={image?{uri:image}:require('./assets/tables37/jackaroo-walnut.jpg')} resizeMode="cover" style={{width:64,height:64}}/>}
         </View>
         <Text numberOfLines={2} style={{fontSize:13,color:'#fff4dc',fontWeight:'700',textAlign:'center'}}>{appText(label)}</Text>
-        {image&&<span className="clipi-game-new" lang="en" dir="ltr">NEW</span>}
+        {roomOnly?<span className="clipi-game-new" lang="en" dir="ltr">LIVE</span>:image&&<span className="clipi-game-new" lang="en" dir="ltr">NEW</span>}
         {waiting[id]>0&&<Text style={{fontSize:12,color:'#f5d481',textAlign:'center'}}>{appText('بانتظار اللعب')} · {waiting[id]}</Text>}
       </Pressable>)}
     </div>

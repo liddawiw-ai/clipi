@@ -1,6 +1,19 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
   "ساحة كليبي": "Clipi Arena",
+  "ألعاب الغرفة": "Room games",
+  "العب داخل غرفة بث حقيقية مع لاعبين آخرين، أو شاهد الجولة.": "Play with real players in a live room, or watch the match.",
+  "بث صوتي أو مرئي": "Voice or video live",
+  "أنهِ بثك الحالي قبل فتح بث آخر أو الانضمام إلى غرفة أخرى.": "End your current broadcast before opening another or joining another room.",
+  "العودة إلى الساحة في غرفتك الحالية": "Return to Arena in your current room",
+  "اختر غرفة بث للانضمام إلى الساحة": "Choose a live room to join Arena",
+  "لا توجد غرف باي مؤهلة متاحة الآن. يمكنك فتح بثك الخاص أو العودة لاحقًا.": "No eligible Pi rooms are open now. You can open your own broadcast or return later.",
+  "افتح بثك للعب في الساحة": "Open your own broadcast to play Arena",
+  "لن يبدأ البث أو الميكروفون أو الكاميرا إلا من خلال إعدادات فتح الغرفة المعتادة. المضيف هو الذي يفتح جولة الساحة.": "Broadcast, microphone and camera start only through the ordinary room setup. The host opens the Arena match.",
+  "هذه الغرفة لا تدعم ساحة كليبي الآن.": "This room does not support Clipi Arena right now.",
+  "افتح الساحة داخل البث دون إيقافه.": "Open Arena inside the broadcast without stopping it.",
+  "العودة إلى لعبة الطاولة الحالية": "Return to the current table game",
+
   "مخزن العتاد": "Armory",
   "ملف الساحة": "Arena profile",
   "دعوة صديق": "Invite friend",
