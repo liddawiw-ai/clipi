@@ -203,6 +203,7 @@ export function makeHumanKit(textures){
   add(g,box(.055,.118,.084,.016),propDark,0,-.081,.028,[.28,0,0]);
   add(g,box(.035,.039,.085,.009),propAccent,0,.047,-front*.89);
   // Contrasting trim, chamfered dark nose, and decorative illuminated strip.
+  add(g,box(.052,.042,front*.91,.009),propDark,0,.018,-front*.52);
   add(g,box(.053,.052,.084,.013),propDark,0,.018,-front);
   for(const side of [-1,1]){
    add(g,box(.010,.030,body*.48,.004),propAccent,side*.043,.024,-body*.30);
