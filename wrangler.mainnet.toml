@@ -18,6 +18,8 @@ PI_GIFTS_NETWORK = "mainnet"
 # accounts by premiumAccount. Set explicitly to "0" to pause new purchases;
 # keep_vars preserves previously deployed variables if an entry is removed.
 CLIPI_GUARDIAN_PURCHASES = "1"
+# Pi-only, free entertainment; disable this flag to withdraw Arena access.
+CLIPI_ARENA_ENABLED = "1"
 CLIPI_WEB_ENTRY = "room"
 PI_SHORTS_ORIGIN = "https://clipi-mainnet.liddawiw.workers.dev"
 # Leave space for the encoded MP4 and temporary files on the 20 GB encoder disk.
@@ -90,3 +92,11 @@ binding = "AI"
 
 [stream]
 binding = "CLIPI_STREAM"
+
+[[durable_objects.bindings]]
+name = "CLIPI_ARENA"
+class_name = "ClipiArena"
+
+[[migrations]]
+tag = "clipi-arena-v1"
+new_sqlite_classes = ["ClipiArena"]

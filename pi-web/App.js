@@ -74,6 +74,7 @@ import {languages, readLocale, saveLocale} from './languages.mjs';
 import {choosePhoto} from './photo';
 import {Image} from 'react-native';
 import {useRoomSession} from './useRoomSession';
+import ClipiArena from './ClipiArena';
 import {retryOpeningStep,createReservedRoom} from './room-opening.mjs';
 import {copyRoomInvitation,roomInvitationId,roomInvitationUrl,shareRoomInvitation} from './room-invitations.mjs';
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
@@ -636,6 +637,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const [giftTarget,setGiftTarget]=useState(null);
   const [giftOpen,setGiftOpen]=useState(false),[keyboardOn,setKeyboardOn]=useState(false);
   const [practiceWheelOpen,setPracticeWheelOpen]=useState(false);
+  const [arenaOpen,setArenaOpen]=useState(false);
   const roomRef=firestore().collection('rooms').doc(room.id);
   const [legacyChat,setLegacyChat]=useState([]);
   const [stagePanelVisible,setStagePanelVisible]=useState(false),[blocked,setBlocked]=useState([]);
@@ -1328,6 +1330,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       {!minimized&&<View style={S.roomHeaderDetails}>
         {officialHelp&&<Small plain title={ui('اترك طلب مساعدة')} onPress={()=>startReport('help',room.id)}/>}
         {userId.startsWith('pi:')&&<RoomMarketActions seller={room.ownerUid} uid={userId} request={mediaRequest} onOpen={onOpenMarket}/>}
+        {membership.state?.arenaEnabled&&<Small title={'◈ '+ui('ساحة كليبي')} onPress={()=>setArenaOpen(true)}/>}
       </View>}
     </View>
     {audio&&<RoomMedia onGiftPacket={onGiftPacket} gameSeats={roomGame&&!roomGameFinished?{players:audioTable.players,show:showAudioSeats,toggle:()=>setShowAudioSeats(v=>!v)}:null} onMediaControls={setMediaControls} room={room} userId={userId} canPublish={audioCanPublish} autoMic={audioMicWanted??!mediaMinimized} onMicIntent={setAudioMicWanted} promptMic audio={audio} blocked={blocked} guests={guests} initialMedia={membership.state.media} resumeRevision={membership.resumeRevision} key={String(audioCanPublish)} session={membership.session} people={people} lockedSlots={membership.state?.lockedSlots||[]} allMicsLocked={membership.state.locked} micFree={micFree} onSeat={onSeat} speakerMuted={speakerMuted} registerPlayback={registerPlayback}/>}
@@ -1456,6 +1459,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
         <RoomAction gold icon="🎁" label={ui("صندوق الهدايا")} active={giftOpen} onPress={()=>openGifts(null)}/>
       </View>
     </View>
+    {membership.state?.arenaEnabled&&<ClipiArena key={room.id} roomId={room.id} act={membership.act} summary={membership.state.arena} visible={arenaOpen} roomHidden={minimized||keyboardOn} onOpen={()=>setArenaOpen(true)} onClose={()=>setArenaOpen(false)} isHost={isHost} speakerMuted={speakerMuted}/> }
     {fx?.gift[7]&&!minimized?<CustomGiftEffect key={fx.key} gift={fx.gift} inRoomGift
       endpoint={MEDIA_ENDPOINT} muted={speakerMuted} onDone={finishGift}/>:videoGiftRide&&!minimized?<RoomEntrance key={'gift:'+fx.key} gift person={{ride:videoGiftRide}}
       muted={speakerMuted} onDone={finishGift}/>:fx&&<div className="room-gift-effect" aria-hidden="true">

@@ -17,7 +17,7 @@ export const auth = () => ({
   }
 });
 const roomSnapshots=['audio','video'].map(type=>({id:'cover-'+type,exists:true,
-  data:()=>({type,name:'Cover fixture '+type,ownerUid:'test-'+type,ownerName:'Host '+type,status:'open'})}));
+  data:()=>({type,name:'Cover fixture '+type,ownerUid:params.has('arenaFixture')?'pi:arena-host':'test-'+type,ownerName:'Host '+type,status:'open'})}));
 const query = {
   collection: name => name==='rooms' ? {
     ...query,

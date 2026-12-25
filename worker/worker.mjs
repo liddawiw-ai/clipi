@@ -1,3 +1,4 @@
+import {arenaSocketRoute} from './clipi-arena.mjs';
 import {isOwnerClosedRoom,isOwnerVerifiedAccount,ownerAdmin,ownerAdminOperations,ownerCosmetics,ownerCosmeticOps,ownerCosmeticLooks,ownerManagedGifts,ownerMediaRead,ownerMediaUpload,ownerPublicContent,ownerPiPacks} from './owner-admin.mjs';
 import {ownerAssetPath} from '../pi-web/owner-admin-catalog.mjs';
 import {customGiftCatalog,customGiftPath,dreamShipGiftPath,manageCustomGift,publishCustomGift,serveCustomGift} from './custom-gifts.mjs';
@@ -125,6 +126,7 @@ async function endOwnerRoom(env,q,room,uid){
 export default {
   async fetch(request, env, context) {
     const requestedPath=new URL(request.url).pathname;
+    if(requestedPath.startsWith('/arena/socket/'))return arenaSocketRoute(request,env);
     const mobileMusicUpload=request.method==='PUT'&&requestedPath.startsWith('/mobile-community/')&&
       musicId.test(requestedPath.slice('/mobile-community'.length));
     const giftUpload=request.method==='PUT'&&['/custom-gifts','/mobile-community/custom-gifts'].includes(requestedPath);

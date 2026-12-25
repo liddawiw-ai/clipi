@@ -1,3 +1,4 @@
+export {ClipiArena} from './clipi-arena.mjs';
 import {cleanPiShorts,startPiShortEncoder,piProcessingPath,piShortProcessor} from './pi-short-transcoding.mjs';
 import {queueOwnerNotices} from './owner-admin.mjs';
 import {deliverSocialPush} from './social-push.mjs';
@@ -41,6 +42,7 @@ export default {
       response = Response.json({error: 'الخدمة غير متاحة مؤقتًا.', requestId}, {status: 503,
         headers: {'Cache-Control': 'no-store'}});
     }
-    return secureResponse(request, response);
+    // Upgrade responses must preserve the actual paired WebSocket.
+    return response.status===101?response:secureResponse(request, response);
   }
 };

@@ -39,7 +39,7 @@ export async function buildAppFixture(mockMedia=false) {
               export const ConnectionState={Connected:'connected'};
               export const useConnectionState=()=>ConnectionState.Connected;
               export const Track={Source:{Camera:'camera',Microphone:'microphone',ScreenShareAudio:'music'}};
-              const local={localParticipant:{identity:'pi:layout-fixture',async setMicrophoneEnabled(){},async setCameraEnabled(){}},isMicrophoneEnabled:false,isCameraEnabled:false};
+              const local={localParticipant:{identity:'pi:layout-fixture',getTrackPublication(){return undefined},async setMicrophoneEnabled(){},async setCameraEnabled(){}},isMicrophoneEnabled:false,isCameraEnabled:false};
               const none=[];
               export const useLocalParticipant=()=>local;
               export const useLocalParticipantPermissions=()=>undefined;
