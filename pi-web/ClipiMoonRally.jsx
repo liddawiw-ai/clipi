@@ -3,6 +3,8 @@ import React,{useEffect,useRef,useState} from 'react';
 import {advanceRace,advanceRivals,resolveRaceTraffic,CARS,gearForSpeed,upcomingTurn,formatTime,gapToReplay,medalFor,newRace,newRivals,packReplay,rallyRank,STEP,TRACKS,unpackReplay} from './moon-rally.mjs';
 import {drawRally,drawRaceCar,whenRaceCarsReady} from './moon-rally-scene.mjs';
 import {RallyInputs,suppressGameCallout} from './moon-rally-input.mjs';
+import {rallyNextCourse,rallyClearedStage,rallyAccountKey} from './moon-rally-progress.mjs';
+import useArcadeProgress from './useArcadeProgress';
 import './clipi-moon-rally.css';
 
 const SAVE_KEY='clipi.moonRally.records.v1';
@@ -16,9 +18,10 @@ const readHUD=(race,countdown,replay,rivals=[])=>({time:race.time,distance:race.
   boost:race.boost,flash:race.time<race.flashUntil?race.flash:'',countdown:Math.ceil(countdown),splits:race.splits.length,
   gap:gapToReplay(replay,race.distance,race.time),position:rallyRank(race,rivals),opponentProgress:rivals.map(r=>r.distance)});
 
-function readRecords(){
+function readRecords(uid){
   try{
-    const data=JSON.parse(localStorage.getItem(SAVE_KEY)||'[]');
+    const key=rallyAccountKey(SAVE_KEY,uid);
+    const data=JSON.parse(key?localStorage.getItem(key)||'[]':'[]');
     return TRACKS.map((_,i)=>{
       const replay=unpackReplay(data?.[i]);
       return replay?.trackId===i?replay:null;
@@ -74,17 +77,20 @@ function CarPreview({car}){
   return <canvas className="rally-car-preview" width="240" height="170" ref={ref} aria-hidden="true"/>;
 }
 
-export default function ClipiMoonRally({onExit,initialChallenge}){
+export default function ClipiMoonRally({onExit,initialChallenge,uid,request}){
+  const campaign=useArcadeProgress(uid,request,'rally');
   const [friend,setFriend]=useState(()=>unpackReplay(initialChallenge));
   const [mode,setMode]=useState(()=>unpackReplay(initialChallenge)?'time':'race');
-  const [trackId,setTrackId]=useState(()=>unpackReplay(initialChallenge)?.trackId??0);
+  const [trackId,setTrackId]=useState(()=>unpackReplay(initialChallenge)?.trackId??rallyNextCourse(campaign.nextStage));
+  const explicitlySelected=useRef(Boolean(unpackReplay(initialChallenge)));
   const [carId,setCarId]=useState(()=>{
     try{
-      const saved=Number(localStorage.getItem(CAR_KEY));
+      const key=rallyAccountKey(CAR_KEY,uid);
+      const saved=key?Number(localStorage.getItem(key)):0;
       return CARS[saved]?saved:0;
     }catch{return 0;}
   });
-  const [records,setRecords]=useState(readRecords),[useGhost,setUseGhost]=useState(true);
+  const [records,setRecords]=useState(()=>readRecords(uid)),[useGhost,setUseGhost]=useState(true);
   const [screen,setScreen]=useState('garage'),[hud,setHUD]=useState(emptyHUD),[result,setResult]=useState(null);
   const [importText,setImportText]=useState(''),[details,setDetails]=useState(Boolean(initialChallenge&&!friend));
   const [feedback,setFeedback]=useState(initialChallenge&&!friend?'رابط التحدّي غير صالح.':'');
@@ -92,8 +98,13 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
   const canvas=useRef(null),raceRef=useRef(null),ghostRef=useRef(null),rivalsRef=useRef([]),countdown=useRef(3);
   const inputs=useRef(new RallyInputs()),audioRef=useRef(null),feedbackBox=useRef(null);
   const track=TRACKS[trackId],best=records[trackId];
-  const opponent=mode==='time'?(friend?.trackId===trackId?friend:useGhost?best:null):null;
+  const allCoursesComplete=campaign.nextStage>TRACKS.length;
 
+  // Loading a remote checkpoint must never override a chosen track or a
+  // valid challenge link. On ordinary entry, resume the next unfinished one.
+  useEffect(()=>{
+    if(campaign.ready&&!explicitlySelected.current)setTrackId(rallyNextCourse(campaign.nextStage));
+  },[campaign.ready,campaign.nextStage]);
   useEffect(()=>{
     document.addEventListener('selectstart',suppressGameCallout);
     return ()=>{document.removeEventListener('selectstart',suppressGameCallout);inputs.current.clear();void audioRef.current?.close().catch(()=>{});};
@@ -111,28 +122,40 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
     }catch{setSound(false);}
   }
 
-  function start(){
+  function startCourse(courseId){
+    if(!campaign.ready||!TRACKS[courseId])return;
+    explicitlySelected.current=true;setTrackId(courseId);
     inputs.current.clear();
-    raceRef.current=newRace(trackId,carId);ghostRef.current=opponent;
-    rivalsRef.current=mode==='race'?newRivals(trackId):[];
+    raceRef.current=newRace(courseId,carId);
+    ghostRef.current=mode==='time'?(friend?.trackId===courseId?friend:useGhost?records[courseId]:null):null;
+    rivalsRef.current=mode==='race'?newRivals(courseId):[];
     countdown.current=3;setHUD(emptyHUD);setResult(null);setSharedLink('');setFeedback('');
     if(sound)void audioRef.current?.resume().catch(()=>{});
     setScreen('race');
   }
+  function start(){startCourse(trackId);}
 
   function finish(race){
     inputs.current.clear();
+    // Save immediately at the finish line, before the result screen appears.
+    // The shared account hook writes a local checkpoint and syncs the server.
+    const clearedStage=rallyClearedStage(race,campaign.nextStage);
+    if(clearedStage!==null)campaign.completeStage(clearedStage);
     const replay=unpackReplay(packReplay(race));
     const improved=Boolean(replay&&(!best||replay.time<best.time));
     if(improved){
       const updated=records.map((record,index)=>index===trackId?replay:record);
       setRecords(updated);
-      try{localStorage.setItem(SAVE_KEY,JSON.stringify(updated.map(record=>record?.code||null)));}
+      try{
+        const key=rallyAccountKey(SAVE_KEY,uid);
+        if(!key)throw Error('No signed-in account');
+        localStorage.setItem(key,JSON.stringify(updated.map(record=>record?.code||null)));
+      }
       catch{setFeedback('تعذّر حفظ الرقم على هذا الجهاز. تقدر تحفظه كرابط تحدّي.');}
     }
     setHUD(readHUD(race,0,ghostRef.current,rivalsRef.current));
     setResult({time:race.time,medal:race.finished?medalFor(track,race.time):'',improved,replay,
-      timedOut:race.timedOut,opponent:ghostRef.current,splitTimes:race.splits.slice(),
+      timedOut:race.timedOut,clearedStage,opponent:ghostRef.current,splitTimes:race.splits.slice(),
       position:rivalsRef.current.length?rallyRank(race,rivalsRef.current):null,
       cuts:race.cuts,jumps:race.jumps,incidents:race.incidents,cleanDrifts:race.cleanDrifts});
     setScreen('result');
@@ -209,16 +232,22 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
   },[screen,sound,trackId]);
 
   function selectTrack(index){
-    setTrackId(index);setSharedLink('');setFeedback('');
+    explicitlySelected.current=true;setTrackId(index);setSharedLink('');setFeedback('');
   }
   function selectCar(index){
     setCarId(index);
-    try{localStorage.setItem(CAR_KEY,String(index));}catch{}
+    try{const key=rallyAccountKey(CAR_KEY,uid);if(key)localStorage.setItem(key,String(index));}catch{}
+  }
+  function returnToGarage(){
+    if(result?.clearedStage!==null&&result?.clearedStage!==undefined){
+      setTrackId(rallyNextCourse(Math.max(campaign.nextStage,result.clearedStage+1)));
+    }
+    setScreen('garage');setSharedLink('');setFeedback('');
   }
   function importReplay(){
     const replay=readChallenge(importText);
     if(!replay){setFeedback('الرابط أو رمز التحدّي غير صالح.');return;}
-    setFriend(replay);setMode('time');setTrackId(replay.trackId);setImportText('');setFeedback('تسجيل صاحبك جاهز للسباق.');
+    setFriend(replay);setMode('time');selectTrack(replay.trackId);setImportText('');setFeedback('تسجيل صاحبك جاهز للسباق.');
   }
   async function shareRace(replay){
     if(!replay)return;
@@ -256,6 +285,12 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
         </div>
       </header>
       <div className="rally-menu-body">
+        <div className="rally-campaign" role="status" aria-live="polite">
+          {!campaign.ready?localizeRaw('جارٍ تحميل اللعبة…'):allCoursesComplete?
+            <strong>{localizeRaw('أكملت المرحلة')} <bdi>{TRACKS.length} / {TRACKS.length}</bdi> ✓</strong>:
+            <><strong>{localizeRaw('المرحلة التالية')} <bdi>{campaign.nextStage} / {TRACKS.length}</bdi></strong>
+              <span>{localizeRaw(TRACKS[rallyNextCourse(campaign.nextStage)].name)}</span></>}
+        </div>
         <section className="rally-mode" aria-label={localizeRaw("طريقة اللعب")}>
           <button type="button" aria-pressed={mode==='race'} onClick={()=>setMode('race')}><strong>{localizeRaw("سباق 4 سيارات")}</strong><span>{localizeRaw("نافس 3 سيارات داخل اللعبة")}</span></button>
           <button type="button" aria-pressed={mode==='time'} onClick={()=>setMode('time')}><strong>{localizeRaw("ضد الساعة")}</strong><span>{localizeRaw("اكسر رقمك أو تسجيل صاحبك")}</span></button>
@@ -263,6 +298,7 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
         <section className="rally-track-list" aria-label={localizeRaw("الحلبات")}>
           {TRACKS.map((item,i)=><button type="button" className="rally-track" key={item.en} aria-pressed={i===trackId}
             style={{'--rally-track-color':item.sky[1]}} onClick={()=>selectTrack(i)}>
+            <span>{localizeRaw('المرحلة')} <bdi>{i+1}</bdi>{campaign.ready&&i+1<campaign.nextStage?' ✓':''}</span>
             <strong>{localizeRaw(item.name)}</strong><span>{localizeRaw(item.terrain)}</span>
             <span className="rally-record">{records[i]?<bdi>{formatTime(records[i].time)}</bdi>:localizeRaw('سجّل وقتك الأول')}</span>
           </button>)}
@@ -283,7 +319,7 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
           <button type="button" className="rally-subtle" onClick={()=>{setFriend(null);setFeedback('');}}>{localizeRaw("إزالة التحدّي")}</button></div>:
           best&&<label className="rally-option"><input type="checkbox" checked={useGhost} onChange={event=>setUseGhost(event.target.checked)}/>{localizeRaw(" سابق تسجيل أفضل جولاتي")}</label>)}
         <div className="rally-actions">
-          <button type="button" className="rally-primary" onClick={start}>{mode==='race'?localizeRaw('ابدأ سباق السيارات'):friend?.trackId===trackId?localizeRaw('ابدأ التحدّي'):localizeRaw('ابدأ السباق')}</button>
+          <button type="button" className="rally-primary" disabled={!campaign.ready} onClick={start}>{mode==='race'?localizeRaw('ابدأ سباق السيارات'):friend?.trackId===trackId?localizeRaw('ابدأ التحدّي'):localizeRaw('ابدأ السباق')}</button>
           <button type="button" className="rally-subtle" onClick={()=>setDetails(v=>!v)} aria-expanded={details}>{localizeRaw("استيراد تحدّي")}</button>
           {best&&<button type="button" className="rally-subtle" onClick={()=>void shareRace(best)}>{localizeRaw("شارك أفضل وقت")}</button>}
           <button type="button" className="rally-subtle" onClick={toggleSound}>{sound?localizeRaw('كتم صوت اللعبة'):localizeRaw('تشغيل صوت اللعبة')}</button>
@@ -360,9 +396,13 @@ export default function ClipiMoonRally({onExit,initialChallenge}){
             {result.splitTimes.map((time,i)=><span key={i}>{localizeRaw("قطاع ")}{i+1} <bdi>{formatTime(time-(result.splitTimes[i-1]||0))}</bdi></span>)}
             {!result.timedOut&&result.splitTimes.length===2&&<span>{localizeRaw("قطاع 3 ")}<bdi>{formatTime(result.time-result.splitTimes[1])}</bdi></span>}
           </div>}
-          <button type="button" className="rally-primary" onClick={start}>{localizeRaw("سباق آخر")}</button>
+          {result.clearedStage!==null&&result.clearedStage<TRACKS.length?
+            <button type="button" className="rally-primary" onClick={()=>startCourse(rallyNextCourse(Math.max(campaign.nextStage,result.clearedStage+1)))}>
+              {localizeRaw('المرحلة التالية')} · {localizeRaw(TRACKS[rallyNextCourse(Math.max(campaign.nextStage,result.clearedStage+1))].name)}
+            </button>:<button type="button" className="rally-primary" onClick={start}>{localizeRaw("سباق آخر")}</button>}
+          {result.clearedStage!==null&&result.clearedStage<TRACKS.length&&<button type="button" className="rally-subtle" onClick={start}>{localizeRaw('إعادة السباق')}</button>}
           {result.replay&&<button type="button" className="rally-subtle" onClick={()=>void shareRace(result.replay)}>{localizeRaw("شارك تحدّي هذه الجولة")}</button>}
-          <button type="button" className="rally-subtle" onClick={()=>{setScreen('garage');setSharedLink('');setFeedback('');}}>{localizeRaw("الحلبات")}</button>
+          <button type="button" className="rally-subtle" onClick={returnToGarage}>{localizeRaw("الحلبات")}</button>
           {shareFields}
         </>}
       </section>
