@@ -61,7 +61,8 @@ test('owner sees five distinct named likes and one love; per-kind pages never hi
   assert.deepEqual(resolves,[['pi:generic','legacy-phone','pi:old-pi']]);
   const denied=await api(other,'shortReactions',{kind:'like',owner});
   assert.equal(denied.status,200);assert.deepEqual(denied.items,[]);
-  await api('pi:new','shortReaction',{reaction:'like',publicReaction:true,profile:{name:'Noor'}});
+  await api('pi:new','shortReaction',{reaction:'like',publicReaction:true,publicPreference:true,profile:{name:'Noor'}});
+  assert.equal((await api('pi:new','shortState')).reactionPreference,true);
   const shared=await api(other,'shortReactions',{kind:'like'});assert.deepEqual(shared.items.map(row=>row.name),['Noor']);assert.equal(shared.items[0].canFollow,true);
   await q('INSERT INTO direct_block(uid,peer,blocked) VALUES(?,?,1)',other,'pi:new').run();assert.deepEqual((await api(other,'shortReactions',{kind:'like'})).items,[]);
   await q('DELETE FROM direct_block WHERE uid=? AND peer=?',other,'pi:new').run();

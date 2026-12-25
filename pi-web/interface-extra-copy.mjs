@@ -1,12 +1,12 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
   "خصوصية التفاعل":"Reaction privacy",
-  "هل تريد إظهار اسمك وصورتك العامة للمشاهدين مع تفاعلك؟ يمكنك إبقاؤه خاصًا.":"Share your public name and profile photo with viewers alongside your reaction? You may keep it private.",
+  "هل تريد إظهار اسمك وصورتك العامة للمشاهدين مع تفاعلاتك الجديدة؟ يمكنك تغيير هذا الاختيار لاحقًا.":"Share your public name and photo alongside new reactions? You can change this choice later.",
   "احتفظ به خاصًا":"Keep private",
   "مشاركة التفاعل":"Share reaction",
   "تظهر الأسماء عند موافقة أصحاب التفاعلات على مشاركتها مع المشاهدين.":"Names are shown when people choose to share their reaction with viewers.",
-  "إخفاء تفاعلي عن المشاهدين":"Hide my reaction identity from viewers",
-  "إظهار اسمي مع تفاعلي للمشاهدين":"Show my name with my reaction to viewers",
+  "إخفاء اسمي في هذا التفاعل والتفاعلات الجديدة":"Hide my name on this and new reactions",
+  "إظهار اسمي في هذا التفاعل والتفاعلات الجديدة":"Show my name on this and new reactions",
   "ساحة كليبي": "Clipi Arena",
   "ألعاب الغرفة": "Room games",
   "انضم": "Join",

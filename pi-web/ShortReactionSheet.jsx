@@ -24,7 +24,7 @@ export function ShortReactionChoices({selected,onSelect,translate,error}){
     {!!error&&<p className="clipi-reaction-error" role="status">{error}</p>}
   </div>;
 }
-export function ShortReactionDetails({tab,owner,api,viewer,selected,onSelect,close,translate,onAuthor,counts,Avatar,error:saveError}){
+export function ShortReactionDetails({tab,owner,api,viewer,onPreference,selected,onSelect,close,translate,onAuthor,counts,Avatar,error:saveError}){
   const [items,setItems]=useState([]),[cursor,setCursor]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(false),[loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false);
   const [ownPublic,setOwnPublic]=useState(false),[followBusy,setFollowBusy]=useState(null);
   const active=useRef(true),sequence=useRef(0),savingRef=useRef(false);
@@ -52,7 +52,7 @@ export function ShortReactionDetails({tab,owner,api,viewer,selected,onSelect,clo
       if(active.current){setSaving(false);if(owner)void read();}
     }
   }
-  async function visibility(){if(savingRef.current||!selected)return;savingRef.current=true;setSaving(true);try{await api('shortReaction',{reaction:selected,publicReaction:!ownPublic,profile:await shortProfile(viewer)});await read()}catch{setError(true)}finally{savingRef.current=false;setSaving(false)}}
+  async function visibility(){if(savingRef.current||!selected)return;savingRef.current=true;setSaving(true);try{await api('shortReaction',{reaction:selected,publicReaction:!ownPublic,publicPreference:!ownPublic,profile:await shortProfile(viewer)});onPreference?.(!ownPublic);await read()}catch{setError(true)}finally{savingRef.current=false;setSaving(false)}}
   async function follow(row){if(followBusy||!row.canFollow)return;setFollowBusy(row.uid);try{const result=await api('shortProfileFollow',{owner:row.uid,following:!row.following,profile:await shortProfile(viewer)});setItems(old=>old.map(p=>p.uid===row.uid?{...p,following:!!result.following}:p))}catch{setError(true)}finally{setFollowBusy(null)}}
   if(!option)return null;
   const [key,emoji,label]=option,people=items.filter(row=>row.reaction===key);
@@ -64,7 +64,7 @@ export function ShortReactionDetails({tab,owner,api,viewer,selected,onSelect,clo
     {!!saveError&&<p role="status" className="clipi-reaction-error">{saveError}</p>}
     {owner&&<div className="clipi-reaction-people">
       <p>{translate('تظهر الأسماء عند موافقة أصحاب التفاعلات على مشاركتها مع المشاهدين.')}</p>
-      {selected===tab&&<button type="button" disabled={saving} onClick={visibility}>{translate(ownPublic?'إخفاء تفاعلي عن المشاهدين':'إظهار اسمي مع تفاعلي للمشاهدين')}</button>}
+      {selected===tab&&<button type="button" disabled={saving} onClick={visibility}>{translate(ownPublic?'إخفاء اسمي في هذا التفاعل والتفاعلات الجديدة':'إظهار اسمي في هذا التفاعل والتفاعلات الجديدة')}</button>}
       <h3>{translate('الأشخاص المتفاعلون')}</h3>
       {people.map(row=><div key={row.uid} style={{display:'flex',alignItems:'center',gap:8}}><button type="button" className="clipi-reaction-person" style={{flex:1}} onClick={()=>{close();onAuthor?.(row.uid,row.name||translate('مستخدم'),null,false,row.avatar)}}>
         <Avatar name={row.name||translate('مستخدم')} avatar={row.avatar} size={34}/>

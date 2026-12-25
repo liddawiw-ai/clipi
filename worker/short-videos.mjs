@@ -50,13 +50,13 @@ const reactionKind="COALESCE(r.kind,'like')";
 async function reactionState(q,uid,clip){
   const reactionCounts=Object.fromEntries(reactionTypes.map(key=>[key,0]));
   let reaction=null,reactions=0;
-  const totals=await q(`SELECT COUNT(*) reactions,MAX(CASE WHEN l.uid=? THEN ${reactionKind} END) reaction,
+  const totals=await q(`SELECT COUNT(*) reactions,MAX(CASE WHEN l.uid=? THEN ${reactionKind} END) reaction,(SELECT public FROM short_reaction_preference WHERE uid=?) reactionPreference,
     ${reactionTypes.map(kind=>`SUM(CASE WHEN ${reactionKind}='${kind}' THEN 1 ELSE 0 END) AS '${kind}'`).join(',')}
     FROM short_like l LEFT JOIN short_reaction r ON r.clip=l.clip AND r.uid=l.uid WHERE l.clip=?
-    AND NOT EXISTS(SELECT 1 FROM pi_account_deletion d WHERE d.uid=l.uid)`,uid,clip).first();
+    AND NOT EXISTS(SELECT 1 FROM pi_account_deletion d WHERE d.uid=l.uid)`,uid,uid,clip).first();
   reactions=totals.reactions;reaction=totals.reaction??null;
   for(const key of reactionTypes)reactionCounts[key]=totals[key]??0;
-  return {reaction,reactionCounts,reactions,likes:reactions,liked:reaction!==null};
+  return {reaction,reactionCounts,reactions,likes:reactions,liked:reaction!==null,reactionPreference:totals.reactionPreference==null?null:!!totals.reactionPreference};
 }
 const publishedId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const shortSchema = [
@@ -66,6 +66,7 @@ export const shortSchema = [
   'CREATE TABLE IF NOT EXISTS short_like(clip TEXT NOT NULL, uid TEXT NOT NULL, PRIMARY KEY(clip,uid))',
   `CREATE TABLE IF NOT EXISTS short_reaction(clip TEXT NOT NULL,uid TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('like','love','laugh','wow','sad','angry')),PRIMARY KEY(clip,uid))`,
   'CREATE TABLE IF NOT EXISTS short_reaction_public(clip TEXT NOT NULL,uid TEXT NOT NULL,PRIMARY KEY(clip,uid))',
+  'CREATE TABLE IF NOT EXISTS short_reaction_preference(uid TEXT PRIMARY KEY,public INTEGER NOT NULL CHECK(public IN (0,1)))',
   `CREATE TRIGGER IF NOT EXISTS short_reaction_public_cleanup AFTER DELETE ON short_like BEGIN DELETE FROM short_reaction_public WHERE clip=OLD.clip AND uid=OLD.uid; END`,
   `CREATE TRIGGER IF NOT EXISTS short_reaction_like AFTER INSERT ON short_reaction BEGIN
     INSERT OR IGNORE INTO short_like(clip,uid) VALUES(NEW.clip,NEW.uid); END`,
@@ -253,6 +254,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     return json({items:items.map(p=>({...p,following:!!p.following,canFollow:!!p.canFollow,publicReaction:!!p.publicReaction})),nextCursor:results.length>20?page.at(-1).cursor:null,ownPublic:!!await q('SELECT 1 FROM short_reaction_public WHERE clip=? AND uid=?',clip,uid).first()});
   }
   async function reactionVisibility(){
+    if(typeof input.publicPreference==='boolean')await q('INSERT INTO short_reaction_preference VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET public=excluded.public',uid,Number(input.publicPreference)).run();
     if(input.publicReaction===true)await q('INSERT OR IGNORE INTO short_reaction_public SELECT clip,uid FROM short_like WHERE clip=? AND uid=?',clip,uid).run();
     else await q('DELETE FROM short_reaction_public WHERE clip=? AND uid=?',clip,uid).run();
   }
