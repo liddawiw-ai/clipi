@@ -83,6 +83,7 @@ import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore
 import {View,Text,TextInput,TouchableOpacity,ScrollView,StyleSheet,Animated,Keyboard,KeyboardAvoidingView,Platform,StatusBar,useWindowDimensions,Easing,Share,Modal} from 'react-native';
 import PiAccountGuide from './PiAccountGuide';
 import {auth,firestore,piLogin,piSdk,Alert} from './services';
+import {observePiSession} from './pi-session-restore.mjs';
 import EarningsWalletScreen from './EarningsWalletScreen';
 import * as runtime from './media';
 const GOOGLE_WEB_CLIENT_ID='',FACEBOOK_CONFIGURED=false;
@@ -1628,6 +1629,7 @@ export default function App(){
   const [reportComment,setReportComment]=useState(null);
   const [initialShort,setInitialShort]=useState(()=>new URLSearchParams(location.hash.slice(1)).get('short'));
   const [user,setUser]=useState(null),[stoppedUid,setStoppedUid]=useState(null);
+  const [restoringPi,setRestoringPi]=useState(false),[restoreRetry,setRestoreRetry]=useState(false);
   const notificationModel=useNotifications(user?.uid&&stoppedUid!==user.uid?user.uid:null,mediaRequest,page==='notifications');
   const notificationOrigin=useRef({page:'home',room:false}),[noticeHighlight,setNoticeHighlight]=useState(null),[noticeComments,setNoticeComments]=useState(null),[noticeEvent,setNoticeEvent]=useState(null);
   useEffect(()=>{
@@ -1637,7 +1639,7 @@ export default function App(){
   },[]);
   const {access:supervision,retry:retryAccess}=useSupervisorAccess(user?.uid,page,supportRequest);
   const [tableInvite,setTableInvite]=useState(null);
-  const [welcomeSeen,setWelcomeSeen]=useState(()=>{try{return sessionStorage.getItem('clipi.welcome.user')}catch{return null}});
+  const [welcomeSeen,setWelcomeSeen]=useState(()=>{try{return localStorage.getItem('clipi.welcome.user')||sessionStorage.getItem('clipi.welcome.user')}catch{return null}});
   function dismissTableInvite(){
     setTableInvite(null);
     const url=new URL(location.href);
@@ -1647,7 +1649,7 @@ export default function App(){
   }
   function finishWelcome(){
     setWelcomeSeen(user.uid);
-    try{sessionStorage.setItem('clipi.welcome.user',user.uid)}catch{}
+    try{localStorage.setItem('clipi.welcome.user',user.uid)}catch{}
   }
   const [identity,setIdentity]=useState(null),[numberError,setNumberError]=useState('');
   async function numbers(op='read',number,days,cost){
@@ -1951,15 +1953,12 @@ export default function App(){
   useEffect(()=>{
     let active=true;
     let unsub;
-    try{unsub=auth().onAuthStateChanged(async u=>{
-      if(!active)return;
-      if(u){
-        let provider;
-        try{provider=(await u.getIdTokenResult()).signInProvider;}
-        catch(error){console.warn('Could not restore the Pi session',error.code);}
-        if(!active||auth().currentUser?.uid!==u.uid)return;
-        if(provider!=='custom'||!u.uid.startsWith('pi:')){await auth().signOut();return;}
-      }
+    try{unsub=observePiSession(auth(),{
+      onPending:pending=>{setRestoringPi(pending);if(pending){setRestoreRetry(false);setUser(null);go('loading')}},
+      onRetry:()=>setRestoreRetry(true),
+      onError:error=>{console.warn('Firebase authentication initialization failed',error.code);},
+      onVerified:async(u,isCurrent)=>{
+      if(!active||!isCurrent())return;
       // Local demo data must never leak between Firebase accounts on the same device.
       if(currentSessionUidRef.current!==u?.uid){
         currentSessionUidRef.current=u?.uid;
@@ -1984,7 +1983,7 @@ export default function App(){
           firestore().collection('users').doc(u.uid).get(),
           mediaRequest('/account-number',{op:'profilePhotoRead'})
         ]);
-        if(!active||auth().currentUser?.uid!==u.uid)return;
+        if(!active||!isCurrent())return;
         const saved=profile.status==='fulfilled'&&profile.value.exists?profile.value.data():null;
         if(saved?.displayName||u.displayName)setName(saved?.displayName||u.displayName);
         if(version===photoRevision.current&&photo.status==='fulfilled'){
@@ -1992,15 +1991,15 @@ export default function App(){
         }else if(version===photoRevision.current&&saved?.avatar){
           setAvatar(saved.avatar);
         }
-        await openRoomInvitation(u,()=>active);
+        await openRoomInvitation(u,()=>active&&isCurrent());
       }else{
         setWelcomeSeen(null);setTableInvite(null);
-        try{sessionStorage.removeItem('clipi.welcome.user')}catch{}
+        try{localStorage.removeItem('clipi.welcome.user');sessionStorage.removeItem('clipi.welcome.user')}catch{}
         setConfirmation(null);setSmsCode('');setAvatar('👤');setBlockedUsers([]);
         setName('');setRoomError('');
         go('login');
       }
-    });}catch(error){
+    }});}catch(error){
       console.warn('Firebase authentication initialization failed',error);
       setAuthError(ui("تعذر بدء تسجيل الدخول. أغلق التطبيق وحاول مجددًا."));
       go('login');
@@ -2483,7 +2482,7 @@ export default function App(){
     if(openingRoom&&user)return <OpeningRoomStage room={openingRoom} onBack={leaveOpeningRoom} error={openingRoom.error} onRetry={openingRoom.retry}/>;
   if(registrationAge.form)return registrationAge.form;
   if(page==='earningsWallet')return <EarningsWalletScreen key={user.uid} request={supportRequest} onBack={()=>go('wallet')}/>;
-  if(page==='loading')return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>clipi · {appText(words.wait)}</Text></View>;
+  if(page==='loading'||restoringPi)return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>clipi · {appText(words.wait)}</Text>{restoreRetry&&restoringPi&&<Text style={S.muted}>{appText('تعذر الاتصال')}</Text>}</View>;
   if(!user||page==='login')return signInFrame(<>
     <Text style={S.title}>{appText(words.intro)}</Text>
     {showPiLogin?

@@ -51,6 +51,10 @@ export async function piLogin(askBirthDate){
    if(!birthDate)return;
    data=await piRequest(session,{birthDate});
  }
+ // Keep the SDK-managed refresh session on this origin across app relaunches.
+ // A browser that blocks persistent storage may still sign in for this visit.
+ try{await auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL)}
+ catch(error){console.warn('Pi persistent session storage unavailable',error.code)}
  const {user}=await auth().signInWithCustomToken(data.token);
  if(data.username&&!user.displayName)await user.updateProfile({displayName:data.username});
  return {uid:user.uid,username:data.username};

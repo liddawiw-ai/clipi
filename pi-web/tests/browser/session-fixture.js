@@ -1,15 +1,22 @@
 const params = new URLSearchParams(location.search);
 let onSessionChange;
+const restoreFixture=params.has('authRestoreFixture');
+let offline=restoreFixture&&params.has('offline');
+window.fixtureGoOnline=()=>{offline=false;window.dispatchEvent(new Event('online'))};
 const fixtureAccount = {
   uid: params.has('legacyLinkedSession')?'legacy-email-fixture':'pi:'+(sessionStorage.getItem('fixturePlayer') || 'layout-fixture'),
   displayName: sessionStorage.getItem('fixturePlayer') || 'Layout test',
-  getIdTokenResult: async () => ({signInProvider: params.has('emailSession') ? 'password' : 'custom'}),
+  getIdTokenResult: async () => {
+    if(offline)throw Object.assign(Error('fixture offline'),{code:'auth/network-request-failed'});
+    if(restoreFixture&&params.has('revoked'))throw Object.assign(Error('fixture revoked'),{code:'auth/user-token-expired'});
+    return {signInProvider: params.has('emailSession') ? 'password' : 'custom'};
+  },
   getIdToken: async () => 'fixture'
 };
-let user = params.has('signedOut') || sessionStorage.getItem('fixtureSignedOut') ? null : fixtureAccount;
+let user = restoreFixture?(localStorage.getItem('fixture.sdkSession')?fixtureAccount:null):params.has('signedOut') || sessionStorage.getItem('fixtureSignedOut') ? null : fixtureAccount;
 export const auth = () => ({
-  currentUser: user,
-  async signOut() { user = null; onSessionChange?.(null); },
+  get currentUser(){return user},
+  async signOut() { if(restoreFixture)localStorage.removeItem('fixture.sdkSession'); user = null; onSessionChange?.(null); },
   onAuthStateChanged(fn) {
     onSessionChange = fn;
     queueMicrotask(() => fn(user));
@@ -49,6 +56,6 @@ export const piSdk = () => params.has('noticeConsent')?{
     return {accessToken:'fixture-notice-consent'};
   }
 }:({}),
-  piLogin = async () => { sessionStorage.removeItem('fixtureSignedOut'); user=fixtureAccount; await onSessionChange?.(user); };
+  piLogin = async () => { sessionStorage.removeItem('fixtureSignedOut');if(restoreFixture)localStorage.setItem('fixture.sdkSession','opaque-fixture-only'); user=fixtureAccount; await onSessionChange?.(user); };
 
 export const functions = () => ({httpsCallable: () => async () => ({data:{}})});
