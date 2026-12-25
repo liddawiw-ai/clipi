@@ -253,7 +253,9 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
       <Button label={translate('إعادة المحاولة')} onPress={retryPlayback}/>
     </View>}
     {(!item.photoCount||stats?.music)&&<SoundControl belowHeader {...{playerRef,muted,setMuted}}/>}
-    <View style={s.rail}>
+    {/* Keep Pi’s physical left action stack even when Android is set to RTL. */}
+    <View pointerEvents="box-none" style={s.actionLayout}>
+    <View testID="short-video-action-rail" style={s.rail}>
       <View style={s.authorBadge}><Pressable accessibilityRole="button" accessibilityLabel={translate('عرض الملف الشخصي')+' · '+authorName}
         disabled={!ownerUid} onPress={()=>onAuthor(ownerUid,authorName,item.id,isAuthor,stats?.authorAvatar)}><ShortAvatar name={authorName} avatar={stats?.authorAvatar} size={40}/></Pressable>
         {liveRoom&&onVisitLive&&<Pressable accessibilityRole="button" accessibilityLabel={appText('دخول البث المباشر')+' · '+authorName}
@@ -269,12 +271,13 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
       <Button label={appText(isPhotoPost?"تنزيل الصورة":"تنزيل الفيديو")} onPress={()=>run(()=>saveShort(item.id,item.photoCount?source+'?photo='+slide:source,!!item.photoCount))}><Image source={require('./assets/actions/download.png')} style={s.soundIcon}/></Button>
       <Button label={appText("المزيد")} onPress={()=>setDialog('more')}><Text style={s.label}>•••</Text></Button>
     </View>
-    <View pointerEvents="box-none" style={s.caption}>{!!caption&&<Text selectable style={{alignSelf:"flex-start",backgroundColor:"rgba(0,0,0,.7)",color:"white",paddingHorizontal:6}}>{caption}</Text>}<Text selectable style={s.label}>{authorName}</Text>{isPhotoPost&&<Text style={s.photoBadge}>{translate('منشور صور')}</Text>}{!!item.title&&<Text selectable style={s.count}>{item.title}</Text>}
+    <View testID="short-video-caption" pointerEvents="box-none" style={s.caption}>{!!caption&&<Text selectable style={{alignSelf:"flex-start",backgroundColor:"rgba(0,0,0,.7)",color:"white",paddingHorizontal:6}}>{caption}</Text>}<Text selectable style={s.label}>{authorName}</Text>{isPhotoPost&&<Text style={s.photoBadge}>{translate('منشور صور')}</Text>}{!!item.title&&<Text selectable style={s.count}>{item.title}</Text>}
       {showDeleteButton&&canDelete&&!dialog&&<Pressable accessibilityRole="button" accessibilityLabel={deleteLabel} onPress={openDelete} style={s.deleteChip}>
         <Text style={s.deleteLabel}>{deleteLabel}</Text>
       </Pressable>}
       
       {!!message&&!dialog&&<Text accessibilityLiveRegion="polite" style={s.label}>{appText(message)}</Text>}</View>
+    </View>
     {!isPhotoPost&&isCurrent&&playable&&!playbackUnavailable&&<ShortSeekBar key={playbackSource+':'+playbackAttempt}
       playerRef={playerRef} label={translate('التنقل داخل الفيديو')}/>}
     {dialog==='more'&&<VideoSettings closeLabel={translate('إغلاق')} onClose={()=>setDialog('')} actions={[
@@ -538,9 +541,10 @@ const s=StyleSheet.create({
   commentIcon:{width:24,height:24},soundIcon:{width:24,height:24},
   audio:{position:'absolute',right:9,top:12},
   authorBadge:{alignItems:'center',paddingBottom:4},follow:{backgroundColor:'#ff4b22',paddingHorizontal:7,borderRadius:10,marginTop:-6},followText:{color:'white',fontSize:11,fontWeight:'700'},
-  rail:{position:'absolute',left:5,bottom:10,alignItems:'center'},button:{alignItems:'center',justifyContent:'center',minWidth:48,minHeight:46,paddingHorizontal:5},
+  actionLayout:{...StyleSheet.absoluteFillObject,direction:'ltr'},
+  rail:{position:'absolute',start:6,bottom:12,alignItems:'center'},button:{alignItems:'center',justifyContent:'center',minWidth:48,minHeight:46,paddingHorizontal:5},
   label:{fontSize:16,color:'white',fontWeight:'700',textShadowColor:'#202020',textShadowRadius:4},icon:{fontSize:31,color:'white',textShadowColor:'#222',textShadowRadius:4},
-  count:{fontSize:13,color:'white',textShadowColor:'#111',textShadowRadius:4},heart:{width:29,height:29},caption:{position:'absolute',right:15,left:70,bottom:22,alignItems:'flex-end'},
+  count:{fontSize:13,color:'white',textShadowColor:'#111',textShadowRadius:4},heart:{width:29,height:29},caption:{position:'absolute',start:76,end:15,bottom:22,alignItems:'flex-end'},
   deleteChip:{minHeight:44,marginTop:6,paddingHorizontal:12,justifyContent:'center',backgroundColor:'#982e33',borderRadius:18,borderWidth:1,borderColor:'#ffd6d5'},
   deleteLabel:{color:'white',fontSize:14,fontWeight:'700'},
   settingsOverlay:{flex:1,justifyContent:'flex-end'},

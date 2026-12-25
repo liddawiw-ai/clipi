@@ -38,3 +38,15 @@ test('only actual owner sees identities; viewers get count and own selected reac
 test('native reaction operations remain routed through authenticated mobile-community only',()=>{
  for(const op of ['shortReaction','shortReactions','shortLike','shortState'])assert.equal(communityPath('/account-number',{op}),'/mobile-community/account-number');
 });
+
+test('Android feed rail uses Pi physical left without Android RTL mirroring; caption reserves the opposite side',()=>{
+ const app=code('ShortVideoHome.js');
+ assert.match(app,/actionLayout:\{\.\.\.StyleSheet\.absoluteFillObject,direction:'ltr'\}/);
+ assert.match(app,/rail:\{position:'absolute',start:6,bottom:12,alignItems:'center'\}/);
+ assert.match(app,/caption:\{position:'absolute',start:76,end:15,bottom:22,alignItems:'flex-end'\}/);
+ const overlay=app.slice(app.indexOf('<View pointerEvents="box-none" style={s.actionLayout}>'),app.indexOf('{!isPhotoPost&&isCurrent&&playable',app.indexOf('<View pointerEvents="box-none" style={s.actionLayout}>')));
+ const keys=["short-video-action-rail","عرض الملف الشخصي","إعجاب","التعليقات","مشاركة الفيديو","تنزيل الفيديو","المزيد","short-video-caption"];
+ let index=-1;
+ for(const key of keys){const next=overlay.indexOf(key,index+1);assert.ok(next>index,key+' in existing order');index=next;}
+ assert.match(overlay,/<View testID="short-video-caption" pointerEvents="box-none"/);
+});
