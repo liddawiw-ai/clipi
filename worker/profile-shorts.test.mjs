@@ -44,7 +44,7 @@ test('profile totals and the video follow button share account relationships', a
   const db=new DatabaseSync(':memory:');
   try {
     for(const sql of shortSchema)db.exec(sql);
-    db.exec('CREATE TABLE public_numbers(number TEXT PRIMARY KEY,uid TEXT,cost INTEGER); CREATE TABLE selected_number(uid TEXT PRIMARY KEY,number TEXT)');
+    db.exec('CREATE TABLE public_numbers(number TEXT PRIMARY KEY,uid TEXT,cost INTEGER); CREATE TABLE selected_number(uid TEXT PRIMARY KEY,number TEXT); CREATE TABLE direct_block(uid TEXT NOT NULL,peer TEXT NOT NULL,blocked INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(uid,peer))');
     const q=(sql,...args)=>{
       const stmt=db.prepare(sql);
       return {first:()=>stmt.get(...args),run:()=>stmt.run(...args)};
@@ -86,7 +86,7 @@ test('profile people pages resolve outgoing, incoming and mutual follows using t
   const db=new DatabaseSync(':memory:');
   try{
     for(const sql of shortSchema)db.exec(sql);
-    db.exec('CREATE TABLE public_numbers(number TEXT PRIMARY KEY,uid TEXT,cost INTEGER); CREATE TABLE selected_number(uid TEXT PRIMARY KEY,number TEXT)');
+    db.exec('CREATE TABLE public_numbers(number TEXT PRIMARY KEY,uid TEXT,cost INTEGER); CREATE TABLE selected_number(uid TEXT PRIMARY KEY,number TEXT); CREATE TABLE direct_block(uid TEXT NOT NULL,peer TEXT NOT NULL,blocked INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(uid,peer))');
     const q=(sql,...args)=>{
       const statement=db.prepare(sql);
       return {first:()=>statement.get(...args),all:()=>({results:statement.all(...args)}),run:()=>statement.run(...args)};

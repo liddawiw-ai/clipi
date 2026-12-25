@@ -17,11 +17,11 @@ export async function checkFirstFeed(browser,{touchSwipe=false,reactions=false}=
   const photo=readFileSync(new URL('assets/arena/ludo.jpg',root));
   const clips=['feed-0','feed-1','feed-2','feed-photo','feed-4','feed-5','feed-6'].map((id,i)=>({id,owner:'creator',title:id,...(i===3?{photoCount:1}:{}),...(i===1?{streamReady:true}:{})}));
   if(reactions)clips[0].owner='pi:layout-fixture';
-  const ownReactions=new Map();let identityReads=0,reactionWrites=0;
+  const ownReactions=new Map();let identityReads=0,reactionWrites=0,preference=null,prompts=0,followWrites=0;
   const replyFor=clip=>{const reaction=ownReactions.get(clip)??null,counts={love:1,like:0,wow:0,laugh:0,sad:0,angry:0};if(reaction)counts[reaction]++;
-    return {reaction,liked:reaction!==null,reactions:1+Number(reaction!==null),likes:1+Number(reaction!==null),reactionCounts:counts};};
+    return {reaction,liked:reaction!==null,reactions:1+Number(reaction!==null),likes:1+Number(reaction!==null),reactionCounts:counts,reactionPreference:preference};};
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 PiBrowser'});
-  const media=new Set(),errors=[];page.on('pageerror',e=>errors.push(e.message));let releaseCatalog,markCatalogStarted,streamRequests=0;
+  const media=new Set(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',async dialog=>{prompts++;await dialog.accept();});let releaseCatalog,markCatalogStarted,streamRequests=0;
   const catalogStarted=new Promise(resolve=>{markCatalogStarted=resolve});
   const catalog=new Promise(resolve=>{releaseCatalog=resolve});
   try{
@@ -41,8 +41,9 @@ export async function checkFirstFeed(browser,{touchSwipe=false,reactions=false}=
       }
       const input=route.request().postDataJSON();
       if(input?.op==='shortList'){markCatalogStarted();await catalog;return route.fulfill({json:{clips}});}
-      if(reactions&&input?.op==='shortReactions'){assert.equal(input.clip,'feed-0');identityReads++;return route.fulfill({json:{items:[{uid:'phone-person',name:'Phone friend',reaction:'love',number:'7654321'}],nextCursor:null}});}
-      if(reactions&&['shortReaction','shortLike'].includes(input?.op)){reactionWrites++;ownReactions.set(input.clip,input.op==='shortLike'?(input.liked?'like':null):input.reaction);return route.fulfill({json:replyFor(input.clip)});}
+      if(reactions&&input?.op==='shortReactions'){identityReads++;return route.fulfill({json:{items:[{uid:'phone-person',name:'Phone friend',reaction:input.kind,canFollow:true,following:followWrites>0,publicReaction:true}],nextCursor:null,ownPublic:preference===true}});}
+      if(reactions&&input?.op==='shortProfileFollow'){assert.equal(input.owner,'phone-person');followWrites++;return route.fulfill({json:{following:input.following}});}
+      if(reactions&&['shortReaction','shortLike'].includes(input?.op)){reactionWrites++;if(typeof input.publicPreference==='boolean')preference=input.publicPreference;ownReactions.set(input.clip,input.op==='shortLike'?(input.liked?'like':null):input.reaction);return route.fulfill({json:replyFor(input.clip)});}
       if(reactions&&input?.op==='shortComments')return route.fulfill({json:{comments:[{id:'fixture-comment',uid:'commenter',name:'Fixture commenter',body:'Fixture comment'}],count:1,social:true}});
 
       const fixtures={shortState:{social:true,likes:reactions?1:0,commentCount:0,...(reactions?replyFor(input?.clip):{})},shortProfileList:{clips:[],nextCursor:null},roomInviteInbox:{invites:[]},read:{number:'1234567'},wallet:{diamonds:0,history:[]},profilePhotoRead:{avatar:null},dmInbox:{threads:[],next:null}};
@@ -70,7 +71,7 @@ export async function checkFirstFeed(browser,{touchSwipe=false,reactions=false}=
       assert.equal(await page.locator('.clipi-reaction-trigger').count(),0);
       const like=page.getByRole('button',{name:'Like',exact:true});
       await like.tap();await page.getByRole('button',{name:'Unlike',exact:true}).waitFor();
-      assert.equal(ownReactions.get('feed-0'),'like');
+      assert.equal(ownReactions.get('feed-0'),'like');assert.equal(prompts,1);assert.equal(preference,true);
       await page.getByRole('button',{name:'Unlike',exact:true}).tap();await like.waitFor();
       assert.equal(ownReactions.get('feed-0'),null);
       assert.equal(identityReads,0);
@@ -119,12 +120,15 @@ export async function checkFirstFeed(browser,{touchSwipe=false,reactions=false}=
       await page.getByRole('button',{name:'Comments',exact:true}).tap();
       const sheet=page.getByTestId('short-comments-sheet');
       await sheet.getByRole('tab',{name:/Wow/}).tap();
-      assert.equal(await sheet.getByText('Phone friend',{exact:false}).count(),0);
-      assert.equal(identityReads,before);
+      await sheet.getByText('Phone friend',{exact:false}).waitFor();
+      assert.equal(identityReads,before+1);
+      const followBefore=reactionWrites;await sheet.getByRole('button',{name:'Follow',exact:true}).tap();
+      await sheet.getByRole('button',{name:'Following',exact:true}).waitFor();assert.equal(followWrites,1);assert.equal(reactionWrites,followBefore);
       await sheet.getByRole('button',{name:'Wow',exact:true}).tap();
       await sheet.getByRole('button',{name:'Wow',exact:true,pressed:true}).waitFor();
       assert.equal(ownReactions.get('feed-1'),'wow');
-      assert.equal(identityReads,before);
+      assert.equal(prompts,1,'account preference persists across clips');
+      assert.ok(identityReads>=before+1);
       await sheet.getByRole('button',{name:'Close comments',exact:true}).tap();
       await moving('feed-1');
     }
