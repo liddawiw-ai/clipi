@@ -7,7 +7,7 @@ export function gaitFoot(phase,side,amount=1){
  const t=((phase+(side<0?.5:0))%1+1)%1,stance=.55;
  const span=GAIT_CYCLE_METERS*stance,front=span*.5,back=-front;
  let reach,lift,pitch;
- if(t<stance){const u=t/stance;reach=front-span*u;lift=0;pitch=.10*Math.max(0,(u-.82)/.18);}
+ if(t<stance){const u=t/stance;reach=front-span*u;lift=0;pitch=0;}
  else{const u=(t-stance)/(1-stance);reach=back+span*smooth(u);lift=.13*Math.sin(Math.PI*u)**1.25;pitch=.17*Math.sin(Math.PI*u*2);}
  return {reach:reach*amount,lift:lift*amount,pitch:pitch*amount,planted:t<stance};
 }

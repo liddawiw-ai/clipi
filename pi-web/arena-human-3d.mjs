@@ -306,7 +306,7 @@ export function makeHumanKit(textures){
    const hipBob=movement*(-.062-.012*double),armed=!!props[p.weapon];
    // Torso, head and fitted gear move together around the pelvis; hands use
    // the same body transform so they stay on the held fictional game prop.
-   bodyQ.setFromEuler(new THREE.Euler(movement*.045*(-velocity.z),movement*.055*swing*(armed?.35:1),movement*.021*swing,'YXZ'));
+   bodyQ.setFromEuler(new THREE.Euler(movement*.045*velocity.z,movement*.055*swing*(armed?.35:1),movement*.021*swing,'YXZ'));
    bodyOffset.copy(torsoPivot).sub(torsoPivot.clone().applyQuaternion(bodyQ));bodyOffset.y+=hipBob;
    upperBody.position.copy(bodyOffset);upperBody.quaternion.copy(bodyQ);
    const torso=bones[boneIndex.torso];torso.position.copy(bodyOffset);torso.quaternion.copy(bodyQ);
