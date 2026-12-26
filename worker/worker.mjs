@@ -1,3 +1,7 @@
+import {arenaSocketRoute as androidArenaSocketRoute,arenaEnabled as androidArenaEnabled,arenaLeaderboard as androidArenaLeaderboard,androidArenaRoomOps} from './clipi-android-arena.mjs';
+import {androidArenaAccountOps,standaloneArenaAccount as androidArenaAccount} from './android-arena-public.mjs';
+import {arenaSelection as androidArenaSelection,arenaProfileOperation as androidArenaProfile,arenaInvitationInbox as androidArenaInvitationInbox,dismissArenaInvitation as androidArenaDismissInvite} from './android-arena-profile.mjs';
+import {validAndroidArcadeSession} from './android-arena-identity.mjs';
 import {arcadeProgressAccount} from './arcade-progress.mjs';
 import {arenaSocketRoute,arenaEnabled,arenaLeaderboard} from './clipi-arena.mjs';
 import {standaloneArenaAccount} from './arena-public.mjs';
@@ -132,6 +136,7 @@ async function endOwnerRoom(env,q,room,uid){
 export default {
   async fetch(request, env, context) {
     const requestedPath=new URL(request.url).pathname;
+    if(requestedPath.startsWith('/android-arena/socket/'))return androidArenaSocketRoute(request,env);
     if(requestedPath.startsWith('/arena/socket/'))return arenaSocketRoute(request,env);
     const mobileMusicUpload=request.method==='PUT'&&requestedPath.startsWith('/mobile-community/')&&
       musicId.test(requestedPath.slice('/mobile-community'.length));
@@ -493,6 +498,10 @@ export default {
         return rechargeAgentAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       }
       if(['arenaPublicProfile','arenaPublicEquip','arenaPublicLeaderboard','arenaPublicQueue','arenaPublicTicket'].includes(input?.op))return standaloneArenaAccount({q:qAccount,env,uid,input,verified:piNumbers,mobile,arenaEnabled,arenaLeaderboard,arenaProfileOperation,arenaSelection,geometryVersion:ARENA_GEOMETRY_VERSION});
+      if(androidArenaAccountOps.includes(input?.op)){
+        if(env.PI_GIFTS_NETWORK!=='mainnet'||!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)||!validAndroidArcadeSession(token,identity,uid)||!await walletAppCheck(request,env))return json({error:'ARENA_UNAVAILABLE'},403);
+        return androidArenaAccount({q:qAccount,env,uid,input,verified:true,mobile:true,arenaEnabled:androidArenaEnabled,arenaLeaderboard:androidArenaLeaderboard,arenaProfileOperation:androidArenaProfile,arenaSelection:androidArenaSelection,arenaInvitationInbox:androidArenaInvitationInbox,dismissArenaInvitation:androidArenaDismissInvite,geometryVersion:ARENA_GEOMETRY_VERSION});
+      }
       if(['arcadeProgress','arcadeStageClear'].includes(input?.op))return arcadeProgressAccount(qAccount,uid,input,json,piNumbers||(env.PI_GIFTS_TESTNET==='1'&&verifiedPlayer(identity,token)),mobile);
       if(typeof input?.op==='string'&&input.op.startsWith('premium'))return premiumAccount(qAccount,uid,input,env,json,piNumbers,mobile);
       if(input?.op==='shortOfficialState'||input?.op==='shortOfficialFollow'){
@@ -891,6 +900,12 @@ export default {
         const token=await signToken(env,{iss:env.LIVEKIT_API_KEY,sub:identity,nbf:now-5,exp:now+120,video:{roomJoin:true,room:'clipi:web:'+other,canSubscribe:true,canPublish:false,canPublishData:false}});
         return json({serverUrl:env.LIVEKIT_URL,token,uid:otherUid});
       }
+      const androidArenaAttested=path==='/room-control'&&androidArenaRoomOps.includes(input.op)?mobile&&await walletAppCheck(request,env):false;
+      if(path==='/room-control'&&androidArenaRoomOps.includes(input.op)){
+        if(!androidArenaAttested)return json({error:'ARENA_UNAVAILABLE'},403);
+        const lookup=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+firebaseWebApiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:match[1]}),signal:AbortSignal.timeout(8000)});
+        if(!lookup.ok||!validAndroidArcadeSession(match[1],(await lookup.json()).users?.[0],claims.sub))return json({error:'ARENA_UNAVAILABLE'},403);
+      }
       let admission;
       if (env.PI_GIFTS_NETWORK==='mainnet' && (path==='/token'||path==='/room-control')){
         const disconnect=identity=>removeParticipant(env,liveRoom,identity,claims.sub);
@@ -915,7 +930,7 @@ export default {
             body:JSON.stringify({room:liveRoom,data,kind:0,topic:'clipi.gift'}),signal:AbortSignal.timeout(2000)
           });
         }:null;
-        admission=await roomControls({env,input,mobile,sampleParticipant,notifyGift,waitUntil:context?.waitUntil?.bind(context),accountChecked:true,room:roomId,user:claims.sub,host,ownerUid:fields.ownerUid?.stringValue,type,path,json,disconnect,updateParticipant,mediaToken,roomTitle:fields.name?.stringValue||''});
+        admission=await roomControls({env,input,mobile,androidArenaAttested,sampleParticipant,notifyGift,waitUntil:context?.waitUntil?.bind(context),accountChecked:true,room:roomId,user:claims.sub,host,ownerUid:fields.ownerUid?.stringValue,type,path,json,disconnect,updateParticipant,mediaToken,roomTitle:fields.name?.stringValue||''});
         if(admission instanceof Response)return admission;
       }
       if (path !== '/token') {

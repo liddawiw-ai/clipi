@@ -20,6 +20,8 @@ PI_GIFTS_NETWORK = "mainnet"
 CLIPI_GUARDIAN_PURCHASES = "1"
 # Pi-only, free entertainment; disable this flag to withdraw Arena access.
 CLIPI_ARENA_ENABLED = "1"
+# Android-only Arena stays disabled until its native runtime is approved and verified.
+CLIPI_ANDROID_ARENA_ENABLED = "0"
 # Publish the verified six new Play SKU catalog only after operator checks.
 CLIPI_ANDROID_PLAY_1000_V2 = "1"
 CLIPI_WEB_ENTRY = "room"
@@ -102,3 +104,11 @@ class_name = "ClipiArena"
 [[migrations]]
 tag = "clipi-arena-v1"
 new_sqlite_classes = ["ClipiArena"]
+
+[[durable_objects.bindings]]
+name = "CLIPI_ANDROID_ARENA"
+class_name = "ClipiAndroidArena"
+
+[[migrations]]
+tag = "clipi-android-arena-v1"
+new_sqlite_classes = ["ClipiAndroidArena"]
