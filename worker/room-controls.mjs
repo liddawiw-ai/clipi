@@ -114,6 +114,19 @@ const tables = [
     BEGIN INSERT INTO room_entrance_id VALUES(NEW.room,NEW.uid,lower(hex(randomblob(12)))) ON CONFLICT(room,uid) DO UPDATE SET token=excluded.token; END`,
   `CREATE TRIGGER IF NOT EXISTS room_entry_leave AFTER DELETE ON room_member
     BEGIN DELETE FROM room_entrance_id WHERE room=OLD.room AND uid=OLD.uid; END`,
+  // A short-lived signal captures exactly the visits already admitted at entry.
+  // The audience is server-only; neither visit tokens nor past room visits are returned.
+  'CREATE TABLE IF NOT EXISTS room_entry_signal(room TEXT NOT NULL,id TEXT PRIMARY KEY,uid TEXT NOT NULL,name TEXT NOT NULL,ride INTEGER NOT NULL,joined INTEGER NOT NULL,audience TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS room_entry_signal_recent ON room_entry_signal(room,joined)',
+  'CREATE INDEX IF NOT EXISTS room_entry_signal_expiry ON room_entry_signal(joined)',
+  `CREATE TRIGGER IF NOT EXISTS room_entry_signal_insert AFTER INSERT ON room_member WHEN NEW.banned=0 AND NEW.visit<>'' AND NEW.joined IS NOT NULL AND NEW.name IS NOT NULL AND NEW.ride IS NOT NULL AND NEW.seen IS NOT NULL
+    BEGIN INSERT INTO room_entry_signal SELECT NEW.room,lower(hex(randomblob(12))),NEW.uid,NEW.name,NEW.ride,NEW.joined,
+      (SELECT json_group_array(json_array(uid,visit)) FROM room_member WHERE room=NEW.room AND banned=0 AND seen>=NEW.seen-90 AND visit<>'');
+    DELETE FROM room_entry_signal WHERE joined<NEW.seen-90; END`,
+  `CREATE TRIGGER IF NOT EXISTS room_entry_signal_visit AFTER UPDATE OF visit ON room_member WHEN OLD.visit<>NEW.visit AND NEW.banned=0 AND NEW.visit<>'' AND NEW.joined IS NOT NULL AND NEW.name IS NOT NULL AND NEW.ride IS NOT NULL AND NEW.seen IS NOT NULL
+    BEGIN INSERT INTO room_entry_signal SELECT NEW.room,lower(hex(randomblob(12))),NEW.uid,NEW.name,NEW.ride,NEW.joined,
+      (SELECT json_group_array(json_array(uid,visit)) FROM room_member WHERE room=NEW.room AND banned=0 AND seen>=NEW.seen-90 AND visit<>'');
+    DELETE FROM room_entry_signal WHERE joined<NEW.seen-90; END`,
   'CREATE TABLE IF NOT EXISTS gift_avatar(uid TEXT PRIMARY KEY, avatar TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS room_attempt (room TEXT,uid TEXT,bucket INTEGER,hits INTEGER,PRIMARY KEY(room,uid))',
   'CREATE TABLE IF NOT EXISTS room_gift_target (payment TEXT PRIMARY KEY,uid TEXT,name TEXT)',
@@ -395,12 +408,34 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     else await settled;
   }
   if(host&&type==='video'&&op==='join')await q('INSERT OR REPLACE INTO pk_video_host(room,uid,title) VALUES(?,?,?)',room,user,String(roomTitle||'').slice(0,55)).run();
+  async function entrySignals(){
+    const {results}=await q(`SELECT e.id AS entranceId,e.uid,e.name,CASE WHEN e.ride IN (5,7) THEN 0 ELSE e.ride END AS ride,e.joined,
+      r.sku AS ribbon,CASE WHEN r.sku IS NOT NULL THEN (SELECT avatar FROM short_profile WHERE uid=e.uid) END AS ribbonAvatar
+      FROM room_entry_signal e LEFT JOIN room_entry_ribbon r ON r.room=e.room AND r.uid=e.uid
+      WHERE e.room=? AND e.joined>=? AND EXISTS(SELECT 1 FROM json_each(e.audience) WHERE json_extract(value,'$[0]')=? AND json_extract(value,'$[1]')=?)
+      AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND visit=? AND banned=0 AND seen>=?)
+      AND NOT EXISTS(SELECT 1 FROM room_member WHERE room=e.room AND uid=e.uid AND banned=1)
+      ORDER BY e.joined,e.rowid`,room,cutoff,user,visit,room,user,visit,cutoff).all();
+    if(env.PI_GIFTS_NETWORK==='mainnet'&&results.length){
+      // Appearance follows the entrant's edition, not the viewer's wallet.
+      const ids=[...new Set(results.map(person=>person.uid))];
+      const [piLooks,phoneLooks]=await Promise.all([
+        ownerCosmeticLooks(q,ids.filter(uid=>uid.startsWith('pi:')),'pi',appOwner),
+        ownerCosmeticLooks(q,ids.filter(uid=>!uid.startsWith('pi:')),'phone',appOwner)
+      ]);
+      for(const person of results){
+        const media=(person.uid.startsWith('pi:')?piLooks:phoneLooks).get(person.uid)?.managedEntrance;
+        if(media)person.managedEntrance=media;
+      }
+    }
+    return results;
+  }
   if(mobile&&op==='join'&&input.fastVideoJoin===true&&type==='video'&&!member&&mediaToken){
     const [media,people]=await Promise.all([
       mediaToken(host),
       q('SELECT uid,name,seat FROM room_member WHERE room=? AND banned=0 AND seen>=? AND uid IN (?,?)',room,cutoff,user,ownerUid).all()
     ]);
-    return json({media,people:people.results,bootstrap:true});
+    return json({media,people:people.results,bootstrap:true,entranceEvents:await entrySignals()});
   }
   if(op==='ludoSync'){
     if(type!=='audio'||room===helpRoomId)return json({error:'غير متاح'},403);
@@ -854,7 +889,16 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(env.PI_GIFTS_NETWORK==='mainnet'&&people.results.length){
     const looks=await ownerCosmeticLooks(q,people.results.map(person=>person.uid),walletScope(mobile),env.CLIPI_OWNER_UID);
-    for(const person of people.results)Object.assign(person,looks.get(person.uid));
+    for(const person of people.results){
+      const existing=looks.get(person.uid);
+      if(existing?.managedFrame)person.managedFrame=existing.managedFrame;
+    }
+    const opposite=people.results.filter(person=>person.uid.startsWith('pi:')===mobile).map(person=>person.uid);
+    const other=await ownerCosmeticLooks(q,opposite,mobile?'pi':'phone',appOwner);
+    for(const person of people.results){
+      const appearance=(person.uid.startsWith('pi:')===mobile?other:looks).get(person.uid);
+      if(appearance?.managedEntrance)person.managedEntrance=appearance.managedEntrance;
+    }
   }
   const me=people.results.find(person=>person.uid===user);
   if(!me)return json({error:'انتهت جلسة الغرفة'},403);
@@ -867,6 +911,6 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const music=mobile&&['audio','video'].includes(type)?await q('SELECT id,started FROM room_music WHERE room=?',room).first():null;
   const arenaAvailable=!mobile&&room!==helpRoomId&&user.startsWith('pi:')&&ownerUid?.startsWith('pi:')&&arenaEnabled(env);
   const arena=arenaAvailable?await arenaSummary(q,room,Date.now()).catch(()=>null):null;
-  return json({...(arenaAvailable?{arenaEnabled:true,arena}:{}),...(appOwnerAccess&&!official?{luckTest:await readLuckGiftTest(q,user,walletScope(mobile))}:{}),music:music??null,platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,...(trialGifts?{trialGifts:true}:{}),...(paidWallet?{paidSupportBalance:paidWallet.diamonds,paidGiftEvents:paidEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),...(moralBalance===null?{}:{moralBalance}),...(moralEvents?{moralGiftEvents:moralEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse().map(event=>giftEventWithQuantity(event,mobile)),chat:history.results.reverse()});
+  return json({entranceEvents:await entrySignals(),...(arenaAvailable?{arenaEnabled:true,arena}:{}),...(appOwnerAccess&&!official?{luckTest:await readLuckGiftTest(q,user,walletScope(mobile))}:{}),music:music??null,platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,...(trialGifts?{trialGifts:true}:{}),...(paidWallet?{paidSupportBalance:paidWallet.diamonds,paidGiftEvents:paidEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),...(moralBalance===null?{}:{moralBalance}),...(moralEvents?{moralGiftEvents:moralEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse().map(event=>giftEventWithQuantity(event,mobile)),chat:history.results.reverse()});
 }
 
