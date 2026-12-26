@@ -66,4 +66,15 @@ test('new exact Play packs captured while finance and catalog are OFF; legacy gi
  assert.equal((await event('out-of-order','clipi_diamonds_10000')).status,200);
  assert.equal((await readWallet(q,sender,null,true)).diamonds,before);
  assert.equal((await q("SELECT used FROM android_paid_lot WHERE payment='store:PLAY_STORE:out-of-order'").first()).used,0);
+ // Now exercise the actual future activation, not merely the cursor helper.
+ env.CLIPI_ANDROID_FINANCE_V2='1';
+ const v2Nonce=crypto.randomUUID();assert.equal((await gift(v2Nonce)).status,200);
+ assert.equal((await gift(v2Nonce)).status,200);
+ assert.equal((await q('SELECT COUNT(*) AS n FROM android_paid_gift_receipt').first()).n,1);
+ assert.equal((await q('SELECT cost FROM android_verified_room_gift WHERE nonce=?',v2Nonce).first()).cost,40);
+ const lots=(await q('SELECT payment,lot_offset,amount FROM android_paid_gift_source WHERE nonce=?',v2Nonce).all()).results;
+ assert.deepEqual(lots,[{payment:'store:PLAY_STORE:two',lot_offset:40,amount:40}]);
+ assert.equal((await q("SELECT used FROM android_paid_lot WHERE payment='store:PLAY_STORE:two'").first()).used,80);
+ assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,8400);
+ assert.equal((await call(sender,'poll')).androidFinancePolicyVersion,'android-2026-12-v2');
 });
