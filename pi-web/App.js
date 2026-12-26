@@ -240,7 +240,7 @@ async function mediaRequest(path,body,signal){
   if(!response.ok){
     const data=await response.json().catch(()=>({}));
     if(data.code==='ACCOUNT_SUSPENDED')window.dispatchEvent(new CustomEvent('clipi-account-stopped',{detail:user.uid}));
-    throw Object.assign(new Error(ui(data.error)||ui("تعذر الاتصال بخدمة البث (")+response.status+')'),{status:response.status});
+    throw Object.assign(new Error(ui(data.error)||ui("تعذر الاتصال بخدمة البث (")+response.status+')'),{status:response.status,code:data.code});
   }
   return response.json();
 }

@@ -1,5 +1,10 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
+  "وصلت إلى حد رفع الفيديو: عمليتان متزامنتان أو 12 جيبيبايت في اليوم (UTC). حاول لاحقًا.":"Video upload limit reached: two concurrent operations or 12 GiB per UTC day. Try again later.",
+  "يجري تجهيز رفع الفيديو. أعد المحاولة بعد قليل.":"Preparing your upload. Try again shortly.",
+  "انتهت مهلة تجهيز الرفع. أعد المحاولة.":"Upload preparation timed out. Retry.",
+  "انتهت جلسة رفع الفيديو. أعد محاولة الرفع.":"Your upload session expired. Retry the upload.",
+
   "منح الألماس التجريبي":"Grant trial diamonds",
   "رصيد تفاعلي فقط، لا يُحتسب دعماً حقيقياً أو نقاط الغرفة ولا يمكن سحبه.":"Interaction balance only. It is not real support or room points and cannot be withdrawn.",
   "حساب Pi غير متاح للمنح":"Pi account unavailable for grants",
