@@ -6,7 +6,8 @@
     "modules": [
       "com.clipi.videoexport.ClipiVideoExportModule",
       "com.clipi.videoexport.ClipiCameraEffectsModule",
-      "com.clipi.videoexport.ClipiWalletDeviceModule"
+      "com.clipi.videoexport.ClipiWalletDeviceModule",
+      "com.clipi.videoexport.ClipiArcadeModule"
     ]
   }
 }
