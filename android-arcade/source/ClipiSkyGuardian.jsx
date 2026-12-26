@@ -11,7 +11,7 @@ const guardianSoundUrls={hit:hitSound,boss:bossSound,defeat:defeatSound,engine:e
 import GuardianHangar,{useGuardianHangar} from './GuardianHangar';
 import {defaultAircraft,guardianAircraftById} from './sky-guardian-catalog.mjs';
 import {drawCitadel,drawGuardian,drawDrone,drawCapitalShip,drawPowerCell,drawAidField,drawArcadeBolt,drawHostileOrb,preloadGuardianSprites,drawAsteroid,drawBlast,drawDebris,drawBossWarning} from './sky-guardian-scene.mjs';
-import {castleMissLimit,nextCombo,stageProgress,stageRules,canClearStage,upgradeLevel,waveCount,movePlayer,playerBounds,arcadeVolley,fireInterval,segmentHits,aidDurations,pickupKinds,waveAidKind,applyPickup,tickAids,enemyMotionFactor,movePickup,formationRow,shouldSpawnFinalBoss,bossDimensions,bossHitSegment,lossAnimationSeconds,bossVictorySeconds,createFinalBoss,applyBossHit,bossArcadePattern,rockForStage,moveRock,rockCollision,tickFinale} from './sky-guardian-rules.mjs';
+import {guardianEntityLimits,appendGuardianEntities,stageStartLoadout,nextCombo,stageProgress,stageRules,canClearStage,upgradeLevel,waveCount,movePlayer,playerBounds,arcadeVolley,fireInterval,segmentHits,aidDurations,pickupKinds,waveAidKind,applyPickup,tickAids,enemyMotionFactor,movePickup,formationRow,shouldSpawnFinalBoss,bossDimensions,bossHitSegment,lossAnimationSeconds,bossVictorySeconds,createFinalBoss,applyBossHit,bossArcadePattern,rockForStage,moveRock,rockCollision,tickFinale} from './sky-guardian-rules.mjs';
 
 const BEST_KEY='clipi.skyGuardian.best.v1';
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -41,11 +41,11 @@ function tone(audio,kind){
 }
 
 function freshGame(stage=1,score=0,aircraft=defaultAircraft){
-  return {stage,score,aircraft,pulse:0,rules:stageRules(stage),hearts:3,weapon:1,power:1,fireSpeed:1,combo:0,comboAge:9,
+  return {stage,score,aircraft,pulse:0,rules:stageRules(stage),hearts:3,...stageStartLoadout(stage),combo:0,comboAge:9,
     player:{x:0,targetX:null,targetY:null,y:0},invulnerable:0,shield:0,fireTimer:0,volleyNumber:0,spawnTimer:.3,
     wave:0,formation:0,misses:0,aids:{magnet:0,slow:0},waveAidGiven:false,enemyMotionTime:0,enemies:[],shots:[],hostile:[],drops:[],particles:[],
     rocks:[],rockTimer:4.2,rockSequence:0,blasts:[],deathTimer:0,victoryTimer:0,
-    boss:null,bossDefeated:false,bossShot:1.2,elapsed:0};
+    boss:null,bossWreck:null,bossDefeated:false,bossShot:1.2,elapsed:0};
 }
 
 function spawnFormation(state,width,wave){
@@ -53,8 +53,8 @@ function spawnFormation(state,width,wave){
   const hp=state.rules.enemyHealth;
   for(const lane of row.lanes){
     const x=width*lane;
-    state.enemies.push({type:row.type,x,originX:x,y:-35,sway:row.sway,phase:row.phase,
-      speed:state.rules.enemySpeed*row.speedScale,hp,maxHp:hp,radius:16});
+    appendGuardianEntities(state.enemies,[{type:row.type,x,originX:x,y:-35,sway:row.sway,phase:row.phase,
+      speed:state.rules.enemySpeed*row.speedScale,hp,maxHp:hp,radius:16}],guardianEntityLimits.enemies);
   }
 }
 function addBurst(state,x,y,color,count=12,shards=false){
@@ -72,7 +72,7 @@ const blastDesign={
   hit:{radius:19,duration:.27,color:'#ffdb94',particles:7},
   enemy:{radius:49,duration:.72,color:'#ffc66d',particles:25},
   rock:{radius:37,duration:.64,color:'#c5b6a5',particles:16},
-  boss:{radius:155,duration:1.08,color:'#ff9a69',particles:110},
+  boss:{radius:155,duration:2.85,color:'#ff9a69',particles:110},
   player:{radius:116,duration:1.34,color:'#ff835e',particles:96},
 };
 function addExplosion(state,x,y,kind,color){
@@ -91,6 +91,14 @@ function advanceEffects(s,dt){
   for(let i=s.blasts.length-1;i>=0;i--){s.blasts[i].life-=dt;if(s.blasts[i].life<=0)s.blasts.splice(i,1);}
 }
 
+function advanceBossWreck(state,dt){
+  const wreck=state.bossWreck;if(!wreck)return;
+  wreck.age+=dt;
+  while(wreck.burstStep<6&&wreck.age>=.24+wreck.burstStep*.37){
+    const i=wreck.burstStep++,x=wreck.x+[-58,42,-24,68,-45,12][i],y=wreck.y+[-17,8,32,-29,2,-8][i];
+    addExplosion(state,x,y,'enemy','#ff9c42');
+  }
+}
 function drawScene(ctx,state,width,height,name,time){
   ctx.clearRect(0,0,width,height);drawCitadel(ctx,width,height,time,state.stage);
   drawAidField(ctx,state,width,height,time);
@@ -100,6 +108,7 @@ function drawScene(ctx,state,width,height,name,time){
   state.hostile.forEach(shot=>drawHostileOrb(ctx,shot));
   state.enemies.forEach(enemy=>drawDrone(ctx,enemy,time));
   drawCapitalShip(ctx,state.boss,time);drawBossWarning(ctx,state.boss,width);
+  if(state.bossWreck){const wreck=state.bossWreck;ctx.save();ctx.globalAlpha=Math.max(0,1-wreck.age/bossVictorySeconds);drawCapitalShip(ctx,{...wreck,x:wreck.x+4*wreck.age,y:wreck.y+18*wreck.age},time);ctx.restore();}
   if(state.hearts>0)drawGuardian(ctx,state,(name||localizeRaw('ضيف')).slice(0,20),time);
   state.blasts.forEach(blast=>drawBlast(ctx,blast));
   state.particles.forEach(p=>drawDebris(ctx,p));
@@ -199,10 +208,10 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
     window.addEventListener('keydown',keyboard);window.addEventListener('keyup',keyboard);window.addEventListener('pointerup',releaseButton);window.addEventListener('pointercancel',releaseButton);
     function award(state,enemy){
       state.combo=nextCombo(state.combo,state.comboAge);state.comboAge=0;
-      state.score+=10+Math.min(state.combo,20)*2+state.stage;
-      addExplosion(state,enemy.x,enemy.y,'enemy',enemy.type==='glitch'?'#d7a3ff':'#ffd08c');audioRef.current?.effects.play('hit');
-      if(Math.random()<.17){
-        state.drops.push({x:enemy.x,y:enemy.y,kind:pickupKinds[Math.floor(Math.random()*pickupKinds.length)],vy:55});
+      state.score+=10+Math.min(state.combo,20)*2+Math.min(1000,state.stage);
+      addExplosion(state,enemy.x,enemy.y,'enemy',enemy.type==='glitch'?'#d7a3ff':'#ffd08c');audioRef.current?.effects.play('enemy');
+      if(Math.random()<.21){
+        appendGuardianEntities(state.drops,[{x:enemy.x,y:enemy.y,kind:pickupKinds[Math.floor(Math.random()*pickupKinds.length)],vy:55}],guardianEntityLimits.drops);
       }
     }
     function damagePlayer(state){
@@ -233,11 +242,11 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
       const s=stateRef.current,{player,rules}=s;
       const finale=tickFinale(s,dt);
       if(finale){
-        advanceEffects(s,dt);
+        advanceEffects(s,dt);advanceBossWreck(s,dt);
         const animationTime=s.elapsed+(s.hearts<=0?lossAnimationSeconds-s.deathTimer:bossVictorySeconds-s.victoryTimer);
         drawScene(ctx,s,width,height,userName,animationTime);
         if(finale==='gameover')finishLoss(s);
-        else if(finale==='stage-clear')nextStage(s);
+        else if(finale==='stage-clear'){s.bossWreck=null;nextStage(s);}
         else frame=requestAnimationFrame(tick);
         return;
       }
@@ -246,14 +255,14 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
       if(wave!==s.wave){
         s.wave=wave;s.formation=0;s.spawnTimer=.3;s.waveAidGiven=false;
         const kind=['spread','heart','shield'][wave-1];
-        s.drops.push({x:width/2,y:Math.max(0,player.y-height*.32),kind,vy:65});
+        appendGuardianEntities(s.drops,[{x:width/2,y:Math.max(0,player.y-height*.32),kind,vy:65}],guardianEntityLimits.drops);
 
       }
       const waveElapsed=s.elapsed-(wave-1)*rules.waveDuration;
       if(!s.waveAidGiven&&secondsLeft>0&&waveElapsed>=rules.waveDuration*.40){
         s.waveAidGiven=true;
         const b=playerBounds(width,height);
-        s.drops.push({x:clamp(player.x+(wave%2===1?50:-50),25,width-25),y:clamp(player.y-95,b.top-24,b.bottom-40),kind:waveAidKind(s.stage,wave),vy:48});
+        appendGuardianEntities(s.drops,[{x:clamp(player.x+(wave%2===1?50:-50),25,width-25),y:clamp(player.y-95,b.top-24,b.bottom-40),kind:waveAidKind(s.stage,wave),vy:48}],guardianEntityLimits.drops);
       }
       tickAids(s.aids,dt);
       const motionDt=dt*enemyMotionFactor(s.aids);
@@ -264,15 +273,15 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
       const previousPlayer={x:player.x,y:player.y};
       movePlayer(player,controls.current,dt,width,height);s.fireTimer-=dt;
       if(s.fireTimer<=0){
-        s.shots.push(...arcadeVolley(s));
+        appendGuardianEntities(s.shots,arcadeVolley(s),guardianEntityLimits.shots);
         s.fireTimer+=fireInterval(s.fireSpeed);
-        if(now-shotSoundAt>150){tone(audioRef.current,'fire');shotSoundAt=now;}
+        if(now-shotSoundAt>75){audioRef.current?.effects.play('fire');shotSoundAt=now;}
       }
       if(secondsLeft>0){
         s.spawnTimer-=dt;
         if(s.spawnTimer<=0){
           spawnFormation(s,width,wave);
-          s.spawnTimer=rules.spawnInterval+(wave-1)*.35;
+          s.spawnTimer=Math.max(1.15,rules.spawnInterval-(wave-1)*.16);
         }
       }
       if(secondsLeft>0||s.boss){
@@ -304,8 +313,8 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
           addExplosion(s,shot.x,shot.y,result.hit?'hit':'impact');
           if(result.phaseChanged){s.bossShot=1.05;s.boss.warning=null;addExplosion(s,s.boss.x,s.boss.y,'impact');}
           if(result.defeated){
-            addExplosion(s,s.boss.x,s.boss.y,'boss');s.score+=100+s.stage*20;
-            s.boss=null;s.bossDefeated=true;s.victoryTimer=bossVictorySeconds;
+            addExplosion(s,s.boss.x,s.boss.y,'boss');s.score+=100+Math.min(1000,s.stage)*20;
+            s.bossWreck={...s.boss,age:0,burstStep:0};s.boss=null;s.bossDefeated=true;s.victoryTimer=bossVictorySeconds;s.hostile=[];s.shots=[];
             audioRef.current?.effects.play('boss');
             // Save before the victory animation or any exit.
             if(canClearStage(rules,s))completeStage(s.stage);
@@ -338,7 +347,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
         }else if(enemy.y>height-42){
           s.enemies.splice(i,1);addBurst(s,enemy.x,enemy.y,'#e28db6',8);
           s.misses++;
-          if(s.misses===castleMissLimit){s.misses=0;damagePlayer(s);}
+          if(s.misses>=rules.missLimit){s.misses=0;damagePlayer(s);}
         }
         if(s.hearts<=0)break;
       }
@@ -346,7 +355,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
       if(shouldSpawnFinalBoss(rules,s)){
         s.boss=createFinalBoss(rules,s,width,height);
         s.bossShot=1.28;
-        s.drops.push({x:clamp(player.x+42,25,width-25),y:Math.max(0,player.y-92),kind:'pulse',vy:45});
+        appendGuardianEntities(s.drops,[{x:clamp(player.x+42,25,width-25),y:Math.max(0,player.y-92),kind:'pulse',vy:45}],guardianEntityLimits.drops);
         tone(audioRef.current,'boss');
       }
       if(s.boss){
@@ -361,7 +370,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
         if(s.bossShot>0&&s.bossShot<=pattern.warning)boss.warning={angles:pattern.angles,remaining:s.bossShot};
         else if(s.bossShot<=0){
           for(const angle of pattern.angles){
-            s.hostile.push({x:boss.x,y:boss.y+28,vx:Math.sin(angle)*pattern.speed,vy:Math.cos(angle)*pattern.speed});
+            appendGuardianEntities(s.hostile,[{x:boss.x,y:boss.y+28,vx:Math.sin(angle)*pattern.speed,vy:Math.cos(angle)*pattern.speed}],guardianEntityLimits.hostile);
           }
           boss.cycle++;boss.warning=null;s.bossShot=pattern.interval;
         }
@@ -405,7 +414,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
 
   function continueStage(){
     const old=stateRef.current,next=freshGame(Math.max(resumeStage,completeStage(old.stage)),old.score,old.aircraft);
-    next.hearts=old.hearts;next.weapon=old.weapon;next.power=old.power;next.fireSpeed=old.fireSpeed;
+    next.hearts=old.hearts;next.weapon=Math.max(next.weapon,old.weapon);next.power=Math.max(next.power,old.power);next.fireSpeed=Math.max(next.fireSpeed,old.fireSpeed);
     const box=canvasRef.current?.getBoundingClientRect();
     if(box){next.player.x=box.width/2;next.player.y=playerBounds(box.width,box.height).bottom;}
     stateRef.current=next;announce(next);setPhase('playing');audioRef.current?.effects.setEngine(true);audioRef.current?.effects.resume();
@@ -451,7 +460,7 @@ export default function ClipiSkyGuardian({userName,uid,request,onExit}){
       {phase==='menu'&&<section className="clipi-sky-dialog">
         <p className="clipi-sky-kicker">CLIPI ORIGINAL</p><h1>{localizeRaw("حارس سماء كليبي")}</h1>
         <p>{localizeRaw("واجه أسراب الطائرات ثم الزعيم الأخير في كل مرحلة.")}</p>
-        <p>{localizeRaw("تخسر قلباً عند الاصطدام أو إذا عبر ثلاثة أعداء دفاعات القصر.")}</p>
+        <p>{interfaceLocale().startsWith("ar")?"تخسر قلباً عند الاصطدام أو تسلل عدد كبير من الأعداء. المراحل تستمر بعد كل زعيم.":"Collisions and missed squadrons cost hearts. Stages continue after each boss."}</p>
         <p>{localizeRaw("تجنب صخور الفضاء وراقب إنذار الزعيم قبل هجومه.")}</p>
         <div className="clipi-sky-aid-guide">
           <p><span className="magnet" aria-hidden="true">∩</span><b>{localizeRaw("مغناطيس الإمدادات")}</b><small>{localizeRaw("يجذب الإمدادات القريبة")}</small></p>
