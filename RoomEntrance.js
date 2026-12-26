@@ -1,6 +1,7 @@
 import {isRetiredCarEntrance} from './entranceStyles.mjs';
 import {recordedEntranceByRide} from './android-entrance-catalog.mjs';
 import RecordedRoomEntrance from './RecordedRoomEntrance';
+import CustomGiftEffect from './CustomGiftEffect';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {AccessibilityInfo,Animated,Easing,Image,Platform,StyleSheet,View} from 'react-native';
 import EntranceFilm from './EntranceFilm';
@@ -48,6 +49,10 @@ export function RoomEntrance(props){
     AccessibilityInfo.isReduceMotionEnabled().then(value=>{if(live)setReduceMotion(value);},()=>{if(live)setReduceMotion(false);});
     return ()=>{live=false;};
   },[cinema?.film]);
+  const managed=props.person.managedEntrance;
+  if(managed?.video&&/^\/owner-media\/[a-f0-9-]{36}$/i.test(managed.video))return <CustomGiftEffect
+    gift={[null,null,null,null,'فاخر',null,null,{path:managed.video,mime:'video/mp4'}]}
+    endpoint="https://clipi-mainnet.liddawiw.workers.dev" muted={props.muted} onDone={()=>props.onDone(props.person)}/>;
   if(cinema?.film&&reduceMotion===null&&Platform.OS==='android')return null;
   if(cinema?.recording&&!reduceMotion&&Platform.OS==='android'&&!attempt)
     return <RecordedRoomEntrance key={ride} {...props} recording={cinema.recording}
