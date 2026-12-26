@@ -1,5 +1,13 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
+  "التحقق بخطوتين للمؤسس":"Founder two-step verification",
+  "أدخل رمز تطبيق المصادقة للمؤسس.":"Enter the founder authenticator code.",
+  "رمز المصادقة":"Authenticator code",
+  "أُلغي تحقق المؤسس.":"Founder verification cancelled.",
+  "تعذّر التحقق من رمز المؤسس. أعد المحاولة.":"Founder code verification failed. Try again.",
+  "محاولات تحقق كثيرة. حاول بعد خمس دقائق.":"Too many verification attempts. Try again in five minutes.",
+  "تحقق المؤسس غير متاح. راجع إعدادات الأمان.":"Founder verification unavailable. Check security settings.",
+
   "حدّث كليبي لرفع الفيديو بالطريقة الآمنة الجديدة.":"Update Clipi to upload videos using the new secure upload method.",
   "وصلت إلى حد رفع الفيديو: عمليتان متزامنتان أو 12 جيبيبايت في اليوم (UTC). حاول لاحقًا.":"Video upload limit reached: two concurrent operations or 12 GiB per UTC day. Try again later.",
   "يجري تجهيز رفع الفيديو. أعد المحاولة بعد قليل.":"Preparing your upload. Try again shortly.",

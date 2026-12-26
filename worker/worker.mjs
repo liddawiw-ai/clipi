@@ -1,3 +1,4 @@
+import {founderStepUp,founderSensitive} from './founder-step-up.mjs';
 import {arcadeProgressAccount} from './arcade-progress.mjs';
 import {arenaSocketRoute,arenaEnabled,arenaLeaderboard} from './clipi-arena.mjs';
 import {standaloneArenaAccount} from './arena-public.mjs';
@@ -330,6 +331,13 @@ export default {
         if(denied)return denied;
       }
       if(registration)return json({eligible:true});
+      if(founderSensitive(input)){
+        const edition=piNumbers?'pi':(mobile||androidNumberStore)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)?'phone':null;
+        const guarded=await founderStepUp(qAccount,env,uid,edition,input,json);
+        if(guarded)return guarded;
+        // Never pass OTP/challenge to domain handlers or their audit entries.
+        if(input.stepUp!==undefined){const {stepUp,...payload}=input;input=payload;}
+      }
       if(adminMediaUpload||ownerAdminOperations.includes(input?.op)){
         if(env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);
         if(adminMediaUpload)return ownerMediaUpload(qAccount,env.CLIP_MEDIA,request,uid,env.CLIPI_OWNER_UID,json);

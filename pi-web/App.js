@@ -1,3 +1,5 @@
+import FounderStepUpModal from './FounderStepUpModal';
+import {withFounderStepUp} from './founder-step-up-client.mjs';
 import {useRoomSpeakerControls} from './room-speaker-controls';
 import ChatStickerPicker,{StickerImage,StickerDraft} from './ChatStickers';
 import {quickChatPayload,stickerCaption,validSticker} from '../chat-stickers.mjs';
@@ -231,12 +233,16 @@ async function mediaRequest(path,body,signal){
   if(!MEDIA_CONFIGURED)throw new Error(ui("عنوان خدمة البث غير مضبوط"));
   const user=auth().currentUser;
   if(!user)throw new Error(ui("انتهت جلسة الدخول"));
-  const idToken=await user.getIdToken();
-  const response=await fetch(MEDIA_ENDPOINT+path,{
-    method:'POST',signal,
-    headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json'},
-    body:JSON.stringify(body),
-  });
+  const assertCurrent=()=>{if(auth().currentUser?.uid!==user.uid)throw Error(ui("انتهت جلسة الدخول"))};
+  const send=async payload=>{
+    const idToken=await user.getIdToken();assertCurrent();
+    return fetch(MEDIA_ENDPOINT+path,{
+      method:'POST',signal,headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json'},
+      body:JSON.stringify(payload),
+    });
+  };
+  const response=await withFounderStepUp(send,body,assertCurrent,signal);
+  assertCurrent();
   if(!response.ok){
     const data=await response.json().catch(()=>({}));
     if(data.code==='ACCOUNT_SUSPENDED')window.dispatchEvent(new CustomEvent('clipi-account-stopped',{detail:user.uid}));
@@ -1717,7 +1723,8 @@ function PiNotificationSettings({locale}){
   </View>;
 }
 
-export default function App(){
+export default function App(){return <><AppContent/><FounderStepUpModal/></>}
+function AppContent(){
   useEffect(()=>keepScreenAwake(document,navigator.wakeLock),[]);
   const [locale,setLocale]=useState(()=>readLocale(()=>window.localStorage)||'en');
   const words=languages[locale]||languages.en;
