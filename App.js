@@ -74,7 +74,7 @@ import ClipiCollection from './ClipiCollection';
 import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption, OwnerTrialGiftResult, RepeatRoomGift} from './RoomControls';
 import {RoyalHeaderRow,RoyalVoiceBackdrop,RoyalVideoShade} from './RoyalRoomChrome';
 import {royalRoom as royal,roomViewerCount,roomSessionGiftTotal,micSlots} from './royal-room-ui.mjs';
-import {roomGiftRecipient} from './room-gift-recipient.mjs';
+import {giftEditionAllowed,giftEditionPeople,giftRoomRecipient,oppositeEditionGift,phoneOnlyGiftMessage,phoneOnlyGiftNotice} from './gift-edition-policy.mjs';
 import {PolicySheet,PolicyModal} from './PolicySheet';
 import RoomLiveChat from './RoomLiveChat';
 import {liveCameraRule} from './RoomTermsNotice';
@@ -1518,10 +1518,18 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const allowSelfGift=isHost&&(!ANDROID_TRIAL_DIAMONDS||trialGift);
   function selectGiftRecipient(uid){
     if(giftSending.current)return;
+    if(uid&&!giftEditionAllowed(Platform.OS,userId,people.find(person=>person.uid===uid)||uid)){
+      // Keep the refused explicit target selected as invalid, never silently
+      // replace it with the owner or a different eligible participant.
+      setGiftTarget(uid);setGiftIssue(appText(phoneOnlyGiftMessage));return;
+    }
     setGiftIssue('');
     setGiftTarget(uid&&(uid!==userId||allowSelfGift)?uid:null);
   }
   function openGifts(uid){
+    if(uid&&!giftEditionAllowed(Platform.OS,userId,people.find(person=>person.uid===uid)||uid)){
+      dismissRepeat();Alert.alert(appText('صندوق الهدايا'),appText(phoneOnlyGiftMessage));return;
+    }
     dismissRepeat();
     Keyboard.dismiss();
     closePkPanel();
@@ -1533,13 +1541,17 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     setSeatMenu(null);
     setGiftOpen(true);
   }
-  const giftPeople=people.filter(person=>!blocked.includes(person.uid))
+  const crossEditionHost=oppositeEditionGift(Platform.OS,userId,room.ownerUid);
+  const mixedGiftRoom=crossEditionHost||people.some(person=>oppositeEditionGift(Platform.OS,userId,person));
+  const giftPeople=giftEditionPeople(Platform.OS,userId,people.filter(person=>!blocked.includes(person.uid)))
     .map(person=>person.uid===userId?{...person,avatar}:person)
     .sort((a,b)=>Number(b.uid===room.ownerUid)-Number(a.uid===room.ownerUid));
-  const selectedPerson=roomGiftRecipient(giftPeople,{ownerUid:room.ownerUid,userId,targetUid:giftTarget,allowSelf:allowSelfGift,defaultToSelf:allowSelfGift&&(trialGift||!!pk),
+  // The generic gift button in a Pi-hosted room must not silently default
+  // to a different Android visitor. The sender chooses an eligible recipient.
+  const selectedPerson=giftRoomRecipient(Platform.OS,giftPeople,{ownerUid:room.ownerUid,userId,targetUid:giftTarget,allowSelf:allowSelfGift,defaultToSelf:allowSelfGift&&(trialGift||!!pk),
     selfRecipient:membership.state?{uid:userId,name:username,avatar}:null});
   const recipientUid=selectedPerson?.uid;
-  const recipientReady=giftOpen&&!minimized&&!!selectedPerson&&(recipientUid!==userId||allowSelfGift);
+  const recipientReady=giftOpen&&!minimized&&!!selectedPerson&&giftEditionAllowed(Platform.OS,userId,selectedPerson)&&(recipientUid!==userId||allowSelfGift);
 
   const activeRepeatOverlap=repeatEffectOverlaps(fx?.gift,Dimensions.get('window').width,roomHeight);
   const repeatQueueOverlap=activeRepeatOverlap||effects.some(effect=>effect.key===repeatGift?.effectKey&&repeatEffectOverlaps(effect.gift,Dimensions.get('window').width,roomHeight));
@@ -1571,7 +1583,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   },[room.id,userId,membership.session]);
   function repeatIsCurrent(record,allowPicker=false){
     const current=auth().currentUser;
-    return !!current&&(allowPicker||!record?.pending)&&!current.isAnonymous&&current.uid===userId&&AppState.currentState==='active'&&!roomClosedRef.current&&repeatMatches(record,repeatContext.current,Date.now(),allowPicker);
+    return !!current&&giftEditionAllowed(Platform.OS,userId,record?.recipientUid)&&(allowPicker||!record?.pending)&&!current.isAnonymous&&current.uid===userId&&AppState.currentState==='active'&&!roomClosedRef.current&&repeatMatches(record,repeatContext.current,Date.now(),allowPicker);
   }
   function armRepeat(record){
     const next={...record,pending:true,pendingUntil:Date.now()+60000,expires:0};
@@ -1616,6 +1628,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     }
     const recipient=repeatRequest?giftPeople.find(person=>person.uid===repeatRequest.recipientUid):selectedPerson;
     const recipientUid=recipient?.uid;
+    const attemptedRecipient=repeatRequest?.recipientUid||giftTarget||recipientUid;
+    if(attemptedRecipient&&!giftEditionAllowed(Platform.OS,userId,recipient||attemptedRecipient)){
+      if(repeatRequest){dismissRepeat();Alert.alert(appText('صندوق الهدايا'),appText(phoneOnlyGiftMessage));}
+      else setGiftIssue(appText(phoneOnlyGiftMessage));
+      return;
+    }
     if(!recipientUid||(!repeatRequest&&!recipientReady)||(repeatRequest&&(!repeatIsCurrent(repeatRequest)||repeatRef.current!==repeatRequest))){
       setGiftIssue(appText(giftTarget?'المستلم غير متاح':'اختر مستلمًا للهدية'));return;
     }
@@ -1639,10 +1657,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         const freshBalance=repeatPollBalance(snapshot,trialGift,ANDROID_TRIAL_DIAMONDS);
         const freshSelf=snapshot?.people?.find(p=>p.uid===userId);
         const freshTarget=snapshot?.people?.find(p=>p.uid===recipientUid);
-        if(!currentGift||freshBalance===null||freshBalance<cost||!freshSelf||freshSelf.waiting||freshSelf.seat!==self?.seat||!!freshSelf.muted!==!!self?.muted||snapshot.locked||freshSelf.videoCommentsLocked||!freshTarget||freshTarget.waiting||repeatRef.current!==repeatRequest||!repeatIsCurrent(repeatRequest)){
+        if(!currentGift||freshBalance===null||freshBalance<cost||!freshSelf||freshSelf.waiting||freshSelf.seat!==self?.seat||!!freshSelf.muted!==!!self?.muted||snapshot.locked||freshSelf.videoCommentsLocked||!freshTarget||!giftEditionAllowed(Platform.OS,userId,freshTarget)||freshTarget.waiting||repeatRef.current!==repeatRequest||!repeatIsCurrent(repeatRequest)){
           dismissRepeat();Alert.alert(appText('تعذّر تأكيد الهدية. أعد المحاولة.'));return;
         }
       }else if(!repeatContext.current?.pickerOpen||!repeatContext.current?.people?.some(p=>p.uid===recipientUid)||recipientUid===userId&&!allowSelfGift)return;
+      if(!giftEditionAllowed(Platform.OS,userId,recipientUid)){setGiftIssue(appText(phoneOnlyGiftMessage));return;}
       const nonce=giftNonces.current.get(key)??Crypto.randomUUID();
       giftNonces.current.set(key,nonce);
       const receipt=trialGift
@@ -1663,6 +1682,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   }
   async function repeatLastGift(){
     const record=repeatRef.current;
+    if(record&&!giftEditionAllowed(Platform.OS,userId,record.recipientUid)){dismissRepeat();Alert.alert(appText('صندوق الهدايا'),appText(phoneOnlyGiftMessage));return;}
     if(repeatLock.current||giftSending.current||!repeatIsCurrent(record)){if(!repeatLock.current&&!giftSending.current)dismissRepeat();return;}
     repeatLock.current=true;setRepeatPending(true);
     try{await sendRoomGift(record.gift,record.quantity,record)}
@@ -2242,11 +2262,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         if(giftSending.current)return;
         setGiftSource(value);setGiftIssue('');setGiftTarget(null);
       }}:null} recipientPicker={<GiftRecipients people={giftPeople} target={recipientUid} userId={userId} allowSelf={allowSelfGift}
-        act={membership.act} onSelect={selectGiftRecipient}/>} visible={giftsVisible} recipientReady={recipientReady}
+        act={membership.act} onSelect={selectGiftRecipient} notice={mixedGiftRoom?appText(phoneOnlyGiftNotice):null}/>} visible={giftsVisible} recipientReady={recipientReady}
       gifts={membership.state?.luckTest?roomGiftsWithLuckPreview:roomVideoGifts} luckTest={membership.state?.luckTest} allLabel="الكل" translate={appText}
       copy={{title:appText("صندوق الهدايا"),close:"إغلاق",balance:trialGift?'ألماس تجريبي':'ألماس حقيقي للدعم',insufficient:trialGift?'رصيد الألماس التجريبي غير كافٍ':null,wallet:"المحفظة",shop:"شراء الماس",send:"إرسال"}}
       recipient={recipientUid===userId?appText("نفسي"):selectedPerson?.name||appText("اختر مستلمًا للهدية")}
-      feedback={giftIssue||(giftTarget&&!selectedPerson?appText("المستلم غير متاح"):'')}
+      feedback={giftIssue||(giftTarget&&!selectedPerson?appText(oppositeEditionGift(Platform.OS,userId,giftTarget)?phoneOnlyGiftMessage:"المستلم غير متاح"):'')}
       balance={giftBalance}
       onWallet={()=>{setGiftOpen(false);onWallet()}}
       onShop={ANDROID_TRIAL_DIAMONDS?undefined:()=>{setGiftOpen(false);onShop()}}

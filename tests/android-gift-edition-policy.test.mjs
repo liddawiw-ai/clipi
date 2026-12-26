@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {giftEditionAllowed,giftEditionPeople,giftRoomRecipient,oppositeEditionGift,phoneOnlyGiftMessage,phoneOnlyGiftNotice} from '../gift-edition-policy.mjs';
+import {androidCopy} from '../interface-android-copy.mjs';
+const person=uid=>({uid,name:uid});
+const phone=person('phone-host'),pi=person('pi:host'),guest=person('phone-guest'),self=person('phone-self');
+test('Android only allows own-edition recipients before sending and honors server giftAllowed false',()=>{
+ for(const uid of [phone.uid,guest.uid,'clipi:official'])assert.equal(giftEditionAllowed('android',self.uid,uid),true);
+ for(const uid of [pi.uid,null,'','bad uid','x'.repeat(129)])assert.equal(giftEditionAllowed('android',self.uid,uid),false);
+ assert.equal(giftEditionAllowed('android','pi:sender',phone),false);
+ assert.equal(giftEditionAllowed('android',self.uid,{...guest,giftAllowed:false}),false);
+ assert.equal(oppositeEditionGift('android',self.uid,pi),true);
+ assert.equal(oppositeEditionGift('android',self.uid,phone),false);
+ assert.equal(giftEditionAllowed('ios',self.uid,pi),true);
+ assert.deepEqual(giftEditionPeople('android',self.uid,[phone,pi,guest]),[phone,guest]);
+});
+test('shared room remains visible but generic gift never redirects Pi host to Android attendee',()=>{
+ const members=[pi,guest,self];
+ const opts={ownerUid:pi.uid,userId:self.uid,allowSelf:true};
+ assert.equal(giftRoomRecipient('android',members,opts),null);
+ assert.equal(giftRoomRecipient('android',members,{...opts,targetUid:pi.uid}),null);
+ assert.equal(giftRoomRecipient('android',members,{...opts,targetUid:guest.uid}),guest);
+ assert.equal(giftRoomRecipient('android',members,{...opts,targetUid:'gone'}),null);
+ assert.equal(giftRoomRecipient('android',[phone,pi,guest],{ownerUid:phone.uid,userId:self.uid}),phone);
+ assert.equal(giftRoomRecipient('ios',members,opts),pi);
+ assert.equal(giftRoomRecipient('android',[guest],{ownerUid:null,userId:self.uid}),guest);
+ assert.equal(giftRoomRecipient('android',[{...phone,giftAllowed:false}],{ownerUid:phone.uid,userId:self.uid}),null);
+});
+test('room, repeat and transport paths reject invalid edition before nonce/debit; short sheet and submit are gated',()=>{
+ const app=readFileSync('App.js','utf8'),room=readFileSync('useRoomSession.js','utf8'),short=readFileSync('ShortVideoHome.js','utf8');
+ const open=app.slice(app.indexOf('  function openGifts(uid)'),app.indexOf('  const crossEditionHost='));
+ assert.ok(open.indexOf('giftEditionAllowed')<open.indexOf('setGiftOpen(true)'));
+ assert.match(app,/repeatIsCurrent[\s\S]*giftEditionAllowed\(Platform\.OS,userId,record\?\.recipientUid\)/);
+ assert.match(app,/!giftEditionAllowed\(Platform\.OS,userId,freshTarget\)/);
+ const send=app.slice(app.indexOf('  async function sendRoomGift('),app.indexOf('  async function repeatLastGift('));
+ assert.ok(send.indexOf('if(!giftEditionAllowed(Platform.OS,userId,recipientUid))')<send.indexOf('const nonce=giftNonces.current'));
+ assert.match(room,/if\(gift&&!giftEditionAllowed\(Platform\.OS,user\.uid,extra\?\.recipient\)\)throw Error/);
+ assert.match(short,/kind==='shortGift'&&\(!isCurrent\|\|!shortGiftAllowed/);
+ assert.match(short,/RoomGiftSheet visible recipientReady=\{isCurrent&&shortGiftAllowed\}/);
+ assert.match(short,/function openGifts\(\)\{\s*if\(!shortGiftAllowed\)/);
+ assert.ok(androidCopy[phoneOnlyGiftMessage]&&androidCopy[phoneOnlyGiftNotice]);
+});

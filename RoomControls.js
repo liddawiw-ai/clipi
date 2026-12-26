@@ -47,7 +47,7 @@ function GiftRecipientChoice({person,selected,onSelect,request}) {
   </TouchableOpacity>;
 }
 
-export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=false}) {
+export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=false,notice=null}) {
   const request=useRef(act);
   request.current=act;
   const others=people.filter(person=>person.uid!==userId);
@@ -63,6 +63,7 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
       data={others} extraData={target} initialNumToRender={6} maxToRenderPerBatch={5} windowSize={3}
       keyExtractor={person=>person.uid} renderItem={({item})=>
         <GiftRecipientChoice person={item} selected={item.uid===target} request={request} onSelect={onSelect}/>}/>}
+    {!!notice&&<Text accessibilityLiveRegion="polite" style={s.giftStatus}>{notice}</Text>}
   </>;
 }
 

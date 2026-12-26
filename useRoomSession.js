@@ -3,7 +3,8 @@ import {communityPath} from './community-path.mjs';
 import {uiError,ui as appText} from './interface-language.mjs';
 import {equippedEntrance,incomingEntries} from './entranceStyles.mjs';
 import {useState,useRef,useEffect} from 'react';
-import {AppState} from 'react-native';
+import {AppState,Platform} from 'react-native';
+import {giftEditionAllowed,phoneOnlyGiftMessage} from './gift-edition-policy.mjs';
 import auth from '@react-native-firebase/auth';
 import {randomUUID} from 'expo-crypto';
 
@@ -23,6 +24,7 @@ export function useRoomSession(endpoint,roomId,username,equipped,onEntry,onExit,
     const user=auth().currentUser;
     if(!user)throw Error(appText('سجّل الدخول أولًا'));
     const gift=op==='paidGift'||op==='phoneTrialGift';
+    if(gift&&!giftEditionAllowed(Platform.OS,user.uid,extra?.recipient))throw Error(appText(phoneOnlyGiftMessage));
     const controller=new AbortController();
     const cancel=()=>controller.abort();
     if(outerSignal?.aborted)cancel();
