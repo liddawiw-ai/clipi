@@ -1,42 +1,99 @@
 {
-  "cli":{"version":">=16.0.1"},
-  "build":{
-    "development":{"developmentClient":true,"distribution":"internal"},
-    "preview":{"distribution":"internal","android":{"buildType":"apk","channel":"preview"}},
-    "walletDirect59":{
-      "distribution":"internal",
-      "environment":"production",
-      "channel":"wallet-direct-59",
-      "android":{"buildType":"apk","credentialsSource":"remote"},
-      "env":{"CLIPI_DISTRIBUTION":"internal"}
-    },
-    "walletDirect60":{
-      "distribution":"internal","environment":"production","channel":"wallet-direct-60",
-      "android":{"buildType":"apk","credentialsSource":"remote"},"env":{"CLIPI_DISTRIBUTION":"internal"}
-    },
-    "walletDirect61":{
-      "distribution":"internal",
-      "environment":"production",
-      "channel":"wallet-direct-61",
-      "android":{"buildType":"apk","credentialsSource":"remote"},
-      "env":{"CLIPI_DISTRIBUTION":"internal"}
-    },
-    "walletDirect62":{
-      "distribution":"internal",
-      "environment":"production",
-      "channel":"wallet-direct-62",
-      "android":{"buildType":"apk","credentialsSource":"remote"},
-      "env":{"CLIPI_DISTRIBUTION":"internal"}
-    },
-    "facebookDirect63":{
-      "distribution":"internal",
-      "environment":"production",
-      "channel":"facebook-direct-63",
-      "android":{"buildType":"apk","credentialsSource":"remote"},
-      "env":{"CLIPI_DISTRIBUTION":"internal"}
-    },
-    "production":{"android":{"buildType":"app-bundle","channel":"production"}},
-    "playAuth74":{"extends":"production","environment":"production"}
+  "cli": {
+    "version": ">=16.0.1"
   },
-  "submit":{"production":{"android":{"track":"internal"}}}
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk",
+        "channel": "preview"
+      }
+    },
+    "walletDirect59": {
+      "distribution": "internal",
+      "environment": "production",
+      "channel": "wallet-direct-59",
+      "android": {
+        "buildType": "apk",
+        "credentialsSource": "remote"
+      },
+      "env": {
+        "CLIPI_DISTRIBUTION": "internal"
+      }
+    },
+    "walletDirect60": {
+      "distribution": "internal",
+      "environment": "production",
+      "channel": "wallet-direct-60",
+      "android": {
+        "buildType": "apk",
+        "credentialsSource": "remote"
+      },
+      "env": {
+        "CLIPI_DISTRIBUTION": "internal"
+      }
+    },
+    "walletDirect61": {
+      "distribution": "internal",
+      "environment": "production",
+      "channel": "wallet-direct-61",
+      "android": {
+        "buildType": "apk",
+        "credentialsSource": "remote"
+      },
+      "env": {
+        "CLIPI_DISTRIBUTION": "internal"
+      }
+    },
+    "walletDirect62": {
+      "distribution": "internal",
+      "environment": "production",
+      "channel": "wallet-direct-62",
+      "android": {
+        "buildType": "apk",
+        "credentialsSource": "remote"
+      },
+      "env": {
+        "CLIPI_DISTRIBUTION": "internal"
+      }
+    },
+    "facebookDirect63": {
+      "distribution": "internal",
+      "environment": "production",
+      "channel": "facebook-direct-63",
+      "android": {
+        "buildType": "apk",
+        "credentialsSource": "remote"
+      },
+      "env": {
+        "CLIPI_DISTRIBUTION": "internal"
+      }
+    },
+    "production": {
+      "android": {
+        "buildType": "app-bundle",
+        "channel": "production"
+      }
+    },
+    "playAuth74": {
+      "extends": "production",
+      "environment": "production"
+    },
+    "playArcade75": {
+      "extends": "playAuth74",
+      "environment": "production"
+    }
+  },
+  "submit": {
+    "production": {
+      "android": {
+        "track": "internal"
+      }
+    }
+  }
 }

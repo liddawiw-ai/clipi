@@ -1,3 +1,4 @@
+import AndroidArcade,{androidArcadeAvailable} from './AndroidArcade';
 import {interfaceLocale,uiError,ui as appText} from './interface-language.mjs';
 
 import {gameInvitationUrl} from './game-invitations.mjs';
@@ -286,6 +287,7 @@ export default function ProfileGames({uid,name,request,invitation,onDismissInvit
     void poll();return()=>{stopped=true;clearTimeout(timer);};
   },[kind,uid,request]);
   function close(){setKind(null);onDismissInvitation?.();}
+  if(['guardian','rally','arena'].includes(kind)&&androidArcadeAvailable())return <AndroidArcade key={uid+kind} game={kind} uid={uid} name={name} request={request} onClose={close}/>;
   if(kind)return <Modal visible animationType="fade" onRequestClose={close}><View style={{flex:1,backgroundColor:colors.surface,padding:4}}>
     <Table key={uid+kind} kind={kind} uid={uid} name={name} request={request} invitedCode={invitation?.kind===kind?invitation.code:''} onBack={close}/>
   </View></Modal>;
@@ -300,5 +302,15 @@ export default function ProfileGames({uid,name,request,invitation,onDismissInvit
         {waiting[key]>0&&<Text style={{fontSize:12,color:'#f5d481',textAlign:'center'}}>{appText('بانتظار اللعب')} · {waiting[key]}</Text>}
       </Pressable>)}
     </View>
+    {androidArcadeAvailable()&&<View style={{flexDirection:'row',justifyContent:'space-around',alignItems:'flex-start',gap:8}}>
+      {[
+        ['guardian','حارس سماء كليبي',require('./assets/game-art/guardian-android.webp')],
+        ['rally','رالي وادي القمر',require('./android-arcade/source/assets/arena/moon-rally.jpg')],
+        ['arena','ساحة كليبي',require('./android-arcade/source/assets/arena/arena-game-tile.webp')]
+      ].map(([id,label,cover])=><Pressable key={id} testID={'android-game-'+id} accessibilityRole="button" accessibilityLabel={appText(label)} onPress={()=>setKind(id)} style={{flex:1,minWidth:0,alignItems:'center',gap:6,paddingVertical:6}}>
+      <Image accessible={false} source={cover} resizeMode="cover" style={{width:64,height:64,borderRadius:15,borderWidth:1,borderColor:'#a78c60'}}/>
+      <Text numberOfLines={2} style={{fontSize:13,color:'#fff4dc',fontWeight:'700',textAlign:'center'}}>{appText(label)}</Text>
+      </Pressable>)}
+    </View>}
   </View>;
 }

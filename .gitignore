@@ -33,3 +33,6 @@ npm-debug.log*
 
 # Generated assets for the Android filter studio.
 /modules/clipi-video-export/android/src/main/assets/clipi-effects/
+
+# Generated local embedded game assets (reproducible from the pinned Android arcade source).
+/modules/clipi-video-export/android/src/main/assets/clipi-arcade/
