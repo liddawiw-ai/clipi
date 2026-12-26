@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
+import {piNumberSchema} from './pi-number-store.mjs';
 import {deleteShort, shortAccount, shortSchema} from './short-videos.mjs';
 
 test('author galleries include all published clips, paginate past 30, and keep deletion private to the author', async ()=>{
@@ -43,8 +44,8 @@ test('author galleries include all published clips, paginate past 30, and keep d
 test('profile totals and the video follow button share account relationships', async ()=>{
   const db=new DatabaseSync(':memory:');
   try {
-    for(const sql of shortSchema)db.exec(sql);
-    db.exec('CREATE TABLE public_numbers(number TEXT PRIMARY KEY,uid TEXT,cost INTEGER); CREATE TABLE selected_number(uid TEXT PRIMARY KEY,number TEXT); CREATE TABLE direct_block(uid TEXT NOT NULL,peer TEXT NOT NULL,blocked INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(uid,peer))');
+    for(const sql of [...shortSchema,...piNumberSchema])db.exec(sql);
+    db.exec('CREATE TABLE public_numbers(number TEXT PRIMARY KEY,uid TEXT,cost INTEGER,wallet_scope TEXT); CREATE TABLE selected_number(uid TEXT PRIMARY KEY,number TEXT); CREATE TABLE direct_block(uid TEXT NOT NULL,peer TEXT NOT NULL,blocked INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(uid,peer))');
     const q=(sql,...args)=>{
       const stmt=db.prepare(sql);
       return {first:()=>stmt.get(...args),run:()=>stmt.run(...args)};
@@ -52,8 +53,8 @@ test('profile totals and the video follow button share account relationships', a
     const api=(viewer,op,fields={})=>shortAccount(q,viewer,{op,...fields},(body,status=200)=>({body,status}),true);
     const id=crypto.randomUUID();
     q('INSERT INTO short_clip(id,owner,title,object_key) VALUES(?,?,?,?)',id,'walid','Test','videos/'+id).run();
-    q('INSERT INTO public_numbers VALUES(?,?,0)','1000001','walid').run();
-    q('INSERT INTO public_numbers VALUES(?,?,0)','1000002','rania').run();
+    q('INSERT INTO public_numbers(number,uid,cost) VALUES(?,?,0)','1000001','walid').run();
+    q('INSERT INTO public_numbers(number,uid,cost) VALUES(?,?,0)','1000002','rania').run();
     q('INSERT INTO selected_number VALUES(?,?)','walid','99999').run();
     const snapshot=async(viewer,owner)=>{
       const {body}=await api(viewer,'shortProfileSocial',{owner});
@@ -85,15 +86,15 @@ test('profile totals and the video follow button share account relationships', a
 test('profile people pages resolve outgoing, incoming and mutual follows using the same edges as the totals', async ()=>{
   const db=new DatabaseSync(':memory:');
   try{
-    for(const sql of shortSchema)db.exec(sql);
-    db.exec('CREATE TABLE public_numbers(number TEXT PRIMARY KEY,uid TEXT,cost INTEGER); CREATE TABLE selected_number(uid TEXT PRIMARY KEY,number TEXT); CREATE TABLE direct_block(uid TEXT NOT NULL,peer TEXT NOT NULL,blocked INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(uid,peer))');
+    for(const sql of [...shortSchema,...piNumberSchema])db.exec(sql);
+    db.exec('CREATE TABLE public_numbers(number TEXT PRIMARY KEY,uid TEXT,cost INTEGER,wallet_scope TEXT); CREATE TABLE selected_number(uid TEXT PRIMARY KEY,number TEXT); CREATE TABLE direct_block(uid TEXT NOT NULL,peer TEXT NOT NULL,blocked INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(uid,peer))');
     const q=(sql,...args)=>{
       const statement=db.prepare(sql);
       return {first:()=>statement.get(...args),all:()=>({results:statement.all(...args)}),run:()=>statement.run(...args)};
     };
     const api=(uid,op,input)=>shortAccount(q,uid,{op,...input},(body,status=200)=>({body:JSON.parse(JSON.stringify(body)),status}),true);
     const list=(kind,after='')=>api('visitor','shortProfilePeople',{owner:'a',kind,after});
-    q("INSERT INTO public_numbers VALUES('1000001','a',0),('1000002','b',0)").run();
+    q("INSERT INTO public_numbers(number,uid,cost) VALUES('1000001','a',0),('1000002','b',0)").run();
     q("INSERT INTO selected_number VALUES('b','77777')").run();
     await api('a','shortProfileFollow',{owner:'b',following:true,profile:{name:'Ali',avatar:'🐉'}});
     await api('b','shortProfileFollow',{owner:'a',following:true,profile:{name:'Basma',avatar:'🌸'}});

@@ -20,7 +20,7 @@ function setup(){
   db.exec(`CREATE TABLE short_clip(id TEXT PRIMARY KEY,owner TEXT,title TEXT,object_key TEXT,hidden INTEGER DEFAULT 0);
     CREATE VIEW visible_short_clips AS SELECT rowid,* FROM short_clip WHERE hidden=0 AND object_key IS NOT NULL;
     CREATE TABLE short_stream(clip TEXT PRIMARY KEY,state TEXT);
-    CREATE TABLE short_hidden(viewer TEXT,clip TEXT)`);
+    CREATE TABLE short_hidden(viewer TEXT,clip TEXT); CREATE TABLE pi_account_deletion(uid TEXT PRIMARY KEY)`);
   db.prepare('INSERT INTO short_clip(id,owner,title,object_key) VALUES(?,?,?,?)').run(piId,'pi:owner','Pi',key);
   db.prepare('INSERT INTO short_clip(id,owner,title,object_key) VALUES(?,?,?,?)').run(oldId,'pi:owner','Legacy',oldKey);
   db.prepare("INSERT INTO short_stream VALUES(?,'ready')").run(oldId);
