@@ -37,6 +37,7 @@ async function walletAppCheckToken(){
  if(!token)throw Object.assign(new Error('App Check token unavailable'),{code:'wallet/app-check-token'});
  return token;
 }
+export const arcadeAppCheckToken=walletAppCheckToken;
 async function walletRequest(request,op,payload,signal,deviceUnlock=false){
  const token=deviceUnlock
   ?await readWalletWithDeadline(walletAppCheckToken,30000,'wallet/app-check-token')

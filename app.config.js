@@ -1,5 +1,6 @@
 const buildProfile = process.env.EAS_BUILD_PROFILE;
-const androidAuthTest = buildProfile === 'playAuth74';
+const androidArcadeBuild = buildProfile === 'playArcade75';
+const androidAuthTest = buildProfile === 'playAuth74' || androidArcadeBuild;
 const playStore = androidAuthTest || buildProfile === 'production' || process.env.CLIPI_DISTRIBUTION === 'store';
 const androidRelease = process.env.EAS_BUILD_PLATFORM !== 'ios' &&
   (playStore ||
@@ -88,7 +89,7 @@ module.exports = {
     },
     android: {
       package: androidPackage,
-      versionCode: playStore ? (androidAuthTest ? 74 : 73) : directFacebook63 ? 63 : directWallet62 ? 62 : directWallet61 ? 61 : directWallet60 ? 60 : apk57Ota ? 57 : 59,
+      versionCode: playStore ? (androidArcadeBuild ? 75 : androidAuthTest ? 74 : 73) : directFacebook63 ? 63 : directWallet62 ? 62 : directWallet61 ? 61 : directWallet60 ? 60 : apk57Ota ? 57 : 59,
       runtimeVersion: {policy: 'nativeVersion'},
       googleServicesFile: './google-services.json',
       permissions: ['CAMERA', 'RECORD_AUDIO'],

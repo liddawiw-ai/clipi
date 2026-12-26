@@ -1,0 +1,1 @@
+{"name":"clipi-android-arcade","version":"1.0.0","private":true,"type":"module","dependencies":{"esbuild":"0.25.12","react":"19.0.0","react-dom":"19.0.0","three":"0.180.0"}}
