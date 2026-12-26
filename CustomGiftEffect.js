@@ -1,17 +1,20 @@
-import React,{useEffect,useRef} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {Image,StyleSheet,View} from 'react-native';
 import {useVideoPlayer,VideoView} from 'expo-video';
+import GiftAudio from './GiftAudio';
+import {configureGiftPlayer,watchGiftPlayer} from './gift-playback.mjs';
 import {isIlluminatedGift,wealthGateFrameInset} from './gift-frame.mjs';
 
-function GiftMovie({source,muted,onDone}){
-  const player=useVideoPlayer(source,p=>{p.audioMixingMode='mixWithOthers';p.volume=1;p.muted=muted;p.play();});
+function GiftMovie({source,muted,onDone,onStarted}){
+  const done=useRef(onDone),started=useRef(onStarted);done.current=onDone;started.current=onStarted;
+  const player=useVideoPlayer(source,p=>configureGiftPlayer(p,muted));
   useEffect(()=>{player.volume=1;player.muted=muted;},[player,muted]);
+  useEffect(()=>watchGiftPlayer(player,{onDone:()=>done.current(),onUnavailable:()=>done.current()}),[player]);
   useEffect(()=>{
-    const end=player.addListener('playToEnd',onDone);
-    const error=player.addListener('statusChange',({status})=>{if(status==='error')onDone();});
-    if(player.status==='error')onDone();
-    return ()=>{end.remove();error.remove();};
-  },[player,onDone]);
+    const listener=player.addListener('playingChange',({isPlaying})=>{if(isPlaying)started.current?.();});
+    if(player.playing)started.current?.();
+    return ()=>listener.remove();
+  },[player]);
   return <VideoView player={player} nativeControls={false} contentFit="contain" surfaceType="textureView" style={s.art}/>;
 }
 
@@ -28,7 +31,9 @@ function IlluminatedGiftFrameLights(){
 }
 
 export default function CustomGiftEffect({gift,endpoint,muted,onDone}){
-  const {path,mime}=gift[7];
+  const {path,mime,audio}=gift[7];
+  const [separateFailed,setSeparateFailed]=useState(false),[movieStarted,setMovieStarted]=useState(false);
+  const separate=Boolean(audio)&&!separateFailed;
   const movie=mime==='video/mp4';
   const done=useRef(onDone),ended=useRef(false);
   done.current=onDone;
@@ -40,8 +45,9 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone}){
   const source=endpoint+path;
   const illuminated=isIlluminatedGift(gift);
   return <View accessible={false} pointerEvents="none" testID="custom-gift-overlay" style={[s.overlay,illuminated?s.wealthFrame:gift[4]!=='فاخر'&&s.compact]}>
-    {movie?<GiftMovie source={source} muted={muted} onDone={finish}/>:
+    {movie?<GiftMovie source={source} muted={muted||separate} onDone={finish} onStarted={()=>setMovieStarted(true)}/>:
       <Image accessible={false} source={{uri:source}} resizeMode="contain" style={s.art} onError={finish}/>}
+    {separate&&(!movie||movieStarted)&&<GiftAudio muted={muted} source={endpoint+audio} onUnavailable={()=>setSeparateFailed(true)}/>}
     {illuminated&&<IlluminatedGiftFrameLights/>}
   </View>;
 }

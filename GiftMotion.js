@@ -83,7 +83,7 @@ export default function GiftMotion({gift,muted,onDone,label=gift[1],renderMark,f
   }
   const transform=reduced?[]:[{translateX:path.x?curve(path.x.map(x=>x*factor)):0},{translateY:path.y?curve(path.y.map(y=>y*factor)):0},{rotate:path.r?curve(path.r.map(n=>n+'deg')):'0deg'},{scale}];
   return <View pointerEvents="none" style={styles.overlay}>
-    {!muted&&<GiftAudio source={fullScreen&&movement==='waltz'?require('./assets/gifts/wedding-waltz.mp3'):score.sound}/>}
+    {<GiftAudio muted={muted} source={fullScreen&&movement==='waltz'?require('./assets/gifts/wedding-waltz.mp3'):score.sound}/>}
     {fullScreen&&<Animated.View style={[StyleSheet.absoluteFill,{backgroundColor:'#0c1321',
       opacity:reduced?.25:curve([0,.36,.34,0],[0,.12,.83,1])}]}/>}
     <Animated.View style={[styles.stage,fullScreen&&styles.fullStage,{opacity:reduced?1:curve([0,1,1,1,0],[0,.09,.5,.88,1])}]}>
