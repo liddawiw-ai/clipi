@@ -26,6 +26,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.UUID
@@ -50,10 +51,16 @@ private val ARCADE_OPS = setOf(
   "androidArcadeProgress", "androidArcadeStageClear",
   "androidArenaPublicProfile", "androidArenaPublicEquip", "androidArenaPublicLeaderboard",
   "androidArenaPublicQueue", "androidArenaPublicTicket",
-  "androidArenaTicket", "androidArenaProfile", "androidArenaEquip", "androidArenaLeaderboard"
+  "androidArenaTicket", "androidArenaProfile", "androidArenaEquip", "androidArenaLeaderboard",
+  "androidArenaInviteChoices", "androidArenaInvite"
 )
+private val ARCADE_ROOM_OPS = setOf("androidArenaTicket", "androidArenaProfile", "androidArenaEquip",
+  "androidArenaLeaderboard", "androidArenaInviteChoices", "androidArenaInvite")
 private val ARCADE_PROGRESS_OPS = setOf("androidArcadeProgress", "androidArcadeStageClear")
 private val ARCADE_ID = Regex("^[A-Za-z0-9_-]{12,96}$")
+private val ARCADE_ROOM = Regex("^[A-Za-z0-9_-]{1,128}$")
+private const val EMPTY_ROOM_STATE = "{\"arenaEnabled\":false,\"arena\":null}"
+private const val MAX_ROOM_STATE = 16 * 1024
 private val ARCADE_LANG = Regex("^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$")
 private val ARCADE_ASSET = Regex("^/(assets|chunks)/[A-Za-z0-9_][A-Za-z0-9._/-]{0,220}\\.(js|mjs|css|json|png|jpg|jpeg|webp|svg|mp3|ogg|wav|glb|gltf|bin|ktx2|woff2|wasm)$")
 private const val MAX_REQUEST = 12 * 1024
@@ -73,6 +80,9 @@ class ClipiArcadeModule : Module() {
       Prop("response") { view: ClipiArcadeView, value: String ->
         view.respond(value)
       }
+      Prop("roomState") { view: ClipiArcadeView, value: String ->
+        view.updateRoomState(value)
+      }
     }
   }
 }
@@ -88,6 +98,7 @@ class ClipiArcadeView(context: Context, appContext: AppContext) : ExpoView(conte
   private var web: WebView? = null
   private var bridge: ArcadeBridge? = null
   private var specification: String? = null
+  private var roomStateSpecification: String? = null
   private var gameActivity: Activity? = null
   private var previousOrientation: Int? = null
 
@@ -117,8 +128,18 @@ class ClipiArcadeView(context: Context, appContext: AppContext) : ExpoView(conte
       require(uid.length in 1..128 && !uid.startsWith("pi:") && uid.none { it.isWhitespace() || it.isISOControl() })
       val name = config.optString("name").take(80)
       val language = config.optString("language", "en").takeIf { ARCADE_LANG.matches(it) } ?: "en"
-      val identity = JSONObject().put("uid", uid).put("name", name).put("language", language).toString()
-      val localBridge = ArcadeBridge(sessionId, game, identity)
+      val roomId = if (config.isNull("roomId")) null else config.getString("roomId")
+      require(roomId == null || (game == "arena" && ARCADE_ROOM.matches(roomId)))
+      val isHost = if (roomId == null) false else {
+        require(config.opt("isHost") is Boolean)
+        config.getBoolean("isHost")
+      }
+      val identity = JSONObject().put("uid", uid).put("name", name).put("language", language)
+        .put("roomId", roomId ?: JSONObject.NULL).put("isHost", isHost).toString()
+      val localBridge = ArcadeBridge(sessionId, game, roomId != null, identity)
+      roomStateSpecification?.let { rawRoom ->
+        if (roomId != null) normalizeRoomState(rawRoom, sessionId)?.let { localBridge.setRoomState(it) }
+      }
       val localWeb = WebView(context)
       bridge = localBridge
       web = localWeb
@@ -250,6 +271,63 @@ class ClipiArcadeView(context: Context, appContext: AppContext) : ExpoView(conte
     onArcadeError(mapOf("sessionId" to sessionId, "code" to code))
   }
 
+  /** Native game-room state is data-only and can change without remounting the WebView. */
+  fun updateRoomState(raw: String) {
+    if (raw.length !in 1..MAX_ROOM_STATE) return
+    roomStateSpecification = raw
+    val current = bridge ?: return
+    if (!current.roomMode) return
+    val clean = normalizeRoomState(raw, current.session) ?: return
+    if (!current.setRoomState(clean)) return
+    val quoted = JSONObject.quote(clean).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+    web?.evaluateJavascript("if (typeof window.__clipiArcadeRoomState === 'function') window.__clipiArcadeRoomState(JSON.parse($quoted));", null)
+  }
+
+  private fun normalizeRoomState(raw: String, session: String): String? = runCatching {
+    require(raw.length in 1..MAX_ROOM_STATE)
+    val message = JSONObject(raw)
+    require(message.optString("sessionId") == session && message.opt("arenaEnabled") is Boolean && message.has("arena"))
+    val enabled = message.getBoolean("arenaEnabled")
+    val output = JSONObject().put("arenaEnabled", enabled).put("arena", JSONObject.NULL)
+    if (enabled && !message.isNull("arena")) {
+      val arena = message.getJSONObject("arena")
+      val id = arena.getString("id")
+      val status = arena.getString("status")
+      require(ARCADE_ROOM.matches(id) && status in setOf("lobby", "running", "finished"))
+      val events = arena.getJSONArray("events")
+      require(events.length() <= 8)
+      val safeEvents = JSONArray()
+      for (i in 0 until events.length()) {
+        val item = events.getJSONObject(i)
+        val type = item.getString("type")
+        val player = item.getString("player")
+        require(type in setOf("out", "win") && ARCADE_ROOM.matches(player))
+        safeEvents.put(JSONObject().put("id", roomInteger(item, "id", 1L)).put("type", type)
+          .put("name", roomText(item, "name", false)).put("player", player)
+          .put("by", roomText(item, "by", true)).put("time", roomInteger(item, "time", 0L)))
+      }
+      output.put("arena", JSONObject().put("id", id).put("status", status)
+        .put("until", roomInteger(arena, "until", 0L)).put("winner", roomText(arena, "winner", true))
+        .put("events", safeEvents))
+    }
+    output.toString()
+  }.getOrNull()
+
+  private fun roomInteger(source: JSONObject, key: String, minimum: Long): Long {
+    val number = source.get(key) as? Number ?: throw IllegalArgumentException("Invalid room number")
+    val value = number.toLong()
+    require(value in minimum..9_007_199_254_740_991L && number.toDouble() == value.toDouble())
+    return value
+  }
+
+  private fun roomText(source: JSONObject, key: String, nullable: Boolean): Any {
+    require(source.has(key))
+    if (nullable && source.isNull(key)) return JSONObject.NULL
+    val value = source.get(key) as? String ?: throw IllegalArgumentException("Invalid room text")
+    require(value.length <= 120)
+    return value.filterNot { it.isISOControl() }
+  }
+
   /** Accept only a pending same-session reply, serialized as JSON data, never as executable source. */
   fun respond(raw: String) {
     val activeBridge = bridge ?: return
@@ -289,13 +367,14 @@ class ClipiArcadeView(context: Context, appContext: AppContext) : ExpoView(conte
     super.onDetachedFromWindow()
   }
 
-  private inner class ArcadeBridge(val session: String, private val game: String, private val publicIdentity: String) {
+  private inner class ArcadeBridge(val session: String, private val game: String, val roomMode: Boolean, private val publicIdentity: String) {
     private val instance = UUID.randomUUID().toString()
     private var active = true
     private val pending = mutableMapOf<String, Long>()
     private var rangeStart = 0L
     private var count = 0
     private var lastSequence = 0L
+    private var stateJson = EMPTY_ROOM_STATE
 
     @Synchronized
     @JavascriptInterface
@@ -311,9 +390,21 @@ class ClipiArcadeView(context: Context, appContext: AppContext) : ExpoView(conte
 
     @Synchronized
     @JavascriptInterface
+    fun roomState(): String = if (active && roomMode) stateJson else EMPTY_ROOM_STATE
+
+    @Synchronized
+    fun setRoomState(value: String): Boolean {
+      if (!active || !roomMode || stateJson == value) return false
+      stateJson = value
+      return true
+    }
+
+    @Synchronized
+    @JavascriptInterface
     fun request(id: String, op: String, raw: String): Boolean {
       if (!active || !ARCADE_ID.matches(id) || op !in ARCADE_OPS || raw.length !in 2..MAX_REQUEST ||
-        (game == "arena") != (op !in ARCADE_PROGRESS_OPS)) return false
+        (game == "arena") != (op !in ARCADE_PROGRESS_OPS) ||
+        (game == "arena" && roomMode != (op in ARCADE_ROOM_OPS))) return false
       val prefix = "$instance-"
       val sequence = id.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.toLongOrNull() ?: return false
       if (sequence !in 1L..9_999_999_999L || sequence <= lastSequence || id != prefix + sequence) return false
@@ -362,6 +453,7 @@ class ClipiArcadeView(context: Context, appContext: AppContext) : ExpoView(conte
     @Synchronized
     fun disable() {
       active = false
+      stateJson = EMPTY_ROOM_STATE
       pending.clear()
     }
   }

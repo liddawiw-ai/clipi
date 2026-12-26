@@ -35,10 +35,10 @@ test('only local asset reads and the edition-specific WebSocket are in policy',(
 test('no bridge method forwards arbitrary URLs, payment or device credentials',()=>{
   const ops=strings(declaration('ARCADE_OPS'));
   assert.deepEqual(ops,[
-    'androidArcadeProgress','androidArcadeStageClear','androidArenaPublicProfile','androidArenaPublicEquip','androidArenaPublicLeaderboard','androidArenaPublicQueue','androidArenaPublicTicket','androidArenaTicket','androidArenaProfile','androidArenaEquip','androidArenaLeaderboard'
+    'androidArcadeProgress','androidArcadeStageClear','androidArenaPublicProfile','androidArenaPublicEquip','androidArenaPublicLeaderboard','androidArenaPublicQueue','androidArenaPublicTicket','androidArenaTicket','androidArenaProfile','androidArenaEquip','androidArenaLeaderboard','androidArenaInviteChoices','androidArenaInvite'
   ]);
   assert.deepEqual(strings(declaration('ARCADE_PROGRESS_OPS')),['androidArcadeProgress','androidArcadeStageClear']);
-  assert.deepEqual([...source.matchAll(/@JavascriptInterface\s+fun (\w+)\(/g)].map(m=>m[1]),['identity','sessionId','generation','request','close']);
+  assert.deepEqual([...source.matchAll(/@JavascriptInterface\s+fun (\w+)\(/g)].map(m=>m[1]),['identity','sessionId','generation','roomState','request','close']);
   assert.match(source,/uid\.length in 1\.\.128 && !uid\.startsWith\("pi:"\)/);
   assert.match(source,/listOf\("accountUid", "uid", "token", "accessToken", "refreshToken", "firebaseToken", "wallet", "payment"\)/);
   assert.match(source,/payload\.optString\("kind"\) != game/);
@@ -66,4 +66,35 @@ test('close/detach/renderer error destroy only game webview and restore landscap
   assert.match(source,/old\.destroy\(\)/);
   assert.match(source,/bridge\?\.disable\(\)/);
   assert.match(source,/if \(visibility == View\.VISIBLE\) web\?\.onResume\(\) else web\?\.onPause\(\)/);
+});
+
+test('room state bridge is optional, session-bound, data-only and never remounts the game',()=>{
+  assert.match(source,/Prop\("roomState"\)/);
+  assert.match(source,/roomId == null \|\| \(game == "arena" && ARCADE_ROOM\.matches\(roomId\)\)/);
+  assert.match(source,/require\(config\.opt\("isHost"\) is Boolean\)/);
+  assert.match(source,/\.put\("roomId", roomId \?: JSONObject\.NULL\)\.put\("isHost", isHost\)/);
+  assert.match(source,/roomStateSpecification\?\.let \{ rawRoom ->/);
+  assert.match(source,/message\.optString\("sessionId"\) == session && message\.opt\("arenaEnabled"\) is Boolean/);
+  assert.match(source,/if \(!current\.roomMode\) return/);
+  assert.match(source,/fun roomState\(\): String = if \(active && roomMode\) stateJson else EMPTY_ROOM_STATE/);
+  assert.match(source,/window\.__clipiArcadeRoomState\(JSON\.parse\(\$quoted\)\)/);
+  const updater=source.slice(source.indexOf('  fun updateRoomState('),source.indexOf('  private fun normalizeRoomState('));
+  for(const forbidden of ['createWeb()','disposeWeb()','restoreOrientation()','lockLandscape()'])assert.equal(updater.includes(forbidden),false,forbidden);
+  assert.match(source,/events\.length\(\) <= 8/);
+  assert.match(source,/raw\.length in 1\.\.MAX_ROOM_STATE/);
+  assert.match(source,/status in setOf\("lobby", "running", "finished"\)/);
+  assert.match(source,/type in setOf\("out", "win"\)/);
+  assert.match(source,/require\(value\.length <= 120\)/);
+  assert.match(source,/value in minimum\.\.9_007_199_254_740_991L/);
+  const normalizer=source.slice(source.indexOf('  private fun normalizeRoomState('),source.indexOf('  private fun roomInteger('));
+  const outputs=[...normalizer.matchAll(/\.put\("([^"]+)"/g)].map(match=>match[1]);
+  assert.deepEqual([...new Set(outputs)].sort(),['arena','arenaEnabled','by','events','id','name','player','status','time','type','until','winner'].sort());
+  for(const forbidden of ['ticket','visit','accountUid','accessToken','refreshToken','wallet'])assert.ok(!outputs.includes(forbidden));
+});
+test('room and public Arena requests remain disjoint, including recipient invites',()=>{
+  assert.deepEqual(strings(declaration('ARCADE_ROOM_OPS')),[
+    'androidArenaTicket','androidArenaProfile','androidArenaEquip','androidArenaLeaderboard','androidArenaInviteChoices','androidArenaInvite'
+  ]);
+  assert.match(source,/\(game == "arena" && roomMode != \(op in ARCADE_ROOM_OPS\)\)/);
+  assert.match(source,/listOf\("accountUid", "uid", "token", "accessToken", "refreshToken", "firebaseToken", "wallet", "payment"\)/);
 });
