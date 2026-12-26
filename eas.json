@@ -87,6 +87,10 @@
     "playArcade75": {
       "extends": "playAuth74",
       "environment": "production"
+    },
+    "playArcade76": {
+      "extends": "playArcade75",
+      "environment": "production"
     }
   },
   "submit": {
