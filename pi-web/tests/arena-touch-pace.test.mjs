@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {gaitProfile,gaitFoot,advanceGait} from '../arena-gait.mjs';
-import {arenaLookYaw,aimDragExceeded,ARENA_HOLD_DELAY,ARENA_TAP_PULSE} from '../arena-input.mjs';
+import {arenaLookYaw,aimDragExceeded,ARENA_TAP_PULSE} from '../arena-input.mjs';
 import {joystickVector} from '../arena-motion.mjs';
 import {synthesizeArenaSound} from '../arena-sounds.mjs';
 test('analog joystick and distance gait transition walk to run',()=>{
@@ -12,7 +12,7 @@ test('analog joystick and distance gait transition walk to run',()=>{
 test('camera drag direction and trigger threshold',()=>{
  assert.ok(arenaLookYaw(0,20)>0);assert.ok(arenaLookYaw(0,-20)<0);assert.equal(arenaLookYaw(0,0),0);
  assert.equal(aimDragExceeded(3,4),false);assert.equal(aimDragExceeded(10,0),true);
- assert.ok(ARENA_HOLD_DELAY>ARENA_TAP_PULSE);
+ assert.ok(ARENA_TAP_PULSE>0&&ARENA_TAP_PULSE<150);
 });
 test('original arcade firing cues have sustained texture and finite nonzero signals',()=>{
  const values=['pistol','auto','shotgun','scout'].map(k=>synthesizeArenaSound(k));

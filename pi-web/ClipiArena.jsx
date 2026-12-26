@@ -6,7 +6,7 @@ import ArenaArmory from './ArenaArmory';
 import ArenaProfile,{ArenaInvite} from './ArenaProfile';
 import ArenaVoice from './ArenaVoice';
 import {normalizeArenaSelection} from './arena-catalog.mjs';
-import {arenaLookYaw,aimDragExceeded,ARENA_HOLD_DELAY,ARENA_TAP_PULSE} from './arena-input.mjs';
+import {arenaLookYaw,aimDragExceeded,ARENA_TAP_PULSE} from './arena-input.mjs';
 import {createArenaEffects,createArenaSoundCursor} from './arena-sounds.mjs';
 let arena3dPromise;
 const preloadArenaArt=()=>arena3dPromise??=import('./arena-3d.mjs').then(async mod=>({mod,assets:await mod.preloadArena3D()})).catch(e=>{arena3dPromise=null;throw e;});
@@ -71,7 +71,7 @@ function ArenaCanvas({latest,mapRef,viewer,enabled,cameraYawRef,inputRef,onLook,
 }
 
 function TouchControls({inputRef,cameraYawRef,active,onChange,release}){
-  const joy=useRef(null),fire=useRef(null),holdTimer=useRef(null),pulseTimer=useRef(null),[thumb,setThumb]=useState([0,0]),[shooting,setShooting]=useState(false),[aiming,setAiming]=useState(false);
+  const joy=useRef(null),fire=useRef(null),pulseTimer=useRef(null),[thumb,setThumb]=useState([0,0]),[shooting,setShooting]=useState(false),[aiming,setAiming]=useState(false);
   const activeRef=useRef(active);activeRef.current=active;
   function emit(force=false){onChange(force);}
   function changeJoy(e){
@@ -79,13 +79,12 @@ function TouchControls({inputRef,cameraYawRef,active,onChange,release}){
     const point=gamePointerDelta(e.clientX-j.x,e.clientY-j.y),v=joystickVector(point.x,point.y);
     inputRef.current.x=v.x;inputRef.current.y=v.y;if(Math.hypot(v.x,v.y)>.08&&!inputRef.current.fire&&!fire.current?.dragged)inputRef.current.look=false;setThumb([v.x*33,v.y*33]);emit();
   }
-  function clearFireTimers(){clearTimeout(holdTimer.current);clearTimeout(pulseTimer.current);holdTimer.current=pulseTimer.current=null;}
+  function clearFireTimers(){clearTimeout(pulseTimer.current);pulseTimer.current=null;}
   function firing(value){inputRef.current.fire=value;setShooting(value);emit(true);}
   function beginFire(e){
     if(fire.current)return;e.preventDefault();clearFireTimers();firing(false);
-    const f={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,dragged:false,held:false};
+    const f={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,dragged:false};
     fire.current=f;e.currentTarget.setPointerCapture(e.pointerId);
-    holdTimer.current=setTimeout(()=>{if(fire.current!==f||f.dragged||!activeRef.current)return;f.held=true;inputRef.current.look=true;firing(true);},ARENA_HOLD_DELAY);
   }
   function changeFire(e){
     const f=fire.current;if(!f||f.id!==e.pointerId)return;
@@ -100,7 +99,13 @@ function TouchControls({inputRef,cameraYawRef,active,onChange,release}){
   function upFire(e,cancel=false){
     const f=fire.current;if(!f||f.id!==e.pointerId)return;
     fire.current=null;clearFireTimers();setAiming(false);
-    if(!cancel&&!f.dragged&&!f.held&&activeRef.current){
+    // Decide only after release; a slow renderer can delay pointermove
+    // delivery, so a stationary timer cannot safely distinguish a drag.
+    if(!cancel&&!f.dragged){
+      const total=gamePointerDelta(e.clientX-f.x,e.clientY-f.y);
+      if(aimDragExceeded(total.x,total.y)){f.dragged=true;cameraYawRef.current=arenaLookYaw(cameraYawRef.current,total.x);inputRef.current.look=true;}
+    }
+    if(!cancel&&!f.dragged&&activeRef.current){
       inputRef.current.look=true;firing(true);pulseTimer.current=setTimeout(()=>{pulseTimer.current=null;firing(false)},ARENA_TAP_PULSE);
     }else firing(false);
     inputRef.current.ax=null;inputRef.current.ay=null;
