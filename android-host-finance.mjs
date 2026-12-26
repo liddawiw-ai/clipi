@@ -10,7 +10,7 @@ const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v);
 export function androidHostFinance(report,today=null){
  const f=report?.eligibleFinance;
  const version=f?.policyVersion===HOST_FINANCE_VERSION;
- const verified=version&&f.verified===true&&f.pointsPerUsd===HOST_POINTS_PER_USD&&f.minWithdrawalPoints===HOST_MIN_WITHDRAWAL_POINTS;
+ const verified=version&&f.collectionEnabled===true&&f.verified===true&&f.pointsPerUsd===HOST_POINTS_PER_USD&&f.minWithdrawalPoints===HOST_MIN_WITHDRAWAL_POINTS;
  const daily=Array.isArray(report?.gifts)?report.gifts.filter(g=>validDate(g?.date)&&count(g?.diamonds)!==null):[];
  if(!verified)return {verified:false,grossDiamonds:null,earnedPoints:null,usdEstimate:null,withdrawablePoints:null};
  const day=today&&daily.find(g=>g.date===today);

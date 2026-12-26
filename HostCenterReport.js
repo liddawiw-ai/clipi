@@ -3,7 +3,7 @@ import {StyleSheet,View} from 'react-native';
 import {Pressable,Text} from './ControlSurface';
 import {HubRows} from './ClipiHub';
 import {theme} from './ClipiTheme';
-import {androidHostFinance,welcomeProgress,HOST_MIN_WITHDRAWAL_POINTS} from './android-host-finance.mjs';
+import {androidHostFinance,welcomeProgress,HOST_MIN_WITHDRAWAL_POINTS,HOST_FINANCE_VERSION} from './android-host-finance.mjs';
 import {interfaceLocale,isRTL,ui as t,uiError} from './interface-language.mjs';
 
 const utcDay=()=>new Date().toISOString().slice(0,10);
@@ -46,7 +46,7 @@ export default function HostCenterReport({section,request}){
     },12000);
     async function load(){
       try{
-        const report=await request('hostCenterReport',{month},undefined,controller.signal);
+        const report=await request('hostCenterReport',{month,policyVersion:HOST_FINANCE_VERSION},undefined,controller.signal);
         if(!report||typeof report!=='object'||
           (section==='gifts'&&!Array.isArray(report.gifts))||
           ((section==='audio'||section==='video')&&!Array.isArray(report[section]?.days)))

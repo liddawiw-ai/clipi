@@ -30,11 +30,11 @@ const stub={
  let v,shop;
  const serialized=component=>JSON.stringify(component.toJSON());
  const report={
-  timeZone:'UTC',gifts:[{date:'2026-12-01',diamonds:1000}],eligibleFinance:{policyVersion:'android-2026-12-v2',verified:true,pointsPerUsd:1000,minWithdrawalPoints:10000,grossDiamonds:1000,earnedPoints:700,withdrawablePoints:null},
+  timeZone:'UTC',gifts:[{date:'2026-12-01',diamonds:1000}],eligibleFinance:{policyVersion:'android-2026-12-v2',collectionEnabled:true,verified:true,pointsPerUsd:1000,minWithdrawalPoints:10000,grossDiamonds:1000,earnedPoints:700,withdrawablePoints:null},
   welcome:{status:'firstMonth',month1:'2026-12',month2:'2027-01',first:{grossDiamonds:10000,audioSeconds:18000,audioDays:5,videoSeconds:7200,videoDays:2},second:{grossDiamonds:0,audioSeconds:0,audioDays:0,videoSeconds:0,videoDays:0}}
  };
  const Host=require(path.join(tmp,'HostCenterReport.js')).default;
- await act(async()=>{v=create(React.createElement(Host,{section:'gifts',request:async(op)=>{assert.equal(op,'hostCenterReport');return report;}}));await new Promise(r=>setTimeout(r,20))});
+ await act(async()=>{v=create(React.createElement(Host,{section:'gifts',request:async(op,body)=>{assert.equal(op,'hostCenterReport');assert.equal(body.policyVersion,'android-2026-12-v2');return report;}}));await new Promise(r=>setTimeout(r,20))});
  let output=serialized(v);assert(output.includes('700'));assert(output.includes('$0.70'));assert(output.includes('10,000'));assert(output.includes('25,000'));assert(output.includes('نقاط مؤكدة قابلة للسحب'));assert(output.includes('—'));
  await act(async()=>v.unmount());
  await act(async()=>{v=create(React.createElement(Host,{section:'gifts',request:async()=>({timeZone:'UTC',gifts:[{date:'2026-12-01',diamonds:9000}]})}));await new Promise(r=>setTimeout(r,20))});

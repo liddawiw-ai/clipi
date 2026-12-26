@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {androidHostFinance,welcomeProgress,HOST_FINANCE_VERSION} from '../android-host-finance.mjs';
-const finance={policyVersion:HOST_FINANCE_VERSION,verified:true,pointsPerUsd:1000,minWithdrawalPoints:10000,grossDiamonds:1000,earnedPoints:700,withdrawablePoints:null};
+const finance={policyVersion:HOST_FINANCE_VERSION,collectionEnabled:true,verified:true,pointsPerUsd:1000,minWithdrawalPoints:10000,grossDiamonds:1000,earnedPoints:700,withdrawablePoints:null};
 test('legacy and unverified gift totals and balance never become new eligible points',()=>{
- for(const r of [{gifts:[{date:'2026-12-01',diamonds:1000}]},{eligibleFinance:{...finance,verified:false}},{eligibleFinance:{...finance,pointsPerUsd:100}}]){
+ for(const r of [{gifts:[{date:'2026-12-01',diamonds:1000}]},{eligibleFinance:{...finance,verified:false}},{eligibleFinance:{...finance,collectionEnabled:false}},{eligibleFinance:{...finance,pointsPerUsd:100}}]){
   assert.equal(androidHostFinance(r).grossDiamonds,null);assert.equal(androidHostFinance(r).withdrawablePoints,null);
  }
 });
