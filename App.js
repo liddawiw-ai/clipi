@@ -1406,6 +1406,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const canEditCover=isHost||(officialHelp&&membership.state?.appStaff);
   const canModerate=uid=>uid===room.ownerUid?!!membership.state?.appStaff:canApprove;
   const canManageRoomPresence=person=>!person.removalProtected&&canModerate(person.uid);
+  const canRemoveVoiceParticipant=person=>audio&&(canManageRoomPresence(person)||person.founderRoomRemovalAllowed===1);
   const activeVideoGuest=!audio&&people.find(person=>person.uid!==room.ownerUid&&person.seat>0);
   const [managedGuestUid,setManagedGuestUid]=useState(null);
   const managedGuest=people.find(person=>person.uid===managedGuestUid&&person.seat>0);
@@ -1727,9 +1728,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     if(uid===userId){
       options.push({text:seatMenu.micOn?appText('كتم'):appText('تشغيل المايك'),disabled:!!self?.muted||!seatMenu.toggleMic,onPress:seatMenu.toggleMic},
         {text:appText('إنزال'),onPress:()=>act('stepDown')});
-    }else if(uid&&uid!==userId&&menuPerson&&canManageRoomPresence(menuPerson)){
-      options.push({text:menuPerson?.muted?appText('إلغاء الكتم'):appText('كتم'),onPress:()=>act(menuPerson?.muted?'unmute':'mute',{uid})},
-        {text:appText('إنزال'),onPress:()=>act('demote',{uid})},
+    }else if(uid&&uid!==userId&&menuPerson&&(canManageRoomPresence(menuPerson)||canRemoveVoiceParticipant(menuPerson))){
+      if(canManageRoomPresence(menuPerson))options.push({text:menuPerson?.muted?appText('إلغاء الكتم'):appText('كتم'),onPress:()=>act(menuPerson?.muted?'unmute':'mute',{uid})});
+      options.push({text:appText('إنزال'),onPress:()=>act('demote',{uid})},
         {text:appText('طرد'),onPress:()=>act('eject',{uid})});
     }
     if(uid&&menuPerson)options.push({text:appText('زيارة الحساب'),onPress:()=>visitRoomPerson(menuPerson)});
@@ -1930,7 +1931,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
               <Text style={S.white}>{p.name}{p.uid===room.ownerUid?' 👑':''}</Text>
               {membership.state?.platformSupervisor&&p.uid!==userId&&!p.removalProtected&&<LiveSupervision uid={p.uid} request={membership.act} newId={Crypto.randomUUID}/>}
               {p.uid!==userId&&<View style={S.row}><Small plain title={appText('إبلاغ')} onPress={()=>startReport('participant',JSON.stringify([room.id,p.uid]))}/>
-                {audio&&canManageRoomPresence(p)&&<><Small plain title={p.muted?appText('إلغاء الكتم'):appText('كتم')} onPress={()=>act(p.muted?'unmute':'mute',{uid:p.uid})}/>
+                {audio&&canRemoveVoiceParticipant(p)&&<>{canManageRoomPresence(p)&&<Small plain title={p.muted?appText('إلغاء الكتم'):appText('كتم')} onPress={()=>act(p.muted?'unmute':'mute',{uid:p.uid})}/>}
                   {(p.uid===room.ownerUid?p.seat>=0:p.seat>0)&&<Small plain title={appText('إنزال')} onPress={()=>act('demote',{uid:p.uid})}/>}
                   <Small plain title={appText('طرد')} onPress={()=>act('eject',{uid:p.uid})}/></>}
                 {!audio&&!pk&&p.seat>0&&p.uid!==room.ownerUid&&isHost&&<Small plain title={appText('إدارة الضيف')} onPress={()=>openGuestControls(p)}/>}
