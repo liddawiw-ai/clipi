@@ -5,7 +5,7 @@ import PhonePiLinkSettings from './PhonePiLinkSettings';
 import {notificationDestination} from './notification-model.mjs';
 import {applyRoomReceiveVolume,restoreRoomOutput} from './room-audio-output.mjs';
 import ChatStickerPicker,{StickerImage,StickerDraft} from './ChatStickers';
-import {appendEmoji,stickerCaption,validSticker} from './chat-stickers.mjs';
+import {quickChatPayload,stickerCaption,validSticker} from './chat-stickers.mjs';
 import {retryOpening,createReservedRoom,transientOpeningError} from './android-room-opening.mjs';
 import {canRetryAdmission,definitivelyInvalidAccount,observePlayAuthSession,recoverableAdmission,verifyWithRecovery} from './android-admission-retry.mjs';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
@@ -1838,8 +1838,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     }catch(e){if(chatMounted.current)Alert.alert(appText('تعذّرت معالجة الصورة. اختر صورة أخرى.'),uiError(e));}
     finally{photoChoiceLock.current=false;if(chatMounted.current)setChoosingChatPhoto(false);}
   }
-  async function sendMessage(){
-    const text=message.trim(),photo=chatPhoto,stickerId=messageSticker;
+  async function sendMessage(quick=null){
+    const direct=!!quick&&Object.hasOwn(quick,"text")&&Object.hasOwn(quick,"stickerId");
+    const text=direct?quick.text:message.trim(),photo=direct?null:chatPhoto,stickerId=direct?quick.stickerId:messageSticker;
     if(!chatDraftValid(text,photo,500,stickerId)||!userId||!room?.id||sendingRef.current||photoChoiceLock.current||commentsLocked)return;
     if(roomClosedRef.current)return Alert.alert(appText('الغرفة مغلقة'),appText('لا يمكن إرسال رسائل بعد إغلاق الغرفة'));
     if(text.length>500)return Alert.alert(appText('الرسالة طويلة'),appText('الحد الأقصى 500 حرف'));
@@ -1848,9 +1849,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     try{
       await membership.act('message',{text,...(photo?{photo}:{}),...(stickerId?{stickerId}:{})});
       // Do not erase edits typed while the network request was in flight.
-      setMessage(current=>current.trim()===text?'':current);
+      if(!direct){setMessage(current=>current.trim()===text?'':current);
       setChatPhoto(current=>current===photo?null:current);
-      setMessageSticker(current=>current===stickerId?null:current);
+      setMessageSticker(current=>current===stickerId?null:current);}
     }catch(e){Alert.alert(appText('تعذر إرسال الرسالة'),uiError(e))}
     finally{sendingRef.current=false;setSending(false)}
   }
@@ -2116,7 +2117,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       {!minimized&&!commentsLocked&&<StickerDraft id={messageSticker} disabled={sending||choosingChatPhoto} onRemove={()=>setMessageSticker(null)}/>}
       {!minimized&&!commentsLocked&&<ChatPhotoDraft photo={chatPhoto} disabled={sending||choosingChatPhoto} onRemove={()=>setChatPhoto(null)}/>}
       <View style={S.royalComposer}>
-          <ChatStickerPicker disabled={commentsLocked||sending||choosingChatPhoto} onEmoji={emoji=>setMessage(t=>appendEmoji(t,emoji,500))} onSticker={setMessageSticker}/>
+          <ChatStickerPicker disabled={commentsLocked||sending||choosingChatPhoto} onEmoji={emoji=>{const quick=quickChatPayload('emoji',emoji);if(quick)void sendMessage(quick)}} onSticker={id=>{const quick=quickChatPayload('sticker',id);if(quick)void sendMessage(quick)}}/>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={appText('إرفاق صورة')} testID="room-chat-photo"
             style={[S.royalComposeAction,(commentsLocked||sending||choosingChatPhoto)&&{opacity:.5}]} disabled={commentsLocked||sending||choosingChatPhoto}
             onPress={pickRoomChatPhoto}><Text selectable={false} style={S.royalComposeGlyph}>{choosingChatPhoto?'…':'▧'}</Text></TouchableOpacity>
