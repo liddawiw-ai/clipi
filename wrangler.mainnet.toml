@@ -20,6 +20,8 @@ PI_GIFTS_NETWORK = "mainnet"
 CLIPI_GUARDIAN_PURCHASES = "1"
 # Pi-only, free entertainment; disable this flag to withdraw Arena access.
 CLIPI_ARENA_ENABLED = "1"
+# Publish the verified six new Play SKU catalog only after operator checks.
+CLIPI_ANDROID_PLAY_1000_V2 = "0"
 CLIPI_WEB_ENTRY = "room"
 PI_SHORTS_ORIGIN = "https://clipi-mainnet.liddawiw.workers.dev"
 # Leave space for the encoded MP4 and temporary files on the 20 GB encoder disk.
