@@ -154,8 +154,8 @@ export async function externalPayment(request,env){
      const existing=await q('SELECT uid,diamonds FROM diamond_purchase WHERE payment=?',id).first();
      const reversal=await q('SELECT diamonds FROM native_purchase_reversal WHERE payment=?',id).first();
      if(existing&&(existing.uid!==account.uid||existing.diamonds!==diamonds)||reversal&&reversal.diamonds!==diamonds)return json({},409);
-     await env.PI_GIFTS_DB.batch([...androidPaidPurchaseSchema.map(sql=>env.PI_GIFTS_DB.prepare(sql)),
-       ...reconcileAndroidPaidSpends(q,account.uid),
+     await env.PI_GIFTS_DB.batch(androidPaidPurchaseSchema.map(sql=>env.PI_GIFTS_DB.prepare(sql)));
+     await env.PI_GIFTS_DB.batch([...reconcileAndroidPaidSpends(q,account.uid),
        ...(e.type==='NON_RENEWING_PURCHASE'?[reserveAndroidPaidLot(q,{payment:id,uid:account.uid})]:[]),debit]);
    }else await debit.run();
    return json({ok:true});

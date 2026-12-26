@@ -57,4 +57,12 @@ test('new exact Play packs captured while finance and catalog are OFF; legacy gi
  assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,8400);
  assert.equal((await q("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('android_paid_gift_receipt','android_host_welcome')").first()).n,0);
  assert.deepEqual(androidPlayV2Skus,[1000,5000,10000,30000,60000,100000]);
+ // Full refund received before purchase: receipt remains idempotent and net zero.
+ const before=(await readWallet(q,sender,null,true)).diamonds;
+ assert.equal((await event('out-of-order','clipi_diamonds_10000','CANCELLATION')).status,200);
+ assert.equal((await event('out-of-order','clipi_diamonds_30000')).status,409);
+ assert.equal((await event('out-of-order','clipi_diamonds_10000')).status,200);
+ assert.equal((await event('out-of-order','clipi_diamonds_10000')).status,200);
+ assert.equal((await readWallet(q,sender,null,true)).diamonds,before);
+ assert.equal((await q("SELECT used FROM android_paid_lot WHERE payment='store:PLAY_STORE:out-of-order'").first()).used,0);
 });
