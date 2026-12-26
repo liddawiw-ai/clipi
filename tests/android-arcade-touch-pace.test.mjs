@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {gaitProfile,gaitFoot,advanceGait} from '../android-arcade/source/arena-gait.mjs';
-import {arenaLookYaw,aimDragExceeded,ARENA_HOLD_DELAY,ARENA_TAP_PULSE} from '../android-arcade/source/arena-input.mjs';
+import {arenaLookYaw,aimDragExceeded,ARENA_TAP_PULSE} from '../android-arcade/source/arena-input.mjs';
 import {joystickVector} from '../android-arcade/source/arena-motion.mjs';
 import {synthesizeArenaSound} from '../android-arcade/source/arena-sounds.mjs';
 test('analog joystick and distance gait transition walk to run',()=>{
@@ -12,7 +12,7 @@ test('analog joystick and distance gait transition walk to run',()=>{
 test('camera drag direction and trigger threshold',()=>{
  assert.ok(arenaLookYaw(0,20)>0);assert.ok(arenaLookYaw(0,-20)<0);assert.equal(arenaLookYaw(0,0),0);
  assert.equal(aimDragExceeded(3,4),false);assert.equal(aimDragExceeded(10,0),true);
- assert.ok(ARENA_HOLD_DELAY>ARENA_TAP_PULSE);
+ assert.ok(ARENA_TAP_PULSE>0&&ARENA_TAP_PULSE<150);
 });
 test('original arcade firing cues have sustained texture and finite nonzero signals',()=>{
  const values=['pistol','auto','shotgun','scout'].map(k=>synthesizeArenaSound(k));
@@ -22,3 +22,4 @@ test('original arcade firing cues have sustained texture and finite nonzero sign
 
 import {readFileSync} from 'node:fs';
 test('Android Arena parity keeps socket identity isolated from Pi',()=>{const source=readFileSync(new URL('../android-arcade/source/ClipiArena.jsx',import.meta.url),'utf8');assert.ok(source.includes("wss://clipi-mainnet.liddawiw.workers.dev/android-arena/socket/"));assert.ok(!source.includes("new URL('/arena/socket/"));});
+test('touch firing decides on release, even if movement event was delayed',()=>{const source=readFileSync(new URL('../android-arcade/source/ClipiArena.jsx',import.meta.url),'utf8');const down=source.slice(source.indexOf('  function beginFire('),source.indexOf('  function changeFire('));const up=source.slice(source.indexOf('  function upFire('),source.indexOf('  useEffect(()=>{',source.indexOf('  function upFire(')));assert.ok(!down.includes('firing(true)')&&!down.includes('setTimeout('));assert.ok(up.includes('aimDragExceeded(total.x,total.y)'));assert.ok(up.includes('if(!cancel&&!f.dragged&&activeRef.current)'));assert.ok(source.includes('onPointerCancel={e=>upFire(e,true)}'));});
