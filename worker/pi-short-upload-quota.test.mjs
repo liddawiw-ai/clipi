@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
 import worker from './worker.mjs';
 import {cleanPiShorts,piShortProcessor} from './pi-short-transcoding.mjs';
 
@@ -45,7 +46,7 @@ function setup(t){
     async delete(key){for(const k of(Array.isArray(key)?key:[key]))objects.delete(k);},
     async put(key,body){objects.set(key,{size:body.byteLength});}
   };
-  const env={PI_GIFTS_DB:db,PI_GIFTS_NETWORK:'mainnet',PI_SHORTS_PRIVATE:bucket,PI_SHORTS_MAX_BYTES:String(8*GiB),
+  const env={PI_GIFTS_DB:db,PI_GIFTS_NETWORK:'mainnet',PI_SHORTS_PRIVATE:bucket,SHORT_VIDEOS:bucket,PI_SHORTS_MAX_BYTES:String(8*GiB),
     PI_SHORTS_PROCESSOR_TOKEN:'test_processor_token_1234567890123456789',FIREBASE_PROJECT_ID:'fixture',CLIPI_OWNER_UID:'pi:founder'};
   t.mock.method(globalThis,'fetch',async(url,opt)=>{
     assert.match(String(url),/accounts:lookup/);
@@ -206,4 +207,25 @@ test('expired initializations cannot evade next UTC day reservations; rejected s
   assert.equal((await f.begin(uid,id,8*GiB)).status,200,'next-day reclaim admitted when quota allows');
   assert.equal(f.ledger(uid).bytes,24*GiB);
   assert.equal(f.created.length,3);
+});
+
+test('fresh Pi legacy video preparations cannot bypass quota; photos and previously admitted direct videos are preserved',async t=>{
+  const f=setup(t),uid='pi:legacy';
+  assert.equal((await f.call(uid,'shortPrepare',{title:'Legacy bypass'})).code,'PI_SHORT_UPLOAD_REQUIRED');
+  const album=await f.call(uid,'shortPrepare',{title:'Photo',includePhotos:true,photos:['']});assert.equal(album.status,200);
+  const photos=await worker.fetch(new Request('https://clipi.test/shorts/media/'+album.id,{method:'PUT',
+    headers:{Authorization:'Bearer '+token(uid),'Content-Type':'application/json'},body:JSON.stringify(['/9j/2Q=='])}),f.env);
+  assert.equal(photos.status,200);
+  const phone=await f.call('native-user','shortPrepare',{title:'Phone'},'google.com','/mobile-community/account-number');assert.equal(phone.status,200);
+  const id=jobId();
+  f.sql.prepare('INSERT INTO short_clip(id,owner,title) VALUES(?,?,?)').run(id,uid,'Previously admitted clip');
+  // Existing direct upload route remains authorized for its admitted owner only.
+  const bytes=readFileSync(new URL('./fixtures/short-180s.mp4',import.meta.url));
+  const upload=async(actor,clip=id)=>worker.fetch(new Request('https://clipi.test/shorts/media/'+clip,{
+    method:'PUT',headers:{Authorization:'Bearer '+token(actor),'Content-Type':'video/mp4','Content-Length':String(bytes.length)},body:bytes}),f.env);
+  assert.equal((await upload('pi:other')).status,404);
+  assert.equal((await upload(uid,jobId())).status,404);
+  assert.equal((await upload(uid)).status,200);
+  assert.equal((await upload('native-user',phone.id)).status,200);
+  assert.deepEqual(f.created,[],'guarded preparation never creates raw multipart storage');
 });

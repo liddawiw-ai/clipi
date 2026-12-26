@@ -1,5 +1,6 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
+  "حدّث كليبي لرفع الفيديو بالطريقة الآمنة الجديدة.":"Update Clipi to upload videos using the new secure upload method.",
   "وصلت إلى حد رفع الفيديو: عمليتان متزامنتان أو 12 جيبيبايت في اليوم (UTC). حاول لاحقًا.":"Video upload limit reached: two concurrent operations or 12 GiB per UTC day. Try again later.",
   "يجري تجهيز رفع الفيديو. أعد المحاولة بعد قليل.":"Preparing your upload. Try again shortly.",
   "انتهت مهلة تجهيز الرفع. أعد المحاولة.":"Upload preparation timed out. Retry.",
