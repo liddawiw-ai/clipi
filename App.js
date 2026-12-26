@@ -1,3 +1,5 @@
+import FounderStepUpModal from './FounderStepUpModal';
+import {withFounderStepUp} from './founder-step-up-client.mjs';
 import AndroidArenaInvites from './AndroidArenaInvites';
 import AndroidArcade,{androidArcadeAvailable} from './AndroidArcade';
 import {NotificationBell,NotificationList,NotificationPreferences,useNotificationInbox} from './NotificationCenter';
@@ -660,7 +662,7 @@ async function mediaRequest(path,body,signal,appCheckToken){
     if(!user||auth().currentUser?.uid!==user.uid)throw new Error(appText('انتهت جلسة الدخول'));
   };
   requireSameAccount();
-  async function request(refresh=false){
+  async function request(payload,refresh=false){
     const idToken=await user.getIdToken(refresh);
     requireSameAccount();
     if(signal?.aborted)throw Object.assign(Error('Request cancelled'),{name:'AbortError'});
@@ -668,11 +670,11 @@ async function mediaRequest(path,body,signal,appCheckToken){
       method:'POST',signal,
       headers:{Authorization:'Bearer '+idToken,'Content-Type':'application/json',
         ...(appCheckToken?{'X-Firebase-AppCheck':appCheckToken}:{})},
-      body:JSON.stringify(body?.op?.startsWith('short')?{...body,includePhotos:true}:body),
+      body:JSON.stringify(payload?.op?.startsWith('short')?{...payload,includePhotos:true}:payload),
     });
   }
-  let response=await request();
-  if(path==='/token'&&response.status===401)response=await request(true);
+  let response=await withFounderStepUp(request,body,requireSameAccount,signal);
+  if(path==='/token'&&response.status===401)response=await request(body,true);
   const result=await (response.ok?response.json():response.json().catch(()=>({})));
   requireSameAccount();
   if(!response.ok)enforceAccountSuspension(result,user);
@@ -2363,7 +2365,8 @@ function useAndroidScreenAwake(){
   },[]);
 }
 
-export default function App(){
+export default function App(){return <><AppContent/><FounderStepUpModal/></>}
+function AppContent(){
   useAndroidScreenAwake();
   const [locale,setLocale] = useState('ar');
   const [uploadOpen,setUploadOpen]=useState(false);
@@ -2478,11 +2481,14 @@ export default function App(){
       if(expectedUid)throw Error(appText('تغيّر الحساب. حاول مرة أخرى.'));
       return;
     }
-    const token=await who.getIdToken();
-    if(auth().currentUser?.uid!==who.uid)throw Error(appText('تغيّر الحساب. حاول مرة أخرى.'));
-    const res=await fetch(MEDIA_ENDPOINT+'/account-number',{method:'POST',
-      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify({op,number,days,...(cost===undefined?{}:{custom:true,cost})})});
+    const assertCurrent=()=>{if(auth().currentUser?.uid!==who.uid)throw Error(appText('تغيّر الحساب. حاول مرة أخرى.'))};
+    const payload={op,number,days,...(cost===undefined?{}:{custom:true,cost})};
+    const send=async body=>{
+      const token=await who.getIdToken();assertCurrent();
+      return fetch(MEDIA_ENDPOINT+'/account-number',{method:'POST',
+        headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    };
+    const res=await withFounderStepUp(send,payload,assertCurrent);
     const data=await res.json().catch(()=>null);
     if(auth().currentUser?.uid!==who.uid)throw Error(appText('تغيّر الحساب. حاول مرة أخرى.'));
     if(!res.ok||!data)throw Error(appText(data?.error||'تعذر فتح متجر الأرقام'));

@@ -1,6 +1,14 @@
 // Android-specific, app-owned labels omitted from the original translation catalog.
 // Never pass account names, comments, imported media titles or other user text here.
 export const androidCopy = {
+  "التحقق بخطوتين للمؤسس":"Founder two-step verification",
+  "أدخل رمز تطبيق المصادقة للمؤسس.":"Enter the founder authenticator code.",
+  "رمز المصادقة":"Authenticator code",
+  "أُلغي تحقق المؤسس.":"Founder verification cancelled.",
+  "تعذّر التحقق من رمز المؤسس. أعد المحاولة.":"Founder code verification failed. Try again.",
+  "محاولات تحقق كثيرة. حاول بعد خمس دقائق.":"Too many verification attempts. Try again in five minutes.",
+  "تحقق المؤسس غير متاح. راجع إعدادات الأمان.":"Founder verification unavailable. Check security settings.",
+
   "لا يمكن إرسال الهدايا بين نسخة الهاتف ونسخة Pi. اختر حسابًا من نسخة الهاتف.":"Gifts cannot be sent between the phone and Pi editions. Choose an account from the phone edition.",
   "الهدايا متاحة لحسابات نسخة الهاتف فقط.":"Gifts are available only for phone-edition accounts.",
   "إعادة إرسال الهدية":"Resend gift",
