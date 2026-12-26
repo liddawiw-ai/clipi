@@ -1,3 +1,4 @@
+import {androidFinanceEnabled,androidFinancePolicy,readAndroidEligibleEarnings} from './android-paid-gift-provenance.mjs';
 import {arcadeProgressAccount} from './arcade-progress.mjs';
 import {arenaSocketRoute,arenaEnabled,arenaLeaderboard} from './clipi-arena.mjs';
 import {standaloneArenaAccount} from './arena-public.mjs';
@@ -565,8 +566,8 @@ export default {
         if(typeof owner!=='string'||!owner||owner.length>128)return json({error:'الحساب غير صالح'},400);
         const q=qAccount;
         return json(await q(`SELECT
-          (SELECT COALESCE(SUM(cost),0) FROM room_real_support WHERE recipient=?) AS received,
-          (SELECT COALESCE(SUM(cost),0) FROM room_real_support WHERE sender=?) AS sent`,owner,owner).first());
+          (SELECT COALESCE(SUM(cost),0) FROM ${mobile&&androidFinanceEnabled(env)?'android_room_real_support':'room_real_support'} WHERE recipient=?) AS received,
+          (SELECT COALESCE(SUM(cost),0) FROM ${mobile&&androidFinanceEnabled(env)?'android_room_real_support':'room_real_support'} WHERE sender=?) AS sent`,owner,owner).first());
       }
       if(input?.op==='myRoomContinuations'){
         const q=qAccount;
@@ -597,11 +598,11 @@ export default {
       }
       if([agencyBroadcastOperation,'hostCenterReport'].includes(input?.op)){
         if(!mobile&&env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'خيار غير متاح'},403);
-        return agencyBroadcastReport(qAccount,uid,input,json,Date.now(),!mobile,mobile);
+        return agencyBroadcastReport(qAccount,uid,input,json,Date.now(),!mobile,mobile&&input.policyVersion===androidFinancePolicy,mobile&&androidFinanceEnabled(env));
       }
       if(agencyJoinOperations.includes(input?.op)){
         if(!mobile&&env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'خيار غير متاح'},403);
-        return agencyMembership(qAccount,uid,input,json,!mobile);
+        return agencyMembership(qAccount,uid,input,json,!mobile,mobile&&androidFinanceEnabled(env),items=>env.PI_GIFTS_DB.batch(items));
       }
       if(typeof input?.op==='string'&&input.op.startsWith('agency'))return agencyAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       if(input?.op==='shortDelete')return deleteShort(qAccount,uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA,{
@@ -682,6 +683,7 @@ export default {
         if(result.ok&&input.device?.op==='securityRead'){
           const owner=await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID);
           resultBody.giftEarnings=await readPhoneGiftEarnings(qAccount,uid,owner);
+          if(androidFinanceEnabled(env))resultBody.eligibleFinance=await readAndroidEligibleEarnings(qAccount,uid,owner);
         }
         return json(resultBody,result.status);
       }

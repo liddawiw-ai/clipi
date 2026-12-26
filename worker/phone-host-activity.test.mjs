@@ -4,6 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {roomStore} from './room-controls.mjs';
 import {phoneHostActivity,phoneHostWelcome,recordPhoneHostActivity,phoneHostActivitySchema,monthBounds} from './phone-host-activity.mjs';
 import {agencyBroadcastReport} from './agency-broadcast.mjs';
+import {agencyMembership} from './agency-membership.mjs';
 const json=(data,status=200)=>({data,status});
 const sec=date=>Date.parse(date)/1000;
 async function fixture(t){
@@ -11,7 +12,11 @@ async function fixture(t){
   function stmt(sql,args=[]){return {bind:(...params)=>stmt(sql,params),all:()=>({results:db.prepare(sql).all(...args)}),first:()=>db.prepare(sql).get(...args),run:()=>({meta:db.prepare(sql).run(...args)})};}
   const q=await roomStore({prepare:stmt,batch:items=>items.map(item=>item.all())});
   q("INSERT INTO clipi_agency(id,name,agent) VALUES(1,'Amman','agent')").run();
+  q('DROP VIEW android_verified_gift_earnings').run();
+  q('DROP VIEW android_verified_room_gift').run();
   q('CREATE TABLE android_verified_room_gift(sender TEXT,nonce TEXT,room TEXT,recipient TEXT,cost INTEGER,stamp INTEGER,PRIMARY KEY(sender,nonce))').run();
+  q('CREATE VIEW android_verified_gift_earnings AS SELECT sender,nonce,room,recipient AS host,cost*70 AS host_units,stamp FROM android_verified_room_gift').run();
+  q.approvalBatch=async items=>{db.exec('BEGIN');try{const results=items.map(item=>item.run());db.exec('COMMIT');return results;}catch(error){db.exec('ROLLBACK');throw error;}};
   return q;
 }
 test('Android audio guest only with actual seated unmuted LiveKit mic, video only own camera; Pi and duplicate slots excluded',async t=>{
@@ -48,21 +53,31 @@ test('activity intervals are clipped to exact approved time, midnight and month 
   assert.deepEqual((await phoneHostActivity(q,'host',boundary+5,boundary+300)).map(r=>r.seconds),[45]);
   assert.deepEqual(await phoneHostActivity(q,'host',boundary,boundary+300,2),[]);
 });
-test('welcome is immutable future approved Android host only; existing membership and Pi excluded; rejoin cannot reset',async t=>{
+test('welcome enrollment only when verified server policy ON, atomic approval, legacy and Pi excluded, rejoin never resets',async t=>{
   const q=await fixture(t);
   const add=(uid,id,status='pending')=>q('INSERT INTO clipi_agency_join(id,applicant,agency,name,nonce,status) VALUES(?,?,1,?,?,?)',id,uid,uid,'nonce-'+id,status).run();
+  const approve=(id,enabled=true,agent='agent',pi=false,batch=q.approvalBatch)=>agencyMembership(q,agent,{op:'agencyJoinDecision',requestId:id,decision:'approved'},json,pi,enabled,batch);
   q("INSERT INTO clipi_agency_member VALUES('legacy',1)").run();
   for(const schema of phoneHostActivitySchema)await q(schema).run();
   add('legacy',1);q("DELETE FROM clipi_agency_member WHERE uid='legacy'").run();
-  q("UPDATE clipi_agency_join SET status='approved' WHERE id=1").run();
+  assert.equal((await approve(1)).status,200);
   assert.equal(await q("SELECT * FROM android_host_welcome WHERE uid='legacy'").first(),undefined);
-  add('new',2);q("UPDATE clipi_agency_join SET status='approved' WHERE id=2").run();
+  add('new',2);
+  assert.equal((await approve(2,true,'intruder')).status,404);
+  assert.equal(await q("SELECT * FROM android_host_welcome WHERE uid='new'").first(),undefined);
+  assert.equal((await approve(2)).status,200);
   const row=await q("SELECT * FROM android_host_welcome WHERE uid='new'").first();
   assert.equal(row.request,2);assert.ok(row.approval>0);
-  q("DELETE FROM clipi_agency_member WHERE uid='new'").run();add('new',3);q("UPDATE clipi_agency_join SET status='approved' WHERE id=3").run();
+  q("DELETE FROM clipi_agency_member WHERE uid='new'").run();add('new',3);await approve(3);
   assert.deepEqual(await q("SELECT * FROM android_host_welcome WHERE uid='new'").first(),row);
-  add('pi:user',4);q("UPDATE clipi_agency_join SET status='approved' WHERE id=4").run();
+  add('pi:user',4);await approve(4,true,'agent',true);
   assert.equal(await q("SELECT * FROM android_host_welcome WHERE uid='pi:user'").first(),undefined);
+  add('off',5);assert.equal((await approve(5,false)).status,200);
+  assert.equal(await q("SELECT * FROM android_host_welcome WHERE uid='off'").first(),undefined);
+  q("DELETE FROM clipi_agency_member WHERE uid='off'").run();add('off',6);await approve(6,true);
+  assert.equal(await q("SELECT * FROM android_host_welcome WHERE uid='off'").first(),undefined);
+  add('no-batch',7);assert.equal((await approve(7,true,'agent',false,null)).status,503);
+  assert.equal((await q("SELECT status FROM clipi_agency_join WHERE id=7").first()).status,'pending');
 });
 test('welcome requires both calendar months independently, future no retrospect, verified-only gifts, no payout',async t=>{
   const q=await fixture(t),approval=sec('2026-11-01T12:00:00Z');
@@ -96,13 +111,21 @@ test('welcome requires both calendar months independently, future no retrospect,
 test('Android report only verified paid gross, numeric estimates unavailable, Pi unchanged',async t=>{
   const q=await fixture(t),time=sec('2026-12-03T00:00:00Z');
   q("INSERT INTO android_verified_room_gift VALUES('sender','n','room','host',120,?)",time).run();
-  const call=(pi,android)=>agencyBroadcastReport(q,'host',{op:'hostCenterReport',month:'2026-12'},json,Date.parse('2026-12-10T00:00:00Z'),pi,android);
+  const call=(pi,android,enabled=true)=>agencyBroadcastReport(q,'host',{op:'hostCenterReport',month:'2026-12'},json,Date.parse('2026-12-10T00:00:00Z'),pi,android,enabled);
   const report=(await call(false,true)).data;
   assert.equal(report.financePolicy,'android-2026-12-v2');assert.equal(report.eligibleFinance.verified,true);
-  assert.equal(report.eligibleFinance.grossDiamonds,120);assert.equal(report.eligibleFinance.earnedPoints,null);
+  assert.equal(report.eligibleFinance.grossDiamonds,120);assert.equal(report.eligibleFinance.earnedPoints,84);assert.equal(report.eligibleFinance.usdEstimate,0.084);
   assert.equal(report.eligibleFinance.withdrawablePoints,null);assert.equal(report.qualifyingDaySeconds,1);
   assert.deepEqual(report.gifts.map(x=>x.diamonds),[120]);
   assert.equal((await call(true,false)).data.financePolicy,undefined);
+  assert.equal((await call(false,false)).data.financePolicy,undefined);
+  const off=(await call(false,true,false)).data;
+  assert.equal(off.eligibleFinance.collectionEnabled,false);assert.equal(off.eligibleFinance.verified,false);
+  assert.equal(off.eligibleFinance.grossDiamonds,null);assert.equal(off.eligibleFinance.earnedPoints,null);
+  q("INSERT INTO android_host_welcome VALUES('host',?,1,99)",time-3600).run();
+  const held=(await call(false,true)).data;
+  assert.equal(held.eligibleFinance.grossDiamonds,120);assert.equal(held.eligibleFinance.earnedPoints,null);
+  assert.equal(held.eligibleFinance.usdEstimate,null);assert.equal(held.eligibleFinance.welcomeAllocation,'pending-policy');
   q('DROP TABLE android_verified_room_gift').run();
   const unavailable=(await call(false,true)).data;
   assert.equal(unavailable.eligibleFinance.verified,false);assert.equal(unavailable.eligibleFinance.grossDiamonds,null);

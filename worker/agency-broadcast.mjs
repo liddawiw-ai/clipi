@@ -43,7 +43,7 @@ export async function recordAgencyBroadcast(q,{uid,room,visit,kind,host,readPart
     now(),peer.sid,findTrack('MICROPHONE',2),findTrack('CAMERA',1),uid,slot,uid,uid,room,visit).run();
 }
 
-export async function agencyBroadcastReport(q,uid,input,json,now=Date.now(),pi=false,androidPolicy=false){
+export async function agencyBroadcastReport(q,uid,input,json,now=Date.now(),pi=false,androidPolicy=false,collectionEnabled=false){
   const agency=await myAgency(q,uid);
   const hostCenter=input.op==='hostCenterReport';
   if(!agency&&!hostCenter)return json({error:'بيانات البث متاحة بعد قبول عضويتك في وكالة.'},403);
@@ -52,7 +52,7 @@ export async function agencyBroadcastReport(q,uid,input,json,now=Date.now(),pi=f
     return json({error:'الشهر غير صالح'},400);
   if(androidPolicy&&!pi){
     if(hostCenter)return phoneHostCenterReport(q,uid,input,json,now,{month,timeZone:'UTC',
-      agency:agency?{name:agency.name,area:agency.area,audio:agency.audio,live:agency.live}:null});
+      agency:agency?{name:agency.name,area:agency.area,audio:agency.audio,live:agency.live}:null},collectionEnabled);
     return phoneAgencyBroadcastReport(q,uid,month,agency,json,now);
   }
   const start=Date.parse(month+'-01T00:00:00Z')/1000;

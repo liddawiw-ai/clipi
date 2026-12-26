@@ -16,15 +16,22 @@ export const phoneHostActivitySchema=[
     SELECT uid FROM clipi_agency_member WHERE uid NOT GLOB 'pi:*' AND uid NOT IN (SELECT uid FROM android_host_welcome)
     UNION SELECT applicant FROM clipi_agency_join WHERE status='approved' AND applicant NOT GLOB 'pi:*'
       AND applicant NOT IN (SELECT uid FROM android_host_welcome)`,
-  `CREATE TRIGGER IF NOT EXISTS android_host_first_approval AFTER UPDATE OF status ON clipi_agency_join
-    WHEN OLD.status='pending' AND NEW.status='approved'
-      AND NEW.applicant NOT GLOB 'pi:*'
-      AND EXISTS(SELECT 1 FROM clipi_agency a WHERE a.id=NEW.agency AND a.agent NOT GLOB 'pi:*')
-      AND NOT EXISTS(SELECT 1 FROM android_host_welcome_excluded e WHERE e.uid=NEW.applicant)
-      AND NOT EXISTS(SELECT 1 FROM clipi_agency_join j WHERE j.applicant=NEW.applicant AND j.status='approved' AND j.id<>NEW.id)
-    BEGIN INSERT OR IGNORE INTO android_host_welcome(uid,approval,agency,request)
-      VALUES(NEW.applicant,unixepoch(),NEW.agency,NEW.id); END`
+  // No unconditional enrollment trigger: the approval route supplies the server feature flag.
+  'DROP TRIGGER IF EXISTS android_host_first_approval'
 ];
+
+// Used only inside the same D1 transaction as a verified agency-agent approval.
+export function reservePhoneHostWelcome(q,agent,request){
+  return q(`INSERT OR IGNORE INTO android_host_welcome(uid,approval,agency,request)
+    SELECT j.applicant,unixepoch(),j.agency,j.id FROM clipi_agency_join j
+    JOIN clipi_agency a ON a.id=j.agency
+    WHERE j.id=? AND j.status='pending' AND a.agent=? AND a.agent<>j.applicant
+      AND j.applicant NOT GLOB 'pi:*' AND a.agent NOT GLOB 'pi:*'
+      AND NOT EXISTS(SELECT 1 FROM clipi_agency_member m WHERE m.uid=j.applicant)
+      AND NOT EXISTS(SELECT 1 FROM android_host_welcome_excluded e WHERE e.uid=j.applicant)
+      AND NOT EXISTS(SELECT 1 FROM clipi_agency_join prior WHERE prior.applicant=j.applicant AND prior.status='approved')
+    `,request,agent);
+}
 
 // Audio: actual seated unmuted mic (host main mic seat 0 or any approved seat 1–9).
 // Video: own broadcast, active camera. A listener/guest or a room owner's off-stage seat never qualifies.
@@ -101,9 +108,17 @@ async function verifiedGifts(q,uid,start,until){
     GROUP BY date ORDER BY date DESC`,uid,start,until).all();
   return results;
 }
-function finance(gifts){
-  return {policyVersion:policy,verified:gifts!==null,grossDiamonds:gifts===null?null:gifts.reduce((sum,gift)=>sum+gift.diamonds,0),
-    earnedPoints:null,usdEstimate:null,withdrawablePoints:null,pointsPerUsd:1000,minWithdrawalPoints:10000};
+function finance(gifts,collectionEnabled=false,earnedPoints=null,heldWelcome=false){
+  return {policyVersion:policy,collectionEnabled,verified:gifts!==null,
+    grossDiamonds:gifts===null?null:gifts.reduce((sum,gift)=>sum+gift.diamonds,0),
+    earnedPoints,usdEstimate:earnedPoints===null?null:earnedPoints/1000,withdrawablePoints:null,
+    pointsPerUsd:1000,minWithdrawalPoints:10000,settlement:'unfunded-estimate',
+    welcomeAllocation:heldWelcome?'pending-policy':null};
+}
+async function verifiedMonthlyPoints(q,uid,start,until){
+  if(until<=start)return 0;
+  const row=await q('SELECT COALESCE(SUM(host_units),0) AS units FROM android_verified_gift_earnings WHERE host=? AND stamp>=? AND stamp<?',uid,start,until).first();
+  return Number.isSafeInteger(row?.units)&&row.units>=0?row.units/100:null;
 }
 async function periodReport(q,uid,start,until,goal){
   const rows=await phoneHostActivity(q,uid,start,until), audio=summarize(rows,'audio',limits.audio),video=summarize(rows,'video',limits.video);
@@ -135,15 +150,26 @@ export async function phoneHostWelcome(q,uid,now=Date.now()){
   }
 }
 
-export async function phoneHostCenterReport(q,uid,input,json,now,prior){
+export async function phoneHostCenterReport(q,uid,input,json,now,prior,collectionEnabled=false){
   if(!phoneUid(uid))return json({error:'خيار غير متاح'},403);
   const month=prior.month,{start,until}=monthBounds(month),end=Math.min(until,Math.floor(now/1000));
   const rows=await phoneHostActivity(q,uid,start,end);
   const audio=summarize(rows,'audio',20*3600),video=summarize(rows,'video',10*3600);
-  let gifts=null;
-  try{gifts=await verifiedGifts(q,uid,start,end);}catch{}
+  let gifts=null,earnedPoints=null;
+  const welcome=await phoneHostWelcome(q,uid,now);
+  const heldWelcome=welcome.month1===month;
+  if(collectionEnabled){
+    try{
+      gifts=await verifiedGifts(q,uid,start,end);
+      // The $7 welcome is the ordinary retained 70% of the first qualifying
+      // tranche, not extra money. Do not state first-month earnings as available
+      // or double count them before the precise allocation policy is settled.
+      if(!heldWelcome)earnedPoints=await verifiedMonthlyPoints(q,uid,start,end);
+    }catch{}
+  }
+  const visibleWelcome=collectionEnabled?welcome:{...welcome,status:'unavailable',eligible:false};
   return json({...prior,financePolicy:policy,activityVerified:true,audio,video,gifts:gifts??[],qualifyingDaySeconds:1,
-    eligibleFinance:finance(gifts),welcome:await phoneHostWelcome(q,uid,now)});
+    eligibleFinance:finance(gifts,collectionEnabled,earnedPoints,heldWelcome),welcome:visibleWelcome});
 }
 
 export async function phoneAgencyBroadcastReport(q,uid,month,agency,json,now){

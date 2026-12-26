@@ -1,3 +1,4 @@
+import {androidPlayV2Skus,androidPlayCatalogVersion,androidFinanceEnabled,reconcileAndroidPaidSpends,reserveAndroidPaidLot} from './android-paid-gift-provenance.mjs';
 import {boundedRequestText,RequestBodyTooLarge} from './http-safety.mjs';
 import {roomStore} from './room-controls.mjs';
 const multipliers=[1,2,5,10,20,50,100];
@@ -121,7 +122,7 @@ export async function externalPayment(request,env){
  try{
   const path=new URL(request.url).pathname;
   if(path==='/external-checkout/availability'&&request.method==='GET')
-   return json({play:playBillingReady(env),usd:false});
+   return json({play:playBillingReady(env),usd:false,...(playBillingReady(env)&&androidPlayCatalogVersion(env)?{playCatalogVersion:androidPlayCatalogVersion(env)}:{})});
   if(env.PI_GIFTS_NETWORK!=='mainnet'||request.method!=='POST')return json({},404);
   if(path==='/external-checkout/store-webhook'){
    const header=request.headers.get('Authorization')||'',secret=env.RC_WEBHOOK_SECRET;
@@ -134,15 +135,20 @@ export async function externalPayment(request,env){
    const expected={PLAY_STORE:env.RC_ANDROID_APP_ID,APP_STORE:env.RC_APPLE_APP_ID}[e.store];
    if(!expected||e.app_id!==expected)return json({},403);
    const diamonds=Number(/^clipi_diamonds_(\d+)$/.exec(e.product_id)?.[1]);
-   const accepted=e.store==='PLAY_STORE'?playDiamonds.includes(diamonds):multipliers.includes(diamonds/1000);
+   const accepted=e.store==='PLAY_STORE'?(playDiamonds.includes(diamonds)||androidPlayV2Skus.includes(diamonds)):multipliers.includes(diamonds/1000);
    if(!accepted)return json({ok:true});
    if(typeof e.transaction_id!=='string'||!e.transaction_id||e.transaction_id.length>250)return json({},400);
    const q=await store(env);
    const account=await q('SELECT uid FROM native_store_account WHERE id=?',e.app_user_id).first();
    if(!account)return json({},409);
    const id='store:'+e.store+':'+e.transaction_id;
-   if(e.type==='CANCELLATION')await q('INSERT INTO native_purchase_reversal(payment,diamonds) VALUES(?,?) ON CONFLICT(payment) DO NOTHING',id,diamonds).run();
-   else await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?) ON CONFLICT(payment) DO NOTHING',id,account.uid,diamonds,id).run();
+   const debit=e.type==='CANCELLATION'
+     ?q('INSERT INTO native_purchase_reversal(payment,diamonds) VALUES(?,?) ON CONFLICT(payment) DO NOTHING',id,diamonds)
+     :q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?) ON CONFLICT(payment) DO NOTHING',id,account.uid,diamonds,id);
+   if(e.store==='PLAY_STORE'&&androidFinanceEnabled(env)){
+     await env.PI_GIFTS_DB.batch([...reconcileAndroidPaidSpends(q,account.uid),
+       ...(e.type==='NON_RENEWING_PURCHASE'?[reserveAndroidPaidLot(q,{payment:id,uid:account.uid})]:[]),debit]);
+   }else await debit.run();
    return json({ok:true});
   }
   const input=JSON.parse(await boundedRequestText(request,8192));

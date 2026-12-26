@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {roomStore,roomControls} from './room-controls.mjs';
+import {readWallet} from './diamond-wallet.mjs';
+import {readPhoneGiftEarnings} from './phone-gift-earnings.mjs';
+import {readAndroidEligibleEarnings,androidPlayCatalogVersion} from './android-paid-gift-provenance.mjs';
+import {externalPayment} from './external-checkout.mjs';
+function dbFixture(t){
+ const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());
+ const db={prepare(query){return {query,bind(...args){return {run:()=>({meta:sql.prepare(query).run(...args)}),all:()=>({results:sql.prepare(query).all(...args)}),first:()=>sql.prepare(query).get(...args)}}}},batch(statements){
+  sql.exec('SAVEPOINT fixture');try{const result=statements.map(s=>s.all?s.all():sql.exec(s.query));sql.exec('RELEASE fixture');return Promise.resolve(result)}catch(e){sql.exec('ROLLBACK TO fixture; RELEASE fixture');throw e}
+ }};
+ return {sql,db};
+}
+test('prospective verified Play lots, mixed grants, exact retries, refund, host-only video and no old exchange funding',async t=>{
+ const {db}=dbFixture(t),q=await roomStore(db),env={PI_GIFTS_DB:db,PI_GIFTS_NETWORK:'mainnet',CLIPI_ANDROID_FINANCE_V2:'1',LIVEKIT_API_SECRET:'fixture',CLIPI_OWNER_UID:'owner',RC_WEBHOOK_SECRET:'test',RC_ANDROID_APP_ID:'app',RC_GOOGLE_PUBLIC_KEY:'goog_demo',RC_PLAY_CHECKOUT_ENABLED:'true'};
+ const visits=new Map(),room='paid-test',host='recipient',sender='payer',agent='agent';
+ const call=(user,op,extra={},type='audio')=>{if(!visits.has(user))visits.set(user,crypto.randomUUID());return roomControls({env,mobile:true,room,user,host:user===host,ownerUid:host,type,path:'/room-control',input:{name:user,op,session:visits.get(user),...extra},json:(body,status=200)=>({status,...body})})};
+ await call(host,'join');await call(sender,'join');
+ await q("INSERT INTO clipi_agency(name,agent) VALUES('A',?)",agent).run();
+ await q("INSERT INTO clipi_agency_member(uid,agency) SELECT ?,id FROM clipi_agency WHERE name='A'",host).run();
+ await q("INSERT INTO diamond_purchase VALUES('owner-recharge:test',?,1000,'grant')",sender).run();
+ await q("INSERT INTO diamond_purchase VALUES('store:PLAY_STORE:legacy',?,670,'legacy')",sender).run();
+ const gift=(cost=10,nonce=crypto.randomUUID())=>({gift:'وردة الحب',cost,quantity:cost/10,nonce,recipient:host});
+ const send=g=>call(sender,'paidGift',g);
+ const first=gift();assert.equal((await send(first)).status,200);assert.equal((await readWallet(q,host,null,true)).receivedDiamonds,10);
+ assert.equal((await readAndroidEligibleEarnings(q,host)).hostUnits,0);
+ await externalPayment(new Request('https://fixture/external-checkout/store-webhook',{method:'POST',headers:{Authorization:'Bearer test'},body:JSON.stringify({event:{environment:'PRODUCTION',type:'NON_RENEWING_PURCHASE',store:'PLAY_STORE',app_id:'app',transaction_id:'unused',product_id:'clipi_diamonds_1000',app_user_id:'missing'}})}),env);
+ await q("INSERT INTO native_store_account VALUES('account',?)",sender).run();
+ const event=(id,type='NON_RENEWING_PURCHASE',product='clipi_diamonds_1000')=>externalPayment(new Request('https://fixture/external-checkout/store-webhook',{method:'POST',headers:{Authorization:'Bearer test'},body:JSON.stringify({event:{environment:'PRODUCTION',type,store:'PLAY_STORE',app_id:'app',transaction_id:id,product_id:product,app_user_id:'account'}})}),env);
+ await event('legacy','NON_RENEWING_PURCHASE','clipi_diamonds_670');assert.equal((await q("SELECT COUNT(*) AS n FROM android_paid_lot").first()).n,0);
+ assert.equal((await event('new')).status,200);assert.equal((await event('new')).status,200);
+ assert.equal((await q("SELECT COUNT(*) AS n FROM android_paid_lot").first()).n,1);
+ await q("INSERT INTO game_cosmetic_purchase(uid,item,cost,wallet_scope) VALUES(?,?,?,?)",sender,'cosmetic',970,'phone').run();
+ const g=gift(40);assert.equal((await send(g)).status,200);assert.equal((await send(g)).status,200);
+ assert.equal((await q('SELECT cost FROM android_verified_room_gift WHERE nonce=?',g.nonce).first()).cost,30);
+ assert.equal((await readWallet(q,host,null,true)).receivedDiamonds,50);
+ assert.equal((await readAndroidEligibleEarnings(q,host)).hostUnits,2100);
+ assert.equal((await readAndroidEligibleEarnings(q,agent)).agentUnits,420);
+ assert.equal((await readAndroidEligibleEarnings(q,'owner',true)).platformUnits,480);
+ assert.equal((await readPhoneGiftEarnings(q,host,false)).hostUnits,0);
+ assert.equal((await q("SELECT COUNT(*) AS n FROM clipi_agency_statement WHERE sender=?",sender).first()).n,0);
+ assert.equal((await call(host,'hostCard',{sessionTotal:true})).sessionTotal,30);
+ assert.equal((await call(sender,'poll')).androidFinancePolicyVersion,'android-2026-12-v2');
+ await event('later');await send(g);assert.equal((await q('SELECT cost FROM android_verified_room_gift WHERE nonce=?',g.nonce).first()).cost,30);
+ await event('new','CANCELLATION');await event('new','CANCELLATION');
+ assert.equal(await q('SELECT cost FROM android_verified_room_gift WHERE nonce=?',g.nonce).first(),undefined);
+ assert.equal((await readAndroidEligibleEarnings(q,host)).hostUnits,0);
+ const next=gift(10);assert.equal((await send(next)).status,200);
+ assert.equal((await q('SELECT cost FROM android_verified_room_gift WHERE nonce=?',next.nonce).first()).cost,10);
+ const rejected={...gift(),recipient:'guest'};
+ const balance=(await readWallet(q,sender,null,true)).diamonds;
+ assert.equal((await call(sender,'paidGift',rejected,'video')).code,'VIDEO_GIFT_HOST_ONLY');
+ assert.equal((await readWallet(q,sender,null,true)).diamonds,balance);
+ assert.equal(await q('SELECT 1 FROM paid_room_gift WHERE sender=? AND nonce=?',sender,rejected.nonce).first(),undefined);
+ const video=gift();assert.equal((await call(sender,'paidGift',video,'video')).status,200);
+ assert.equal((await q('SELECT cost FROM android_verified_room_gift WHERE nonce=?',video.nonce).first()).cost,10);
+ assert.equal((await readAndroidEligibleEarnings(q,host)).withdrawablePoints,null);
+ assert.equal(androidPlayCatalogVersion(env),null);assert.equal(androidPlayCatalogVersion({...env,CLIPI_ANDROID_PLAY_1000_V2:'1'}),'1000-v2');
+});

@@ -1,3 +1,4 @@
+import {reservePhoneHostWelcome} from './phone-host-activity.mjs';
 export const agencyMembershipSchema = [
   `CREATE TABLE IF NOT EXISTS clipi_agency_join(
     id INTEGER PRIMARY KEY, applicant TEXT NOT NULL, agency INTEGER NOT NULL, name TEXT NOT NULL,
@@ -20,7 +21,7 @@ export const myAgency = (q,uid) => q(`SELECT a.id,a.name,a.area,a.agent,a.audio,
 export const agencyJoinOperations = ['agencyMembership','agencyJoinRequest','agencyJoinDecision'];
 const validId = id => Number.isSafeInteger(id) && id>0;
 
-export async function agencyMembership(q,uid,input,json,pi=false){
+export async function agencyMembership(q,uid,input,json,pi=false,financeEnabled=false,batch=null){
   const fail=(error,status=400)=>json({error},status);
   if(input.op==='agencyMembership'){
     const [membership,managed,inbox,application,directory]=await Promise.all([
@@ -53,11 +54,17 @@ export async function agencyMembership(q,uid,input,json,pi=false){
   if(input.op!=='agencyJoinDecision')return fail('طلب غير معروف');
   const {requestId,decision}=input;
   if(!validId(requestId)||!['approved','rejected'].includes(decision))return fail('قرار الطلب غير صالح.');
-  const changed=await q(`UPDATE clipi_agency_join SET status=?
+  const update=q(`UPDATE clipi_agency_join SET status=?
     WHERE id=? AND status='pending'
     AND EXISTS(SELECT 1 FROM clipi_agency a WHERE a.id=agency AND a.agent=? AND a.agent<>applicant)
     AND (?='rejected' OR NOT EXISTS(SELECT 1 FROM clipi_agency_member m WHERE m.uid=applicant))`,
-    decision,requestId,uid,decision).run();
+    decision,requestId,uid,decision);
+  let changed;
+  if(!pi&&financeEnabled===true&&decision==='approved'){
+    // D1 batch is atomic; eligibility marker cannot exist without the approval.
+    if(typeof batch!=='function')return fail('تعذّر اعتماد المضيف الآن، حاول مجددًا.',503);
+    [,changed]=await batch([reservePhoneHostWelcome(q,uid,requestId),update]);
+  }else changed=await update.run();
   if(changed.meta.changes)return json({status:decision});
   const prior=await q(`SELECT r.status FROM clipi_agency_join r JOIN clipi_agency a ON a.id=r.agency
     WHERE r.id=? AND a.agent=?`,requestId,uid).first();
