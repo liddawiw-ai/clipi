@@ -1,5 +1,6 @@
 import {GiftCreateButton,GiftEditButton,OwnerGiftEditor,OwnerGiftForm,useGiftCatalog} from './GiftCatalog';
 import {giftQuantityPresets} from '../room-gift-presentation.mjs';
+import {sameGiftEdition,giftEditionMessage} from './gift-edition.mjs';
 import {luckGiftOdds} from '../room-video-gifts.mjs';
 import {interfaceLocale,ui as appText} from './interface-language.mjs';
 import GiftMark from './GiftMark';
@@ -52,11 +53,11 @@ export function RoomParticipantButton({person,own,act,onPress,testID}){
   </TouchableOpacity>;
 }
 
-function GiftRecipientChoice({person,selected,own,onSelect,request}) {
+function GiftRecipientChoice({person,selected,own,ineligible,onSelect,request}) {
   const portrait=useParticipantPortrait(person,own,request);
-  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={person.name}
-    aria-pressed={selected} accessibilityState={{selected,disabled:own}} disabled={own} onPress={()=>onSelect(person.uid)}
-    style={s.recipientChoice}>
+  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={ineligible?person.name+' · '+giftEditionMessage(interfaceLocale()):person.name}
+    aria-pressed={selected} accessibilityState={{selected,disabled:own||ineligible}} disabled={own||ineligible} onPress={()=>onSelect(person.uid)}
+    style={[s.recipientChoice,ineligible&&s.disabled]}>
     <ParticipantPortrait portrait={portrait} name={person.name} selected={selected}/>
     <Text selectable dataSet={{clipiSelectable:'true'}} numberOfLines={1} style={[s.recipientName,selected&&s.chosenName]}>{person.name}</Text>
   </TouchableOpacity>;
@@ -69,7 +70,7 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
     keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
     data={people} extraData={target} initialNumToRender={6} maxToRenderPerBatch={5} windowSize={3}
     keyExtractor={person=>person.uid} renderItem={({item})=>
-      <GiftRecipientChoice person={item} selected={item.uid===target} own={item.uid===userId&&!allowSelf}
+      <GiftRecipientChoice person={item} selected={item.uid===target} own={item.uid===userId&&!allowSelf} ineligible={!sameGiftEdition(userId,item.uid)}
         request={request} onSelect={onSelect}/>}/>;
 }
 
