@@ -8,7 +8,7 @@ import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
 import {roomChatRows,roomGiftLabel} from '../room-gift-presentation.mjs';
 import RepeatGiftShortcut from './RepeatGiftShortcut';
-import {repeatContextKey,makeRepeatGift,repeatMatchesContext,nextGiftAttempt,repeatEffectBlocks,activateRepeatGift,preflightRepeatGift,giftReceiptMatches} from './repeat-gift.mjs';
+import {repeatGiftDuration,repeatContextKey,makeRepeatGift,repeatMatchesContext,nextGiftAttempt,repeatEffectBlocks,activateRepeatGift,preflightRepeatGift,giftReceiptMatches} from './repeat-gift.mjs';
 import {prepareRoomCamera} from './room-camera-preview.mjs';
 import {useCaptureRecovery} from './room-microphone';
 import {keepScreenAwake} from './screen-wake-lock.mjs';
@@ -1200,7 +1200,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     if(repeatLock.current||giftSending.current||Date.now()-lastRepeatTap.current<350||repeatRef.current!==offer||
       !repeatLatest.current?.canRepeat||!repeatMatchesContext(offer,repeatLatest.current.key)||
       auth().currentUser?.uid!==userId)return;
-    lastRepeatTap.current=Date.now();repeatLock.current=true;setRepeatBusy(true);setRepeatIssue('');
+    lastRepeatTap.current=Date.now();offer={...offer,expiresAt:Date.now()+repeatGiftDuration};updateRepeat(offer);repeatLock.current=true;setRepeatBusy(true);setRepeatIssue('');
     const generation=repeatGeneration.current;
     const stillValid=()=>repeatAlive.current&&generation===repeatGeneration.current&&repeatRef.current===offer&&
       auth().currentUser?.uid===userId&&repeatLatest.current?.canRepeat&&repeatMatchesContext(offer,repeatLatest.current.key);

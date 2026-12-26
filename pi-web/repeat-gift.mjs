@@ -1,5 +1,5 @@
 import {giftQuantityPresets} from '../room-gift-presentation.mjs';
-export const repeatGiftDuration=8000;
+export const repeatGiftDuration=3000;
 
 // Freeze the context of the verified receipt. Changes in a room's admitted
 // participants, guest seats or restrictions must not change a repeat target.
@@ -20,6 +20,7 @@ export function makeRepeatGift(gift,quantity,moral,context,now=Date.now(),defer=
   return {gift,id:gift[3],name:gift[1],unit:gift[2],quantity,total:gift[2]*quantity,moral,
     contextKey:context.key,recipientId:context.recipientId,recipientName:context.recipientName,expiresAt:defer?null:now+repeatGiftDuration,pendingUntil:defer?now+60000:null,waitEffect:defer?waitEffect:null};
 }
+export const repeatFraction=(offer,now=Date.now())=>offer?.expiresAt!=null?Math.max(0,Math.min(1,(offer.expiresAt-now)/repeatGiftDuration)):0;
 export const repeatSeconds=(offer,now=Date.now())=>offer?.expiresAt!=null?Math.max(0,Math.ceil((offer.expiresAt-now)/1000)):0;
 export const repeatMatchesContext=(offer,key,now=Date.now())=>!!offer&&!!key&&offer.contextKey===key&&offer.expiresAt!=null&&offer.expiresAt>now;
 export const repeatBalanceAllows=(offer,balance)=>!!offer&&Number.isSafeInteger(balance)&&balance>=offer.total;
