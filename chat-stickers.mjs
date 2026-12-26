@@ -5,6 +5,7 @@ export const stickerText=(text,id)=>text|| (validSticker(id)?chatStickers[id]:''
 export const stickerCaption=(text,id)=>validSticker(id)&&text===chatStickers[id]?'':text;
 export const chatEmoji=['😀','😊','😂','🤣','😍','🥰','😘','😎','🤩','🥳','😮','😢','😭','😡','🤔','😴','🙏','👏','🙌','👍','👎','🤝','💪','❤️','💛','💙','💜','💕','💔','🔥','✨','🎉','🎂','🌹','🌟','💯'];
 export const appendEmoji=(text,emoji,max)=>chatEmoji.includes(emoji)&&text.length+emoji.length<=max?text+emoji:text;
+export const quickChatPayload=(kind,value)=>kind==='emoji'&&chatEmoji.includes(value)?{text:value,stickerId:null}:kind==='sticker'&&validSticker(value)?{text:'',stickerId:value}:null;
 const copy={
  ar:['تعابير','ملصقات','إغلاق','حذف الملصق'],en:['Emoji','Stickers','Close','Remove sticker'],
  'zh-Hans':['表情','贴纸','关闭','删除贴纸'],'zh-Hant':['表情','貼圖','關閉','移除貼圖'],

@@ -1,6 +1,6 @@
 import {useRoomSpeakerControls} from './room-speaker-controls';
 import ChatStickerPicker,{StickerImage,StickerDraft} from './ChatStickers';
-import {appendEmoji,stickerCaption,validSticker} from '../chat-stickers.mjs';
+import {quickChatPayload,stickerCaption,validSticker} from '../chat-stickers.mjs';
 import {ui as localizeRaw} from './interface-language.mjs';
 import {OwnerHomeContent,OwnerMaintenance,useOwnerPublicContent} from './OwnerPublicContent';
 import OwnerConsole from './OwnerConsole';
@@ -1121,8 +1121,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     catch(e){Alert.alert(ui('تعذّر إرسال الصورة'),uiError(e));}
     finally{picker.value='';photoPickerLock.current=false;setPickingPhoto(false);}
   }
-  async function sendMessage(){
-    const text=message.trim(),photo=messagePhoto,stickerId=messageSticker;
+  async function sendMessage(quick=null){
+    const direct=!!quick&&Object.hasOwn(quick,"text")&&Object.hasOwn(quick,"stickerId");
+    const text=direct?quick.text:message.trim(),photo=direct?null:messagePhoto,stickerId=direct?quick.stickerId:messageSticker;
     if((!text&&!photo&&!stickerId)||!userId||!room?.id||sendingRef.current||photoPickerLock.current||commentsLocked)return;
     if(roomClosedRef.current)return Alert.alert(ui("الغرفة مغلقة"),ui("لا يمكن إرسال رسائل بعد إغلاق الغرفة"));
     if(text.length>500)return Alert.alert(ui("الرسالة طويلة"),ui("الحد الأقصى 500 حرف"));
@@ -1131,9 +1132,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     try{
       await membership.act('message',{text,...(photo?{photo}:{}),...(stickerId?{stickerId}:{})});
       // Do not erase edits typed while the network request was in flight.
-      setMessage(current=>current.trim()===text?'':current);
+      if(!direct){setMessage(current=>current.trim()===text?'':current);
       setMessagePhoto(current=>current===photo?null:current);
-      setMessageSticker(current=>current===stickerId?null:current);
+      setMessageSticker(current=>current===stickerId?null:current);}
       setTimeout(()=>chatRef.current?.scrollToEnd?.({animated:true}),40);
     }catch(e){Alert.alert(ui("تعذر إرسال الرسالة"),uiError(e))}
     finally{sendingRef.current=false;setSending(false)}
@@ -1542,7 +1543,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       <View style={S.roomDock}>
         {!minimized&&!commentsLocked&&<StickerDraft id={messageSticker} disabled={sending} onRemove={()=>setMessageSticker(null)}/>}
         <View style={S.roomComment}>
-          <ChatStickerPicker disabled={commentsLocked||sending||pickingPhoto} onEmoji={emoji=>setMessage(t=>appendEmoji(t,emoji,500))} onSticker={setMessageSticker}/>
+          <ChatStickerPicker disabled={commentsLocked||sending||pickingPhoto} onEmoji={emoji=>{const quick=quickChatPayload('emoji',emoji);if(quick)void sendMessage(quick)}} onSticker={id=>{const quick=quickChatPayload('sticker',id);if(quick)void sendMessage(quick)}}/>
           {messagePhoto?<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('حذف المرفق')}
             disabled={commentsLocked||sending||pickingPhoto} style={{width:36,height:39,alignItems:'center',justifyContent:'center',marginEnd:3}}
             onPress={()=>setMessagePhoto(null)}>
