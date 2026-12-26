@@ -214,7 +214,7 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
         </TouchableOpacity>}
     />
     {!luckSelected&&<View style={s.quantityPanel} testID="room-gift-quantity-panel">
-      <Text style={s.quantityTotal} accessibilityLiveRegion="polite">{translate('الكمية')} · {translate('الإجمالي')} {total===null?'—':total.toLocaleString()} 💎</Text>
+      <Text style={s.quantityTotal} accessibilityLiveRegion="polite">{translate('الكمية')} · {translate('الإجمالي')} {total===null?'—':total.toLocaleString()} 💎{selected?' · ×'+quantity+' · '+recipient:''}</Text>
       <View style={s.quantityRow} accessibilityRole="radiogroup">
         {giftQuantityPresets.map(count=><TouchableOpacity key={count} testID={'room-gift-quantity-'+count} accessibilityRole="radio"
           accessibilityLabel={translate('الكمية')+' '+count} accessibilityState={{selected:quantity===count,disabled:pending||!selected}} disabled={pending||!selected}

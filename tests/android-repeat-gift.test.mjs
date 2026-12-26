@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
-import {giftRepeatMs,repeatSeconds,repeatMatches,repeatCatalogueGift,repeatPollBalance,confirmLargeGift,repeatEffectOverlaps,activateRepeat} from '../gift-repeat.mjs';
+import {giftRepeatMs,repeatSeconds,repeatMatches,repeatCatalogueGift,repeatPollBalance,repeatEffectOverlaps,activateRepeat} from '../gift-repeat.mjs';
 const gift=['🌹','rose',20,'rose','normal'];
 const record={scope:'room-session-user-paid',gift,recipientUid:'other',recipientName:'friend',quantity:4,cost:80,expires:8000};
 const context={scope:record.scope,people:[{uid:'other'}],userId:'me',allowSelf:false,blocked:false,pickerOpen:false};
@@ -16,12 +16,11 @@ test('exact current gift/total and fresh selected balance are required',()=>{
  assert.equal(repeatPollBalance({supportBalance:80,paidSupportBalance:50},true,true),80);
  assert.equal(repeatPollBalance({supportBalance:80,paidSupportBalance:50},false,true),50);
  assert.equal(repeatPollBalance({supportBalance:80},false,true),null);
- assert(confirmLargeGift(16,100));assert(confirmLargeGift(2,100000));assert(!confirmLargeGift(8,99999));
 });
 test('repeat only explicit tap, current session poll + catalogue check, nonce retention and matching receipt before rearm',()=>{
  const app=readFileSync(new URL('../App.js',import.meta.url),'utf8'),panel=readFileSync(new URL('../RoomControls.js',import.meta.url),'utf8');
  assert.match(app,/if\(repeatLock.current\|\|giftSending.current\|\|!repeatIsCurrent\(record\)\)/);
- assert.match(app,/if\(!await approveLargeNormalGift/);assert.match(app,/membership.act\('poll'\),/);
+ assert.doesNotMatch(app,/approveLargeNormalGift/);assert.match(app,/membership.act\('poll'\),/);
  assert.match(app,/mediaRequest\('\/account-number',\{op:'customGiftList'\}\)/);
  assert.match(app,/freshBalance<cost/);assert.match(app,/repeatRef.current!==repeatRequest/);
  assert.match(app,/giftNonces.current.get\(key\)\?\?Crypto.randomUUID/);assert.match(app,/giftNonces.current.delete\(key\);[\s\S]*?armRepeat\(\{\.\.\.intent,effectKey:userId/);

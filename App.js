@@ -10,7 +10,7 @@ import {retryOpening,createReservedRoom,transientOpeningError} from './android-r
 import {canRetryAdmission,definitivelyInvalidAccount,observePlayAuthSession,recoverableAdmission,verifyWithRecovery} from './android-admission-retry.mjs';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
-import {repeatSeconds,repeatMatches,repeatCatalogueGift,repeatPollBalance,confirmLargeGift,repeatEffectOverlaps,activateRepeat} from './gift-repeat.mjs';
+import {repeatSeconds,repeatMatches,repeatCatalogueGift,repeatPollBalance,repeatEffectOverlaps,activateRepeat} from './gift-repeat.mjs';
 import {roomChatRows,roomGiftLabel,giftQuantityCost,verifiedTrialGiftOutcome} from './room-gift-presentation.mjs';
 import LanguageDropdown from './LanguageDropdown';
 import SecretInput from './SecretInput';
@@ -1578,14 +1578,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     if(!repeatIsCurrent(next,true))return;
     repeatRef.current=next;setRepeatCountdown(0);setRepeatGift(next);
   }
-  function approveLargeNormalGift(gift,quantity,cost,recipient){
-    if(!confirmLargeGift(quantity,cost))return Promise.resolve(true);
-    return new Promise(resolve=>Alert.alert(appText('تأكيد إرسال الهدية'),
-      appText(gift[1])+' × '+quantity+' · '+recipient.name+'\n'+appText('الإجمالي')+' '+fmt(cost)+' 💎',[
-        {text:appText('إلغاء'),style:'cancel',onPress:()=>resolve(false)},
-        {text:appText('إرسال'),onPress:()=>resolve(true)}
-      ],{cancelable:true,onDismiss:()=>resolve(false)}));
-  }
   const luckNonce=useRef(null);
   async function sendRoomGift(gift,quantity=1,repeatRequest=null){
     if(giftSending.current||(repeatLock.current&&!repeatRequest))return;
@@ -1627,7 +1619,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     const key=JSON.stringify([room.id,giftSource,recipientUid,gift[1],quantity]);
     giftSending.current=true;
     try{
-      if(!await approveLargeNormalGift(gift,quantity,cost,recipient))return;
       if(auth().currentUser?.uid!==userId||roomClosedRef.current||repeatContext.current?.scope!==intent.scope)return;
       if(repeatRequest){
         if(repeatRef.current!==repeatRequest||!repeatIsCurrent(repeatRequest))return;
