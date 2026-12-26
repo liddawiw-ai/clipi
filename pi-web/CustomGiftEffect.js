@@ -6,7 +6,8 @@ import './wealth-gate.css';
 
 export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=false}){
   const {path,mime,audio,size,seconds}=gift[7];
-  const movie=mime==='video/mp4',framedGift=framedGiftId(gift,inRoomGift);
+  const webm=mime==='video/webm';
+  const movie=webm||mime==='video/mp4',framedGift=framedGiftId(gift,inRoomGift);
   const done=useRef(onDone),ended=useRef(false),videoRef=useRef(null),canvasRef=useRef(null),rendererRef=useRef(null);
   const [startedAt,setStartedAt]=useState(()=>movie?null:performance.now());
   const [embeddedFallback,setEmbeddedFallback]=useState(false);
@@ -31,7 +32,7 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
     }
     const video=videoRef.current,canvas=canvasRef.current;
     // A drawing failure must never stop the media element or its audio.
-    const renderer=createLuminanceKeyRenderer(canvas,{onError:()=>{if(framedGift)setShowNativePicture(true)}});
+    const renderer=webm?null:createLuminanceKeyRenderer(canvas,{onError:()=>{if(framedGift)setShowNativePicture(true)}});
     rendererRef.current=renderer;
     const fallbackDuration=seconds?seconds*1000:25000;
     safety.current=setTimeout(finish,videoSafetyTimeoutMs(fallbackDuration));
@@ -55,7 +56,7 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
       renderer?.stop();
       if(rendererRef.current===renderer)rendererRef.current=null;
     };
-  },[movie,seconds,source,framedGift]);
+  },[movie,webm,seconds,source,framedGift]);
   useEffect(()=>{
     const frame=frameRef.current,overlay=frame?.parentElement,room=overlay?.parentElement;
     if(!framedGift||!room||!frame)return;
@@ -90,8 +91,9 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
   }
   const sound=separateFallback?endpoint+audio:embeddedFallback?source:null;
   const art={width:'100%',height:'100%',objectFit:'contain'};
-  const content=<>{movie?<><canvas ref={canvasRef} style={{...art,display:showNativePicture?'none':'block'}}/><video ref={videoRef} crossOrigin="anonymous" src={source} muted={muted||Boolean(audio)||embeddedFallback} playsInline preload="auto" loop={false}
-      style={showNativePicture?art:{position:'absolute',width:1,height:1,opacity:0,pointerEvents:'none'}}
+  const nativePicture=webm||showNativePicture;
+  const content=<>{movie?<>{!webm&&<canvas ref={canvasRef} style={{...art,display:nativePicture?'none':'block'}}/>}<video ref={videoRef} crossOrigin="anonymous" src={source} muted={muted||Boolean(audio)||embeddedFallback} playsInline preload="auto" loop={false}
+      style={nativePicture?art:{position:'absolute',width:1,height:1,opacity:0,pointerEvents:'none'}}
       onCanPlay={playVideo}/></>:
       <img alt="" src={endpoint+path} style={art} onError={finish}/> }
     {!muted&&startedAt!==null&&(sound?<GiftAudio source={sound} startedAt={startedAt} volume={1}/>:

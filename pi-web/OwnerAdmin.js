@@ -93,6 +93,7 @@ function Editor({section,item,t,credentials,endpoint,onCancel,onSave}){
     setForm(previous=>({...previous,[key]:value,
       ...(section==='packs'&&key==='platform'&&value!=='pi'?{enabled:false}:{})}));
   };
+  const allowWebm=section==='gifts'&&form.platform==='pi';
   const fieldsForPlatform=config.fields.filter(f=>ownerPriceFieldVisible(section,form.platform,f.key));
   const platformPicker=<View style={styles.row}>{Object.entries(targets).map(([id,label])=><Button key={id} active={form.platform===id}
     disabled={busy} onPress={()=>flag('platform',id)}>{t(label)}</Button>)}</View>;
@@ -100,7 +101,7 @@ function Editor({section,item,t,credentials,endpoint,onCancel,onSave}){
 
   async function choose(f){
     try{
-      const file=await pickOwnerFile(f.type);
+      const file=await pickOwnerFile(f.type,allowWebm);
       if(!file)return;
       if(file.size>12*1024*1024){file.release?.();throw Error(t('الحد الأقصى 12 ميغابايت'));}
       localFiles.current[f.key]?.release?.();
@@ -128,7 +129,7 @@ function Editor({section,item,t,credentials,endpoint,onCancel,onSave}){
         }
         if(f.type==='items')fields[f.key]=(fields[f.key]??[]).map(line=>({...line,multiplier:Number(digits(line.multiplier))}));
         if(files[f.key]){
-          fields[f.key]=files[f.key].path||(await uploadOwnerFile(endpoint,credentials,f.type,files[f.key]));
+          fields[f.key]=files[f.key].path||(await uploadOwnerFile(endpoint,credentials,f.type,files[f.key],allowWebm));
           files[f.key].path=fields[f.key];
         }
       }
@@ -138,7 +139,7 @@ function Editor({section,item,t,credentials,endpoint,onCancel,onSave}){
   }
   return <View style={styles.card}>
     <Text accessibilityRole="header" style={styles.title}>{t(item.revision?'تعديل العنصر':'إضافة عنصر')}</Text>
-    {hasPiPrice&&platformPicker}
+    {(hasPiPrice||section==='gifts')&&platformPicker}
     {fieldsForPlatform.map(f=>{
       if(mediaKinds.has(f.type))return <View style={styles.row} key={f.key}>
         <Button disabled={busy} onPress={()=>choose(f)}>{t(f.label)}{source(f.key)?' ✓':''}</Button>
@@ -166,7 +167,7 @@ function Editor({section,item,t,credentials,endpoint,onCancel,onSave}){
         onChange={value=>field(f.key,value)}/>;
     })}
     <Field label={t('ترتيب الظهور')} value={form.position} numeric onChange={value=>flag('position',value)}/>
-    {!hasPiPrice&&platformPicker}
+    {!hasPiPrice&&section!=='gifts'&&platformPicker}
     {!draftSections.has(section)&&(section!=='packs'||form.platform==='pi')&&<Button active={form.enabled} disabled={busy} onPress={()=>flag('enabled',!form.enabled)}>
       {t(section==='settings'?(form.enabled?'الصيانة مفعّلة':'الصيانة متوقفة'):(form.enabled?'مفعّل':'غير مفعّل'))}
     </Button>}

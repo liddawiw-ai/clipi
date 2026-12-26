@@ -4,6 +4,7 @@ import {isAppOwner,appOwnerSql} from './app-owners.mjs';
 import {draftSections,giftCategories,initialSettings,mediaKinds,ownerAssetPath,ownerSections,uuid,validateOwnerFields} from '../pi-web/owner-admin-catalog.mjs';
 import {readBoundedBytes,RequestBodyTooLarge} from './http-safety.mjs';
 import {shortVideoDuration} from '../pi-web/short-upload-limits.mjs';
+import {giftWebmMime,hasEbmlHeader,webmGiftDuration} from './gift-webm.mjs';
 
 export const ownerAdminOperations=['ownerAdminList','ownerAdminSave','ownerAdminAudit','ownerAdminRooms','ownerAdminRoom','ownerAdminReports','ownerAdminOverview','ownerAdminAccess','ownerAdminUsers','ownerAdminUser','ownerAdminUserChange','ownerAdminCaseList','ownerAdminCaseDecision','ownerAdminAgents','ownerAdminAgentSave'];
 const columns='section,id,revision,actor,changed_at,operation,platform,enabled,archived,position,document';
@@ -148,8 +149,12 @@ async function save(q,uid,configuredOwner,section,input,json){
   for(const field of ownerSections[section]?.fields??[]){
     const path=normalized[field.key];
     if(!mediaKinds.has(field.type)||!path)continue;
-    const asset=await q('SELECT kind FROM owner_admin_asset WHERE id=?',ownerAssetPath.exec(path)[1]).first();
+    const asset=await q('SELECT kind,mime FROM owner_admin_asset WHERE id=?',ownerAssetPath.exec(path)[1]).first();
     if(asset?.kind!==field.type)return json({error:'أعد رفع الملف بالصيغة المطلوبة'},422);
+    if(asset.mime===giftWebmMime){
+      if(section!=='gifts'||platform!=='pi')return json({error:'فيديو WebM متاح لهدايا Pi Browser فقط'},422);
+      normalized.videoMime=giftWebmMime;
+    }
   }
   const destination=deleted?old.platform:platform;
   const order=deleted?old.position:position;
@@ -448,10 +453,10 @@ export async function ownerPublicContent(q,platform,uid,now=Date.now()){
 
 function giftTile(gift){
   const {id,fields}=gift;
-  const {image,video,audio,category,size,seconds,nameAr,nameEn,diamonds}=fields;
+  const {image,video,videoMime,audio,category,size,seconds,nameAr,nameEn,diamonds}=fields;
   const path=video||image;
   return ['🎁','managed-gift:'+id,diamonds,id,giftCategories[category],null,image,
-    {path,mime:video?'video/mp4':'image/png',audio,size,seconds,nameAr,nameEn}];
+    {path,mime:video?(videoMime??'video/mp4'):'image/png',audio,size,seconds,nameAr,nameEn}];
 }
 export async function ownerManagedGifts(q,mobile){
   const {results}=await q(`SELECT * FROM owner_admin_current WHERE section='gifts' AND archived=0
@@ -480,7 +485,7 @@ export function managedGiftEventSql(gift,sender,source,nonce){
   return `(SELECT json_object('id',v.id,'key',${gift},'name',json_extract(v.document,'$.nameAr'),
     'category',json_extract(v.document,'$.category'),'price',json_extract(v.document,'$.diamonds'),
     'image',json_extract(v.document,'$.image'),'video',json_extract(v.document,'$.video'),
-    'audio',json_extract(v.document,'$.audio'),'size',json_extract(v.document,'$.size'),
+    'videoMime',json_extract(v.document,'$.videoMime'),'audio',json_extract(v.document,'$.audio'),'size',json_extract(v.document,'$.size'),
     'seconds',json_extract(v.document,'$.seconds'),'nameEn',json_extract(v.document,'$.nameEn'))
     FROM ${source?'owner_admin_revision':'owner_admin_current'} v
     WHERE v.section='gifts' AND 'managed-gift:'||v.id=${gift}${pick?' AND v.revision='+pick:''})`;
@@ -494,6 +499,7 @@ function mediaMime(bytes){
   if(read(0,8)==='\x89PNG\r\n\x1a\n'&&read(12,16)==='IHDR')return 'image/png';
   if(read(0,4)==='RIFF'&&read(8,12)==='WEBP')return 'image/webp';
   if(bytes.length>24&&read(4,8)==='ftyp')return 'video/mp4';
+  if(hasEbmlHeader(bytes))return giftWebmMime;
   if(bytes.length>10&&(read(0,3)==='ID3'||bytes[0]===255&&(bytes[1]&0xe0)===0xe0))return 'audio/mpeg';
   if(bytes.length>44&&read(0,4)==='RIFF'&&read(8,12)==='WAVE')return 'audio/wav';
   return null;
@@ -501,16 +507,19 @@ function mediaMime(bytes){
 export async function ownerMediaUpload(q,media,request,uid,owner,json){
   if(!await isAppOwner(q,uid,owner))return json({error:'غير مصرح'},403);
   if(!media)return json({error:'خدمة رفع الملفات غير متاحة'},503);
-  const kind=new URL(request.url).searchParams.get('kind');
+  const fields=new URL(request.url).searchParams;
+  const kind=fields.get('kind');
   if(!mediaKinds.has(kind))return json({error:'نوع الملف غير معروف'},400);
   let bytes;
   try{bytes=await readBoundedBytes(request,12*1024*1024);}
   catch(error){if(error instanceof RequestBodyTooLarge)return json({error:'الحد الأقصى 12 ميغابايت'},413);throw error;}
   const mime=mediaMime(bytes);
   if(!mime?.startsWith(kind+'/'))return json({error:'صيغة الملف لا تطابق الحقل المختار'},415);
+  if(mime===giftWebmMime&&fields.get('purpose')!=='pi-gift')
+    return json({error:'فيديو WebM متاح لهدايا Pi Browser فقط'},415);
   if(kind==='video'){
-    const duration=await shortVideoDuration(bytes);
-    if(!duration||duration>20)return json({error:'اختر MP4 صالحًا لا يتجاوز 20 ثانية'},422);
+    const duration=await (mime===giftWebmMime?webmGiftDuration(bytes):shortVideoDuration(bytes));
+    if(!duration||duration>20)return json({error:'اختر فيديو صالحًا لا يتجاوز 20 ثانية'},422);
   }
   const id=crypto.randomUUID();
   const stored=await mediaStub(media,id).fetch(internal,{method:'PUT',headers:{'Content-Type':mime},body:bytes});

@@ -2,7 +2,7 @@ import React,{createContext,useCallback,useContext,useEffect,useMemo,useRef,useS
 import {ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import {arrangeGifts} from '../owner-layout.mjs';
 import {theme} from './ClipiTheme';
-import {pickGiftFile,uploadGiftFile} from './gift-file';
+import {giftFileMime,pickGiftFile,uploadGiftFile} from './gift-file';
 
 const Catalog=createContext(null);
 const emptyGifts=[];
@@ -106,7 +106,7 @@ export function OwnerGiftEditor({translate:t,initialGift,onSaved,onCancel}){
       const next=await pickGiftFile();
       if(!next||!alive.current)return;
       if(next.size>12*1024*1024)throw Error(t('حجم ملف الهدية يجب ألا يتجاوز 12 ميغابايت'));
-      if(!['video/mp4','image/jpeg','image/png','image/webp'].includes(next.type))throw Error(t('اختر صورة أو فيديو'));
+      if(!['video/mp4','video/webm','image/jpeg','image/png','image/webp'].includes(giftFileMime(next)))throw Error(t('اختر صورة أو فيديو'));
       setFile(next);setError('');
     }catch(e){setError(e.message);}
   };
@@ -126,7 +126,7 @@ export function OwnerGiftEditor({translate:t,initialGift,onSaved,onCancel}){
   const button=(label,onPress,disabled=false)=><TouchableOpacity accessibilityRole="button" onPress={onPress} disabled={disabled} style={[s.button,disabled&&s.disabled]}><Text style={s.buttonText}>{label}</Text></TouchableOpacity>;
   const shown=gifts.filter(item=>item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const source=gift&&context.endpoint+gift.previewPath;
-  const media=(url,mime,label)=>mime==='video/mp4'?<video key={url} src={url} controls playsInline preload="metadata" aria-label={label} style={{display:'block',width:'100%',maxHeight:220,objectFit:'contain',background:'#060c16',borderRadius:9}} onError={()=>setError(t('تعذّر تشغيل الفيديو'))}/>:<img src={url} alt={label} style={{display:'block',width:'100%',maxHeight:180,objectFit:'contain',borderRadius:9}}/>;
+  const media=(url,mime,label)=>mime.startsWith('video/')?<video key={url} src={url} controls playsInline preload="metadata" aria-label={label} style={{display:'block',width:'100%',maxHeight:220,objectFit:'contain',background:'#060c16',borderRadius:9}} onError={()=>setError(t('تعذّر تشغيل الفيديو'))}/>:<img src={url} alt={label} style={{display:'block',width:'100%',maxHeight:180,objectFit:'contain',borderRadius:9}}/>;
   return <ScrollView style={s.form} contentContainerStyle={s.formContent} keyboardShouldPersistTaps="handled">
     <Text accessibilityRole="header" style={s.title}>{t('تعديل الهدية')} · Pi Browser</Text>
     {!gift?<><TextInput accessibilityLabel={t('بحث')} placeholder={t('بحث')} style={s.input} value={query} onChangeText={setQuery}/>
@@ -141,8 +141,8 @@ export function OwnerGiftEditor({translate:t,initialGift,onSaved,onCancel}){
       {button(t(preview?'إغلاق المعاينة':'معاينة قبل الحفظ'),()=>setPreview(value=>!value),busy)}
       {preview&&source&&media(source,gift.mime,t('الملف الحالي'))}
       {button(t('اختيار ملف بديل'),choose,busy)}
-      {file&&uri&&<><Text style={s.label}>{file.name}</Text>{media(uri,file.type,t('معاينة قبل الحفظ'))}{button(t('إزالة الملف'),()=>setFile(null),busy)}</>}
-      <Text style={s.label}>JPEG · PNG · WebP · MP4 · 12 MB · {t('الفيديو حتى 20 ثانية')}</Text>
+      {file&&uri&&<><Text style={s.label}>{file.name}</Text>{media(uri,giftFileMime(file),t('معاينة قبل الحفظ'))}{button(t('إزالة الملف'),()=>setFile(null),busy)}</>}
+      <Text style={s.label}>JPEG · PNG · WebP · MP4 · WebM · 12 MB · {t('الفيديو حتى 20 ثانية')}</Text>
       <Text style={s.label}>{t('سيتم تغيير ملف الهدية في Pi Browser فقط، دون تغيير السعر أو الاسم.')}</Text>
       {button(t(busy?'جارٍ حفظ الهدية…':'حفظ الهدية'),submit,busy||!file)}
       {!initialGift&&button(t('رجوع'),()=>{setGift(null);setFile(null);setPreview(false);setError('')},busy)}
@@ -175,6 +175,10 @@ export function OwnerGiftForm({translate:t,onCreated,onCancel}){
   }
   async function submit(){
     if(!valid||sending.current)return;
+    if(giftFileMime(file)==='video/webm'&&(!pi||phone)){
+      setError(t('فيديو WebM متاح لهدايا Pi Browser فقط'));
+      return;
+    }
     sending.current=true;setBusy(true);setError('');
     try{
       const user=context.auth().currentUser;
@@ -207,7 +211,7 @@ export function OwnerGiftForm({translate:t,onCreated,onCancel}){
     <View style={s.row}>{price('السعر على باي',pi,setPi)}{price('السعر على أندرويد',phone,setPhone)}</View>
     <Text style={s.label}>{t('اترك السعر فارغًا للنسخة التي لا تريد نشر الهدية عليها')}</Text>
     {button(file?file.name:t('اختر صورة أو فيديو'),pick,busy)}
-    <Text style={s.label}>JPEG · PNG · WebP · MP4 · 12 MB · {t('الفيديو حتى 20 ثانية')}</Text>
+    <Text style={s.label}>JPEG · PNG · WebP · MP4 · WebM · 12 MB · {t('الفيديو حتى 20 ثانية')}</Text>
     {!!error&&<Text accessibilityRole="alert" style={s.error}>{error}</Text>}
     {button(t(busy?'جارٍ حفظ الهدية…':'حفظ الهدية'),submit,busy||!valid)}
     {button(t('إلغاء'),onCancel,busy)}

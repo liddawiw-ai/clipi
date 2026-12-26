@@ -1,6 +1,7 @@
 import {managedGiftEventSql,ownerManagedGiftCost} from './owner-admin.mjs';
 import {giftCategories} from '../pi-web/owner-admin-catalog.mjs';
 import {shortVideoDuration} from '../pi-web/short-upload-limits.mjs';
+import {giftWebmMime,hasEbmlHeader,webmGiftDuration} from './gift-webm.mjs';
 import {roomLuckGifts,roomVideoGifts,roomVideoGiftCost} from '../room-video-gifts.mjs';
 import {appOwnerSql,isAppOwner} from './app-owners.mjs';
 import {readBoundedBytes,RequestBodyTooLarge} from './http-safety.mjs';
@@ -75,9 +76,9 @@ export async function manageCustomGift(q,uid,owner,input,json){
 }
 
 
-export function customGiftTile({id,key,name,category,price,mime,path='/custom-gift-media/'+id,piRevision=0,image,video,audio,size,seconds,nameEn}){
+export function customGiftTile({id,key,name,category,price,mime,path='/custom-gift-media/'+id,piRevision=0,image,video,videoMime,audio,size,seconds,nameEn}){
   if(key)return ['🎁',key,price,id,giftCategories[category],null,image,
-    {path:video||image,mime:video?'video/mp4':'image/png',audio,size,seconds,nameAr:name,nameEn}];
+    {path:video||image,mime:video?(videoMime??'video/mp4'):'image/png',audio,size,seconds,nameAr:name,nameEn}];
   if(piRevision>0)path=piMediaPath(id,piRevision);
   else if(id===wealthGateId&&mime==='video/mp4')path=wealthGateVersionedPath;
   else if(id===faresId&&mime==='video/mp4')path=faresVersionedPath;
@@ -119,7 +120,14 @@ function mimeOf(bytes){
   if(text(0,8)==='\x89PNG\r\n\x1a\n'&&text(12,16)==='IHDR')return 'image/png';
   if(text(0,4)==='RIFF'&&text(8,12)==='WEBP')return 'image/webp';
   if(text(4,8)==='ftyp'&&bytes.length>=24&&['isom','iso2','mp41','mp42','avc1','M4V ','iso5','iso6'].includes(text(8,12)))return 'video/mp4';
+  if(hasEbmlHeader(bytes))return giftWebmMime;
   return null;
+}
+
+async function invalidGiftVideo(mime,bytes){
+  if(!mime.startsWith('video/'))return false;
+  const seconds=await (mime===giftWebmMime?webmGiftDuration(bytes):shortVideoDuration(bytes));
+  return seconds===null||seconds>20;
 }
 
 const parsePrice=value=>value===null||value===''?null:/^\d{1,7}$/.test(value)&&+value>0&&+value<=1000000?+value:NaN;
@@ -146,11 +154,10 @@ export async function publishCustomGift(q,media,request,uid,owner,json,mobile=fa
   try{bytes=await readBoundedBytes(request,sizeLimit);}
   catch(error){if(error instanceof RequestBodyTooLarge)return json({error:'حجم ملف الهدية يجب ألا يتجاوز 12 ميغابايت'},413);throw error;}
   const mime=mimeOf(bytes);
-  if(!mime)return json({error:'اختر صورة JPEG أو PNG أو WebP أو فيديو MP4'},415);
-  if(mime==='video/mp4'){
-    const seconds=await shortVideoDuration(bytes);
-    if(seconds===null||seconds>20)return json({error:'اختر فيديو MP4 صالحًا مدته 20 ثانية أو أقل'},422);
-  }
+  if(!mime)return json({error:'اختر صورة JPEG أو PNG أو WebP أو فيديو MP4 أو WebM'},415);
+  if(mime===giftWebmMime&&(mobile||pi===null||phone!==null))
+    return json({error:'فيديو WebM متاح لهدايا Pi Browser فقط'},415);
+  if(await invalidGiftVideo(mime,bytes))return json({error:'اختر فيديو صالحًا مدته 20 ثانية أو أقل'},422);
   const id=crypto.randomUUID(),stub=mediaStub(media,id);
   const uploaded=await stub.fetch(internal,{method:'PUT',headers:{'Content-Type':mime},body:bytes});
   if(!uploaded.ok)return json({error:'تعذّر حفظ ملف الهدية'},503);
@@ -181,11 +188,8 @@ async function replacePiGift(q,media,request,uid,owner,json,fields){
   try{bytes=await readBoundedBytes(request,sizeLimit);}
   catch(error){if(error instanceof RequestBodyTooLarge)return json({error:'حجم ملف الهدية يجب ألا يتجاوز 12 ميغابايت'},413);throw error;}
   const mime=mimeOf(bytes);
-  if(!mime)return json({error:'اختر صورة JPEG أو PNG أو WebP أو فيديو MP4'},415);
-  if(mime==='video/mp4'){
-    const seconds=await shortVideoDuration(bytes);
-    if(seconds===null||seconds>20)return json({error:'اختر فيديو MP4 صالحًا مدته 20 ثانية أو أقل'},422);
-  }
+  if(!mime)return json({error:'اختر صورة JPEG أو PNG أو WebP أو فيديو MP4 أو WebM'},415);
+  if(await invalidGiftVideo(mime,bytes))return json({error:'اختر فيديو صالحًا مدته 20 ثانية أو أقل'},422);
   const mediaId=crypto.randomUUID(),stub=mediaStub(media,mediaId);
   const uploaded=await stub.fetch(internal,{method:'PUT',headers:{'Content-Type':mime},body:bytes});
   if(!uploaded.ok)return json({error:'تعذّر حفظ ملف الهدية'},503);

@@ -4,11 +4,11 @@ import {createPortal} from 'react-dom';
 
 export const createOwnerId=()=>crypto.randomUUID();
 const types={image:'image/jpeg,image/png,image/webp',video:'video/mp4',audio:'audio/mpeg,audio/wav'};
-export function pickOwnerFile(kind){
+export function pickOwnerFile(kind,allowWebm=false){
   return new Promise(resolve=>{
     const input=document.createElement('input');
     input.type='file';
-    input.accept=types[kind];
+    input.accept=kind==='video'&&allowWebm?types.video+',video/webm,.webm':types[kind];
     input.hidden=true;
     const finish=()=>{
       const blob=input.files?.[0];
@@ -23,9 +23,9 @@ export function pickOwnerFile(kind){
     input.click();
   });
 }
-export async function uploadOwnerFile(endpoint,credentials,kind,file){
+export async function uploadOwnerFile(endpoint,credentials,kind,file,allowWebm=false){
   const token=await credentials();
-  const response=await fetch(endpoint+'/owner-media?kind='+kind,{
+  const response=await fetch(endpoint+'/owner-media?kind='+kind+(kind==='video'&&allowWebm?'&purpose=pi-gift':''),{
     method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/octet-stream'},body:file.blob,
   });
   const result=await response.json().catch(()=>({}));
