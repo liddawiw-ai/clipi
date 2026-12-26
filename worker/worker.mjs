@@ -1,3 +1,4 @@
+import {androidFinanceEnabled,readAndroidEligibleEarnings} from './android-paid-gift-provenance.mjs';
 import {arcadeProgressAccount} from './arcade-progress.mjs';
 import {arenaSocketRoute,arenaEnabled,arenaLeaderboard} from './clipi-arena.mjs';
 import {standaloneArenaAccount} from './arena-public.mjs';
@@ -565,8 +566,8 @@ export default {
         if(typeof owner!=='string'||!owner||owner.length>128)return json({error:'الحساب غير صالح'},400);
         const q=qAccount;
         return json(await q(`SELECT
-          (SELECT COALESCE(SUM(cost),0) FROM room_real_support WHERE recipient=?) AS received,
-          (SELECT COALESCE(SUM(cost),0) FROM room_real_support WHERE sender=?) AS sent`,owner,owner).first());
+          (SELECT COALESCE(SUM(cost),0) FROM ${mobile&&androidFinanceEnabled(env)?'android_room_real_support':'room_real_support'} WHERE recipient=?) AS received,
+          (SELECT COALESCE(SUM(cost),0) FROM ${mobile&&androidFinanceEnabled(env)?'android_room_real_support':'room_real_support'} WHERE sender=?) AS sent`,owner,owner).first());
       }
       if(input?.op==='myRoomContinuations'){
         const q=qAccount;
@@ -682,6 +683,7 @@ export default {
         if(result.ok&&input.device?.op==='securityRead'){
           const owner=await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID);
           resultBody.giftEarnings=await readPhoneGiftEarnings(qAccount,uid,owner);
+          if(androidFinanceEnabled(env))resultBody.eligibleFinance=await readAndroidEligibleEarnings(qAccount,uid,owner);
         }
         return json(resultBody,result.status);
       }

@@ -1,3 +1,4 @@
+import {androidFinanceEnabled,androidFinancePolicy,androidPaidGiftSchema,reserveAndroidPaidGift,allocateAndroidPaidGift,reconcileAndroidPaidSpends} from './android-paid-gift-provenance.mjs';
 import {publicArenaDeletionSchema} from './arena-public.mjs';
 import {arcadeProgressSchema,arcadeProgressDeletionSchema} from './arcade-progress.mjs';
 import {arenaEnabled,arenaSchema,arenaSummary,roomArenaOperation} from './clipi-arena.mjs';
@@ -154,6 +155,7 @@ const tables = [
   ...agencyBroadcastSchema,
   ...profileCommunitySchema,
   ...phoneGiftEarningsSchema,
+  ...androidPaidGiftSchema,
   ...phoneTrialSchema,
   ...pkTrialGiftSchema,
   rechargeAgentSchema,rechargeAgentDetailsSchema,
@@ -479,22 +481,22 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     }
     if(input.profileName===true)result.profileName=(await q('SELECT name FROM short_profile WHERE uid=?',ownerUid).first())?.name||null;
     if(input.roomTotal===true || input.details===true){
-      const total=await roomDiamonds(q,await rootFor(q,room));
+      const total=await roomDiamonds(q,await rootFor(q,room),mobile&&androidFinanceEnabled(env));
       if(input.roomTotal===true)result.roomTotal=total;
       if(input.details===true)result.totals={room:total,...await q(`SELECT
-        (SELECT COALESCE(SUM(cost),0) FROM room_real_support WHERE recipient=?) AS received,
-        (SELECT COALESCE(SUM(cost),0) FROM room_real_support WHERE sender=?) AS sent`,ownerUid,ownerUid).first()};
+        (SELECT COALESCE(SUM(cost),0) FROM ${mobile&&androidFinanceEnabled(env)?'android_room_real_support':'room_real_support'} WHERE recipient=?) AS received,
+        (SELECT COALESCE(SUM(cost),0) FROM ${mobile&&androidFinanceEnabled(env)?'android_room_real_support':'room_real_support'} WHERE sender=?) AS sent`,ownerUid,ownerUid).first()};
     }
     // Paid support from either edition is shared in the same broadcast.
     // Owner-granted Pi moral / phone trial gifts still animate and debit their
     // own balance, but never contribute to this real support metric.
     if(input.sessionTotal===true){
-      const row=await q('SELECT COALESCE(SUM(cost),0) AS total FROM room_real_support WHERE room=?',room).first();
+      const row=await q(`SELECT COALESCE(SUM(cost),0) AS total FROM ${mobile&&androidFinanceEnabled(env)?'android_room_real_support':'room_real_support'} WHERE room=?`,room).first();
       result.sessionTotal=row.total;
     }
     if(input.supporters===true){
       if(input.after!==undefined&&(typeof input.after!=='string'||input.after.length>128))return json({error:'طلب غير صالح'},400);
-      result.supporters=await roomSupporters(q,await rootFor(q,room),input.after);
+      result.supporters=await roomSupporters(q,await rootFor(q,room),input.after,mobile&&androidFinanceEnabled(env));
     }
     return json(result);
   }
@@ -700,6 +702,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     const {gift,cost,nonce,quantity=1}=input;
     const giftCost=await giftUnitCost(q,gift,mobile);
     const recipient=input.recipient??ownerUid;
+    if(mobile&&androidFinanceEnabled(env)&&type==='video'&&recipient!==ownerUid)return json({error:'الهدايا في بث الفيديو للمضيف فقط',code:'VIDEO_GIFT_HOST_ONLY'},403);
     if(giftCost===undefined)return json({error:'هذه الهدية لم تعد متاحة للإرسال'},400);
     if(typeof recipient!=='string'||!recipient||(recipient===user&&!host)||!giftQuantities.includes(quantity)||giftCost*quantity!==cost||!Number.isSafeInteger(cost)||typeof nonce!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(nonce))return json({error:'Invalid support gift'},400);
     if(op==='phoneTrialGift'){
@@ -731,7 +734,10 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     const debit=q(`INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits,wallet_scope) SELECT ?,?,?,?,?,?,0,?
       WHERE ${eligible} ON CONFLICT(sender,nonce) DO NOTHING`,
       user,nonce,room,recipient,gift,cost,walletScope(mobile),...eligibilityArgs);
-    if(mobile){
+    if(mobile&&androidFinanceEnabled(env)){
+      const giftReceipt={sender:user,nonce,room,host:recipient,cost};
+      await env.PI_GIFTS_DB.batch([...reconcileAndroidPaidSpends(q,user),reserveAndroidPaidGift(q,giftReceipt,eligible,eligibilityArgs),debit,...allocateAndroidPaidGift(q,giftReceipt)]);
+    }else if(mobile){
       const allocation=phoneGiftEarning(q,{sender:user,nonce,host:recipient,cost},eligible,eligibilityArgs);
       await env.PI_GIFTS_DB.batch([allocation,debit]);
     }else await debit.run();
@@ -867,6 +873,6 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const music=mobile&&['audio','video'].includes(type)?await q('SELECT id,started FROM room_music WHERE room=?',room).first():null;
   const arenaAvailable=!mobile&&room!==helpRoomId&&user.startsWith('pi:')&&ownerUid?.startsWith('pi:')&&arenaEnabled(env);
   const arena=arenaAvailable?await arenaSummary(q,room,Date.now()).catch(()=>null):null;
-  return json({...(arenaAvailable?{arenaEnabled:true,arena}:{}),...(appOwnerAccess&&!official?{luckTest:await readLuckGiftTest(q,user,walletScope(mobile))}:{}),music:music??null,platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,...(trialGifts?{trialGifts:true}:{}),...(paidWallet?{paidSupportBalance:paidWallet.diamonds,paidGiftEvents:paidEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),...(moralBalance===null?{}:{moralBalance}),...(moralEvents?{moralGiftEvents:moralEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse().map(event=>giftEventWithQuantity(event,mobile)),chat:history.results.reverse()});
+  return json({...(mobile&&androidFinanceEnabled(env)?{androidFinancePolicyVersion:androidFinancePolicy}:{}),...(arenaAvailable?{arenaEnabled:true,arena}:{}),...(appOwnerAccess&&!official?{luckTest:await readLuckGiftTest(q,user,walletScope(mobile))}:{}),music:music??null,platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,...(trialGifts?{trialGifts:true}:{}),...(paidWallet?{paidSupportBalance:paidWallet.diamonds,paidGiftEvents:paidEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),...(moralBalance===null?{}:{moralBalance}),...(moralEvents?{moralGiftEvents:moralEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse().map(event=>giftEventWithQuantity(event,mobile)),chat:history.results.reverse()});
 }
 
