@@ -1,5 +1,5 @@
 // Presentation-only motion clock; the server remains authoritative.
-import {segmentWalkable,groundColliders} from './arena-world.mjs';
+import {segmentWalkable,groundColliders,slideWalk} from './arena-world.mjs';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const mix=(a,b,t)=>(a||0)+((b||0)-(a||0))*t;
 export const angleLerp=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
@@ -53,13 +53,13 @@ export function createArenaMotion(map){
    }else{
     const blend=1-Math.exp(-dt/.055),dx=(target.x-track.x)*blend,dy=(target.y-track.y)*blend;
     const limit=Math.min(1,(dt*195+2)/(Math.hypot(dx,dy)||1)),x=track.x+dx*limit,y=track.y+dy*limit;
-    const valid=clear(track,{x,y}),nx=valid?x:target.x,ny=valid?y:target.y;
+    const valid=clear(track,{x,y}),safe=valid?{x,y}:slideWalk(collision,track,x-track.x,y-track.y),nx=safe.x,ny=safe.y;
     const distance=Math.hypot(nx-track.x,ny-track.y);
     track.travel+=Math.min(distance,Math.max(0,dt)*175);
     // Corrections reconcile location only; never animate a stopped server player as running.
-    const speed=Math.hypot(target.vx||0,target.vy||0);
+    const speed=Math.min(Math.hypot(target.vx||0,target.vy||0),dt>0?distance/dt:0);
     track.blend=mix(track.blend,clamp(speed/158,0,1),1-Math.exp(-dt/.12));
-    track.x=nx;track.y=ny;track.vx=target.vx;track.vy=target.vy;track.aim=angleLerp(track.aim,target.aim,1-Math.exp(-dt/.075));track.time=time;
+    track.vx=dt>0&&speed>1?(nx-track.x)/dt:0;track.vy=dt>0&&speed>1?(ny-track.y)/dt:0;track.x=nx;track.y=ny;track.aim=angleLerp(track.aim,target.aim,1-Math.exp(-dt/.075));track.time=time;
    }
    tracks.set(p.id,track);
    return{...p,x:track.x,y:track.y,vx:track.vx,vy:track.vy,aim:track.aim,travel:track.travel,motionBlend:track.blend};
