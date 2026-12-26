@@ -24,6 +24,7 @@ import DeleteVideoDialog from './DeleteVideoDialog';
 import {canWarmShortNeighbor,shortFeedMediaMode,shortFeedMediaOptions,shortPlaybackKind} from './short-playback-policy.mjs';
 import {Player,shortsLookahead,shareShort,shortVideoUrl,shortStreamUrl,copyShortLink,saveShort,nonce,ShortFilePicker,releaseDraft} from './ShortMedia';
 import {RoomGiftSheet} from './RoomControls';
+import {sameGiftEdition,giftEditionMessage} from './gift-edition.mjs';
 
 import {FeedAction,FeedIcon,FeedSheet} from './FeedControls';
 const copy={title:'صندوق الهدايا',close:'إغلاق',balance:'الماس المشترى',wallet:'المحفظة',shop:'شراء الماس',send:'إرسال'};
@@ -88,6 +89,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
   const deleting=useRef(false);
   const [busyDelete,setBusyDelete]=useState(false);
   const ownerUid=stats?.owner || item.owner;
+  const giftAllowed=sameGiftEdition(viewer?.uid,ownerUid);
   const [caption,setCaption]=useState('');
   useEffect(()=>{
     if(isPhotoPost||!playable||!stats?.cues?.length){setCaption('');return}
@@ -224,6 +226,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
   const showing=dialog==='comments';
   const authorName=stats?.authorName||appText('صاحب المقطع');
   async function submit(kind,value,callback,quantity=1,quotedUnitPrice){
+    if(kind==='shortGift'&&!giftAllowed){setMessage(giftEditionMessage(interfaceLocale()));return;}
     if(lock.current || (kind==='shortGift' && confirmedClip!==item.id))return;
     lock.current=true;setMessage('');
     if(pending.current?.kind!==kind||pending.current.value!==value||pending.current.quantity!==quantity||pending.current.quotedUnitPrice!==quotedUnitPrice)pending.current={kind,value,quantity,quotedUnitPrice,nonce:nonce()};
@@ -236,6 +239,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
     finally{lock.current=false;}
   }
   function openGifts(){
+    if(!giftAllowed){setDialog('');setViewMode('');setMessage(giftEditionMessage(interfaceLocale()));return;}
     setViewMode('gift');setDialog('gift');
     setMessage('');
   }
@@ -243,14 +247,16 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
     if(dialog!=='gift')return;
     let current=true;
     setConfirmedClip(null);
-    api('shortState').then(()=>{
-      if(current)setConfirmedClip(item.id);
+    api('shortState').then(result=>{
+      if(!current)return;
+      if(sameGiftEdition(viewer?.uid,result?.owner)){setConfirmedClip(item.id);}
+      else setMessage(giftEditionMessage(interfaceLocale()));
     }).catch(()=>{if(current)setMessage(appText('تعذّر التحقق من المقطع'));});
     request('/account-number',{op:'wallet'}).then(v=>{
       if(current)setBalance(v.diamonds);
     }).catch(()=>{if(current)setBalance(null);});
     return ()=>{current=false;};
-  },[dialog,item.id]);
+  },[dialog,item.id,viewer?.uid]);
   return <View style={s.fill}>
     <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{isPhotoPost?<div className="clipi-feed-album">
       <img src={prepare||isCurrent?photoUrl:undefined} loading={isCurrent?'eager':'lazy'} alt={translate('منشور صور')+' '+(photoIndex+1)} draggable={false}/>
@@ -310,7 +316,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
     {showing&&<ShortCommentsSheet onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} initialTab={commentTab} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={ownerUid} viewer={viewer} request={request} count={commentCount}
       reactions={{owner:canViewReactions,api,viewer,isViewerCurrent,onPreference:value=>{if(!isViewerCurrent())return;reactionPreference.current=value;sessionReactionPreferences.set(uid,value);setStats(old=>({...old,reactionPreference:value}))},selected:reaction,counts:reactionCounts,onSelect:value=>{setMessage('');return selectReaction(value)},onAuthor,translate,error:message}}
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
-    {dialog==='gift'&&<RoomGiftSheet visible recipientReady={confirmedClip===item.id} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
+    {dialog==='gift'&&<RoomGiftSheet visible recipientReady={giftAllowed&&confirmedClip===item.id} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
       recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>{setConfirmedClip(null);setDialog('');setViewMode('');}}
       onSend={(gift,_moral,quantity)=>submit('shortGift',gift[1],()=>{setDialog('');setViewMode('');setMessage(appText('تم إرسال الهدية'));},quantity,gift[2])}>
       <Text style={s.label}>{message||appText('دعم للمقطع بالماس المشترى. الهدية ما إلها عائد نقدي لصاحب الفيديو.')}</Text>

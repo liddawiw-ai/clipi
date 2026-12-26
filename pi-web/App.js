@@ -8,6 +8,7 @@ import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
 import {roomChatRows,roomGiftLabel} from '../room-gift-presentation.mjs';
 import RepeatGiftShortcut from './RepeatGiftShortcut';
+import {sameGiftEdition,giftEditionMessage} from './gift-edition.mjs';
 import {repeatContextKey,makeRepeatGift,repeatMatchesContext,repeatNeedsConfirmation,nextGiftAttempt,repeatEffectBlocks,activateRepeatGift,preflightRepeatGift,giftReceiptMatches} from './repeat-gift.mjs';
 import {prepareRoomCamera} from './room-camera-preview.mjs';
 import {useCaptureRecovery} from './room-microphone';
@@ -844,7 +845,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const defaultRecipient=room.ownerUid;
   const recipientUid=giftTarget||defaultRecipient;
   const selectedPerson=giftPeople.find(person=>person.uid===recipientUid);
-  const recipientReady=giftOpen&&!minimized&&!!selectedPerson&&(recipientUid!==userId||isHost);
+  const recipientEditionAllowed=sameGiftEdition(userId,recipientUid);
+  const recipientReady=giftOpen&&!minimized&&!!selectedPerson&&recipientEditionAllowed&&(recipientUid!==userId||isHost);
   const luckNonce=useRef(null);
   async function sendRoomGift(gift,moral,quantity=1,repeat=null){
     if(giftSending.current||(!repeat&&repeatLock.current))return false;
@@ -874,6 +876,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       }catch(error){setGiftIssue(uiError(error));}
       finally{giftSending.current=false;}
       return;
+    }
+    const intendedRecipient=repeat?.recipientId??recipientUid;
+    if(!sameGiftEdition(userId,intendedRecipient)){
+      const reason=giftEditionMessage(locale);
+      if(repeat){dismissRepeat();setRepeatNotice(reason);}else setGiftIssue(reason);
+      return false;
     }
     if(repeat?!repeatMatchesContext(repeat,repeatLatest.current?.key)||repeatRef.current!==repeat||
       auth().currentUser?.uid!==userId||!repeatLatest.current?.canRepeat:!recipientReady){
@@ -1171,7 +1179,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const micLocked=!!self?.videoMicLocked||!!mediaControls?.micLocked;
   const cameraLocked=!!self?.videoCameraLocked||!!mediaControls?.cameraLocked;
   const repeatContextInput={roomId:room.id,ownerUid:room.ownerUid,userId,session:membership.session,recipientId:recipientUid,roomType:room.type,resumeRevision:membership.resumeRevision};
-  const repeatKey=!blocked.includes(recipientUid)?repeatContextKey({...repeatContextInput,state:membership.state}):null;
+  const repeatKey=recipientEditionAllowed&&!blocked.includes(recipientUid)?repeatContextKey({...repeatContextInput,state:membership.state}):null;
   const repeatModal=!!(roomMenu||shareOpen||practiceWheelOpen||arenaOpen||seatMenu||messageMenu||report||callChooserOpen||stagePanelVisible);
   const canArmRepeat=!!repeatKey&&!minimized&&!visitingProfile&&!keyboardOn&&!repeatModal&&!roomGameStage&&!membership.pinRequired&&!membership.joining&&!roomClosedRef.current&&!closingRoom&&!document.hidden;
     const repeatEffectBlocked=repeatEffectBlocks(fx?.gift)||!!entrance.current;
@@ -1512,6 +1520,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       balance={paidBalance} moralBalance={membership.moralBalance}
       onWallet={()=>{setGiftOpen(false);onWallet()}}
       onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}>
+      {!!selectedPerson&&!recipientEditionAllowed&&<Text accessibilityLiveRegion="polite" style={S.white}>{giftEditionMessage(locale)}</Text>}
       {!!giftTarget&&!selectedPerson&&<Text accessibilityLiveRegion="polite" style={S.white}>{ui("المستلم غير متاح")}</Text>}
       {!!giftIssue&&<Text accessibilityLiveRegion="polite" style={S.white}>{giftIssue}</Text>}
     </RoomGiftSheet>
