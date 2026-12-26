@@ -78,9 +78,10 @@ export function useRoomHost(act,enabled,lastGiftId){
   return summary;
 }
 
-function SupporterList({act,lastGiftId,menu,onClose}){
+function SupporterList({act,lastGiftId,menu,onClose,locale}){
   const request=useRef(act);
   request.current=act;
+  const [confirmedTotal,setConfirmedTotal]=useState(null);
   const [items,setItems]=useState([]),[next,setNext]=useState(null),[busy,setBusy]=useState(true),[error,setError]=useState(false);
   const version=useRef(0),inFlight=useRef(false),cursor=useRef(null);
   async function load(after,reset){
@@ -88,9 +89,10 @@ function SupporterList({act,lastGiftId,menu,onClose}){
     const current=++version.current;
     inFlight.current=true;cursor.current=after;setBusy(true);setError(false);
     try{
-      const data=await request.current('hostCard',{supporters:true,after:after||''});
+      const data=await request.current('hostCard',{sessionSupporters:true,sessionTotal:true,after:after||''});
       if(current===version.current){
-        setItems(old=>reset?data.supporters.people:[...old,...data.supporters.people]);setNext(data.supporters.next);
+        if(!Array.isArray(data.sessionSupporters?.people))throw Error('Invalid session supporters');
+        setItems(old=>reset?data.sessionSupporters.people:[...old,...data.sessionSupporters.people.filter(person=>!old.some(existing=>existing.uid===person.uid))]);setNext(data.sessionSupporters.next);setConfirmedTotal(data.sessionTotal);
       }
     }catch{if(current===version.current)setError(true)}
     finally{if(current===version.current){inFlight.current=false;setBusy(false)}}
@@ -101,11 +103,12 @@ function SupporterList({act,lastGiftId,menu,onClose}){
   },[lastGiftId]);
   return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
     <View style={s.scrim}><View accessibilityViewIsModal style={s.panel}>
-      <View style={s.header}><Text accessibilityRole="header" style={s.title}>{menu.roomSupporters}</Text>
+      <View style={s.header}><Text accessibilityRole="header" style={s.title}>{appText('هدايا البث')}</Text>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={menu.back} onPress={onClose} style={s.close}>
           <Text style={s.closeGlyph}>×</Text></TouchableOpacity></View>
       <ScrollView contentContainerStyle={s.content}>
-        {items.map(person=><Text key={person.uid} selectable={!!person.name} dataSet={person.name?{clipiSelectable:'true'}:undefined} style={s.heading}>{person.name||'—'}</Text>)}
+        {Number.isSafeInteger(confirmedTotal)&&<Text style={s.roomTotal}>{appText('الإجمالي')} · {confirmedTotal.toLocaleString(locale)} 💎</Text>}
+        {items.map(person=><View key={person.uid} style={s.supportRow}><Text selectable={!!person.name} dataSet={person.name?{clipiSelectable:'true'}:undefined} style={s.heading}>{person.name||'—'}</Text><Text style={s.amount}>💎 {Number(person.amount||0).toLocaleString(locale)}</Text></View>)}
         {!items.length&&!busy&&!error&&<Text style={s.detail}>{menu.hostCard.empty}</Text>}
         {busy?<ActivityIndicator/>:error?<TouchableOpacity accessibilityRole="button" onPress={()=>load(cursor.current,!cursor.current)}><Text style={s.retry}>{menu.retry}</Text></TouchableOpacity>:
           next&&<TouchableOpacity accessibilityRole="button" onPress={()=>load(next,false)}><Text style={s.retry}>{menu.more}</Text></TouchableOpacity>}
@@ -117,7 +120,6 @@ function SupporterList({act,lastGiftId,menu,onClose}){
 export default function RoomHostCard({hostName,portrait,total,sessionTotal,locale,act,lastGiftId,onProfile,textStyle}){
   const menu=accountLabels[locale]||accountLabels.en;
   const [open,setOpen]=useState(false);
-  const count=Number.isSafeInteger(total)?total.toLocaleString(locale):'…';
   const sessionCount=Number.isSafeInteger(sessionTotal)?sessionTotal.toLocaleString(locale):'…';
   return <View style={s.roomHost}>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={menu.hostCard.title+' · '+(hostName||'')} onPress={onProfile} style={s.hostProfile}>
@@ -127,13 +129,10 @@ export default function RoomHostCard({hostName,portrait,total,sessionTotal,local
       </View>
       {!!hostName&&<Text selectable dataSet={{clipiSelectable:'true'}} testID="room-host-name" numberOfLines={1} style={[s.hostName,textStyle]}>{hostName}</Text>}
     </TouchableOpacity>
-    <View testID="room-session-diamonds" accessibilityLabel={appText('الإجمالي')+' · '+sessionCount+' 💎'} style={s.sessionCounter}>
+    <TouchableOpacity testID="room-session-diamonds" accessibilityRole="button" accessibilityLabel={appText('الإجمالي')+' · '+sessionCount+' 💎'} style={s.sessionCounter} onPress={()=>setOpen(true)}>
       <Text style={s.sessionCount}>{appText('الإجمالي')} · 💎 {sessionCount}</Text>
-    </View>
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel={menu.roomSupporters+' · '+count} onPress={()=>setOpen(true)} style={s.counter}>
-      <Text style={[s.count,textStyle]}>{menu.roomSupporters} ♡</Text>
     </TouchableOpacity>
-    {open&&<SupporterList act={act} lastGiftId={lastGiftId} menu={menu} onClose={()=>setOpen(false)}/>}
+    {open&&<SupporterList act={act} lastGiftId={lastGiftId} menu={menu} locale={locale} onClose={()=>setOpen(false)}/>}
   </View>;
 }
 
@@ -147,6 +146,7 @@ const s=StyleSheet.create({
   header:{flexDirection:'row',alignItems:'center',gap:12,marginBottom:8},title:{flex:1,fontSize:22,fontWeight:'800',color:theme.ink},
   close:{width:44,height:44,alignItems:'center',justifyContent:'center'},closeGlyph:{fontSize:28,color:theme.ink},
   content:{gap:20,paddingBottom:6},roomTotal:{fontSize:16,fontWeight:'700',color:theme.ink},
+  supportRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12},amount:{fontSize:15,fontWeight:'700',color:theme.ink},
   group:{gap:4},trackSection:{gap:5},heading:{fontWeight:'700',fontSize:16,color:theme.ink},
   track:{height:8,width:'100%',backgroundColor:'#FFFFFF',borderWidth:1,borderColor:'#A5B3BB',overflow:'hidden'},
   fill:{height:'100%',backgroundColor:'#1976D2'},detail:{fontSize:13,color:theme.secondary},

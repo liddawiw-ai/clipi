@@ -797,6 +797,10 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.equal(await session(next,owner,true),215);
     sql.exec("DELETE FROM diamond_gift WHERE nonce='legacy-pi'; DELETE FROM support_gift WHERE nonce='legacy-pi'");
 
+    const sessionPeople=await act(next,owner,'hostCard',{sessionSupporters:true,sessionTotal:true});
+    assert.equal(sessionPeople.sessionTotal,215);
+    assert.deepEqual(sessionPeople.sessionSupporters.people.map(({uid,amount})=>[uid,amount]),[['alice',75],['bob',50],['phone',90]]);
+    assert.equal((await act(next,'stranger','hostCard',{sessionSupporters:true})).status,403);
     // Roll back extra rows before existing historical room assertions.
     sql.exec("DELETE FROM paid_room_gift WHERE nonce IN ('session-peer','session-phone'); DELETE FROM moral_support_activity WHERE nonce IN ('session-moral','session-grant'); DELETE FROM phone_trial_gift WHERE nonce='session-trial'");
 
@@ -804,10 +808,17 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     const third=await reserveBroadcast(q,next,owner);
     await act(third,owner,'join');
     assert.equal(await total(third),800);
+    assert.deepEqual((await act(third,owner,'hostCard',{sessionSupporters:true})).sessionSupporters.people,[]);
     await act(separate,owner,'join');
     assert.equal(await total(separate),0);
     assert.deepEqual((await act(separate,owner,'hostCard',{supporters:true})).supporters.people,[]);
     for(let i=0;i<45;i++)gift.run('donor'+String(i).padStart(2,'0'),'x',third,owner,'rose',10);
+    const currentFirst=await act(third,owner,'hostCard',{sessionSupporters:true});
+    const currentSecond=await act(third,owner,'hostCard',{sessionSupporters:true,after:currentFirst.sessionSupporters.next});
+    assert.equal(currentFirst.sessionTotal,450);assert.equal(currentFirst.sessionSupporters.people.length,40);
+    assert.equal(currentSecond.sessionSupporters.people.length,5);assert.equal(currentSecond.sessionSupporters.next,null);
+    assert.equal([...currentFirst.sessionSupporters.people,...currentSecond.sessionSupporters.people].reduce((sum,p)=>sum+p.amount,0),450);
+    assert.equal((await act(third,owner,'hostCard',{sessionSupporters:true,after:42})).status,400);
     const page=async after=>(await act(third,owner,'hostCard',{supporters:true,after})).supporters;
     const first=await page(''),second=await page(first.next);
     assert.equal(first.people.length,40);

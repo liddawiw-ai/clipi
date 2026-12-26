@@ -24,7 +24,7 @@ import {premiumItems} from '../pi-web/premium-catalog.mjs';
 import {earningsPreferences} from './host-earnings.mjs';
 import {coverSchema} from './room-cover.mjs';
 import {programSchema} from './live-program.mjs';
-import {roomHistorySchema,rootFor,roomDiamonds,roomSupporters} from './room-history.mjs';
+import {roomHistorySchema,rootFor,roomDiamonds,roomSupporters,roomSessionSupporters} from './room-history.mjs';
 import {broadcastAccessSchema,inviteFriendsAtStart,roomInvites,manageRoomAdmins} from './broadcast-access.mjs';
 import {appOwnerSchema,appOwnerSql,isAppOwner} from './app-owners.mjs';
 import {tableSchema} from './profile-tables.mjs';
@@ -491,6 +491,11 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     if(input.sessionTotal===true){
       const row=await q('SELECT COALESCE(SUM(cost),0) AS total FROM room_real_support WHERE room=?',room).first();
       result.sessionTotal=row.total;
+    }
+    if(input.sessionSupporters===true){
+      if(input.after!==undefined&&(typeof input.after!=='string'||input.after.length>128))return json({error:'طلب غير صالح'},400);
+      result.sessionSupporters=await roomSessionSupporters(q,room,input.after);
+      if(result.sessionTotal===undefined)result.sessionTotal=(await q('SELECT COALESCE(SUM(cost),0) AS total FROM room_real_support WHERE room=?',room).first()).total;
     }
     if(input.supporters===true){
       if(input.after!==undefined&&(typeof input.after!=='string'||input.after.length>128))return json({error:'طلب غير صالح'},400);

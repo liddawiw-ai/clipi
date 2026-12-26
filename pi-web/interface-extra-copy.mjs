@@ -1,5 +1,6 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
+  "هدايا البث":"Broadcast gifts",
   "الرصيد أو الهدية أو المستلم تغيّر. افتح صندوق الهدايا مجددًا.":"Balance, gift or recipient changed. Open the gift box again.",
   "إعادة الإرسال":"Repeat",
   "إعادة إرسال الهدية":"Repeat gift",

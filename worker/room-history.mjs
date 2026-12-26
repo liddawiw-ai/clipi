@@ -47,3 +47,19 @@ export async function roomSupporters(q,root,after=''){
   const people=results.slice(0,40);
   return {people,next:results.length>40?people[39].uid:null};
 }
+
+// Session donors must use the identical verified-support ledger as sessionTotal.
+// Never traverse historical continuations for the clickable broadcast total.
+export async function roomSessionSupporters(q,room,after=''){
+  const {results}=await q(`WITH donors AS (
+    SELECT sender,SUM(cost) AS amount FROM room_real_support WHERE room=?1 AND sender>?2
+    GROUP BY sender ORDER BY sender LIMIT 41)
+    SELECT d.sender AS uid,d.amount,CASE WHEN EXISTS(SELECT 1 FROM pi_account_deletion WHERE uid=d.sender) THEN NULL ELSE COALESCE(
+      (SELECT NULLIF(name,'') FROM room_donor_name WHERE uid=d.sender AND room=?1),
+      (SELECT NULLIF(name,'') FROM short_profile WHERE uid=d.sender),
+      (SELECT NULLIF(name,'') FROM room_member WHERE uid=d.sender AND room=?1),
+      (SELECT name FROM room_chat WHERE uid=d.sender AND room=?1 AND name<>'' ORDER BY id DESC LIMIT 1)) END AS name
+    FROM donors d ORDER BY d.sender`,room,after).all();
+  const people=results.slice(0,40);
+  return {people,next:results.length>40?people[39].uid:null};
+}
