@@ -776,6 +776,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   }
   const canEditCover=isHost||(officialHelp&&membership.state?.appStaff);
   const canModerate=uid=>uid===room.ownerUid?!!membership.state?.appStaff:canApprove;
+  const canManageRoomPresence=person=>!!person&&!person.removalProtected&&canModerate(person.uid);
+  const canRemoveVoiceParticipant=person=>audio&&!!person&&(canManageRoomPresence(person)||person.founderRoomRemovalAllowed===1);
   const activeVideoGuest=!audio&&people.find(person=>person.uid!==room.ownerUid&&person.seat>0);
   const commentsLocked=!audio&&!!self?.videoCommentsLocked;
   function videoRoomActions(person){
@@ -981,11 +983,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     if(uid===userId){
       options.push({text:seatMenu.micOn?ui('كتم'):ui('تشغيل المايك'),disabled:!!self?.muted||!seatMenu.toggleMic,onPress:seatMenu.toggleMic},
         {text:ui('إنزال'),onPress:()=>act('stepDown')});
-    }else if(uid&&uid!==userId&&canModerate(uid)){
-      options.push({text:menuPerson?.muted?ui('إلغاء الكتم'):ui('كتم'),onPress:()=>act(menuPerson?.muted?'unmute':'mute',{uid})},
-        {text:ui('إنزال'),onPress:()=>act('demote',{uid})},
+    }else if(uid&&uid!==userId&&menuPerson&&(canManageRoomPresence(menuPerson)||canRemoveVoiceParticipant(menuPerson))){
+      if(canManageRoomPresence(menuPerson))options.push({text:menuPerson?.muted?ui('إلغاء الكتم'):ui('كتم'),onPress:()=>act(menuPerson?.muted?'unmute':'mute',{uid})});
+      options.push({text:ui('إنزال'),onPress:()=>act('demote',{uid})},
         {text:ui('طرد'),onPress:()=>act('eject',{uid})});
-      if(uid!==room.ownerUid)options.push({text:ui('حظر من الغرفة'),onPress:()=>confirmRoomBan(uid,menuPerson?.name||uid)});
+      if(uid!==room.ownerUid&&canManageRoomPresence(menuPerson))options.push({text:ui('حظر من الغرفة'),onPress:()=>confirmRoomBan(uid,menuPerson?.name||uid)});
     }
     options.push({text:ui('إرسال هدية'),onPress:()=>openGifts(uid===userId&&!isHost?null:uid)});
     if(canApprove){
@@ -1270,10 +1272,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
               {canVisitParticipant(p)?<RoomParticipantButton person={p} own={p.uid===userId} onPress={openParticipantMenu}/>:<Text selectable dataSet={{clipiSelectable:'true'}} style={S.white}>{p.name}</Text>}
               {membership.state?.platformSupervisor&&p.uid!==userId&&<LiveSupervision uid={p.uid} request={membership.act} newId={()=>crypto.randomUUID()}/>}
               {p.uid!==userId&&<View style={S.row}><Small plain title={ui('إبلاغ')} onPress={()=>startReport('participant',JSON.stringify([room.id,p.uid]))}/>
-                {audio&&canModerate(p.uid)&&<><Small plain title={p.muted?ui('إلغاء الكتم'):ui('كتم')} onPress={()=>act(p.muted?'unmute':'mute',{uid:p.uid})}/>
+                {audio&&canRemoveVoiceParticipant(p)&&<>{canManageRoomPresence(p)&&<Small plain title={p.muted?ui('إلغاء الكتم'):ui('كتم')} onPress={()=>act(p.muted?'unmute':'mute',{uid:p.uid})}/>}
                   {(p.uid===room.ownerUid?p.seat>=0:p.seat>0)&&<Small plain title={ui('إنزال')} onPress={()=>act('demote',{uid:p.uid})}/>}
                   <Small plain title={ui('طرد')} onPress={()=>act('eject',{uid:p.uid})}/>
-                  {p.uid!==room.ownerUid&&<Small plain title={ui('حظر من الغرفة')} onPress={()=>confirmRoomBan(p.uid,p.name)}/>}</>}
+                  {p.uid!==room.ownerUid&&canManageRoomPresence(p)&&<Small plain title={ui('حظر من الغرفة')} onPress={()=>confirmRoomBan(p.uid,p.name)}/>}</>}
                 {!audio&&p.seat>0&&p.uid!==room.ownerUid&&canApprove&&<Small plain title={ui('إدارة الضيف')} onPress={()=>setRoomMenu('guest')}/>}
                 {videoRoomActions(p).map(option=><Small key={option.text} plain title={option.text} onPress={option.onPress}/>)}
                 {!blocked.includes(p.uid)&&<Small plain title={ui('حظر المستخدم')} onPress={()=>blockUser(p.uid)}/>}</View>}
