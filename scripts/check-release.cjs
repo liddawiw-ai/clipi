@@ -80,7 +80,7 @@ assert(source.includes('membership.state?.luckTest?roomGiftsWithLuckPreview:room
   'Luck gifts must remain available through the owner preview');
 assert(tray.includes('Boolean(selected && gifts.includes(selected) && !pending')&&tray.includes('disabled={!canSend}'),
   'Only a gift still in the catalog can enable the send action');
-assert(source.includes('if(!recipientReady)')&&source.includes("membership.act('paidGift'"), 'Room sends still need an eligible recipient');
+assert(source.includes('(!repeatRequest&&!recipientReady)')&&source.includes("membership.act('paidGift'"), 'Room sends still need an eligible recipient');
 assert(source.includes('ANDROID_TRIAL_DIAMONDS=DIRECT_ANDROID||PLAY_STORE_TEST')&&
   source.includes('walletWheel={!trainingGame&&ANDROID_TRIAL_DIAMONDS}')&&source.includes('onBet={ANDROID_TRIAL_DIAMONDS?undefined:onBet}')&&
   source.includes('onCredit={ANDROID_TRIAL_DIAMONDS?undefined:onCredit}')&&source.includes("membership.act('phoneTrialGift'"),

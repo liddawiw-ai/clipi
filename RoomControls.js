@@ -93,6 +93,24 @@ export function RoomGiftSheet({visible, inRoom, recipientPicker, gifts, allLabel
   </Modal>;
 }
 
+export function RepeatRoomGift({record,seconds,busy,translate,onRepeat,onDismiss,onReopen}) {
+  return <View testID="room-repeat-gift" pointerEvents="box-none" style={s.repeatGift}>
+    <View style={s.repeatCard}>
+      <TouchableOpacity testID="room-repeat-send" accessibilityRole="button" disabled={busy}
+        accessibilityState={{busy,disabled:busy}} accessibilityLabel={translate('إعادة إرسال الهدية')+' '+translate(record.gift[1])+' × '+record.quantity+' · '+record.cost+' 💎 · '+record.recipientName}
+        onPress={onRepeat} style={[s.repeatCircle,busy&&s.disabled]}>
+        <Text style={s.repeatSeconds}>{busy?'…':seconds}</Text><Text style={s.repeatCaption}>{translate('إعادة الإرسال')}</Text>
+      </TouchableOpacity>
+      <Text numberOfLines={1} style={s.repeatCost}>{record.quantity} × · {record.cost.toLocaleString()} 💎</Text>
+      <Text numberOfLines={1} style={s.repeatRecipient}>{record.recipientName}</Text>
+      <View style={s.repeatActions}>
+        <TouchableOpacity testID="room-repeat-reopen" accessibilityRole="button" onPress={onReopen} style={s.repeatAction}><Text style={s.repeatRecipient}>{translate('الهدايا')}</Text></TouchableOpacity>
+        <TouchableOpacity testID="room-repeat-dismiss" accessibilityRole="button" accessibilityLabel={translate('إغلاق')} onPress={onDismiss} style={s.repeatAction}><Text style={s.repeatRecipient}>×</Text></TouchableOpacity>
+      </View>
+    </View>
+  </View>;
+}
+
 // Only receives verified owner test results from the private local room state.
 export function OwnerTrialGiftResult({outcome,translate,onDismiss}) {
   const [expanded,setExpanded]=useState(false);
@@ -232,6 +250,12 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
 }
 
 const s=StyleSheet.create({
+  repeatGift:{position:'absolute',bottom:112,left:10,zIndex:145,elevation:29},
+  repeatCard:{alignItems:'center',maxWidth:116,paddingHorizontal:5,paddingTop:5,paddingBottom:2,borderRadius:13,backgroundColor:'#162C2DEB'},
+  repeatCircle:{width:70,height:70,borderRadius:35,backgroundColor:'#C85011',borderWidth:2,borderColor:'#FFD4A0',alignItems:'center',justifyContent:'center'},
+  repeatSeconds:{fontSize:26,fontWeight:'800',color:'#FFF'},repeatCaption:{fontSize:10,color:'#FFF',fontWeight:'700',textAlign:'center'},
+  repeatCost:{fontSize:12,fontWeight:'700',color:'#FFF'},repeatRecipient:{fontSize:11,color:'#FFF'},repeatActions:{flexDirection:'row'},
+  repeatAction:{minHeight:36,minWidth:44,alignItems:'center',justifyContent:'center'},
   trialGiftResult:{position:'absolute',top:'16%',left:20,right:20,zIndex:140,elevation:28},
   trialGiftCard:{padding:12,borderRadius:14,borderWidth:1,borderColor:royalColors.gold,backgroundColor:'#122B2A',alignItems:'center'},
   trialGiftHeading:{color:royalColors.gold,fontSize:13,fontWeight:'700'},trialGiftMultiplier:{color:'#FFF',fontSize:32,fontWeight:'800'},

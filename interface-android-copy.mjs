@@ -1,6 +1,9 @@
 // Android-specific, app-owned labels omitted from the original translation catalog.
 // Never pass account names, comments, imported media titles or other user text here.
 export const androidCopy = {
+  "إعادة إرسال الهدية":"Resend gift",
+  "إعادة الإرسال":"Resend",
+  "تأكيد إرسال الهدية":"Confirm gift send",
   "تفاصيل النتيجة":"Result details",
   "إعدادات المقاطع":"Feed preferences",
   "تخصيص المقاطع لك":"Personalize For You",

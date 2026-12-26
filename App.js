@@ -8,6 +8,7 @@ import {retryOpening,createReservedRoom,transientOpeningError} from './android-r
 import {canRetryAdmission,definitivelyInvalidAccount,observePlayAuthSession,recoverableAdmission,verifyWithRecovery} from './android-admission-retry.mjs';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
+import {repeatSeconds,repeatMatches,repeatCatalogueGift,repeatPollBalance,confirmLargeGift,repeatEffectOverlaps,activateRepeat} from './gift-repeat.mjs';
 import {roomChatRows,roomGiftLabel,giftQuantityCost,verifiedTrialGiftOutcome} from './room-gift-presentation.mjs';
 import LanguageDropdown from './LanguageDropdown';
 import SecretInput from './SecretInput';
@@ -68,7 +69,7 @@ import {LoginCover,RoomStudio,BalanceCard} from './ClipiSurfaces';
 import ClipiStore from './ClipiStore';
 import PremiumBenefits from './PremiumBenefits';
 import ClipiCollection from './ClipiCollection';
-import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption, OwnerTrialGiftResult} from './RoomControls';
+import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption, OwnerTrialGiftResult, RepeatRoomGift} from './RoomControls';
 import {RoyalHeaderRow,RoyalVoiceBackdrop,RoyalVideoShade} from './RoyalRoomChrome';
 import {royalRoom as royal,roomViewerCount,roomSessionGiftTotal,micSlots} from './royal-room-ui.mjs';
 import {roomGiftRecipient} from './room-gift-recipient.mjs';
@@ -1257,6 +1258,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   useEffect(()=>{chatMounted.current=true;return ()=>{chatMounted.current=false;}},[room.id,userId]);
   const [pin,setPin]=useState('');
   const giftNonces=useRef(new Map()),giftSending=useRef(false);
+  const [repeatGift,setRepeatGift]=useState(null),[repeatCountdown,setRepeatCountdown]=useState(0),[repeatPending,setRepeatPending]=useState(false);
+  const repeatRef=useRef(null),repeatContext=useRef(null),repeatLock=useRef(false);
+  const dismissRepeat=()=>{repeatRef.current=null;setRepeatGift(null);setRepeatCountdown(0)};
   const [giftTarget,setGiftTarget]=useState(null);
   const [roomActionPending,setRoomActionPending]=useState(false);
   const updatingCover=useRef(false);
@@ -1276,6 +1280,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const [pkOpen,setPkOpen]=useState(false),[pkPosition,setPkPosition]=useState(null);
   const pkAnchor=useRef(null);
   const [roomMenu,setRoomMenu]=useState(null);
+  const [messageMenu,setMessageMenu]=useState(null),[report,setReport]=useState(null);
   const [closingRoom,setClosingRoom]=useState(false);
   const [speakerMuted,setSpeakerMuted]=useState(false);
   const [mediaControls,setMediaControls]=useState(null);
@@ -1500,6 +1505,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     setGiftTarget(uid&&(uid!==userId||allowSelfGift)?uid:null);
   }
   function openGifts(uid){
+    dismissRepeat();
     Keyboard.dismiss();
     closePkPanel();
     setRoomMenu(null);
@@ -1517,12 +1523,59 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     selfRecipient:membership.state?{uid:userId,name:username,avatar}:null});
   const recipientUid=selectedPerson?.uid;
   const recipientReady=giftOpen&&!minimized&&!!selectedPerson&&(recipientUid!==userId||allowSelfGift);
+
+  const activeRepeatOverlap=repeatEffectOverlaps(fx?.gift,Dimensions.get('window').width,roomHeight);
+  const repeatQueueOverlap=activeRepeatOverlap||effects.some(effect=>effect.key===repeatGift?.effectKey&&repeatEffectOverlaps(effect.gift,Dimensions.get('window').width,roomHeight));
+  const repeatScope=JSON.stringify([room.id,membership.session,userId,giftSource,self?.seat??null,!!self?.waiting,!!self?.muted,!!membership.state?.locked,pk?.id??null]);
+  const repeatBlocked=!membership.state||!self||!!self.waiting||!!membership.state?.locked||!!self.videoCommentsLocked||!!roomClosedRef.current||minimized||keyboardOn||!!roomMenu||!!seatMenu||!!pkOpen||roomMusicOpen||gameVisible||pickerVisible||!!messageMenu||!!report;
+  repeatContext.current={scope:repeatScope,blocked:repeatBlocked,pickerOpen:giftOpen,people:giftPeople,userId,allowSelf:allowSelfGift};
+  useEffect(()=>{
+    if(repeatRef.current&&!repeatMatches(repeatRef.current,repeatContext.current))dismissRepeat();
+  },[repeatScope,repeatBlocked,giftOpen,recipientUid,blocked,people]);
+  useEffect(()=>{
+    if(!repeatGift?.pending||repeatRef.current!==repeatGift||repeatQueueOverlap)return;
+    if(!repeatMatches(repeatGift,repeatContext.current)){dismissRepeat();return}
+    const next=activateRepeat(repeatGift,false);
+    repeatRef.current=next;setRepeatCountdown(8);setRepeatGift(next);
+  },[repeatGift,repeatQueueOverlap]);
+  useEffect(()=>{
+    if(!repeatGift?.pending)return;
+    const timeout=setTimeout(()=>{if(repeatRef.current===repeatGift)dismissRepeat()},Math.max(0,repeatGift.pendingUntil-Date.now()));
+    return()=>clearTimeout(timeout);
+  },[repeatGift]);
+  useEffect(()=>{
+    if(!repeatGift||repeatGift.pending)return;
+    const tick=()=>{if(repeatRef.current!==repeatGift)return;const seconds=repeatSeconds(repeatGift);if(!seconds)dismissRepeat();else setRepeatCountdown(seconds)};
+    tick();const timer=setInterval(tick,200);return()=>clearInterval(timer);
+  },[repeatGift]);
+  useEffect(()=>{
+    const listener=AppState.addEventListener('change',state=>{if(state!=='active')dismissRepeat()});
+    return()=>{repeatRef.current=null;listener.remove()};
+  },[room.id,userId,membership.session]);
+  function repeatIsCurrent(record,allowPicker=false){
+    const current=auth().currentUser;
+    return !!current&&(allowPicker||!record?.pending)&&!current.isAnonymous&&current.uid===userId&&AppState.currentState==='active'&&!roomClosedRef.current&&repeatMatches(record,repeatContext.current,Date.now(),allowPicker);
+  }
+  function armRepeat(record){
+    const next={...record,pending:true,pendingUntil:Date.now()+60000,expires:0};
+    if(!repeatIsCurrent(next,true))return;
+    repeatRef.current=next;setRepeatCountdown(0);setRepeatGift(next);
+  }
+  function approveLargeNormalGift(gift,quantity,cost,recipient){
+    if(!confirmLargeGift(quantity,cost))return Promise.resolve(true);
+    return new Promise(resolve=>Alert.alert(appText('تأكيد إرسال الهدية'),
+      appText(gift[1])+' × '+quantity+' · '+recipient.name+'\n'+appText('الإجمالي')+' '+fmt(cost)+' 💎',[
+        {text:appText('إلغاء'),style:'cancel',onPress:()=>resolve(false)},
+        {text:appText('إرسال'),onPress:()=>resolve(true)}
+      ],{cancelable:true,onDismiss:()=>resolve(false)}));
+  }
   const luckNonce=useRef(null);
-  async function sendRoomGift(gift,quantity=1){
-    if(giftSending.current)return;
+  async function sendRoomGift(gift,quantity=1,repeatRequest=null){
+    if(giftSending.current||(repeatLock.current&&!repeatRequest))return;
     if(roomClosedRef.current){setGiftIssue("الغرفة مغلقة");return}
     if(roomLuckGifts.includes(gift)){
-      if(!membership.state?.luckTest)return;
+      dismissRepeat();
+      if(repeatRequest||!membership.state?.luckTest)return;
       const key=JSON.stringify([room.id,'luck-test',gift[1]]);
       if(luckNonce.current?.key!==key)luckNonce.current={key,nonce:Crypto.randomUUID()};
       const nonce=luckNonce.current.nonce;
@@ -1544,16 +1597,35 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
       finally{giftSending.current=false;}
       return;
     }
-    if(!recipientReady){
-      setGiftIssue(appText(giftTarget?'المستلم غير متاح':'اختر مستلمًا للهدية'));
-      return;
+    const recipient=repeatRequest?giftPeople.find(person=>person.uid===repeatRequest.recipientUid):selectedPerson;
+    const recipientUid=recipient?.uid;
+    if(!recipientUid||(!repeatRequest&&!recipientReady)||(repeatRequest&&(!repeatIsCurrent(repeatRequest)||repeatRef.current!==repeatRequest))){
+      setGiftIssue(appText(giftTarget?'المستلم غير متاح':'اختر مستلمًا للهدية'));return;
     }
     setGiftIssue('');
     const cost=giftQuantityCost(gift[2],quantity);
     if(cost===null){setGiftIssue(appText('تعذّر تأكيد الهدية. أعد المحاولة.'));return}
+    const intent={roomId:room.id,session:membership.session,userId,giftSource,recipientUid,recipientName:recipient.name,gift,quantity,cost,scope:repeatScope};
+    // Preserve the old retry key for existing ambiguous first-send attempts.
     const key=JSON.stringify([room.id,giftSource,recipientUid,gift[1],quantity]);
     giftSending.current=true;
     try{
+      if(!await approveLargeNormalGift(gift,quantity,cost,recipient))return;
+      if(auth().currentUser?.uid!==userId||roomClosedRef.current||repeatContext.current?.scope!==intent.scope)return;
+      if(repeatRequest){
+        if(repeatRef.current!==repeatRequest||!repeatIsCurrent(repeatRequest))return;
+        const [catalog,snapshot]=await Promise.all([
+          mediaRequest('/account-number',{op:'customGiftList'}),
+          membership.act('poll'),
+        ]);
+        const currentGift=repeatCatalogueGift(repeatRequest,catalog?.gifts,roomVideoGifts);
+        const freshBalance=repeatPollBalance(snapshot,trialGift,ANDROID_TRIAL_DIAMONDS);
+        const freshSelf=snapshot?.people?.find(p=>p.uid===userId);
+        const freshTarget=snapshot?.people?.find(p=>p.uid===recipientUid);
+        if(!currentGift||freshBalance===null||freshBalance<cost||!freshSelf||freshSelf.waiting||freshSelf.seat!==self?.seat||!!freshSelf.muted!==!!self?.muted||snapshot.locked||freshSelf.videoCommentsLocked||!freshTarget||freshTarget.waiting||repeatRef.current!==repeatRequest||!repeatIsCurrent(repeatRequest)){
+          dismissRepeat();Alert.alert(appText('تعذّر تأكيد الهدية. أعد المحاولة.'));return;
+        }
+      }else if(!repeatContext.current?.pickerOpen||!repeatContext.current?.people?.some(p=>p.uid===recipientUid)||recipientUid===userId&&!allowSelfGift)return;
       const nonce=giftNonces.current.get(key)??Crypto.randomUUID();
       giftNonces.current.set(key,nonce);
       const receipt=trialGift
@@ -1563,11 +1635,21 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         throw Error(appText("تعذّر تأكيد الهدية. أعد المحاولة."));
       }
       giftNonces.current.delete(key);
+      if(auth().currentUser?.uid!==userId||roomClosedRef.current)return;
       setGiftOpen(false);
-      showGift(userId+'|'+nonce,gift,{sender:userId,senderName:username,recipient:recipientUid,recipientName:selectedPerson.name,quantity});
+      showGift(userId+'|'+nonce,gift,{sender:userId,senderName:username,recipient:recipientUid,recipientName:recipient.name,quantity});
+      if(!repeatRequest||repeatRef.current===repeatRequest)armRepeat({...intent,effectKey:userId+'|'+nonce});
     }catch(error){
-      setGiftIssue(uiError(error));
+      if(repeatRequest)Alert.alert(appText('تعذّر تأكيد الهدية. أعد المحاولة.'),uiError(error));
+      else setGiftIssue(uiError(error));
     }finally{giftSending.current=false}
+  }
+  async function repeatLastGift(){
+    const record=repeatRef.current;
+    if(repeatLock.current||giftSending.current||!repeatIsCurrent(record)){if(!repeatLock.current&&!giftSending.current)dismissRepeat();return;}
+    repeatLock.current=true;setRepeatPending(true);
+    try{await sendRoomGift(record.gift,record.quantity,record)}
+    finally{repeatLock.current=false;setRepeatPending(false)}
   }
   async function moveToMic(slot){
     if(seatMovePending.current)return;
@@ -1684,8 +1766,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     return null;
   }
   const [filterDraft,setFilterDraft]=useState('');
-  const [messageMenu,setMessageMenu]=useState(null);
-  const [report,setReport]=useState(null);
+
   const [helpText,setHelpText]=useState('');
   const submittingReport=useRef(false);
   function startReport(kind,subject){
@@ -2133,6 +2214,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   </KeyboardAvoidingView>;
   return <View style={S.room}>
     {roomContent}
+    {repeatGift&&!repeatGift.pending&&repeatCountdown>0&&!activeRepeatOverlap&&!repeatBlocked&&!giftOpen&&<RepeatRoomGift record={repeatGift} seconds={repeatCountdown} busy={repeatPending} translate={appText} onRepeat={repeatLastGift} onDismiss={dismissRepeat} onReopen={()=>openGifts(repeatGift.recipientUid)}/>}
     {trialGiftOutcome&&trialGiftOutcome.userId===userId&&trialGiftOutcome.roomId===room.id&&membership.state?.luckTest&&!minimized&&!giftOpen&&
       <OwnerTrialGiftResult key={trialGiftOutcome.nonce} outcome={trialGiftOutcome} translate={appText} onDismiss={()=>setTrialGiftOutcome(null)}/>}
     <RoomGiftSheet inRoom funding={ANDROID_TRIAL_DIAMONDS?{value:giftSource,onChange:value=>{
