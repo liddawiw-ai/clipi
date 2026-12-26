@@ -10,7 +10,7 @@ import {retryOpening,createReservedRoom,transientOpeningError} from './android-r
 import {canRetryAdmission,definitivelyInvalidAccount,observePlayAuthSession,recoverableAdmission,verifyWithRecovery} from './android-admission-retry.mjs';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
-import {repeatSeconds,repeatMatches,repeatCatalogueGift,repeatPollBalance,repeatEffectOverlaps,activateRepeat} from './gift-repeat.mjs';
+import {giftRepeatMs,repeatSeconds,repeatMatches,repeatCatalogueGift,repeatPollBalance,repeatEffectOverlaps,activateRepeat} from './gift-repeat.mjs';
 import {roomChatRows,roomGiftLabel,giftQuantityCost,verifiedTrialGiftOutcome} from './room-gift-presentation.mjs';
 import LanguageDropdown from './LanguageDropdown';
 import SecretInput from './SecretInput';
@@ -1553,7 +1553,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     if(!repeatGift?.pending||repeatRef.current!==repeatGift||repeatQueueOverlap)return;
     if(!repeatMatches(repeatGift,repeatContext.current)){dismissRepeat();return}
     const next=activateRepeat(repeatGift,false);
-    repeatRef.current=next;setRepeatCountdown(8);setRepeatGift(next);
+    repeatRef.current=next;setRepeatCountdown(3);setRepeatGift(next);
   },[repeatGift,repeatQueueOverlap]);
   useEffect(()=>{
     if(!repeatGift?.pending)return;
@@ -1653,8 +1653,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     }finally{giftSending.current=false}
   }
   async function repeatLastGift(){
-    const record=repeatRef.current;
+    let record=repeatRef.current;
     if(repeatLock.current||giftSending.current||!repeatIsCurrent(record)){if(!repeatLock.current&&!giftSending.current)dismissRepeat();return;}
+    record={...record,expires:Date.now()+giftRepeatMs};repeatRef.current=record;setRepeatGift(record);setRepeatCountdown(3);
     repeatLock.current=true;setRepeatPending(true);
     try{await sendRoomGift(record.gift,record.quantity,record)}
     finally{repeatLock.current=false;setRepeatPending(false)}
