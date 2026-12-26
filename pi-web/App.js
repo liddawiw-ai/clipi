@@ -7,6 +7,8 @@ import OwnerConsole from './OwnerConsole';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
 import {roomChatRows,roomGiftLabel} from '../room-gift-presentation.mjs';
+import RepeatGiftShortcut from './RepeatGiftShortcut';
+import {repeatContextKey,makeRepeatGift,repeatMatchesContext,repeatNeedsConfirmation,nextGiftAttempt,repeatEffectBlocks,activateRepeatGift,preflightRepeatGift,giftReceiptMatches} from './repeat-gift.mjs';
 import {prepareRoomCamera} from './room-camera-preview.mjs';
 import {useCaptureRecovery} from './room-microphone';
 import {keepScreenAwake} from './screen-wake-lock.mjs';
@@ -643,6 +645,18 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     return ()=>clearTimeout(timer);
   },[luckResult]);
   const [giftIssue,setGiftIssue]=useState('');
+  const [repeatOffer,setRepeatOffer]=useState(null),[repeatBusy,setRepeatBusy]=useState(false),[repeatIssue,setRepeatIssue]=useState(''),[repeatNotice,setRepeatNotice]=useState('');
+  const [repeatDockHeight,setRepeatDockHeight]=useState(0);
+  const repeatRef=useRef(null),repeatGeneration=useRef(0),repeatLock=useRef(false),repeatLatest=useRef(null),repeatAlive=useRef(true),lastRepeatTap=useRef(0);
+  function updateRepeat(offer){repeatRef.current=offer;setRepeatOffer(offer);}
+  const dismissRepeat=useCallback(()=>{
+    repeatGeneration.current++;repeatRef.current=null;setRepeatOffer(null);setRepeatIssue('');setRepeatNotice('');
+  },[]);
+  useEffect(()=>{if(!repeatNotice)return;const timer=setTimeout(()=>setRepeatNotice(''),4000);return()=>clearTimeout(timer)},[repeatNotice]);
+  const expireRepeat=useCallback(offer=>{
+    if(repeatRef.current===offer&&!repeatLock.current){repeatRef.current=null;setRepeatOffer(null);setRepeatIssue('');}
+  },[]);
+  useEffect(()=>{repeatAlive.current=true;return()=>{repeatAlive.current=false;repeatGeneration.current++;repeatRef.current=null}},[room.id,userId]);
   const paidNonce=useRef(null),giftSending=useRef(false);
   const [giftTarget,setGiftTarget]=useState(null);
   const [giftOpen,setGiftOpen]=useState(false),[keyboardOn,setKeyboardOn]=useState(false);
@@ -819,6 +833,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     // Opening the gift box must not be blocked by a pending gift request.
     // The send handler already prevents duplicate submissions independently.
     Keyboard.dismiss();
+    dismissRepeat();
     setGiftIssue('');
     setGiftTarget(uid&&(uid!==userId||isHost)?uid:null);
     setGiftOpen(true);
@@ -831,11 +846,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const selectedPerson=giftPeople.find(person=>person.uid===recipientUid);
   const recipientReady=giftOpen&&!minimized&&!!selectedPerson&&(recipientUid!==userId||isHost);
   const luckNonce=useRef(null);
-  async function sendRoomGift(gift,moral,quantity=1){
-    if(giftSending.current)return;
+  async function sendRoomGift(gift,moral,quantity=1,repeat=null){
+    if(giftSending.current||(!repeat&&repeatLock.current))return false;
     if(roomClosedRef.current){setGiftIssue(ui("الغرفة مغلقة"));return}
-    if(roomLuckGifts.includes(gift)){
-      if(!membership.state?.luckTest)return;
+    if(roomLuckGifts.includes(gift)||gift?.[4]==='هدايا الحظ'){
+      if(repeat||!membership.state?.luckTest)return false;
       const key=JSON.stringify([room.id,'luck-test',gift[1]]);
       if(luckNonce.current?.key!==key)luckNonce.current={key,nonce:crypto.randomUUID()};
       const nonce=luckNonce.current.nonce;
@@ -860,28 +875,41 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       finally{giftSending.current=false;}
       return;
     }
-    if(!recipientReady){
-      setGiftIssue(ui("المستلم غير متاح"));
-      return;
+    if(repeat?!repeatMatchesContext(repeat,repeatLatest.current?.key)||repeatRef.current!==repeat||
+      auth().currentUser?.uid!==userId||!repeatLatest.current?.canRepeat:!recipientReady){
+      if(!repeat)setGiftIssue(ui("المستلم غير متاح"));
+      return false;
     }
     setGiftIssue('');
+    const targetUid=repeat?.recipientId??recipientUid;
+    const targetName=repeat?.recipientName??selectedPerson.name;
     const cost=gift[2]*quantity;
-    const key=JSON.stringify([room.id,recipientUid,gift[1],moral,quantity]);
-    if(paidNonce.current?.key!==key)paidNonce.current={key,nonce:crypto.randomUUID()};
+    const generation=repeatGeneration.current,context={key:repeatLatest.current?.key,recipientId:targetUid,recipientName:targetName};
+    paidNonce.current=nextGiftAttempt(paidNonce.current,room.id,targetUid,gift,moral,quantity);
     const nonce=paidNonce.current.nonce;
     giftSending.current=true;
     try{
-      const receipt=await membership.act(moral?'moralGift':'paidGift',{recipient:recipientUid,nonce,gift:gift[1],cost,quantity});
-      if(receipt?.nonce!==nonce||receipt.recipient!==recipientUid||receipt.diamonds!==cost||receipt.gift!==gift[1]||(receipt.moral===true)!==moral){
+      const receipt=await membership.act(moral?'moralGift':'paidGift',{recipient:targetUid,nonce,gift:gift[1],cost,quantity});
+      if(!giftReceiptMatches(receipt,{nonce,recipientId:targetUid,gift:gift[1],cost,moral})){
         throw Error(ui("تعذّر تأكيد الهدية. أعد المحاولة."));
       }
       paidNonce.current=null;
-      setGiftOpen(false);
-      showGift((moral?'moralGiftEvents':'giftEvents')+'|'+userId+'|'+nonce,gift,moral,
-        {sender:userId,senderName:username,recipient:recipientUid,recipientName:selectedPerson.name,quantity});
+      if(!repeatAlive.current||auth().currentUser?.uid!==userId)return true;
+      if(generation===repeatGeneration.current)setGiftOpen(false);
+      const effectKey=(moral?'moralGiftEvents':'giftEvents')+'|'+userId+'|'+nonce;
+      showGift(effectKey,gift,moral,{sender:userId,senderName:username,recipient:targetUid,recipientName:targetName,quantity});
+      if(generation===repeatGeneration.current&&context.key===repeatLatest.current?.key&&repeatLatest.current?.canArm){
+        const waitForEffect=repeatEffectBlocks(gift);
+        updateRepeat(makeRepeatGift(gift,quantity,moral,context,Date.now(),waitForEffect||repeatLatest.current.effectBlocked,waitForEffect?effectKey:null));setRepeatIssue('');
+      }
+      return true;
     }catch(error){
-      setGiftIssue(error.message==='Purchased diamonds insufficient or host offline'
-        ?ui("الرصيد غير كافٍ أو المستلم غادر الغرفة"):error.message);
+      const message=error.message==='Purchased diamonds insufficient or host offline'?ui("الرصيد غير كافٍ أو المستلم غادر الغرفة"):error.message;
+      if(repeat){
+        if([400,403,404,409,410,422].includes(error.status)){dismissRepeat();setRepeatNotice(message);}
+        else if(repeatRef.current===repeat)setRepeatIssue(ui('تعذّر تأكيد الهدية. أعد المحاولة.'));
+      }else setGiftIssue(message);
+      return false;
     }finally{giftSending.current=false}
   }
   async function moveToMic(slot){
@@ -1142,6 +1170,63 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const roomSettingsSubmenu=['themes','filter','people','guest','bans','friends','roomGames','admins'].includes(roomMenu);
   const micLocked=!!self?.videoMicLocked||!!mediaControls?.micLocked;
   const cameraLocked=!!self?.videoCameraLocked||!!mediaControls?.cameraLocked;
+  const repeatContextInput={roomId:room.id,ownerUid:room.ownerUid,userId,session:membership.session,recipientId:recipientUid,roomType:room.type,resumeRevision:membership.resumeRevision};
+  const repeatKey=!blocked.includes(recipientUid)?repeatContextKey({...repeatContextInput,state:membership.state}):null;
+  const repeatModal=!!(roomMenu||shareOpen||practiceWheelOpen||arenaOpen||seatMenu||messageMenu||report||callChooserOpen||stagePanelVisible);
+  const canArmRepeat=!!repeatKey&&!minimized&&!visitingProfile&&!keyboardOn&&!repeatModal&&!roomGameStage&&!membership.pinRequired&&!membership.joining&&!roomClosedRef.current&&!closingRoom&&!document.hidden;
+    const repeatEffectBlocked=repeatEffectBlocks(fx?.gift)||!!entrance.current;
+  const repeatSafeUI=!!repeatDockHeight&&roomViewport-repeatDockHeight>=145&&!repeatEffectBlocked;
+  repeatLatest.current={key:repeatKey,canArm:canArmRepeat,canRepeat:canArmRepeat&&!giftOpen&&repeatSafeUI,contextInput:repeatContextInput,effectBlocked:repeatEffectBlocked||!repeatSafeUI};
+  useEffect(()=>{
+    if(!canArmRepeat||giftOpen||repeatRef.current&&repeatRef.current.contextKey!==repeatKey)dismissRepeat();
+  },[canArmRepeat,giftOpen,repeatKey,dismissRepeat]);
+  useEffect(()=>{
+    if(!repeatOffer||repeatOffer.expiresAt!=null||repeatRef.current!==repeatOffer)return;
+    if(repeatOffer.contextKey!==repeatKey||!canArmRepeat||giftOpen){dismissRepeat();return;}
+    const remaining=repeatOffer.pendingUntil-Date.now();
+    if(remaining<=0){expireRepeat(repeatOffer);return;}
+    if(repeatSafeUI&&(!repeatOffer.waitEffect||!effects.some(effect=>effect.key===repeatOffer.waitEffect))){
+      updateRepeat(activateRepeatGift(repeatOffer,repeatKey));return;
+    }
+    const timeout=setTimeout(()=>expireRepeat(repeatOffer),remaining);
+    return()=>clearTimeout(timeout);
+  },[repeatOffer,repeatKey,canArmRepeat,giftOpen,repeatSafeUI,effects,expireRepeat,dismissRepeat]);
+  useEffect(()=>{
+    const hide=()=>{if(document.hidden)dismissRepeat()};
+    document.addEventListener('visibilitychange',hide);
+    return()=>document.removeEventListener('visibilitychange',hide);
+  },[dismissRepeat]);
+  async function repeatNormalGift(offer,confirmed){
+    if(repeatLock.current||giftSending.current||Date.now()-lastRepeatTap.current<350||repeatRef.current!==offer||
+      !repeatLatest.current?.canRepeat||!repeatMatchesContext(offer,repeatLatest.current.key)||
+      repeatNeedsConfirmation(offer)&&!confirmed||auth().currentUser?.uid!==userId)return;
+    lastRepeatTap.current=Date.now();repeatLock.current=true;setRepeatBusy(true);setRepeatIssue('');
+    const generation=repeatGeneration.current;
+    const stillValid=()=>repeatAlive.current&&generation===repeatGeneration.current&&repeatRef.current===offer&&
+      auth().currentUser?.uid===userId&&repeatLatest.current?.canRepeat&&repeatMatchesContext(offer,repeatLatest.current.key);
+    try{
+      const plan=await preflightRepeatGift(offer,{stillValid,readRoom:()=>membership.act('poll'),
+        readCatalog:()=>mediaRequest('/account-number',{op:'customGiftList'},AbortSignal.timeout(7000)),
+        contextInput:()=>repeatLatest.current.contextInput,baseGifts:roomVideoGifts});
+      if(!stillValid()||plan.cancelled)return;
+      if(plan.stale){
+        dismissRepeat();setRepeatNotice(ui('الرصيد أو الهدية أو المستلم تغيّر. افتح صندوق الهدايا مجددًا.'));return;
+      }
+      await sendRoomGift(plan.gift,offer.moral,offer.quantity,offer);
+    }catch(error){
+      if(stillValid()){
+        if([403,404,410].includes(error.status)){dismissRepeat();return;}
+        setRepeatIssue(ui('تعذّر تأكيد الهدية. أعد المحاولة.'));
+      }
+    }finally{
+      repeatLock.current=false;
+      if(repeatAlive.current){
+        setRepeatBusy(false);
+        if(repeatRef.current===offer&&!repeatMatchesContext(offer,repeatLatest.current?.key))expireRepeat(offer);
+      }
+    }
+  }
+
   const micOption=mediaControls&&<RoomOption title={ui(micLocked?'المضيف كتم الميكروفون':mediaControls.micOn?'كتم الميكروفون':'تشغيل الميكروفون')}
     disabled={mediaControls.busy||!!self?.muted||micLocked} onPress={mediaControls.mic}/>;
   const minimizeOption=<RoomOption title={ui("تصغير الغرفة")} onPress={()=>{closeRoomMenu();onMinimize()}}/>;
@@ -1436,7 +1521,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
         <PracticeWheel/>
       </View></View>
     </Modal>}
-    <View testID="room-bottom-controls" style={[S.roomBottom,!audio&&S.videoChrome]}>
+    <View testID="room-bottom-controls" onLayout={event=>setRepeatDockHeight(event.nativeEvent.layout.height)} style={[S.roomBottom,!audio&&S.videoChrome]}>
       {!keyboardOn&&!minimized&&<View style={S.roomQuickLinks}>
         {!audio&&!pk&&canApprove&&requests.length>0&&<Small title={ui('طلبات الاتصال')+' · '+requests.length} onPress={()=>setRoomMenu('callRequests')}/>}
         <Small plain textStyle={S.onVideo} title={ui('شروط الخدمة')} onPress={()=>setRoomMenu('terms')}/>
@@ -1499,6 +1584,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       muted={speakerMuted} onDone={finishGift}/>:fx&&<div className="room-gift-effect" aria-hidden="true">
         <GiftFX key={fx.key} gift={fx.gift} moral={fx.moral} muted={speakerMuted||minimized} onDone={finishGift}/>
       </div>}
+    {repeatNotice&&repeatLatest.current?.canRepeat&&<div className="clipi-repeat-notice" style={{bottom:repeatDockHeight+8}} role="status">{repeatNotice}</div>}
+    <RepeatGiftShortcut offer={repeatOffer} busy={repeatBusy} bottom={repeatDockHeight+8} hidden={!repeatLatest.current?.canRepeat} issue={repeatIssue} translate={ui}
+      onRepeat={repeatNormalGift} onDismiss={dismissRepeat} onExpire={expireRepeat}/>
     {!minimized&&membership.state?.luckTest&&luckResult?.roomId===room.id&&<LuckGiftTrialResult receipt={luckResult} translate={ui}/>}
     <View ref={roomSurface} collapsable={false} pointerEvents={seatMenu?'auto':'none'}
       style={[StyleSheet.absoluteFillObject,{direction:'ltr',zIndex:100,elevation:16}]}

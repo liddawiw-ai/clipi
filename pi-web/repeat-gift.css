@@ -1,0 +1,16 @@
+/* The shortcut floats above the dock but does not cover the mic/send strip.
+   No pointer capture, auto-repeat, animation-driven send or long-press. */
+.clipi-repeat-gift{position:absolute;bottom:calc(112px + env(safe-area-inset-bottom,0px));right:9px;z-index:88;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none;max-width:calc(100% - 18px);user-select:none;-webkit-user-select:none}
+.clipi-repeat-gift button{pointer-events:auto;touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer;font:inherit}
+.clipi-repeat-circle{width:78px;height:78px;border-radius:50%;border:2px solid #ffcf8a;background:#ed7d17;color:#241607;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-shadow:0 3px 12px #0006;font-size:10px!important;font-weight:700!important;line-height:1.15;padding:4px;overflow:hidden}
+.clipi-repeat-quantity{font-size:11px;font-weight:900}.clipi-repeat-price{white-space:nowrap;background:#f4aa5c;color:#281606;font-size:12px;padding:4px 7px;border-radius:8px;border:1px solid #ffc16c}
+.clipi-repeat-seconds{font-size:19px;font-weight:900}
+.clipi-repeat-circle:disabled{opacity:.65;cursor:default}
+.clipi-repeat-dismiss{width:30px;height:30px;border-radius:50%;background:#243943;color:white;border:1px solid #ffce8a;padding:0;font-size:20px!important;line-height:1;align-self:flex-end}
+.clipi-repeat-confirm{pointer-events:auto;display:flex;flex-direction:column;gap:7px;padding:9px;border:1px solid #ffc16c;border-radius:12px;background:#203c46;color:white;max-width:270px;box-shadow:0 3px 14px #0007;font-size:13px}
+.clipi-repeat-confirm div{display:flex;gap:6px}
+.clipi-repeat-confirm button{min-height:39px;flex:1;border:1px solid #ffc16c;border-radius:8px;padding:5px;background:#f7e6c9;color:#172933;font-weight:700}
+.clipi-repeat-confirm button:last-child{background:#ed7d17}
+.clipi-repeat-gift small{background:#243943;color:#fff;padding:4px 6px;border-radius:6px;max-width:200px}
+@media(max-height:650px){.clipi-repeat-gift{bottom:calc(100px + env(safe-area-inset-bottom,0px));right:7px}.clipi-repeat-circle{width:72px;height:72px}}
+.clipi-repeat-notice{position:absolute;bottom:calc(112px + env(safe-area-inset-bottom,0px));right:9px;z-index:88;max-width:225px;background:#243943;color:#fff;border-radius:9px;padding:8px;font-size:12px;pointer-events:none}

@@ -22,6 +22,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     const index=++sequence.current;
     const account=auth().currentUser;
     const token=await account?.getIdToken();
+    if(['paidGift','moralGift'].includes(op)&&auth().currentUser?.uid!==account?.uid)throw Error(ui('انتهت جلسة الدخول'));
     const response=await fetch('/room-control',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({op,roomId,session,...extra}),signal:AbortSignal.timeout(12000)});
     const data=await response.json();
     if(!response.ok){
