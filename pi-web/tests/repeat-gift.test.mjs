@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {repeatContextKey,makeRepeatGift,repeatSeconds,repeatNeedsConfirmation,repeatMatchesContext,repeatBalanceAllows,repeatCatalogGift,nextGiftAttempt} from '../repeat-gift.mjs';
+import {repeatContextKey,makeRepeatGift,repeatSeconds,repeatMatchesContext,repeatBalanceAllows,repeatCatalogGift,nextGiftAttempt} from '../repeat-gift.mjs';
 const sender={uid:'pi:sender',name:'Sender',seat:0},recipient={uid:'pi:host',name:'Host',seat:0};
 const state={people:[sender,recipient],locked:false,protected:false,lockedSlots:[]};
 const input={state,roomId:'room',ownerUid:'pi:host',userId:'pi:sender',session:'visit',recipientId:'pi:host',roomType:'audio'};
@@ -11,8 +11,6 @@ test('repeat snapshot is exact, positive, expires in eight seconds and excludes 
  assert.equal(offer.total,640);assert.equal(offer.expiresAt,18000);assert.equal(repeatSeconds(offer,10000),8);
  assert.equal(repeatSeconds(offer,17999),1);assert.equal(repeatSeconds(offer,18000),0);
  assert.equal(repeatMatchesContext(offer,key,17999),true);assert.equal(repeatMatchesContext(offer,key,18000),false);
- assert.ok(repeatNeedsConfirmation(offer));assert.ok(!repeatNeedsConfirmation(makeRepeatGift(gift,2,false,context,10000)));
- assert.ok(repeatNeedsConfirmation(makeRepeatGift(['🎁','Luxury',50000,'lux','فاخر'],2,false,context,10000)));
  for(const invalid of [0,3,128,NaN])assert.equal(makeRepeatGift(gift,invalid,false,context),null);
  assert.equal(makeRepeatGift(['🍀','Luck',20,'lucky','هدايا الحظ'],1,false,context),null);
  assert.equal(makeRepeatGift(['🎁','Bad',Number.MAX_SAFE_INTEGER,'overflow','فاخر'],64,false,context),null);
@@ -67,3 +65,5 @@ test('preflight performs no debit and rejects fresh price, room or balance chang
  for(const bad of [{nonce:'other'},{recipient:'other'},{gift:'Other'},{diamonds:1},{moral:true}])
   assert.equal(giftReceiptMatches({nonce:'n',recipient:'pi:host',gift:'Rose',diamonds:640,...bad},expected),false);
 });
+
+test('normal quantity selection and explicit repeat have no second confirmation',async()=>{const fs=await import('node:fs');const panel=fs.readFileSync(new URL('../RoomControls.js',import.meta.url),'utf8'),shortcut=fs.readFileSync(new URL('../RepeatGiftShortcut.jsx',import.meta.url),'utf8');assert.doesNotMatch(panel,/gift-quantity-confirmation|confirmKey/);assert.doesNotMatch(shortcut,/repeatNeedsConfirmation|clipi-repeat-confirm/);assert.match(shortcut,/onRepeat\(offer\)/);assert.match(panel,/if\(!canSend\|\|sending.current\)return/);});

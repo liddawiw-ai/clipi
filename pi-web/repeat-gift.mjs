@@ -21,7 +21,6 @@ export function makeRepeatGift(gift,quantity,moral,context,now=Date.now(),defer=
     contextKey:context.key,recipientId:context.recipientId,recipientName:context.recipientName,expiresAt:defer?null:now+repeatGiftDuration,pendingUntil:defer?now+60000:null,waitEffect:defer?waitEffect:null};
 }
 export const repeatSeconds=(offer,now=Date.now())=>offer?.expiresAt!=null?Math.max(0,Math.ceil((offer.expiresAt-now)/1000)):0;
-export const repeatNeedsConfirmation=offer=>!!offer&&offer.quantity>1&&(offer.quantity>=16||offer.total>=100000);
 export const repeatMatchesContext=(offer,key,now=Date.now())=>!!offer&&!!key&&offer.contextKey===key&&offer.expiresAt!=null&&offer.expiresAt>now;
 export const repeatBalanceAllows=(offer,balance)=>!!offer&&Number.isSafeInteger(balance)&&balance>=offer.total;
 export function repeatCatalogGift(offer,items){
