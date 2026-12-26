@@ -1,5 +1,10 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
+  "منح الألماس التجريبي":"Grant trial diamonds",
+  "رصيد تفاعلي فقط، لا يُحتسب دعماً حقيقياً أو نقاط الغرفة ولا يمكن سحبه.":"Interaction balance only. It is not real support or room points and cannot be withdrawn.",
+  "حساب Pi غير متاح للمنح":"Pi account unavailable for grants",
+  "تعذّر تأكيد منح الألماس. أعد المحاولة.":"Could not confirm diamond grant. Retry.",
+  "تم منح الألماس التجريبي":"Trial diamonds granted",
   "الرصيد أو الهدية أو المستلم تغيّر. افتح صندوق الهدايا مجددًا.":"Balance, gift or recipient changed. Open the gift box again.",
   "إعادة الإرسال":"Repeat",
   "إعادة إرسال الهدية":"Repeat gift",

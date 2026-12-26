@@ -19,6 +19,7 @@ import ProfileMoments from './ProfileMoments';
 import PracticeWheel from './PracticeWheel';
 import OwnerProfileActions from './OwnerProfileActions';
 import AccountModeration from './AccountModeration';
+import FounderTestDiamondGrant from './FounderTestDiamondGrant';
 import {nameColors,nameSizes,validNameStyle,defaultNameStyle} from './profile-name-style.mjs';
 import DirectMessages from './DirectMessages';
 import NotificationCenter,{useNotifications,NoticeBell} from './NotificationCenter';
@@ -2765,7 +2766,7 @@ export default function App(){
       if(auth().currentUser?.uid!==user.uid)throw Error('انتهت جلسة الدخول');
       return token;
     }} translate={ui} links={[
-      ['إدارة الحسابات','accountModeration'],['الإشراف والبلاغات','supervisors'],['الوكالات','agencies'],['مركز المضيف','hostCenter'],['مؤثرات الدخول','royalPreviews'],['VIP','vipBenefits'],['الحقيبة','inventory'],['الغرف','rooms'],
+      ...(user.uid.startsWith('pi:')?[['منح الألماس التجريبي','founderTestDiamondGrant']]:[]),['إدارة الحسابات','accountModeration'],['الإشراف والبلاغات','supervisors'],['الوكالات','agencies'],['مركز المضيف','hostCenter'],['مؤثرات الدخول','royalPreviews'],['VIP','vipBenefits'],['الحقيبة','inventory'],['الغرف','rooms'],
     ].map(([label,page])=>[label,()=>go(page)])}/>
   </HubScreen>;
   if(page==='gifts')return layout(ui("الهدايا"),<><Text style={S.muted}>{ui("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><GiftCatalogPanel baseGifts={roomVideoGifts} translate={ui}>{gifts=><View style={S.giftGrid}>{gifts.map(g=><View key={g[3]} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{(locale==='ar'?g[7]?.nameAr:g[7]?.nameEn)||ui(g[1])}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View>}</GiftCatalogPanel><Btn title={ui("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
@@ -2896,6 +2897,9 @@ export default function App(){
   </HubScreen>;
   if(['hostReport-audio','hostReport-video','hostReport-gifts'].includes(page))return <HubScreen title={menu.host} action={{label:menu.back,onPress:()=>go('hostCenter')}} dock={nav()}>
     <HostCenterReport key={page+'|'+user.uid} request={mediaRequest} section={page.slice('hostReport-'.length)}/>
+  </HubScreen>;
+  if(page==='founderTestDiamondGrant'&&supervision?.manage===true&&user.uid.startsWith('pi:'))return <HubScreen title={ui('منح الألماس التجريبي')} action={{label:menu.back,onPress:()=>go('ownerConsole')}} dock={nav()}>
+    <FounderTestDiamondGrant key={user.uid} request={mediaRequest} newId={()=>crypto.randomUUID()}/>
   </HubScreen>;
   if(['accountModeration','authorModeration'].includes(page)&&(supervision?.manage||supervision?.supervise)){
     const target=page==='authorModeration'?shortAuthor:undefined;
