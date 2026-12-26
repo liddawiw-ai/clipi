@@ -683,11 +683,23 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     }else{
       const update={reject:'waiting=0',demote:uid===ownerUid?'seat=-1,waiting=0,muted=0':'seat=0,waiting=0,muted=0',kick:uid===ownerUid?"seat=-1,waiting=0,seen=0,visit=''":'seat=0,waiting=0,banned=1',ban:'seat=0,waiting=0,banned=1',eject:"seat=0,waiting=0,seen=0,visit=''",mute:'muted=1',unmute:'muted=0'}[op];
       const removes=['ban','eject','kick','mute','demote'].includes(op);
+      // Only an authenticated app founder may remove a protected supervisor from
+      // a voice room. Other app owners remain protected; no ban or mute exception.
+      const founderRemoval=type==='audio'&&appOwnerAccess&&['demote','eject'].includes(op);
+      const removalGuard=founderRemoval?ownerMember:protectedMember;
       const changed=await q(`UPDATE room_member SET ${update} WHERE room=? AND uid=? AND banned=0
-        ${removes?'AND NOT '+protectedMember:''}`,room,uid,...(removes?[appOwner]:[])).run();
+        ${removes?'AND NOT '+removalGuard:''}
+        ${founderRemoval?`AND seen>=? AND EXISTS(SELECT 1 FROM room_member actor WHERE actor.room=room_member.room AND actor.uid=? AND actor.visit=? AND actor.banned=0 AND actor.seen>=? AND ${appOwnerSql('actor.uid')})`:''}`,
+        room,uid,...(removes?[appOwner]:[]),...(founderRemoval?[cutoff,user,visit,cutoff,appOwner]:[])).run();
       if(!changed.meta.changes&&removes&&await roomRemovalProtected(q,uid,appOwner))return json({error:protectedRoomParticipant},403);
       if(!changed.meta.changes&&!(op==='ban'&&await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=1',room,uid).first()))return json({error:'المشارك غير متاح'},404);
-      if(removes)await removeOther(uid);
+      if(removes){
+        if(founderRemoval){
+          // Recheck owner roles before disconnecting; disconnect callback is bound
+          // to the authenticated request's current LiveKit room.
+          if(await isAppOwner(q,user,appOwner)&&!await isAppOwner(q,uid,appOwner))await disconnect(uid);
+        }else await removeOther(uid);
+      }
     }
   }
   if(op==='leave'){
@@ -824,7 +836,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   if(member&&now-member.seen>=20)await q('UPDATE room_member SET seen=? WHERE room=? AND uid=? AND visit=?',now,room,user,visit).run();
   const [people,settings,history,pinned,events,wallet,theme,locks,challenge,micFrames,moralBalance,moralEvents,paidWallet,paidEvents]=await Promise.all([
     q(`SELECT m.uid,m.name,m.frame,CASE WHEN m.ride IN (5,7) THEN 0 ELSE m.ride END AS ride,m.seat,m.waiting,m.muted,m.joined,e.token AS entranceId,r.sku AS ribbon,CASE WHEN r.sku IS NOT NULL THEN (SELECT avatar FROM short_profile WHERE uid=m.uid) END AS ribbonAvatar,COALESCE(h.camera,v.camera,0) AS videoCameraLocked,COALESCE(h.mic,v.mic,0) AS videoMicLocked,COALESCE(v.comments,0) AS videoCommentsLocked,
-      ${roomRemovalProtectedSql('m.uid')} AS removalProtected FROM room_member m LEFT JOIN room_video_limits v ON v.room=m.room AND v.uid=m.uid AND NOT ${appOwnerSql('m.uid')} LEFT JOIN room_video_host_media h ON h.room=m.room AND h.uid=m.uid LEFT JOIN room_entrance_id e ON e.room=m.room AND e.uid=m.uid LEFT JOIN room_entry_ribbon r ON r.room=m.room AND r.uid=m.uid WHERE m.room=? AND m.banned=0 AND m.seen>=? ORDER BY m.joined,m.uid`,appOwner,appOwner,room,cutoff).all(),
+      ${roomRemovalProtectedSql('m.uid')} AS removalProtected,CASE WHEN ?=1 AND NOT ${appOwnerSql('m.uid')} THEN 1 ELSE 0 END AS founderRoomRemovalAllowed FROM room_member m LEFT JOIN room_video_limits v ON v.room=m.room AND v.uid=m.uid AND NOT ${appOwnerSql('m.uid')} LEFT JOIN room_video_host_media h ON h.room=m.room AND h.uid=m.uid LEFT JOIN room_entrance_id e ON e.room=m.room AND e.uid=m.uid LEFT JOIN room_entry_ribbon r ON r.room=m.room AND r.uid=m.uid WHERE m.room=? AND m.banned=0 AND m.seen>=? ORDER BY m.joined,m.uid`,appOwner,Number(type==='audio'&&appOwnerAccess),appOwner,appOwner,room,cutoff).all(),
     q(`SELECT COALESCE((SELECT free FROM room_mic_mode WHERE room=r.room),1) AS micFree,p.locked,length(p.pin)>0 AS protected,COALESCE(a.revision,0) AS chatRevision,MAX(COALESCE(c.slow,0),10*EXISTS(SELECT 1 FROM room_shield WHERE room=r.room)) AS slow,EXISTS(SELECT 1 FROM room_shield WHERE room=r.room) AS shield,f.words
       FROM (SELECT ? AS room) r LEFT JOIN room_policy p ON p.room=r.room
       LEFT JOIN room_chat_activity a ON a.room=r.room LEFT JOIN room_chat_config c ON c.room=r.room LEFT JOIN room_chat_filter f ON f.room=r.room`,room).first(),
