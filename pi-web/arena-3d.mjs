@@ -275,8 +275,12 @@ function makePickup(p,mats){
   mesh.rotation.y=rot;mesh.castShadow=false;return mesh;
  };
  if(blast){
-  const pulse=addMesh(group,new THREE.IcosahedronGeometry(.13,1),mats.gearLight,0,.15,0);pulse.castShadow=false;
-  part(.27,.035,.12,0,.14,0,mats.gearTrim,.01);
+  // Distinct olive segmented spherical game collectible, with dark
+  // decorative band and bright cap so it reads as the throwable item.
+  const pulse=addMesh(group,new THREE.SphereGeometry(.115,20,16),mats.car0,0,.134,0);pulse.scale.set(.92,1.10,.92);pulse.castShadow=false;
+  for(const y of [.082,.131,.18]){const band=addMesh(group,new THREE.TorusGeometry(.102-.8*Math.abs(y-.131),.006,6,24),mats.gearTrim,0,y,0,[Math.PI/2,0,0]);band.castShadow=false;}
+  part(.110,.04,.105,0,.24,0,mats.gearTrim,.014);
+  part(.064,.027,.068,0,.268,0,mats.gearLight,.009);
  }else if(medical||shield){
   const m=medical?mats.medical:mats.shield;
   part(.32,.16,.28,0,.095,0,m,.025);
@@ -286,12 +290,18 @@ function makePickup(p,mats){
   else {part(.19,.026,.19,0,.226,0,mats.gearLight,.025);}
  }else{
   const pistol=p.kind==='pistol',scout=p.kind==='scout',shotgun=p.kind==='shotgun',length=pistol?.24:scout?.65:shotgun?.56:.49;
-  part(length,.075,.080,0,.10,0,mats.gearBody,.010);
-  part(length*.38,.045,.065,length*.23,.105,0,mats.gearTrim,.007);
-  part(.075,.071,.085,-length*.29,.052,.045,mats.gearTrim,.009,.28);
-  if(!pistol){part(length*.22,.077,.09,-length*.39,.104,0,mats.gearLight,.013);part(length*.26,.028,.115,length*.05,.156,0,mats.gearTrim,.006);}
-  if(scout)part(.13,.040,.050,.018,.187,0,mats.gearTrim,.008);
-  if(shotgun)part(length*.45,.038,.092,length*.12,.057,0,mats.gearLight,.010);
+  part(length*.53,.072,.065,-length*.09,.10,0,mats.gearBody,.010);
+  part(length*.47,.030,.052,-length*.08,.151,0,mats.gearTrim,.007);
+  const tube=addMesh(group,new THREE.CylinderGeometry(pistol?.014:.018,pistol?.014:.018,length*.45,16),mats.gearTrim,length*.32,.107,0,[0,0,Math.PI/2]);tube.castShadow=false;
+  const muzzle=addMesh(group,new THREE.CylinderGeometry(.024,.024,.03,16),mats.gearLight,length*.51,.107,0,[0,0,Math.PI/2]);muzzle.castShadow=false;
+  part(.055,.083,.046,-length*.23,.058,.044,mats.gearTrim,.012,.24);
+  if(!pistol){
+   part(length*.22,.065,.080,-length*.44,.102,0,mats.gearLight,.016);
+   part(length*.28,.055,.075,length*.16,.10,0,mats.gearBody,.015);
+   part(.065,.062,.065,-length*.035,.054,.046,mats.gearTrim,.012,.20);
+  }
+  if(scout){const optic=addMesh(group,new THREE.CylinderGeometry(.024,.024,.155,18),mats.gearTrim,-.015,.19,0,[0,0,Math.PI/2]);optic.castShadow=false;}
+
  }
  const ring=new THREE.Mesh(new THREE.RingGeometry(.24,.252,24),new THREE.MeshBasicMaterial({color:medical?'#ff9d89':shield?'#91dcf1':blast?'#ffc375':'#efd297',transparent:true,side:THREE.DoubleSide,depthWrite:false}));
  ring.rotation.x=-PI/2;ring.position.y=.014;group.add(ring);
@@ -318,7 +328,7 @@ export function createArena3D(canvas,mini,assets,map){
  const zoneGeom=new THREE.RingGeometry(.992,1.0,128),zoneMat=new THREE.MeshBasicMaterial({color:'#e27264',side:THREE.DoubleSide,transparent:true,opacity:.88,depthWrite:false});
  const zoneMesh=new THREE.Mesh(zoneGeom,zoneMat);zoneMesh.rotation.x=-PI/2;zoneMesh.position.y=.026;scene.add(zoneMesh);
  const tracerGeo=new THREE.SphereGeometry(.032,8,6),tracerMat=new THREE.MeshBasicMaterial({color:'#ffd698'});
- let cameraState=null,previousViewer=null,disposed=false;
+ let cameraState=null,previousViewer=null,disposed=false,viewYaw=null;
  let lastWidth=0,lastHeight=0,lastMini=0,frame=0,camReady=false,pixelRatio=q.dpr,frameMs=32,lastFrame=0,qualityAt=0,samples=0;const frustum=new THREE.Frustum(),proj=new THREE.Matrix4(),sphere=new THREE.Sphere(V(),1.1);
  function render(state,viewer,ownId,yaw,delta,now){
   const width=Math.max(1,canvas.clientWidth),height=Math.max(1,canvas.clientHeight);
@@ -338,16 +348,17 @@ export function createArena3D(canvas,mini,assets,map){
   if(lastWidth!==width||lastHeight!==height){renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();lastWidth=width;lastHeight=height;}
   const subject=state.players.find(p=>p.id===viewer&&p.alive)||state.players.find(p=>p.alive);
   const pos=subject?toWorld(subject.x,subject.y,map):[0,0];
-  if(previousViewer!==viewer){cameraState=null;previousViewer=viewer;}
-  cameraState=smoothCameraBoom(map,pos[0],pos[1],yaw,cameraState,renderDt);
+  if(previousViewer!==viewer){cameraState=null;viewYaw=null;previousViewer=viewer;}
+  viewYaw=viewYaw===null?yaw:viewYaw+Math.atan2(Math.sin(yaw-viewYaw),Math.cos(yaw-viewYaw))*(1-Math.exp(-renderDt/.06));
+  cameraState=smoothCameraBoom(map,pos[0],pos[1],viewYaw,cameraState,renderDt);
   camera.position.set(cameraState.x,cameraState.y,cameraState.z);camReady=true;
   const indoors=arenaIndoor(map,pos[0],pos[1]);
   indoorFill.position.set(pos[0],2.3,pos[1]);indoorFill.intensity+=(Number(indoors)*2.3-indoorFill.intensity)*(1-Math.exp(-renderDt/.24));
   // Keep eye-height exact, including during interpolation and doorway passage.
   camera.position.y=CAMERA_EYE_M;
-  const forward=V(Math.cos(yaw),0,Math.sin(yaw));
+  const forward=V(Math.cos(viewYaw),0,Math.sin(viewYaw));
   const dist=Math.hypot(camera.position.x-pos[0],camera.position.z-pos[1]);
-  camera.fov=dist<1.5?75:60;camera.updateProjectionMatrix();
+  const targetFov=60+15*clamp((1.7-dist)/1.15,0,1);camera.fov+=(targetFov-camera.fov)*(1-Math.exp(-renderDt/.12));camera.updateProjectionMatrix();
   camera.lookAt(pos[0]+forward.x*(dist<1.2?1.4:1.65),dist<1.2?1.38:1.12,pos[1]+forward.z*(dist<1.2?1.4:1.65));
   camera.updateMatrixWorld();proj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);frustum.setFromProjectionMatrix(proj);
   const active=new Set();

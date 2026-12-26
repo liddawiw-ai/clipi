@@ -6,7 +6,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import anatomy from './assets/arena/real3d/human-anatomy.json';
 import {ACTOR_HEIGHT_M,ACTOR_SHOULDER_M} from './arena-world.mjs';
-import {gaitFoot,advanceGait,gaitProfile} from './arena-gait.mjs';
+import {createContactGait} from './arena-gait.mjs';
 import {arenaAppearance} from './arena-catalog.mjs';
 import {adultFacialPoint,adultTorsoPoint} from './arena-anatomy-detail.mjs';
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),from=a=>V(...a);
@@ -196,29 +196,58 @@ export function makeHumanKit(textures){
  const propDark=MAT('#20292c',.45,{metalness:.42}),propGlow=MAT('#93b7ab',.32,{metalness:.35});
  const propVariants={};
  function artProp(kind){
+  // Sculpted original visual-only game accessories. The familiar silhouettes
+  // are decorative primitives; no working internal mechanism is modeled.
   const g=new THREE.Group(),small=kind==='pistol',long=kind==='scout',heavy=kind==='shotgun';
-  const body=small?.23:long?.48:heavy?.39:.36,front=small?.24:long?.59:heavy?.48:.43;
-  add(g,box(small?.077:.085,.094,body,.018),prop,0,.015,-body*.30);
-  add(g,box(small?.064:.073,.047,body*.85,.012),propDark,0,.066,-body*.32);
-  add(g,box(.055,.118,.084,.016),propDark,0,-.081,.028,[.28,0,0]);
-  add(g,box(.035,.039,.085,.009),propAccent,0,.047,-front*.89);
-  // Contrasting trim, chamfered dark nose, and decorative illuminated strip.
-  add(g,box(.052,.042,front*.91,.009),propDark,0,.018,-front*.52);
-  add(g,box(.053,.052,.084,.013),propDark,0,.018,-front);
+  const body=small?.19:long?.31:heavy?.29:.265,front=small?.225:long?.59:heavy?.49:.415;
+  const decoTube=(radius,length,y,z,mat,tail=radius)=>
+   add(g,new THREE.CylinderGeometry(radius,tail,length,18),mat,0,y,z,[Math.PI/2,0,0]);
+  const silhouette=(points,width,m,x,y,z)=>{
+   const sh=new THREE.Shape();points.forEach(([zz,yy],i)=>i?sh.lineTo(zz,yy):sh.moveTo(zz,yy));sh.closePath();
+   const geo=new THREE.ExtrudeGeometry(sh,{depth:width,steps:1,bevelEnabled:true,bevelSize:.008,bevelThickness:.006,bevelSegments:2});
+   // Extrusion depth across the body; profile along the front axis.
+   geo.rotateY(Math.PI/2);geo.translate(-width*.5,0,0);
+   return add(g,geo,m,x,y,z);
+  };
+  // Main housing is narrower with a tapered accent, contrasting upper
+  // casing, inset decorative side plate and intentionally visible nose.
+  add(g,box(small?.058:.069,.083,body,.015),prop,0,.023,-body*.36);
+  add(g,box(small?.051:.059,.044,body*.91,.010),propDark,0,.078,-body*.40);
+  silhouette([[-.038,0],[.040,.005],[.026,-.100],[-.013,-.111],[-.048,-.060]],.046,propDark,0,-.022,.020);
+  // Reduces the blocklike silhouette; slim round external nose and contrasting
+  // decorative front ring, with an unmodeled dark face to read at gameplay scale.
+  const exposed=small?.098:long?.255:heavy?.24:.155;
+  decoTube(small?.016:heavy?.023:.018,exposed,.035,-front+exposed*.46,propDark);
+  decoTube(small?.024:heavy?.030:.026,.037,.035,-front,propAccent);
+  decoTube(small?.017:heavy?.022:.019,.006,.035,-front-.020,propDark);
   for(const side of [-1,1]){
-   add(g,box(.010,.030,body*.48,.004),propAccent,side*.043,.024,-body*.30);
-   add(g,box(.011,.010,body*.18,.003),propGlow,side*.049,.026,-body*.42);
+   add(g,box(.009,.026,body*.60,.003),propAccent,side*(small?.030:.036),.033,-body*.38);
+   add(g,box(.008,.014,body*.33,.003),propDark,side*(small?.036:.042),.039,-body*.33);
+   for(let j=0;j<4;j++)add(g,box(.007,.027,.006,.002),propDark,side*(small?.034:.040),.038,-body*.19+j*.014);
   }
   if(!small){
-   add(g,box(.070,.087,.12,.017),propDark,0,-.003,.13);
-   add(g,box(.060,.14,.095,.014),propAccent,0,-.085,-.095,[.16,0,0]);
-   add(g,box(.073,.069,.17,.018),propDark,0,.0,-front*.64);
-   for(let i=0;i<4;i++)for(const side of [-1,1])add(g,box(.012,.030,.016,.004),propAccent,side*.039,.002,-front*.48-i*.030);
+   // Sculpted open-looking rear brace and asymmetric profile. Decorative solid
+   // outline is intentionally fictional, never a replica of working equipment.
+   silhouette([[.035,.045],[-.090,.052],[-.116,-.022],[-.091,-.070],[.019,-.024]],.048,propDark,0,0,.128);
+   add(g,box(.063,.105,.035,.012),propAccent,0,-.012,.231);
+   silhouette([[-.043,.018],[.031,.018],[.037,-.074],[.010,-.141],[-.041,-.126],[-.035,-.055]],.046,propDark,0,-.020,-.085);
+   const wrapZ=long?-.300:heavy?-.265:-.235,wrapLength=long?.195:heavy?.207:.177;
+   add(g,box(.070,.061,wrapLength,.022),heavy?propAccent:prop,0,.012,wrapZ);
+   for(let j=0;j<5;j++)for(const side of [-1,1])add(g,box(.009,.023,.013,.003),propDark,side*.035,.014,wrapZ-wrapLength*.34+j*wrapLength*.16);
   }
-  if(long){add(g,box(.055,.038,.15,.011),propDark,0,.105,-.10);add(g,box(.068,.052,.052,.014),propAccent,0,.105,-.16);add(g,box(.062,.052,.053,.014),propAccent,0,.105,-.035);}
-  else add(g,box(.047,.034,.065,.008),propAccent,0,.092,-body*.24);
+  if(long){
+   add(g,box(.044,.035,.133,.009),propDark,0,.104,-.116);
+   decoTube(.023,.151,.134,-.115,propDark);
+   decoTube(.034,.045,.134,-.186,propAccent);
+   decoTube(.031,.041,.134,-.045,propDark);
+   decoTube(.017,.004,.134,-.211,propGlow);
+  }else{
+   add(g,box(.031,.034,.036,.005),propDark,0,.098,-body*.70);
+   add(g,box(.027,.025,.026,.005),propAccent,0,.098,-body*.15);
+  }
   return g;
  }
+
  for(const kind of ['pistol','auto','shotgun','scout'])propVariants[kind]=artProp(kind);
  function batch(group,disposeSource=false){
   const byMaterial=new Map();
@@ -293,29 +322,39 @@ export function makeHumanKit(textures){
    ctx.fillStyle='#172b23';ctx.fillRect(65,40,126,7);ctx.fillStyle=p.health<30?'#e56859':'#77c18c';ctx.fillRect(65,40,126*p.health/100,7);
    if(p.shield){ctx.fillStyle='#8bd9ef';ctx.fillRect(65,48,126*p.shield/60,4);}labelTex.needsUpdate=true;
   };
-  let previousTravel=null,phase=0;
+  const footPlants=createContactGait();
   const torsoPivot=V(0,.94,0),bodyQ=new THREE.Quaternion(),bodyOffset=V(0,0,0);
   const bodyPoint=v=>v.applyQuaternion(bodyQ).add(bodyOffset);
   function pose(p,t,own){
    const next=updateAppearance(p.appearance);if(next)appearance=next;
-   const movement=clamp(p.motionBlend??(Math.hypot(p.vx||0,p.vy||0)>7?1:0),0,1);
-   phase=advanceGait(phase,previousTravel,p.travel||0,movement);previousTravel=p.travel||0;
    const yaw=-Math.PI/2-(p.aim||0);root.rotation.y=yaw;root.position.y=0;
+   const contact=footPlants.sample({x:root.position.x,z:root.position.z,yaw,time:t,travel:p.travel,
+    velocityX:p.vx||0,velocityZ:p.vy||0,blend:clamp(p.motionBlend??(Math.hypot(p.vx||0,p.vy||0)>7?1:0),0,1)});
+   const movement=contact.amount,phase=contact.phase,pace=contact.pace;
    const velocity=V(p.vx||0,0,p.vy||0).applyAxisAngle(V(0,1,0),-yaw);
    if(velocity.lengthSq()<.01)velocity.set(0,0,-1);else velocity.normalize();
-   const swing=Math.sin(phase*Math.PI*2),double=Math.cos(phase*Math.PI*4);
-   const pace=gaitProfile(movement),hipBob=pace.idle*(-.025-.037*pace.run-(.006+.008*pace.run)*double),armed=!!props[p.weapon];
+   const swing=Math.sin(phase*Math.PI*2),double=Math.cos(phase*Math.PI*4),armed=!!props[p.weapon];
+   // Solve hip height against both reachable ankle contacts. It keeps a
+   // natural knee bend and the entire boot sole grounded instead of letting
+   // an overextended straight leg pull its boot into the air.
+   let hipBob=-.028-movement*(.018+.022*pace.run)-(.005+.006*pace.run)*pace.idle*double;
+   for(const [index,prefix] of ['l','r'].entries()){
+    const foot=contact.feet[index],i=boneIndex[prefix+'Thigh'],j=boneIndex[prefix+'Shin'],hip=bonesData[i].a;
+    const horizontal=Math.hypot(foot.x-hip.x,foot.z-hip.z),max=Math.max(.45,restLengths[i]+restLengths[j]-.019);
+    const possible=.075+foot.lift+Math.sqrt(Math.max(.15,max*max-horizontal*horizontal))-hip.y;
+    hipBob=Math.min(hipBob,Math.max(-.16,possible));
+   }
    // Torso, head and fitted gear move together around the pelvis; hands use
    // the same body transform so they stay on the held fictional game prop.
-   bodyQ.setFromEuler(new THREE.Euler(movement*.045*velocity.z,movement*.055*swing*(armed?.35:1),movement*.021*swing,'YXZ'));
+   bodyQ.setFromEuler(new THREE.Euler(movement*.08*velocity.z,movement*.10*swing*(armed?.45:1),movement*.036*swing,'YXZ'));
    bodyOffset.copy(torsoPivot).sub(torsoPivot.clone().applyQuaternion(bodyQ));bodyOffset.y+=hipBob;
    upperBody.position.copy(bodyOffset);upperBody.quaternion.copy(bodyQ);
    const torso=bones[boneIndex.torso];torso.position.copy(bodyOffset);torso.quaternion.copy(bodyQ);
    for(const [prefix,side] of [['l',1],['r',-1]]){
     const i=boneIndex[prefix+'Thigh'],j=boneIndex[prefix+'Shin'],k=boneIndex[prefix+'Foot'];
     const hip=bodyPoint(bonesData[i].a.clone());
-    const foot=gaitFoot(phase,side,movement);
-    const target=V(side*.145+velocity.x*foot.reach,.075+foot.lift,velocity.z*foot.reach+(1-movement)*side*.018);
+    const foot=contact.feet[side===1?0:1];
+    const target=V(foot.x,.075+foot.lift,foot.z);
     const [knee,ankle]=twoBone(hip,target,restLengths[i],restLengths[j],V(side*.11,0,-1));
     boneSeg(bones,prefix+'Thigh',hip,knee);boneSeg(bones,prefix+'Shin',knee,ankle);
     bones[k].position.copy(ankle);bones[k].quaternion.setFromAxisAngle(V(1,0,0),foot.pitch);
@@ -325,9 +364,9 @@ export function makeHumanKit(textures){
     if(armed){
       // One hand wraps the rear grip silhouette, the other supports the
       // front or meets it on the smaller prop, with elbows naturally bent.
-      wrist=side<0?V(-.052,1.207,-.264):p.weapon==='pistol'?V(.043,1.195,-.325):V(.055,1.238,p.weapon==='scout'?-.49:-.436);
+      wrist=side<0?V(-.049,1.201,-.267):p.weapon==='pistol'?V(.031,1.214,-.312):V(.031,1.220,p.weapon==='scout'?-.54:p.weapon==='shotgun'?-.522:-.50);
     }else{
-      const opposite=-foot.reach*(.40+.22*pace.run);
+      const opposite=-swing*side*(.075+.11*pace.run)*movement;
       wrist=V(side*(.205+movement*.022),.95+pace.idle*(.040+.045*pace.run+.025*Math.abs(swing)),opposite*velocity.z-.018);
     }
     wrist=bodyPoint(wrist);

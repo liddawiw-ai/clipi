@@ -1,6 +1,6 @@
 // Clipi's fictional island game. Only this server-side pure simulation decides
 // movement, pickups, hits, health, zone damage and results.
-import {ARENA_GEOMETRY_VERSION,ACTOR_HEIGHT_M,PLAYER_RADIUS,WORLD_WIDTH,WORLD_HEIGHT,LAND_RX,LAND_RY,CAR_LENGTH_M,CAR_HEIGHT_M,CAR_WIDTH_M,TREE_MIN_HEIGHT_M,TREE_MAX_HEIGHT_M,ROCK_MIN_HEIGHT_M,units,walkBlocked,onIsland,segmentWalkable,groundColliders,isRect} from '../pi-web/arena-world.mjs';
+import {ARENA_GEOMETRY_VERSION,ACTOR_HEIGHT_M,PLAYER_RADIUS,WORLD_WIDTH,WORLD_HEIGHT,LAND_RX,LAND_RY,CAR_LENGTH_M,CAR_HEIGHT_M,CAR_WIDTH_M,TREE_MIN_HEIGHT_M,TREE_MAX_HEIGHT_M,ROCK_MIN_HEIGHT_M,units,walkBlocked,onIsland,segmentWalkable,groundColliders,isRect,slideWalk} from '../pi-web/arena-world.mjs';
 export const AX=WORLD_WIDTH, AY=WORLD_HEIGHT, MAX_PLAYERS=20, MAX_DURATION=480_000, LOBBY_DURATION=90_000;
 export const ARENA_RULES_VERSION=2, GRACE_DURATION=90_000, LEGACY_DURATION=180_000;
 export const roundDuration=state=>state?.rulesVersion===ARENA_RULES_VERSION?MAX_DURATION:LEGACY_DURATION;
@@ -230,11 +230,14 @@ function step(state,now,dt){
     if(!p.alive)continue;
     const m=now-p.lastInput<=INPUT_TTL?p.input:{x:0,y:0,fire:false,ax:null,ay:null};
     const dx=m.x*SPEED*dt,dy=m.y*SPEED*dt,ox=p.x,oy=p.y;
-    if(dx&&segmentWalkable(state.map,p,{x:p.x+dx,y:p.y},BODY))p.x+=dx;
-    if(dy&&segmentWalkable(state.map,p,{x:p.x,y:p.y+dy},BODY))p.y+=dy;
+    if(state.map.version===ARENA_GEOMETRY_VERSION){const next=slideWalk(state.map,p,dx,dy,BODY);p.x=next.x;p.y=next.y;}
+    else{
+      if(dx&&segmentWalkable(state.map,p,{x:p.x+dx,y:p.y},BODY))p.x+=dx;
+      if(dy&&segmentWalkable(state.map,p,{x:p.x,y:p.y+dy},BODY))p.y+=dy;
+    }
     p.vx=(p.x-ox)/dt;p.vy=(p.y-oy)/dt;p.travel+=Math.hypot(p.x-ox,p.y-oy);
     if(m.ax!=null)p.aim=Math.atan2(m.ay,m.ax);
-    else if(Math.hypot(m.x,m.y)>.12)p.aim=Math.atan2(m.y,m.x);
+    else if(Math.hypot(p.vx,p.vy)>8)p.aim=Math.atan2(p.vy,p.vx);
     // Pickups have a single authoritative owner. Health and shield items stay
     // until useful; a weapon is only exchanged when the player moves onto it.
     for(let i=state.pickups.length-1;i>=0;i--){
