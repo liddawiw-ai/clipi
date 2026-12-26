@@ -182,7 +182,7 @@ test('fatal and boss explosions get a full visual finale before results; restart
   const loser={hearts:0,deathTimer:lossAnimationSeconds,bossDefeated:false};
   assert.equal(tickFinale(loser,.4),'animating');assert.equal(tickFinale(loser,2),'gameover');
   const winner={hearts:1,bossDefeated:true,victoryTimer:bossVictorySeconds};
-  assert.equal(tickFinale(winner,.4),'animating');assert.equal(tickFinale(winner,2),'stage-clear');
+  assert.equal(tickFinale(winner,.4),'animating');assert.equal(tickFinale(winner,4),'stage-clear');
   assert.equal(tickFinale({hearts:3,bossDefeated:false},1),null);
 });
 
@@ -298,4 +298,21 @@ test('plasma, laser and wing pulse render different silhouettes without leaking 
   assert.ok(render(plasma[0],guardianAircraft[1]).some(c=>c[0]==='arc'));
   assert.ok(render(laser[0],guardianAircraft[2]).some(c=>c[0]==='moveTo'&&c[2]===42));
   assert.ok(render(gold.find(s=>s.kind==='side-pulse'),guardianAircraft[3]).filter(c=>c[0]==='closePath').length===2);
+});
+
+
+test('dense stages stay bounded and offer a useful restart loadout after high checkpoint',async()=>{
+  const {guardianEntityLimits,appendGuardianEntities,stageStartLoadout}=await import('../sky-guardian-rules.mjs');
+  const initial=stageRules(1),high=stageRules(999999);
+  assert.ok(initial.spawnInterval<=3&&high.spawnInterval>=1.5);
+  assert.ok(initial.bossHealth>=390&&high.bossHealth<=2400&&high.bossHealth>initial.bossHealth*5);
+  assert.ok(high.missLimit>=initial.missLimit&&high.missLimit<=12);
+  for(const stage of [1,4,5,200,999999,1000000])for(const width of [320,390,844]){
+    const row=formationRow(stage,3,200,width);assert.ok(row.count>=3&&row.count<=5&&row.lanes.every(Number.isFinite));
+  }
+  for(const limit of Object.values(guardianEntityLimits)){
+    const array=[];for(let i=0;i<10000;i++){appendGuardianEntities(array,[{}],limit); assert.ok(array.length<=limit);}
+  }
+  assert.deepEqual(stageStartLoadout(1),{weapon:1,power:1,fireSpeed:1});
+  assert.deepEqual(stageStartLoadout(200),{weapon:3,power:2,fireSpeed:2});
 });

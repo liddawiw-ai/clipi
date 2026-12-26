@@ -14,11 +14,13 @@ export function stageRules(stage){
   const level=Math.max(1,Math.floor(stage)||1);
   return {
     waveDuration:Math.min(70,40+(level-1)*6),
-    spawnInterval:Math.max(3.4,6.2-(level-1)*.28),
-    enemySpeed:Math.min(270,118+level*12),
-    enemyHealth:Math.min(6,1+Math.floor((level-1)/2)),
+    spawnInterval:Math.max(1.5,3.0-(level-1)*.13-Math.log2(level)*.05),
+    enemySpeed:Math.min(245,114+level*8),
+    enemyHealth:Math.min(4,1+Math.floor((level-1)/4)),
+    missLimit:Math.min(12,7+Math.floor(Math.log2(level))),
+    enemyLimit:64,
     boss:true,
-    bossHealth:Math.min(900,170+(level-1)*60),
+    bossHealth:Math.min(2400,390+(level-1)*75+Math.floor(Math.log2(level)*70)),
     bossSpeed:Math.min(182,96+level*9),
     rockInterval:Math.max(2.3,5.2-(level-1)*.31),
     rockSpeed:Math.min(178,76+(level-1)*7),
@@ -27,7 +29,15 @@ export function stageRules(stage){
 }
 
 export const waveCount=3;
-export const castleMissLimit=3;
+export const castleMissLimit=7;
+// Bounded arrays preserve the same game rules on slower devices and at high stages.
+export const guardianEntityLimits=Object.freeze({enemies:64,shots:180,hostile:88,drops:24});
+export function appendGuardianEntities(array,items,limit){
+  const count=Math.max(0,Math.min(items.length,limit-array.length));
+  if(count)array.push(...items.slice(0,count));
+  return count;
+}
+export function stageStartLoadout(stage){const n=Math.max(1,Math.floor(stage)||1);return {weapon:n>=6?3:n>=3?2:1,power:n>=7?2:1,fireSpeed:n>=5?2:1};}
 
 export function stageProgress(rules,elapsed){
   const wave=Math.min(waveCount,1+Math.floor(elapsed/rules.waveDuration));
@@ -134,7 +144,7 @@ export function movePickup(drop,player,aids,dt){
 // Squadrons are shared rows rather than independent wandering targets. Each row
 // keeps its spacing and drift, with stage/wave difficulty and no purchase effect.
 export function formationRow(stage,wave,sequence,width){
-  const count=Math.min(5,Math.max(2,width<340?2+wave-1:3+wave-1));
+  const count=Math.min(width<340?4:5,Math.max(3,3+wave-1+((stage+sequence)%3===0&&stage>1?1:0)));
   const margin=Math.max(28,width*.10);
   const lanes=Array.from({length:count},(_,i)=>(margin+i*(width-2*margin)/(count-1))/width);
   const type=['bat','fuzz','glitch'][(sequence+wave+stage-2)%3];
@@ -155,7 +165,7 @@ export function bossHitSegment(x1,y1,x2,y2,boss,width){
 // Boss health is independent of aircraft identity: better arcade abilities help,
 // but every aircraft still encounters the same three-phase challenge.
 export const lossAnimationSeconds=1.45;
-export const bossVictorySeconds=1.08;
+export const bossVictorySeconds=3.1;
 export function bossPhase(hp,max){
   const fraction=hp/Math.max(1,max);
   return fraction>2/3?1:fraction>1/3?2:3;
@@ -191,7 +201,7 @@ export function bossArcadePattern(stage,phase,cycle){
   const tier=clamp(Math.floor(phase)||1,1,3),level=Math.max(1,Math.floor(stage)||1);
   const angles=arcadeFans[tier-1][Math.abs(Math.floor(cycle)||0)%2];
   return {angles:[...angles],speed:Math.min(268,155+level*9+tier*17),
-    interval:Math.max(.67,1.42-(level-1)*.045-(tier-1)*.16),
+    interval:Math.max(.67,1.28-(level-1)*.045-(tier-1)*.16),
     warning:Math.max(.30,.46-(level-1)*.012-(tier-1)*.035)};
 }
 export function rockForStage(rules,stage,sequence,width,{boss=false}={}){

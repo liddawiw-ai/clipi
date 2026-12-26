@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createGuardianAudio} from '../sky-guardian-audio.mjs';
+import {createGuardianAudio,synthGuardianCue} from '../sky-guardian-audio.mjs';
 
 function fixture(){
   const sources=[],urls={hit:'hit',boss:'boss',defeat:'defeat',engine:'engine'};
@@ -55,6 +55,14 @@ test('all uploaded audio is bundled and attached to the correct gameplay events'
     const data=readFileSync(new URL('../assets/guardian-audio/'+kind+'.mp3',import.meta.url));
     assert.ok(data.length>1000&&data.length<120000);
   }
-  assert.match(source,/addExplosion\(s,s\.boss\.x,s\.boss\.y,'boss'\)[\s\S]{0,230}effects\.play\('boss'\)/);
+  assert.match(source,/addExplosion\(s,s\.boss\.x,s\.boss\.y,'boss'\)[\s\S]{0,400}effects\.play\('boss'\)/);
   assert.match(source,/addExplosion\(state,state\.player\.x,state\.player\.y,'player'\)[\s\S]{0,100}effects\.play\('defeat'\)/);
+});
+
+
+test('original fictional fire, enemy and boss PCM cues are distinct, audible and bounded',()=>{
+ const cues=['fire','enemy','boss'].map(k=>synthGuardianCue(k));
+ assert.ok(cues[0].length<cues[1].length&&cues[1].length<cues[2].length);
+ for(const cue of cues){let peak=0,energy=0;for(const sample of cue){assert.ok(Number.isFinite(sample));peak=Math.max(peak,Math.abs(sample));energy+=sample*sample;}
+ assert.ok(peak>.1&&peak<=.881&&energy/cue.length>.0003);}
 });
