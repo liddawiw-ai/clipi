@@ -1,6 +1,7 @@
 // Android-specific, app-owned labels omitted from the original translation catalog.
 // Never pass account names, comments, imported media titles or other user text here.
 export const androidCopy = {
+  "الهدايا في بث الفيديو لصاحب هذا البث فقط.":"Video live gifts can only be sent to the host of this broadcast.",
   "سجل أرباح الهدايا السابق":"Legacy gift earnings history",
   "السجل السابق منفصل عن نقاط الدعم المؤهل الجديدة في مركز المضيف.":"Legacy history is separate from new eligible support points in Host Center.",
   "الرصيد المؤكد السابق للسحب":"Legacy confirmed withdrawable balance",

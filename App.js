@@ -73,6 +73,7 @@ import {GiftRecipients, RoomAction, RoomGiftSheet, RoomOption, OwnerTrialGiftRes
 import {RoyalHeaderRow,RoyalVoiceBackdrop,RoyalVideoShade} from './RoyalRoomChrome';
 import {royalRoom as royal,roomViewerCount,roomSessionGiftTotal,micSlots} from './royal-room-ui.mjs';
 import {roomGiftRecipient} from './room-gift-recipient.mjs';
+import {hostOnlyVideoGift,filterVideoGiftRecipients,validVideoGiftTarget} from './android-video-gift-policy.mjs';
 import {PolicySheet,PolicyModal} from './PolicySheet';
 import RoomLiveChat from './RoomLiveChat';
 import {liveCameraRule} from './RoomTermsNotice';
@@ -1498,13 +1499,18 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     }catch(error){Alert.alert(appText("الغرفة"),uiError(error))}
     finally{roomActionLock.current=false;setRoomActionPending(false)}
   }
-  const allowSelfGift=isHost&&(!ANDROID_TRIAL_DIAMONDS||trialGift);
+  const financeVersion=membership.state?.androidFinancePolicyVersion;
+  const videoGiftPolicy={audio,version:financeVersion,ownerUid:room.ownerUid};
+  const hostOnlyGift=hostOnlyVideoGift(audio,financeVersion);
+  const allowSelfGift=!hostOnlyGift&&isHost&&(!ANDROID_TRIAL_DIAMONDS||trialGift);
   function selectGiftRecipient(uid){
     if(giftSending.current)return;
+    if(!validVideoGiftTarget(uid,videoGiftPolicy)){setGiftIssue(appText('الهدايا في بث الفيديو لصاحب هذا البث فقط.'));return;}
     setGiftIssue('');
     setGiftTarget(uid&&(uid!==userId||allowSelfGift)?uid:null);
   }
   function openGifts(uid){
+    if(!validVideoGiftTarget(uid,videoGiftPolicy)){Alert.alert(appText('صندوق الهدايا'),appText('الهدايا في بث الفيديو لصاحب هذا البث فقط.'));return;}
     dismissRepeat();
     Keyboard.dismiss();
     closePkPanel();
@@ -1516,7 +1522,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     setSeatMenu(null);
     setGiftOpen(true);
   }
-  const giftPeople=people.filter(person=>!blocked.includes(person.uid))
+  const giftPeople=filterVideoGiftRecipients(people,videoGiftPolicy).filter(person=>!blocked.includes(person.uid))
     .map(person=>person.uid===userId?{...person,avatar}:person)
     .sort((a,b)=>Number(b.uid===room.ownerUid)-Number(a.uid===room.ownerUid));
   const selectedPerson=roomGiftRecipient(giftPeople,{ownerUid:room.ownerUid,userId,targetUid:giftTarget,allowSelf:allowSelfGift,defaultToSelf:allowSelfGift&&(trialGift||!!pk),
@@ -1526,7 +1532,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
 
   const activeRepeatOverlap=repeatEffectOverlaps(fx?.gift,Dimensions.get('window').width,roomHeight);
   const repeatQueueOverlap=activeRepeatOverlap||effects.some(effect=>effect.key===repeatGift?.effectKey&&repeatEffectOverlaps(effect.gift,Dimensions.get('window').width,roomHeight));
-  const repeatScope=JSON.stringify([room.id,membership.session,userId,giftSource,self?.seat??null,!!self?.waiting,!!self?.muted,!!membership.state?.locked,pk?.id??null]);
+  const repeatScope=JSON.stringify([room.id,membership.session,userId,giftSource,self?.seat??null,!!self?.waiting,!!self?.muted,!!membership.state?.locked,pk?.id??null,financeVersion??null]);
   const repeatBlocked=!membership.state||!self||!!self.waiting||!!membership.state?.locked||!!self.videoCommentsLocked||!!roomClosedRef.current||minimized||keyboardOn||!!roomMenu||!!seatMenu||!!pkOpen||roomMusicOpen||gameVisible||pickerVisible||!!messageMenu||!!report;
   repeatContext.current={scope:repeatScope,blocked:repeatBlocked,pickerOpen:giftOpen,people:giftPeople,userId,allowSelf:allowSelfGift};
   useEffect(()=>{
@@ -1599,6 +1605,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     }
     const recipient=repeatRequest?giftPeople.find(person=>person.uid===repeatRequest.recipientUid):selectedPerson;
     const recipientUid=recipient?.uid;
+    if(!validVideoGiftTarget(recipientUid,videoGiftPolicy)){setGiftIssue(appText('الهدايا في بث الفيديو لصاحب هذا البث فقط.'));return;}
     if(!recipientUid||(!repeatRequest&&!recipientReady)||(repeatRequest&&(!repeatIsCurrent(repeatRequest)||repeatRef.current!==repeatRequest))){
       setGiftIssue(appText(giftTarget?'المستلم غير متاح':'اختر مستلمًا للهدية'));return;
     }
@@ -1622,7 +1629,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
         const freshBalance=repeatPollBalance(snapshot,trialGift,ANDROID_TRIAL_DIAMONDS);
         const freshSelf=snapshot?.people?.find(p=>p.uid===userId);
         const freshTarget=snapshot?.people?.find(p=>p.uid===recipientUid);
-        if(!currentGift||freshBalance===null||freshBalance<cost||!freshSelf||freshSelf.waiting||freshSelf.seat!==self?.seat||!!freshSelf.muted!==!!self?.muted||snapshot.locked||freshSelf.videoCommentsLocked||!freshTarget||freshTarget.waiting||repeatRef.current!==repeatRequest||!repeatIsCurrent(repeatRequest)){
+        if((snapshot.androidFinancePolicyVersion??null)!==(financeVersion??null)||!currentGift||freshBalance===null||freshBalance<cost||!freshSelf||freshSelf.waiting||freshSelf.seat!==self?.seat||!!freshSelf.muted!==!!self?.muted||snapshot.locked||freshSelf.videoCommentsLocked||!freshTarget||freshTarget.waiting||repeatRef.current!==repeatRequest||!repeatIsCurrent(repeatRequest)){
           dismissRepeat();Alert.alert(appText('تعذّر تأكيد الهدية. أعد المحاولة.'));return;
         }
       }else if(!repeatContext.current?.pickerOpen||!repeatContext.current?.people?.some(p=>p.uid===recipientUid)||recipientUid===userId&&!allowSelfGift)return;
