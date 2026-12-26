@@ -187,6 +187,39 @@ test('Pi and mobile supervisor assignment, scoped actions, auditable decisions a
     assert.equal((await room(other,type,'poll')).status,403);
   }
   assert.equal(disconnects.length,4);
+  // Founder authorization is taken from verified claims, not requested role flags.
+  // Designated supervisors can host a room, but only the app founder may remove them.
+  q('INSERT INTO platform_supervisor VALUES(?,?,unixepoch())',host,owner).run();
+  const roomId='founder-voice';
+  for(const uid of [host,owner,second,other,reporter,mod])assert.equal((await room(uid,roomId,'join')).status,200);
+  q('INSERT INTO room_admin VALUES(?,?)',roomId,other).run();
+  q('UPDATE room_member SET seat=2 WHERE room=? AND uid=?',roomId,mod).run();
+  const founderSnapshot=await room(owner,roomId,'poll');
+  assert.equal(founderSnapshot.people.find(p=>p.uid===host).founderRoomRemovalAllowed,1);
+  assert.equal(founderSnapshot.people.find(p=>p.uid===second).founderRoomRemovalAllowed,0);
+  const start=disconnects.length;
+  for(const actor of [other,reporter,mod]){
+    assert.equal((await room(actor,roomId,'poll')).people.find(p=>p.uid===host).founderRoomRemovalAllowed,0);
+    for(const op of ['demote','eject'])assert.equal((await room(actor,roomId,op,{uid:host,appStaff:true,founderRoomRemovalAllowed:1})).status,403);
+  }
+  for(const op of ['demote','eject'])assert.equal((await room(owner,roomId,op,{uid:second})).status,403);
+  assert.equal((await room(owner,roomId,'ban',{uid:mod})).status,403);
+  assert.equal((await room(owner,roomId,'mute',{uid:mod})).status,403);
+  assert.equal(disconnects.length,start);
+  const demoted=await room(second,roomId,'demote',{uid:mod});
+  assert.equal(demoted.people.find(p=>p.uid===mod).seat,0);
+  assert.equal((await room(mod,roomId,'poll')).status,200);
+  assert.equal((await room(owner,roomId,'demote',{uid:host})).people.find(p=>p.uid===host).seat,-1);
+  assert.equal((await room(host,roomId,'poll')).status,200);
+  assert.equal((await room(owner,roomId,'eject',{uid:mod})).status,200);
+  assert.equal((await room(mod,roomId,'poll')).status,403);
+  assert.equal((await room(second,roomId,'eject',{uid:host})).status,200);
+  assert.equal((await room(host,roomId,'poll')).status,403);
+  assert.deepEqual(disconnects.slice(start),[mod,host,mod,host].map(identity=>({room:'clipi:web:'+roomId,identity})));
+  assert.equal((await room(host,'audio','poll')).status,200);
+  assert.equal((await room(owner,'video','demote',{uid:host})).status,403);
+  q('DELETE FROM platform_supervisor WHERE uid=?',host).run();
+
   assert.equal((await decide('limitLive',{hours:1})).ok,true);
   assert.equal((await account(host,'supervisorStart')).status,403);
   assert.equal((await room(host,'newroom','join')).status,403);

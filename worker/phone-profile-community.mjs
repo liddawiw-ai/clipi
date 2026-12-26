@@ -100,6 +100,7 @@ export async function phoneProfileCommunity(q,uid,input,json,now=Date.now(),piNu
     case 'profile':{
       const owner=input.owner??uid;
       if(!validUid(owner))return fail('الحساب غير صالح');
+      if(await q('SELECT 1 FROM pi_account_deletion WHERE uid=?',owner).first())return fail('الحساب غير موجود',404);
       if(owner!==uid&&await q(`SELECT 1 WHERE ${blocked('?2')}`,uid,owner).first())return fail('الملف غير متاح',404);
       return json(await readProfile(q,owner,piNumbers));
     }

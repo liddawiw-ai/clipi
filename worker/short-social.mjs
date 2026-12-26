@@ -68,10 +68,11 @@ export async function profilePeople(q,viewer,input,json,piNumbers=false){
   const owner=input.owner??viewer,after=input.after??'';
   if(typeof owner!=='string'||!owner||owner.length>128||typeof after!=='string'||after.length>128)
     return json({error:'طلب غير صالح'},400);
+  if(await q('SELECT 1 FROM pi_account_deletion WHERE uid=?',owner).first())return json({error:'الحساب غير موجود'},404);
   if(input.kind==='requests'){
     if(owner!==viewer)return json({error:'غير مصرح'},403);
     const rows=await q(`SELECT r.sender AS uid,p.name,p.avatar FROM visible_short_friend_request r
-      LEFT JOIN short_profile p ON p.uid=r.sender WHERE r.recipient=? AND r.sender>? AND ${unresolved} ORDER BY r.sender LIMIT 31`,viewer,after).all();
+      LEFT JOIN short_profile p ON p.uid=r.sender WHERE r.recipient=? AND r.sender>? AND NOT EXISTS(SELECT 1 FROM pi_account_deletion d WHERE d.uid=r.sender) AND ${unresolved} ORDER BY r.sender LIMIT 31`,viewer,after).all();
     const people=rows.results.slice(0,30);
     return json({people,next:rows.results.length>30?people.at(-1).uid:null});
   }
@@ -82,7 +83,7 @@ export async function profilePeople(q,viewer,input,json,piNumbers=false){
   const rows=await q(`SELECT ${person} AS uid,CASE WHEN ${person}='clipi:official' THEN 'clipi' ELSE p.name END AS name,
     p.avatar,${profileDisplayNumber(person,piNumbers)} AS number FROM visible_short_follow f
     LEFT JOIN short_profile p ON p.uid=${person}
-    WHERE ${account}=? AND ${person}>? ${mutual} ORDER BY ${person} LIMIT 31`,owner,after).all();
+    WHERE ${account}=? AND ${person}>? AND NOT EXISTS(SELECT 1 FROM pi_account_deletion d WHERE d.uid=${person}) ${mutual} ORDER BY ${person} LIMIT 31`,owner,after).all();
   const people=rows.results.slice(0,30);
   return json({people,next:rows.results.length>people.length?people.at(-1).uid:null});
 }
@@ -90,6 +91,7 @@ export async function profilePeople(q,viewer,input,json,piNumbers=false){
 export async function profileSocial(q,viewer,input,json,piNumbers=false) {
   const owner=input.owner??viewer;
   if(typeof owner!=='string'||!owner||owner.length>128)return json({error:'طلب غير صالح'},400);
+  if(await q('SELECT 1 FROM pi_account_deletion WHERE uid=?',owner).first())return json({error:'الحساب غير موجود'},404);
   if(input.nameStyle!==undefined){
     if(owner!==viewer||input.op!=='shortProfileSocial')return json({error:'غير مسموح'},403);
     if(!validNameStyle(input.nameStyle))return json({error:'طلب غير صالح'},400);

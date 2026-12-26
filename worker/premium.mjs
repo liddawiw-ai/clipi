@@ -1,3 +1,4 @@
+import {sameGiftEdition,crossEditionGiftError} from './edition-scope.mjs';
 import {isRetiredCarEntrance} from '../pi-web/entranceStyles.mjs';
 import {diamondBalance,shopOrderSchema} from './diamond-wallet.mjs';
 import {formerShopBundleId,isRetiredShopFrame,shopItems,shopNewPremium,shopBundle,shopBundleIncludes,vipShopFrame} from '../pi-web/shop-catalog.mjs';
@@ -192,6 +193,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
     }
     const target=await profileByPublicNumber(q,number,piNumbers);
     if(!target)return json({error:'لم يتم العثور على الحساب'},404);
+    if(!sameGiftEdition(uid,target.uid))return json({error:crossEditionGiftError,code:'GIFT_EDITION_MISMATCH'},403);
     if(op==='premiumGiftPreview')return json({recipient:target.uid,name:target.name??'',avatar:target.avatar??'',number});
     if(target.uid!==recipient)return json({error:'تغيّر الحساب المستلم. تحقّق منه مجددًا.'},409);
     const days=premiumItemDays(sku);

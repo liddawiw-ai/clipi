@@ -1,5 +1,6 @@
 import {GiftCreateButton,GiftEditButton,OwnerGiftEditor,OwnerGiftForm,useGiftCatalog} from './GiftCatalog';
 import {giftQuantityPresets} from '../room-gift-presentation.mjs';
+import {sameGiftEdition,giftEditionMessage} from './gift-edition.mjs';
 import {luckGiftOdds} from '../room-video-gifts.mjs';
 import {interfaceLocale,ui as appText} from './interface-language.mjs';
 import GiftMark from './GiftMark';
@@ -52,11 +53,11 @@ export function RoomParticipantButton({person,own,act,onPress,testID}){
   </TouchableOpacity>;
 }
 
-function GiftRecipientChoice({person,selected,own,onSelect,request}) {
+function GiftRecipientChoice({person,selected,own,ineligible,onSelect,request}) {
   const portrait=useParticipantPortrait(person,own,request);
-  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={person.name}
-    aria-pressed={selected} accessibilityState={{selected,disabled:own}} disabled={own} onPress={()=>onSelect(person.uid)}
-    style={s.recipientChoice}>
+  return <TouchableOpacity accessibilityRole="button" accessibilityLabel={ineligible?person.name+' · '+giftEditionMessage(interfaceLocale()):person.name}
+    aria-pressed={selected} accessibilityState={{selected,disabled:own||ineligible}} disabled={own||ineligible} onPress={()=>onSelect(person.uid)}
+    style={[s.recipientChoice,ineligible&&s.disabled]}>
     <ParticipantPortrait portrait={portrait} name={person.name} selected={selected}/>
     <Text selectable dataSet={{clipiSelectable:'true'}} numberOfLines={1} style={[s.recipientName,selected&&s.chosenName]}>{person.name}</Text>
   </TouchableOpacity>;
@@ -69,7 +70,7 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
     keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
     data={people} extraData={target} initialNumToRender={6} maxToRenderPerBatch={5} windowSize={3}
     keyExtractor={person=>person.uid} renderItem={({item})=>
-      <GiftRecipientChoice person={item} selected={item.uid===target} own={item.uid===userId&&!allowSelf}
+      <GiftRecipientChoice person={item} selected={item.uid===target} own={item.uid===userId&&!allowSelf} ineligible={!sameGiftEdition(userId,item.uid)}
         request={request} onSelect={onSelect}/>}/>;
 }
 
@@ -106,7 +107,6 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
   const [selected,setSelected]=useState(null);
   const [quantity,setQuantity]=useState(1);
   const [pending,setPending]=useState(false);
-  const [confirmKey,setConfirmKey]=useState(null);
   const [moral,setMoral]=useState(false);
   const sending=useRef(false);
   const categories=[allLabel,...new Set(gifts.map(gift=>gift[4]))];
@@ -118,15 +118,8 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
   const validTotal=Number.isSafeInteger(total)&&total>0&&giftQuantityPresets.includes(quantity);
   const insufficient=!luckSelected&&selected&&Number.isSafeInteger(available)&&available<total;
   const canSend=Boolean(selected&&!pending&&(luckSelected?luckReady:recipientReady&&validTotal&&!insufficient));
-  const largeGift=!luckSelected&&quantity>1&&(quantity>=16||total>=100000);
-  const currentKey=JSON.stringify([selected?.[1],selected?.[2],recipientId??recipient,moral,quantity]);
-  const confirming=largeGift&&confirmKey===currentKey;
-  useEffect(()=>{setConfirmKey(null)},[currentKey]);
-  async function send(confirmed=false){
+  async function send(){
     if(!canSend||sending.current)return;
-    if(largeGift&&!confirmed){setConfirmKey(currentKey);return;}
-    if(largeGift&&!confirming)return;
-    setConfirmKey(null);
     sending.current=true;
     setPending(true);
     try{await onSend(selected,moral,quantity)}finally{sending.current=false;setPending(false)}
@@ -166,7 +159,7 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
     <ScrollView style={s.catalog} contentContainerStyle={s.grid} keyboardShouldPersistTaps="handled">
       {gifts.filter(gift=>category===allLabel||category===gift[4]).map(gift=>
         <TouchableOpacity key={gift[1]} accessibilityRole="button" accessibilityState={{selected:selected===gift}}
-          disabled={pending} onPress={()=>{setSelected(gift);setQuantity(1);setConfirmKey(null);}} style={[s.gift,selected===gift&&s.selectedGift]}>
+          disabled={pending} onPress={()=>{setSelected(gift);setQuantity(1);}} style={[s.gift,selected===gift&&s.selectedGift]}>
           {selected===gift&&<Text accessible={false} style={s.check}>✓</Text>}
           <GiftMark gift={gift} size={25}/>
           <Text numberOfLines={2} style={s.giftName}>{(interfaceLocale()==='ar'?gift[7]?.nameAr:gift[7]?.nameEn)||translate(gift[1])}</Text>
@@ -177,22 +170,14 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
     {!luckSelected&&<View testID="gift-quantity-presets" style={s.quantityPanel}>
       <View style={s.quantityHeading}>
         <Text style={s.quantityTitle}>{translate('الكمية')}</Text>
-        <Text accessibilityLiveRegion="polite" style={s.quantityTotal}>{selected?translate('الإجمالي')+' '+(validTotal?total.toLocaleString():'—')+' 💎':translate('اختر هدية')}</Text>
+        <Text accessibilityLiveRegion="polite" style={s.quantityTotal}>{selected?translate('الإجمالي')+' '+(validTotal?total.toLocaleString():'—')+' 💎 · ×'+quantity+' · '+recipient:translate('اختر هدية')}</Text>
       </View>
       <View style={s.quantityPresets}>
         {giftQuantityPresets.map(count=><TouchableOpacity key={count} accessibilityRole="radio" accessibilityLabel={translate('الكمية')+' '+count.toLocaleString()}
           accessibilityState={{selected:quantity===count,disabled:pending||!selected}} disabled={pending||!selected}
-          onPress={()=>{setQuantity(count);setConfirmKey(null)}} style={[s.quantityButton,quantity===count&&s.active,pending||!selected?s.disabled:null]}>
+          onPress={()=>{setQuantity(count)}} style={[s.quantityButton,quantity===count&&s.active,pending||!selected?s.disabled:null]}>
           <Text style={[s.quantityText,quantity===count&&s.activeGlyph]}>×{count.toLocaleString()}</Text>
         </TouchableOpacity>)}
-      </View>
-    </View>}
-    {confirming&&<View testID="gift-quantity-confirmation" style={s.quantityConfirm}>
-      <Text accessibilityLiveRegion="polite" style={s.quantityTitle}>{translate('تأكيد إرسال الهدايا')} · {recipient}</Text>
-      <Text style={s.quantityTotal}>{quantity.toLocaleString()} × {(interfaceLocale()==='ar'?selected?.[7]?.nameAr:selected?.[7]?.nameEn)||translate(selected?.[1]||'')} · {translate('الإجمالي')} {total.toLocaleString()} 💎</Text>
-      <View style={s.confirmActions}>
-        <TouchableOpacity accessibilityRole="button" onPress={()=>setConfirmKey(null)} style={s.quantityButton}><Text style={s.quantityText}>{translate('إلغاء')}</Text></TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" disabled={!canSend} onPress={()=>send(true)} style={[s.quantityButton,s.active,!canSend&&s.disabled]}><Text style={s.activeGlyph}>{translate('تأكيد الإرسال')}</Text></TouchableOpacity>
       </View>
     </View>}
     {luckSelected&&<Text style={s.sub}>
@@ -212,10 +197,10 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
           <Text style={s.shopText}>{appText(copy.shop)}</Text>
         </TouchableOpacity>}
       </View>
-      <TouchableOpacity accessibilityRole="button" disabled={!canSend||confirming}
-        accessibilityState={{disabled:!canSend||confirming,busy:pending}}
+      <TouchableOpacity accessibilityRole="button" disabled={!canSend}
+        accessibilityState={{disabled:!canSend,busy:pending}}
         style={s.edgeAction} onPress={()=>send()}>
-        <Text style={[s.sendText,(!canSend||confirming)&&s.inactive]}>{appText(luckSelected?'جرّب الهدية':copy.send)}</Text>
+        <Text style={[s.sendText,(!canSend)&&s.inactive]}>{appText(luckSelected?'جرّب الهدية':copy.send)}</Text>
       </TouchableOpacity>
     </View>
   </View>;

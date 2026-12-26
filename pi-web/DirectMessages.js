@@ -1,5 +1,5 @@
 import ChatStickerPicker,{StickerImage,StickerDraft} from './ChatStickers';
-import {appendEmoji,stickerCaption,validSticker} from '../chat-stickers.mjs';
+import {quickChatPayload,stickerCaption,validSticker} from '../chat-stickers.mjs';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {interfaceLocale,ui,uiError} from './interface-language.mjs';
 import './direct-messages.css';
@@ -76,19 +76,19 @@ export default function DirectMessages({uid,peer,onSelect,onBack,request,dock,bl
     finally{inFlight.current=false;if(alive.current)setLoading(false);}
   }
 
-  async function send(event){
-    event.preventDefault();
-    const body=text.trim();
-    if(!peer||!canSend||(!body&&!photo&&!stickerId)||sendLock.current||hide||picking)return;
+  async function send(event,quick=null){
+    event?.preventDefault?.();
+    const direct=!!quick,body=direct?quick.text:text.trim(),sendPhoto=direct?null:photo,sendSticker=direct?quick.stickerId:stickerId;
+    if(!peer||!canSend||(!body&&!sendPhoto&&!sendSticker)||sendLock.current||hide||picking)return;
     sendLock.current=true;setSending(true);setError('');
-    const nonce=attempt.current?.body===body&&attempt.current?.photo===photo&&attempt.current?.stickerId===stickerId?attempt.current.nonce:crypto.randomUUID();
-    attempt.current={body,photo,stickerId,nonce};
+    const nonce=!direct&&attempt.current?.body===body&&attempt.current?.photo===photo&&attempt.current?.stickerId===stickerId?attempt.current.nonce:crypto.randomUUID();
+    if(!direct)attempt.current={body,photo,stickerId,nonce};
     try{
-      const {message}=await request('/account-number',{op:'dmSend',peer:peer.uid,body,nonce,...(photo?{photo}:{}),...(stickerId?{stickerId}:{})},AbortSignal.timeout(12000));
+      const {message}=await request('/account-number',{op:'dmSend',peer:peer.uid,body,nonce,...(sendPhoto?{photo:sendPhoto}:{}),...(sendSticker?{stickerId:sendSticker}:{})},AbortSignal.timeout(12000));
       if(!alive.current)return;
       scrollAfterRead.current={bottom:true};
       setRows(old=>merge(old,[message],'id').sort((a,b)=>a.id-b.id));
-      setText('');setPhoto(null);setStickerId(null);attempt.current=null;
+      if(!direct){setText('');setPhoto(null);setStickerId(null);attempt.current=null;}
     }catch(e){
       if(!alive.current)return;
       if(e.status===403){setCanSend(false);setRows([]);setNext(null);}
@@ -118,7 +118,7 @@ export default function DirectMessages({uid,peer,onSelect,onBack,request,dock,bl
       </main>
       {error&&<p role="alert">{error} <button onClick={()=>void read()}>{ui('إعادة المحاولة')}</button></p>}
       {peer&&canSend&&<><StickerDraft id={stickerId} disabled={sending} onRemove={()=>{setStickerId(null);attempt.current=null}}/>{photo&&<div className="clipi-chat-photo-pending"><img src={photo} alt={ui('صورة مرفقة')}/><span>{ui('صورة مرفقة')}</span><button type="button" disabled={sending} aria-label={ui('حذف المرفق')} onClick={()=>{setPhoto(null);attempt.current=null}}>×</button></div>}<form onSubmit={send}>
-        <ChatStickerPicker disabled={sending||picking} onEmoji={emoji=>{setText(t=>appendEmoji(t,emoji,1000));attempt.current=null}} onSticker={id=>{setStickerId(id);attempt.current=null}}/>
+        <ChatStickerPicker disabled={sending||picking} onEmoji={emoji=>{const quick=quickChatPayload('emoji',emoji);if(quick)void send(null,quick)}} onSticker={id=>{const quick=quickChatPayload('sticker',id);if(quick)void send(null,quick)}}/>
         <button type="button" aria-label={ui('إرفاق صورة')} disabled={sending||picking} onClick={attach}>🖼</button>
         <textarea aria-label={ui('اكتب رسالة')} placeholder={ui('اكتب رسالة')} maxLength={1000} value={text}
           onChange={e=>{setText(e.target.value);attempt.current=null}} disabled={sending}/>

@@ -1,6 +1,6 @@
 import {useRoomSpeakerControls} from './room-speaker-controls';
 import ChatStickerPicker,{StickerImage,StickerDraft} from './ChatStickers';
-import {appendEmoji,stickerCaption,validSticker} from '../chat-stickers.mjs';
+import {quickChatPayload,stickerCaption,validSticker} from '../chat-stickers.mjs';
 import {ui as localizeRaw} from './interface-language.mjs';
 import {OwnerHomeContent,OwnerMaintenance,useOwnerPublicContent} from './OwnerPublicContent';
 import OwnerConsole from './OwnerConsole';
@@ -8,7 +8,8 @@ import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
 import {roomChatRows,roomGiftLabel} from '../room-gift-presentation.mjs';
 import RepeatGiftShortcut from './RepeatGiftShortcut';
-import {repeatContextKey,makeRepeatGift,repeatMatchesContext,repeatNeedsConfirmation,nextGiftAttempt,repeatEffectBlocks,activateRepeatGift,preflightRepeatGift,giftReceiptMatches} from './repeat-gift.mjs';
+import {sameGiftEdition,giftEditionMessage} from './gift-edition.mjs';
+import {repeatGiftDuration,repeatContextKey,makeRepeatGift,repeatMatchesContext,nextGiftAttempt,repeatEffectBlocks,activateRepeatGift,preflightRepeatGift,giftReceiptMatches} from './repeat-gift.mjs';
 import {prepareRoomCamera} from './room-camera-preview.mjs';
 import {useCaptureRecovery} from './room-microphone';
 import {keepScreenAwake} from './screen-wake-lock.mjs';
@@ -19,6 +20,7 @@ import ProfileMoments from './ProfileMoments';
 import PracticeWheel from './PracticeWheel';
 import OwnerProfileActions from './OwnerProfileActions';
 import AccountModeration from './AccountModeration';
+import FounderTestDiamondGrant from './FounderTestDiamondGrant';
 import {nameColors,nameSizes,validNameStyle,defaultNameStyle} from './profile-name-style.mjs';
 import DirectMessages from './DirectMessages';
 import NotificationCenter,{useNotifications,NoticeBell} from './NotificationCenter';
@@ -776,6 +778,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   }
   const canEditCover=isHost||(officialHelp&&membership.state?.appStaff);
   const canModerate=uid=>uid===room.ownerUid?!!membership.state?.appStaff:canApprove;
+  const canManageRoomPresence=person=>!!person&&!person.removalProtected&&canModerate(person.uid);
+  const canRemoveVoiceParticipant=person=>audio&&!!person&&(canManageRoomPresence(person)||person.founderRoomRemovalAllowed===1);
   const activeVideoGuest=!audio&&people.find(person=>person.uid!==room.ownerUid&&person.seat>0);
   const commentsLocked=!audio&&!!self?.videoCommentsLocked;
   function videoRoomActions(person){
@@ -844,7 +848,8 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const defaultRecipient=room.ownerUid;
   const recipientUid=giftTarget||defaultRecipient;
   const selectedPerson=giftPeople.find(person=>person.uid===recipientUid);
-  const recipientReady=giftOpen&&!minimized&&!!selectedPerson&&(recipientUid!==userId||isHost);
+  const recipientEditionAllowed=sameGiftEdition(userId,recipientUid);
+  const recipientReady=giftOpen&&!minimized&&!!selectedPerson&&recipientEditionAllowed&&(recipientUid!==userId||isHost);
   const luckNonce=useRef(null);
   async function sendRoomGift(gift,moral,quantity=1,repeat=null){
     if(giftSending.current||(!repeat&&repeatLock.current))return false;
@@ -874,6 +879,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       }catch(error){setGiftIssue(uiError(error));}
       finally{giftSending.current=false;}
       return;
+    }
+    const intendedRecipient=repeat?.recipientId??recipientUid;
+    if(!sameGiftEdition(userId,intendedRecipient)){
+      const reason=giftEditionMessage(locale);
+      if(repeat){dismissRepeat();setRepeatNotice(reason);}else setGiftIssue(reason);
+      return false;
     }
     if(repeat?!repeatMatchesContext(repeat,repeatLatest.current?.key)||repeatRef.current!==repeat||
       auth().currentUser?.uid!==userId||!repeatLatest.current?.canRepeat:!recipientReady){
@@ -981,11 +992,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     if(uid===userId){
       options.push({text:seatMenu.micOn?ui('كتم'):ui('تشغيل المايك'),disabled:!!self?.muted||!seatMenu.toggleMic,onPress:seatMenu.toggleMic},
         {text:ui('إنزال'),onPress:()=>act('stepDown')});
-    }else if(uid&&uid!==userId&&canModerate(uid)){
-      options.push({text:menuPerson?.muted?ui('إلغاء الكتم'):ui('كتم'),onPress:()=>act(menuPerson?.muted?'unmute':'mute',{uid})},
-        {text:ui('إنزال'),onPress:()=>act('demote',{uid})},
+    }else if(uid&&uid!==userId&&menuPerson&&(canManageRoomPresence(menuPerson)||canRemoveVoiceParticipant(menuPerson))){
+      if(canManageRoomPresence(menuPerson))options.push({text:menuPerson?.muted?ui('إلغاء الكتم'):ui('كتم'),onPress:()=>act(menuPerson?.muted?'unmute':'mute',{uid})});
+      options.push({text:ui('إنزال'),onPress:()=>act('demote',{uid})},
         {text:ui('طرد'),onPress:()=>act('eject',{uid})});
-      if(uid!==room.ownerUid)options.push({text:ui('حظر من الغرفة'),onPress:()=>confirmRoomBan(uid,menuPerson?.name||uid)});
+      if(uid!==room.ownerUid&&canManageRoomPresence(menuPerson))options.push({text:ui('حظر من الغرفة'),onPress:()=>confirmRoomBan(uid,menuPerson?.name||uid)});
     }
     options.push({text:ui('إرسال هدية'),onPress:()=>openGifts(uid===userId&&!isHost?null:uid)});
     if(canApprove){
@@ -1121,8 +1132,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     catch(e){Alert.alert(ui('تعذّر إرسال الصورة'),uiError(e));}
     finally{picker.value='';photoPickerLock.current=false;setPickingPhoto(false);}
   }
-  async function sendMessage(){
-    const text=message.trim(),photo=messagePhoto,stickerId=messageSticker;
+  async function sendMessage(quick=null){
+    const direct=!!quick&&Object.hasOwn(quick,"text")&&Object.hasOwn(quick,"stickerId");
+    const text=direct?quick.text:message.trim(),photo=direct?null:messagePhoto,stickerId=direct?quick.stickerId:messageSticker;
     if((!text&&!photo&&!stickerId)||!userId||!room?.id||sendingRef.current||photoPickerLock.current||commentsLocked)return;
     if(roomClosedRef.current)return Alert.alert(ui("الغرفة مغلقة"),ui("لا يمكن إرسال رسائل بعد إغلاق الغرفة"));
     if(text.length>500)return Alert.alert(ui("الرسالة طويلة"),ui("الحد الأقصى 500 حرف"));
@@ -1131,9 +1143,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     try{
       await membership.act('message',{text,...(photo?{photo}:{}),...(stickerId?{stickerId}:{})});
       // Do not erase edits typed while the network request was in flight.
-      setMessage(current=>current.trim()===text?'':current);
+      if(!direct){setMessage(current=>current.trim()===text?'':current);
       setMessagePhoto(current=>current===photo?null:current);
-      setMessageSticker(current=>current===stickerId?null:current);
+      setMessageSticker(current=>current===stickerId?null:current);}
       setTimeout(()=>chatRef.current?.scrollToEnd?.({animated:true}),40);
     }catch(e){Alert.alert(ui("تعذر إرسال الرسالة"),uiError(e))}
     finally{sendingRef.current=false;setSending(false)}
@@ -1171,7 +1183,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const micLocked=!!self?.videoMicLocked||!!mediaControls?.micLocked;
   const cameraLocked=!!self?.videoCameraLocked||!!mediaControls?.cameraLocked;
   const repeatContextInput={roomId:room.id,ownerUid:room.ownerUid,userId,session:membership.session,recipientId:recipientUid,roomType:room.type,resumeRevision:membership.resumeRevision};
-  const repeatKey=!blocked.includes(recipientUid)?repeatContextKey({...repeatContextInput,state:membership.state}):null;
+  const repeatKey=recipientEditionAllowed&&!blocked.includes(recipientUid)?repeatContextKey({...repeatContextInput,state:membership.state}):null;
   const repeatModal=!!(roomMenu||shareOpen||practiceWheelOpen||arenaOpen||seatMenu||messageMenu||report||callChooserOpen||stagePanelVisible);
   const canArmRepeat=!!repeatKey&&!minimized&&!visitingProfile&&!keyboardOn&&!repeatModal&&!roomGameStage&&!membership.pinRequired&&!membership.joining&&!roomClosedRef.current&&!closingRoom&&!document.hidden;
     const repeatEffectBlocked=repeatEffectBlocks(fx?.gift)||!!entrance.current;
@@ -1196,11 +1208,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     document.addEventListener('visibilitychange',hide);
     return()=>document.removeEventListener('visibilitychange',hide);
   },[dismissRepeat]);
-  async function repeatNormalGift(offer,confirmed){
+  async function repeatNormalGift(offer){
     if(repeatLock.current||giftSending.current||Date.now()-lastRepeatTap.current<350||repeatRef.current!==offer||
       !repeatLatest.current?.canRepeat||!repeatMatchesContext(offer,repeatLatest.current.key)||
-      repeatNeedsConfirmation(offer)&&!confirmed||auth().currentUser?.uid!==userId)return;
-    lastRepeatTap.current=Date.now();repeatLock.current=true;setRepeatBusy(true);setRepeatIssue('');
+      auth().currentUser?.uid!==userId)return;
+    lastRepeatTap.current=Date.now();offer={...offer,expiresAt:Date.now()+repeatGiftDuration};updateRepeat(offer);repeatLock.current=true;setRepeatBusy(true);setRepeatIssue('');
     const generation=repeatGeneration.current;
     const stillValid=()=>repeatAlive.current&&generation===repeatGeneration.current&&repeatRef.current===offer&&
       auth().currentUser?.uid===userId&&repeatLatest.current?.canRepeat&&repeatMatchesContext(offer,repeatLatest.current.key);
@@ -1270,10 +1282,10 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
               {canVisitParticipant(p)?<RoomParticipantButton person={p} own={p.uid===userId} onPress={openParticipantMenu}/>:<Text selectable dataSet={{clipiSelectable:'true'}} style={S.white}>{p.name}</Text>}
               {membership.state?.platformSupervisor&&p.uid!==userId&&<LiveSupervision uid={p.uid} request={membership.act} newId={()=>crypto.randomUUID()}/>}
               {p.uid!==userId&&<View style={S.row}><Small plain title={ui('إبلاغ')} onPress={()=>startReport('participant',JSON.stringify([room.id,p.uid]))}/>
-                {audio&&canModerate(p.uid)&&<><Small plain title={p.muted?ui('إلغاء الكتم'):ui('كتم')} onPress={()=>act(p.muted?'unmute':'mute',{uid:p.uid})}/>
+                {audio&&canRemoveVoiceParticipant(p)&&<>{canManageRoomPresence(p)&&<Small plain title={p.muted?ui('إلغاء الكتم'):ui('كتم')} onPress={()=>act(p.muted?'unmute':'mute',{uid:p.uid})}/>}
                   {(p.uid===room.ownerUid?p.seat>=0:p.seat>0)&&<Small plain title={ui('إنزال')} onPress={()=>act('demote',{uid:p.uid})}/>}
                   <Small plain title={ui('طرد')} onPress={()=>act('eject',{uid:p.uid})}/>
-                  {p.uid!==room.ownerUid&&<Small plain title={ui('حظر من الغرفة')} onPress={()=>confirmRoomBan(p.uid,p.name)}/>}</>}
+                  {p.uid!==room.ownerUid&&canManageRoomPresence(p)&&<Small plain title={ui('حظر من الغرفة')} onPress={()=>confirmRoomBan(p.uid,p.name)}/>}</>}
                 {!audio&&p.seat>0&&p.uid!==room.ownerUid&&canApprove&&<Small plain title={ui('إدارة الضيف')} onPress={()=>setRoomMenu('guest')}/>}
                 {videoRoomActions(p).map(option=><Small key={option.text} plain title={option.text} onPress={option.onPress}/>)}
                 {!blocked.includes(p.uid)&&<Small plain title={ui('حظر المستخدم')} onPress={()=>blockUser(p.uid)}/>}</View>}
@@ -1512,6 +1524,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       balance={paidBalance} moralBalance={membership.moralBalance}
       onWallet={()=>{setGiftOpen(false);onWallet()}}
       onClose={()=>setGiftOpen(false)} onSend={sendRoomGift}>
+      {!!selectedPerson&&!recipientEditionAllowed&&<Text accessibilityLiveRegion="polite" style={S.white}>{giftEditionMessage(locale)}</Text>}
       {!!giftTarget&&!selectedPerson&&<Text accessibilityLiveRegion="polite" style={S.white}>{ui("المستلم غير متاح")}</Text>}
       {!!giftIssue&&<Text accessibilityLiveRegion="polite" style={S.white}>{giftIssue}</Text>}
     </RoomGiftSheet>
@@ -1542,7 +1555,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       <View style={S.roomDock}>
         {!minimized&&!commentsLocked&&<StickerDraft id={messageSticker} disabled={sending} onRemove={()=>setMessageSticker(null)}/>}
         <View style={S.roomComment}>
-          <ChatStickerPicker disabled={commentsLocked||sending||pickingPhoto} onEmoji={emoji=>setMessage(t=>appendEmoji(t,emoji,500))} onSticker={setMessageSticker}/>
+          <ChatStickerPicker disabled={commentsLocked||sending||pickingPhoto} onEmoji={emoji=>{const quick=quickChatPayload('emoji',emoji);if(quick)void sendMessage(quick)}} onSticker={id=>{const quick=quickChatPayload('sticker',id);if(quick)void sendMessage(quick)}}/>
           {messagePhoto?<TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('حذف المرفق')}
             disabled={commentsLocked||sending||pickingPhoto} style={{width:36,height:39,alignItems:'center',justifyContent:'center',marginEnd:3}}
             onPress={()=>setMessagePhoto(null)}>
@@ -2765,7 +2778,7 @@ export default function App(){
       if(auth().currentUser?.uid!==user.uid)throw Error('انتهت جلسة الدخول');
       return token;
     }} translate={ui} links={[
-      ['إدارة الحسابات','accountModeration'],['الإشراف والبلاغات','supervisors'],['الوكالات','agencies'],['مركز المضيف','hostCenter'],['مؤثرات الدخول','royalPreviews'],['VIP','vipBenefits'],['الحقيبة','inventory'],['الغرف','rooms'],
+      ...(user.uid.startsWith('pi:')?[['منح الألماس التجريبي','founderTestDiamondGrant']]:[]),['إدارة الحسابات','accountModeration'],['الإشراف والبلاغات','supervisors'],['الوكالات','agencies'],['مركز المضيف','hostCenter'],['مؤثرات الدخول','royalPreviews'],['VIP','vipBenefits'],['الحقيبة','inventory'],['الغرف','rooms'],
     ].map(([label,page])=>[label,()=>go(page)])}/>
   </HubScreen>;
   if(page==='gifts')return layout(ui("الهدايا"),<><Text style={S.muted}>{ui("الهدايا تُرسل من داخل غرفة صوت أو فيديو")}</Text><GiftCatalogPanel baseGifts={roomVideoGifts} translate={ui}>{gifts=><View style={S.giftGrid}>{gifts.map(g=><View key={g[3]} style={S.giftTile}><GiftMark gift={g} size={22}/><Text style={S.giftName}>{(locale==='ar'?g[7]?.nameAr:g[7]?.nameEn)||ui(g[1])}</Text><Text style={S.giftCost}>{g[2]} 💎</Text></View>)}</View>}</GiftCatalogPanel><Btn title={ui("استعراض الغرف")} onPress={()=>go('rooms')}/></>);
@@ -2896,6 +2909,9 @@ export default function App(){
   </HubScreen>;
   if(['hostReport-audio','hostReport-video','hostReport-gifts'].includes(page))return <HubScreen title={menu.host} action={{label:menu.back,onPress:()=>go('hostCenter')}} dock={nav()}>
     <HostCenterReport key={page+'|'+user.uid} request={mediaRequest} section={page.slice('hostReport-'.length)}/>
+  </HubScreen>;
+  if(page==='founderTestDiamondGrant'&&supervision?.manage===true&&user.uid.startsWith('pi:'))return <HubScreen title={ui('منح الألماس التجريبي')} action={{label:menu.back,onPress:()=>go('ownerConsole')}} dock={nav()}>
+    <FounderTestDiamondGrant key={user.uid} request={mediaRequest} newId={()=>crypto.randomUUID()}/>
   </HubScreen>;
   if(['accountModeration','authorModeration'].includes(page)&&(supervision?.manage||supervision?.supervise)){
     const target=page==='authorModeration'?shortAuthor:undefined;

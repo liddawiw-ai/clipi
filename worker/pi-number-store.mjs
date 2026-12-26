@@ -42,22 +42,24 @@ export const piDisplayNumber=uid=>`COALESCE(${activePiNumber(uid)},
       AND NOT EXISTS(SELECT 1 FROM pi_selected_number ps WHERE ps.uid=s.uid)),
   (SELECT number FROM public_numbers WHERE uid=${uid} AND cost=0))`;
 
-export function profileDisplayNumber(uid,piNumbers){
-  return piNumbers?piDisplayNumber(uid):`COALESCE((SELECT number FROM selected_number WHERE uid=${uid}),
+// Public identity follows the account being displayed, not the viewer's app.
+export function profileDisplayNumber(uid,_piNumbers){
+  const android=`COALESCE((SELECT number FROM selected_number WHERE uid=${uid}),
     (SELECT number FROM public_numbers WHERE uid=${uid} AND cost=0))`;
+  return `CASE WHEN EXISTS(SELECT 1 FROM pi_account_deletion d WHERE d.uid=${uid}) THEN NULL
+    WHEN ${uid} GLOB 'pi:*' THEN ${piDisplayNumber(uid)} ELSE ${android} END`;
 }
-
 export async function profileByPublicNumber(q,number,piNumbers){
   const numberSql=profileDisplayNumber('candidate.uid',piNumbers);
-  const candidates=piNumbers?
-    'SELECT uid FROM pi_owner_number WHERE number=? UNION SELECT uid FROM pi_number_lease WHERE number=?':
-    'SELECT uid FROM selected_number WHERE number=?';
-  const matches=piNumbers?[number,number]:[number];
-  return q(`WITH candidate AS (SELECT uid FROM public_numbers WHERE number=? UNION ${candidates})
+  return q(`WITH candidate AS (
+    SELECT uid FROM public_numbers WHERE number=?
+    UNION SELECT uid FROM selected_number WHERE number=?
+    UNION SELECT uid FROM pi_owner_number WHERE number=?
+    UNION SELECT uid FROM pi_number_lease WHERE number=?)
     SELECT candidate.uid,p.name,p.avatar,${numberSql} AS number
     FROM candidate LEFT JOIN short_profile p ON p.uid=candidate.uid
-    WHERE ${numberSql}=? ${piNumbers?'AND NOT EXISTS(SELECT 1 FROM pi_account_deletion d WHERE d.uid=candidate.uid)':''}
-    LIMIT 1`,number,...matches,number).first();
+    WHERE ${numberSql}=? AND NOT EXISTS(SELECT 1 FROM pi_account_deletion d WHERE d.uid=candidate.uid)
+    LIMIT 1`,number,number,number,number,number).first();
 }
 
 export async function piNumberOffers(q){

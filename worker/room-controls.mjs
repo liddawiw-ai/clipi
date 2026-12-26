@@ -1,3 +1,4 @@
+import {sameGiftEdition,crossEditionGiftError} from './edition-scope.mjs';
 import {publicArenaDeletionSchema} from './arena-public.mjs';
 import {arcadeProgressSchema,arcadeProgressDeletionSchema} from './arcade-progress.mjs';
 import {arenaEnabled,arenaSchema,arenaSummary,roomArenaOperation} from './clipi-arena.mjs';
@@ -24,7 +25,7 @@ import {premiumItems} from '../pi-web/premium-catalog.mjs';
 import {earningsPreferences} from './host-earnings.mjs';
 import {coverSchema} from './room-cover.mjs';
 import {programSchema} from './live-program.mjs';
-import {roomHistorySchema,rootFor,roomDiamonds,roomSupporters} from './room-history.mjs';
+import {roomHistorySchema,rootFor,roomDiamonds,roomSupporters,roomSessionSupporters} from './room-history.mjs';
 import {broadcastAccessSchema,inviteFriendsAtStart,roomInvites,manageRoomAdmins} from './broadcast-access.mjs';
 import {appOwnerSchema,appOwnerSql,isAppOwner} from './app-owners.mjs';
 import {tableSchema} from './profile-tables.mjs';
@@ -114,6 +115,19 @@ const tables = [
     BEGIN INSERT INTO room_entrance_id VALUES(NEW.room,NEW.uid,lower(hex(randomblob(12)))) ON CONFLICT(room,uid) DO UPDATE SET token=excluded.token; END`,
   `CREATE TRIGGER IF NOT EXISTS room_entry_leave AFTER DELETE ON room_member
     BEGIN DELETE FROM room_entrance_id WHERE room=OLD.room AND uid=OLD.uid; END`,
+  // A short-lived signal captures exactly the visits already admitted at entry.
+  // The audience is server-only; neither visit tokens nor past room visits are returned.
+  'CREATE TABLE IF NOT EXISTS room_entry_signal(room TEXT NOT NULL,id TEXT PRIMARY KEY,uid TEXT NOT NULL,name TEXT NOT NULL,ride INTEGER NOT NULL,joined INTEGER NOT NULL,audience TEXT NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS room_entry_signal_recent ON room_entry_signal(room,joined)',
+  'CREATE INDEX IF NOT EXISTS room_entry_signal_expiry ON room_entry_signal(joined)',
+  `CREATE TRIGGER IF NOT EXISTS room_entry_signal_insert AFTER INSERT ON room_member WHEN NEW.banned=0 AND NEW.visit<>'' AND NEW.joined IS NOT NULL AND NEW.name IS NOT NULL AND NEW.ride IS NOT NULL AND NEW.seen IS NOT NULL
+    BEGIN INSERT INTO room_entry_signal SELECT NEW.room,lower(hex(randomblob(12))),NEW.uid,NEW.name,NEW.ride,NEW.joined,
+      (SELECT json_group_array(json_array(uid,visit)) FROM room_member WHERE room=NEW.room AND banned=0 AND seen>=NEW.seen-90 AND visit<>'');
+    DELETE FROM room_entry_signal WHERE joined<NEW.seen-90; END`,
+  `CREATE TRIGGER IF NOT EXISTS room_entry_signal_visit AFTER UPDATE OF visit ON room_member WHEN OLD.visit<>NEW.visit AND NEW.banned=0 AND NEW.visit<>'' AND NEW.joined IS NOT NULL AND NEW.name IS NOT NULL AND NEW.ride IS NOT NULL AND NEW.seen IS NOT NULL
+    BEGIN INSERT INTO room_entry_signal SELECT NEW.room,lower(hex(randomblob(12))),NEW.uid,NEW.name,NEW.ride,NEW.joined,
+      (SELECT json_group_array(json_array(uid,visit)) FROM room_member WHERE room=NEW.room AND banned=0 AND seen>=NEW.seen-90 AND visit<>'');
+    DELETE FROM room_entry_signal WHERE joined<NEW.seen-90; END`,
   'CREATE TABLE IF NOT EXISTS gift_avatar(uid TEXT PRIMARY KEY, avatar TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS room_attempt (room TEXT,uid TEXT,bucket INTEGER,hits INTEGER,PRIMARY KEY(room,uid))',
   'CREATE TABLE IF NOT EXISTS room_gift_target (payment TEXT PRIMARY KEY,uid TEXT,name TEXT)',
@@ -395,12 +409,34 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     else await settled;
   }
   if(host&&type==='video'&&op==='join')await q('INSERT OR REPLACE INTO pk_video_host(room,uid,title) VALUES(?,?,?)',room,user,String(roomTitle||'').slice(0,55)).run();
+  async function entrySignals(){
+    const {results}=await q(`SELECT e.id AS entranceId,e.uid,e.name,CASE WHEN e.ride IN (5,7) THEN 0 ELSE e.ride END AS ride,e.joined,
+      r.sku AS ribbon,CASE WHEN r.sku IS NOT NULL THEN (SELECT avatar FROM short_profile WHERE uid=e.uid) END AS ribbonAvatar
+      FROM room_entry_signal e LEFT JOIN room_entry_ribbon r ON r.room=e.room AND r.uid=e.uid
+      WHERE e.room=? AND e.joined>=? AND EXISTS(SELECT 1 FROM json_each(e.audience) WHERE json_extract(value,'$[0]')=? AND json_extract(value,'$[1]')=?)
+      AND EXISTS(SELECT 1 FROM room_member WHERE room=? AND uid=? AND visit=? AND banned=0 AND seen>=?)
+      AND NOT EXISTS(SELECT 1 FROM room_member WHERE room=e.room AND uid=e.uid AND banned=1)
+      ORDER BY e.joined,e.rowid`,room,cutoff,user,visit,room,user,visit,cutoff).all();
+    if(env.PI_GIFTS_NETWORK==='mainnet'&&results.length){
+      // Appearance follows the entrant's edition, not the viewer's wallet.
+      const ids=[...new Set(results.map(person=>person.uid))];
+      const [piLooks,phoneLooks]=await Promise.all([
+        ownerCosmeticLooks(q,ids.filter(uid=>uid.startsWith('pi:')),'pi',appOwner),
+        ownerCosmeticLooks(q,ids.filter(uid=>!uid.startsWith('pi:')),'phone',appOwner)
+      ]);
+      for(const person of results){
+        const media=(person.uid.startsWith('pi:')?piLooks:phoneLooks).get(person.uid)?.managedEntrance;
+        if(media)person.managedEntrance=media;
+      }
+    }
+    return results;
+  }
   if(mobile&&op==='join'&&input.fastVideoJoin===true&&type==='video'&&!member&&mediaToken){
     const [media,people]=await Promise.all([
       mediaToken(host),
       q('SELECT uid,name,seat FROM room_member WHERE room=? AND banned=0 AND seen>=? AND uid IN (?,?)',room,cutoff,user,ownerUid).all()
     ]);
-    return json({media,people:people.results,bootstrap:true});
+    return json({media,people:people.results,bootstrap:true,entranceEvents:await entrySignals()});
   }
   if(op==='ludoSync'){
     if(type!=='audio'||room===helpRoomId)return json({error:'غير متاح'},403);
@@ -492,6 +528,11 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       const row=await q('SELECT COALESCE(SUM(cost),0) AS total FROM room_real_support WHERE room=?',room).first();
       result.sessionTotal=row.total;
     }
+    if(input.sessionSupporters===true){
+      if(input.after!==undefined&&(typeof input.after!=='string'||input.after.length>128))return json({error:'طلب غير صالح'},400);
+      result.sessionSupporters=await roomSessionSupporters(q,room,input.after);
+      if(result.sessionTotal===undefined)result.sessionTotal=(await q('SELECT COALESCE(SUM(cost),0) AS total FROM room_real_support WHERE room=?',room).first()).total;
+    }
     if(input.supporters===true){
       if(input.after!==undefined&&(typeof input.after!=='string'||input.after.length>128))return json({error:'طلب غير صالح'},400);
       result.supporters=await roomSupporters(q,await rootFor(q,room),input.after);
@@ -505,7 +546,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       WHERE m.room=? AND m.uid=? AND m.banned=0 AND m.seen>=?`,room,input.recipient,cutoff).first();
     if(!target||(target.uid===user&&!host))return json({error:'المستلم غير متاح'},409);
     const balance=await q('SELECT '+balanceSql+' AS diamonds',user,user).first();
-    return json({recipient:target,senderDiamonds:balance.diamonds});
+    return json({recipient:target,senderDiamonds:balance.diamonds,...(!sameGiftEdition(user,target.uid)?{giftAllowed:false}: {})});
   }
   if(host&&(op==='join'||(op==='poll'&&now-member.seen>=20)))await q('INSERT OR REPLACE INTO room_host VALUES(?,?)',room,user).run();
   if(host&&type==='audio'&&op==='join'){
@@ -683,11 +724,23 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     }else{
       const update={reject:'waiting=0',demote:uid===ownerUid?'seat=-1,waiting=0,muted=0':'seat=0,waiting=0,muted=0',kick:uid===ownerUid?"seat=-1,waiting=0,seen=0,visit=''":'seat=0,waiting=0,banned=1',ban:'seat=0,waiting=0,banned=1',eject:"seat=0,waiting=0,seen=0,visit=''",mute:'muted=1',unmute:'muted=0'}[op];
       const removes=['ban','eject','kick','mute','demote'].includes(op);
+      // Only an authenticated app founder may remove a protected supervisor from
+      // a voice room. Other app owners remain protected; no ban or mute exception.
+      const founderRemoval=type==='audio'&&appOwnerAccess&&['demote','eject'].includes(op);
+      const removalGuard=founderRemoval?ownerMember:protectedMember;
       const changed=await q(`UPDATE room_member SET ${update} WHERE room=? AND uid=? AND banned=0
-        ${removes?'AND NOT '+protectedMember:''}`,room,uid,...(removes?[appOwner]:[])).run();
+        ${removes?'AND NOT '+removalGuard:''}
+        ${founderRemoval?`AND seen>=? AND EXISTS(SELECT 1 FROM room_member actor WHERE actor.room=room_member.room AND actor.uid=? AND actor.visit=? AND actor.banned=0 AND actor.seen>=? AND ${appOwnerSql('actor.uid')})`:''}`,
+        room,uid,...(removes?[appOwner]:[]),...(founderRemoval?[cutoff,user,visit,cutoff,appOwner]:[])).run();
       if(!changed.meta.changes&&removes&&await roomRemovalProtected(q,uid,appOwner))return json({error:protectedRoomParticipant},403);
       if(!changed.meta.changes&&!(op==='ban'&&await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND banned=1',room,uid).first()))return json({error:'المشارك غير متاح'},404);
-      if(removes)await removeOther(uid);
+      if(removes){
+        if(founderRemoval){
+          // Recheck owner roles before disconnecting; disconnect callback is bound
+          // to the authenticated request's current LiveKit room.
+          if(await isAppOwner(q,user,appOwner)&&!await isAppOwner(q,uid,appOwner))await disconnect(uid);
+        }else await removeOther(uid);
+      }
     }
   }
   if(op==='leave'){
@@ -702,6 +755,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     const recipient=input.recipient??ownerUid;
     if(giftCost===undefined)return json({error:'هذه الهدية لم تعد متاحة للإرسال'},400);
     if(typeof recipient!=='string'||!recipient||(recipient===user&&!host)||!giftQuantities.includes(quantity)||giftCost*quantity!==cost||!Number.isSafeInteger(cost)||typeof nonce!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(nonce))return json({error:'Invalid support gift'},400);
+    if(!sameGiftEdition(user,recipient))return json({error:crossEditionGiftError,code:'GIFT_EDITION_MISMATCH'},403);
     if(op==='phoneTrialGift'){
       if(!trialGifts)return json({error:'خيار غير متاح'},403);
       const sent=await phoneTrialGift(q,{user,nonce,room,recipient,gift,cost,ownerUid:official?null:ownerUid??'',cutoff,allowPkSelf:host&&type==='video',allowHostSelf:host&&input.quickGifts===true});
@@ -824,7 +878,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   if(member&&now-member.seen>=20)await q('UPDATE room_member SET seen=? WHERE room=? AND uid=? AND visit=?',now,room,user,visit).run();
   const [people,settings,history,pinned,events,wallet,theme,locks,challenge,micFrames,moralBalance,moralEvents,paidWallet,paidEvents]=await Promise.all([
     q(`SELECT m.uid,m.name,m.frame,CASE WHEN m.ride IN (5,7) THEN 0 ELSE m.ride END AS ride,m.seat,m.waiting,m.muted,m.joined,e.token AS entranceId,r.sku AS ribbon,CASE WHEN r.sku IS NOT NULL THEN (SELECT avatar FROM short_profile WHERE uid=m.uid) END AS ribbonAvatar,COALESCE(h.camera,v.camera,0) AS videoCameraLocked,COALESCE(h.mic,v.mic,0) AS videoMicLocked,COALESCE(v.comments,0) AS videoCommentsLocked,
-      ${roomRemovalProtectedSql('m.uid')} AS removalProtected FROM room_member m LEFT JOIN room_video_limits v ON v.room=m.room AND v.uid=m.uid AND NOT ${appOwnerSql('m.uid')} LEFT JOIN room_video_host_media h ON h.room=m.room AND h.uid=m.uid LEFT JOIN room_entrance_id e ON e.room=m.room AND e.uid=m.uid LEFT JOIN room_entry_ribbon r ON r.room=m.room AND r.uid=m.uid WHERE m.room=? AND m.banned=0 AND m.seen>=? ORDER BY m.joined,m.uid`,appOwner,appOwner,room,cutoff).all(),
+      ${roomRemovalProtectedSql('m.uid')} AS removalProtected,CASE WHEN ?=1 AND NOT ${appOwnerSql('m.uid')} THEN 1 ELSE 0 END AS founderRoomRemovalAllowed FROM room_member m LEFT JOIN room_video_limits v ON v.room=m.room AND v.uid=m.uid AND NOT ${appOwnerSql('m.uid')} LEFT JOIN room_video_host_media h ON h.room=m.room AND h.uid=m.uid LEFT JOIN room_entrance_id e ON e.room=m.room AND e.uid=m.uid LEFT JOIN room_entry_ribbon r ON r.room=m.room AND r.uid=m.uid WHERE m.room=? AND m.banned=0 AND m.seen>=? ORDER BY m.joined,m.uid`,appOwner,Number(type==='audio'&&appOwnerAccess),appOwner,appOwner,room,cutoff).all(),
     q(`SELECT COALESCE((SELECT free FROM room_mic_mode WHERE room=r.room),1) AS micFree,p.locked,length(p.pin)>0 AS protected,COALESCE(a.revision,0) AS chatRevision,MAX(COALESCE(c.slow,0),10*EXISTS(SELECT 1 FROM room_shield WHERE room=r.room)) AS slow,EXISTS(SELECT 1 FROM room_shield WHERE room=r.room) AS shield,f.words
       FROM (SELECT ? AS room) r LEFT JOIN room_policy p ON p.room=r.room
       LEFT JOIN room_chat_activity a ON a.room=r.room LEFT JOIN room_chat_config c ON c.room=r.room LEFT JOIN room_chat_filter f ON f.room=r.room`,room).first(),
@@ -854,7 +908,16 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   }
   if(env.PI_GIFTS_NETWORK==='mainnet'&&people.results.length){
     const looks=await ownerCosmeticLooks(q,people.results.map(person=>person.uid),walletScope(mobile),env.CLIPI_OWNER_UID);
-    for(const person of people.results)Object.assign(person,looks.get(person.uid));
+    for(const person of people.results){
+      const existing=looks.get(person.uid);
+      if(existing?.managedFrame)person.managedFrame=existing.managedFrame;
+    }
+    const opposite=people.results.filter(person=>person.uid.startsWith('pi:')===mobile).map(person=>person.uid);
+    const other=await ownerCosmeticLooks(q,opposite,mobile?'pi':'phone',appOwner);
+    for(const person of people.results){
+      const appearance=(person.uid.startsWith('pi:')===mobile?other:looks).get(person.uid);
+      if(appearance?.managedEntrance)person.managedEntrance=appearance.managedEntrance;
+    }
   }
   const me=people.results.find(person=>person.uid===user);
   if(!me)return json({error:'انتهت جلسة الغرفة'},403);
@@ -867,6 +930,6 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const music=mobile&&['audio','video'].includes(type)?await q('SELECT id,started FROM room_music WHERE room=?',room).first():null;
   const arenaAvailable=!mobile&&room!==helpRoomId&&user.startsWith('pi:')&&ownerUid?.startsWith('pi:')&&arenaEnabled(env);
   const arena=arenaAvailable?await arenaSummary(q,room,Date.now()).catch(()=>null):null;
-  return json({...(arenaAvailable?{arenaEnabled:true,arena}:{}),...(appOwnerAccess&&!official?{luckTest:await readLuckGiftTest(q,user,walletScope(mobile))}:{}),music:music??null,platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,...(trialGifts?{trialGifts:true}:{}),...(paidWallet?{paidSupportBalance:paidWallet.diamonds,paidGiftEvents:paidEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),...(moralBalance===null?{}:{moralBalance}),...(moralEvents?{moralGiftEvents:moralEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse().map(event=>giftEventWithQuantity(event,mobile)),chat:history.results.reverse()});
+  return json({entranceEvents:await entrySignals(),...(arenaAvailable?{arenaEnabled:true,arena}:{}),...(appOwnerAccess&&!official?{luckTest:await readLuckGiftTest(q,user,walletScope(mobile))}:{}),music:music??null,platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,...(trialGifts?{trialGifts:true}:{}),...(paidWallet?{paidSupportBalance:paidWallet.diamonds,paidGiftEvents:paidEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),...(moralBalance===null?{}:{moralBalance}),...(moralEvents?{moralGiftEvents:moralEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse().map(event=>giftEventWithQuantity(event,mobile)),chat:history.results.reverse()});
 }
 

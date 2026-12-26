@@ -1,3 +1,4 @@
+import {sameGiftEdition,crossEditionGiftError} from './edition-scope.mjs';
 import {piDisplayPrefix,piPosterKey} from './pi-short-transcoding.mjs';
 import {managedGiftEligibility} from './owner-admin.mjs';
 import {shortStreamSchema} from './short-stream.mjs';
@@ -146,7 +147,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     const number=profileDisplayNumber('p.uid',piNumbers);
     const result=input.kind==='accounts'?
       await q(`SELECT p.uid,p.name,p.avatar,${number} AS number
-        FROM short_profile p WHERE instr(lower(p.name),lower(?))>0
+        FROM short_profile p WHERE instr(lower(p.name),lower(?))>0 AND NOT EXISTS(SELECT 1 FROM pi_account_deletion d WHERE d.uid=p.uid)
         ORDER BY p.name,p.uid LIMIT 21 OFFSET ?`,query,offset).all():
       await q(`SELECT id,title,owner FROM visible_short_clips WHERE instr(lower(title),lower(?))>0 ${mediaFilter}
         ORDER BY rowid DESC LIMIT 21 OFFSET ?`,query,offset).all();
@@ -159,6 +160,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     const before = input.before ?? Number.MAX_SAFE_INTEGER;
     if (typeof owner !== 'string' || !owner || owner.length > 128 ||
         !Number.isSafeInteger(before) || before < 1) return json({error:'طلب غير صالح'},400);
+    if(await q('SELECT 1 FROM pi_account_deletion WHERE uid=?',owner).first())return json({error:'الحساب غير موجود'},404);
     const {results} = await q(
       `SELECT ${photos}${stream}${poster}${progressive} rowid AS cursor,id,title,owner FROM visible_short_clips WHERE owner=? AND object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<? ORDER BY rowid DESC LIMIT 31`,
       owner,before
@@ -312,6 +314,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
   }
   if (['shortComment','shortComments','shortCommentLike','shortFollow'].includes(op))return socialComments(q,uid,input,json,owner);
   if (op === 'shortGift') {
+    if(!sameGiftEdition(uid,owner))return json({error:crossEditionGiftError,code:'GIFT_EDITION_MISMATCH'},403);
     const unitCost=await giftUnitCost(q,input.gift,mobile),{quantity=1}=input;
     if (unitCost===undefined || !giftQuantities.includes(quantity) || !publishedId.test(input.nonce)) return json({error:'هدية غير صالحة'},400);
     // Video support uses the sender's platform wallet and does not earn host points.

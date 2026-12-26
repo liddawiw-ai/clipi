@@ -70,7 +70,7 @@ export function useRoomSession(roomId,username,equipped,onEntry,onExit,avatar,in
     }
     if(!alive.current||!data.people||index<lastApplied.current)return;
     lastApplied.current=index;
-    const {known:next,arrivals}=incomingEntries(known.current,data.people,auth().currentUser?.uid);
+    const {known:next,arrivals}=incomingEntries(known.current,data.people,auth().currentUser?.uid,data.entranceEvents);
     known.current=next;
     setState(previous=>(previous?.audioTable?.rev??0)>(data.audioTable?.rev??0)
       ?{...data,audioTable:previous.audioTable}:data);
