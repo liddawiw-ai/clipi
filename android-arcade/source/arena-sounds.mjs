@@ -4,10 +4,10 @@ import {meters} from './arena-world.mjs';
 export const ARENA_SOUND_KINDS=Object.freeze(['pistol','auto','shotgun','scout','blast','out','win','impact','equip','empty','step','run','jump','land','ambient']);
 const soundKinds=new Set(ARENA_SOUND_KINDS);
 const profiles=Object.freeze({
-  pistol:{duration:.22,decay:29,brightness:.62,body:168,fall:85,weight:.42},
-  auto:{duration:.15,decay:42,brightness:.85,body:224,fall:125,weight:.24},
-  shotgun:{duration:.32,decay:17,brightness:.43,body:104,fall:46,weight:.60},
-  scout:{duration:.38,decay:14,brightness:.74,body:132,fall:62,weight:.47},
+  pistol:{duration:.28,decay:19,brightness:.62,body:168,fall:85,weight:.42},
+  auto:{duration:.21,decay:26,brightness:.85,body:224,fall:125,weight:.24},
+  shotgun:{duration:.46,decay:11,brightness:.43,body:104,fall:46,weight:.60},
+  scout:{duration:.56,decay:9,brightness:.74,body:132,fall:62,weight:.47},
   blast:{duration:.62,decay:7,brightness:.21,body:73,fall:31,weight:.81},
   out:{duration:.25,decay:13,brightness:.1,body:198,fall:92,weight:.85},
   win:{duration:.35,decay:8,brightness:.04,body:640,fall:420,weight:.96},
@@ -30,10 +30,11 @@ export function synthesizeArenaSound(kind,sampleRate=22050){
   const sr=limit(Math.round(finite(sampleRate)?sampleRate:22050),8000,48000);
   const p=profiles[kind],length=Math.ceil(sr*p.duration),data=new Float32Array(length);
   const random=rng(0x38d4e55d+ARENA_SOUND_KINDS.indexOf(kind)*7919);
-  let lp=0,slow=0,phase=0;
+  const cinematic=['pistol','auto','shotgun','scout'].includes(kind);
+  let lp=0,slow=0,phase=0,mid=0,rumble=0;
   for(let i=0;i<length;i++){
     const t=i/sr,n=random(),start=Math.min(1,t*sr/11);
-    lp+=.2*(n-lp);slow+=.022*(n-slow);
+    lp+=.2*(n-lp);slow+=.022*(n-slow);mid+=.09*(n-mid);rumble+=.014*(n-rumble);
     const texture=(n-lp)*p.brightness+lp*(1-p.brightness)+slow*(kind==='blast'?1.2:.2);
     phase+=2*Math.PI*(p.fall+(p.body-p.fall)*Math.exp(-t*17))/sr;
     const body=Math.sin(phase)*.75+Math.sin(phase*2.01)*.22;
@@ -41,7 +42,15 @@ export function synthesizeArenaSound(kind,sampleRate=22050){
     // A little secondary texture distinguishes heavier fictional game cues.
     const ripple=kind==='shotgun'?(.78+.22*Math.cos(2*Math.PI*28*t)):1;
     const release=Math.min(1,(p.duration-t)*22);
-    data[i]=kind==='ambient'?slow*.55*Math.sin(Math.PI*t/p.duration)**2:Math.tanh((texture*(1-p.weight)*env+body*p.weight*env+slow*tail)*1.65)*start*release*ripple;
+    // Original cinematic arcade sound: broad noise, resonant low texture and
+    // soft decaying room-like tail. Not a sample or a real weapon model.
+    if(cinematic){
+      const edge=Math.exp(-t*(p.decay*1.7)),punch=Math.exp(-t*p.decay),wash=Math.exp(-t*p.decay*.42);
+      const broad=(n-lp)*(.42+.35*p.brightness)+mid*1.6;
+      const depth=(rumble*3.8+slow*1.3+body*.23)*(.42+p.weight);
+      const reflection=(data[i-Math.round(sr*.052)]||0)*.17+(data[i-Math.round(sr*.103)]||0)*.09;
+      data[i]=Math.tanh((broad*edge+depth*punch+mid*.5*wash+reflection)*2.35)*start*release*ripple;
+    }else data[i]=kind==='ambient'?slow*.55*Math.sin(Math.PI*t/p.duration)**2:Math.tanh((texture*(1-p.weight)*env+body*p.weight*env+slow*tail)*1.65)*start*release*ripple;
   }
   return data;
 }
