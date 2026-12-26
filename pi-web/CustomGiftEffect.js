@@ -10,7 +10,7 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
   const done=useRef(onDone),ended=useRef(false),videoRef=useRef(null),canvasRef=useRef(null),rendererRef=useRef(null);
   const [startedAt,setStartedAt]=useState(()=>movie?null:performance.now());
   const [embeddedFallback,setEmbeddedFallback]=useState(false);
-  const [separateFallback,setSeparateFallback]=useState(false);
+  const [separateFailed,setSeparateFailed]=useState(false);
   const frameRef=useRef(null);
   const [showNativePicture,setShowNativePicture]=useState(false);
   done.current=onDone;
@@ -43,6 +43,7 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
     };
     const ended=()=>finish();
     video.loop=false;
+    video.volume=1;
     video.addEventListener('playing',started);
     video.addEventListener('ended',ended);
     video.addEventListener('error',finish);
@@ -75,27 +76,27 @@ export default function CustomGiftEffect({gift,endpoint,muted,onDone,inRoomGift=
     try{await video.play();}
     catch(error){
       if(ended.current||videoRef.current!==video||error.name==='AbortError')return;
-      if(error.name!=='NotAllowedError'||video.muted){finish();return;}
+      if(video.muted){finish();return;}
       video.muted=true;
       setEmbeddedFallback(true);
       try{await video.play();}catch{finish();}
     }
   }
-  function playSeparateAudio(event){
-    const player=event.currentTarget;
-    if(!player.paused)return;
-    void player.play().catch(error=>{
-      if(error.name==='NotAllowedError')setSeparateFallback(true);
-    });
+  const separate=Boolean(audio)&&!separateFailed;
+  const sound=separate?endpoint+audio:embeddedFallback?source:null;
+  function separateUnavailable(){
+    if(!separate)return;
+    setSeparateFailed(true);
+    // An invalid/stale sidecar must not suppress the embedded original track.
+    if(movie&&!muted){const video=videoRef.current;if(video){video.muted=false;video.volume=1;
+      void video.play().catch(()=>{video.muted=true;setEmbeddedFallback(true);void video.play().catch(()=>{});});}}
   }
-  const sound=separateFallback?endpoint+audio:embeddedFallback?source:null;
   const art={width:'100%',height:'100%',objectFit:'contain'};
-  const content=<>{movie?<><canvas ref={canvasRef} style={{...art,display:showNativePicture?'none':'block'}}/><video ref={videoRef} crossOrigin="anonymous" src={source} muted={muted||Boolean(audio)||embeddedFallback} playsInline preload="auto" loop={false}
+  const content=<>{movie?<><canvas ref={canvasRef} style={{...art,display:showNativePicture?'none':'block'}}/><video ref={videoRef} crossOrigin="anonymous" src={source} muted={muted||separate||embeddedFallback} playsInline preload="auto" loop={false}
       style={showNativePicture?art:{position:'absolute',width:1,height:1,opacity:0,pointerEvents:'none'}}
       onCanPlay={playVideo}/></>:
       <img alt="" src={endpoint+path} style={art} onError={finish}/> }
-    {!muted&&startedAt!==null&&(sound?<GiftAudio source={sound} startedAt={startedAt} volume={1}/>:
-      audio&&<audio src={endpoint+audio} onCanPlay={playSeparateAudio}/>)}
+    {!muted&&startedAt!==null&&sound&&<GiftAudio source={sound} startedAt={startedAt} volume={1} onUnavailable={separateUnavailable}/>}
   </>;
   if(framedGift)return <div aria-hidden="true" className="wealth-gate-effect" data-testid={framedGift+'-effect'}><div ref={frameRef} className="wealth-gate-frame" data-testid={framedGift+'-frame'}>{content}</div></div>;
   return <div aria-hidden="true" style={{position:'absolute',inset:size==='mic'?'28% 38% 50%':size==='medium'?'24% 18%':size==='large'?'10% 8%':size==='full'||gift[4]==='فاخر'?0:'29% 19%',zIndex:95,pointerEvents:'none',
