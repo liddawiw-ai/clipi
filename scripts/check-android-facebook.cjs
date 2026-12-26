@@ -5,7 +5,7 @@ const { join } = require('node:path');
 const { AndroidConfig, XML } = require('expo/config-plugins');
 
 const profile = process.env.EAS_BUILD_PROFILE ?? '';
-const releaseProfile = profile === 'production' || profile === 'playAuth74' || profile === 'playArcade75' || profile === 'playArcade76' ||
+const releaseProfile = profile === 'production' || profile === 'playAuth74' || profile === 'playArcade75' || profile === 'playArcade76' || profile === 'playArcade77' ||
   process.env.CLIPI_DISTRIBUTION === 'store' || /^(walletDirect|facebookDirect)/.test(profile);
 const facebookMetadata = {
   'com.facebook.sdk.ApplicationId': 'facebook_app_id',
@@ -35,6 +35,7 @@ function checkArchive(file) {
   const config = JSON.parse(readEntry('assets/app.config'));
   assert(config.android.package === 'com.walid.clipi', 'Unexpected Android package');
   if (profile === 'playArcade75') assert(config.android.versionCode === 75, 'Unexpected Android arcade build version');
+  if (profile === 'playArcade77') assert(config.android.versionCode === 77, 'Unexpected Android Arena ground-contact build version');
   if (profile === 'playArcade76') assert(config.android.versionCode === 76, 'Unexpected Android arcade parity build version');
   if (profile === 'playAuth74') assert(config.android.versionCode === 74, 'Unexpected Android session test build version');
   assert(config.extra.facebookConfigured === true, 'Facebook login is disabled in the packaged Expo config');

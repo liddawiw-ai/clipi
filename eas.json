@@ -91,6 +91,10 @@
     "playArcade76": {
       "extends": "playArcade75",
       "environment": "production"
+    },
+    "playArcade77": {
+      "extends": "playArcade76",
+      "environment": "production"
     }
   },
   "submit": {

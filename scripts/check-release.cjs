@@ -21,14 +21,14 @@ assert(/export default function App\s*\(/.test(source), 'Expo AppEntry needs App
 assert(eas.build.preview.android.buildType==='apk');
 assert(eas.build.production.android.buildType==='app-bundle', 'Play Store production requires AAB');
 const configured=require('../app.config.js').expo;
-assert(configured.android.versionCode===(configured.extra.playStore ? (process.env.EAS_BUILD_PROFILE === "playArcade76" ? 76 : process.env.EAS_BUILD_PROFILE === "playArcade75" ? 75 : process.env.EAS_BUILD_PROFILE === "playAuth74" ? 74 : 73) : process.env.EAS_BUILD_PROFILE === "facebookDirect63" ? 63 : process.env.EAS_BUILD_PROFILE === "walletDirect62" ? 62 : process.env.EAS_BUILD_PROFILE === "walletDirect61" ? 61 : process.env.EAS_BUILD_PROFILE === "walletDirect60" ? 60 : configured.extra.internalAndroidApk && process.env.CLIPI_APK_57_OTA === "1" ? 57 : 59), 'Incorrect Android versionCode for distribution');
+assert(configured.android.versionCode===(configured.extra.playStore ? (process.env.EAS_BUILD_PROFILE === "playArcade77" ? 77 : process.env.EAS_BUILD_PROFILE === "playArcade76" ? 76 : process.env.EAS_BUILD_PROFILE === "playArcade75" ? 75 : process.env.EAS_BUILD_PROFILE === "playAuth74" ? 74 : 73) : process.env.EAS_BUILD_PROFILE === "facebookDirect63" ? 63 : process.env.EAS_BUILD_PROFILE === "walletDirect62" ? 62 : process.env.EAS_BUILD_PROFILE === "walletDirect61" ? 61 : process.env.EAS_BUILD_PROFILE === "walletDirect60" ? 60 : configured.extra.internalAndroidApk && process.env.CLIPI_APK_57_OTA === "1" ? 57 : 59), 'Incorrect Android versionCode for distribution');
 if (configured.extra.playStore) {
   for (const permission of ['com.google.android.gms.permission.AD_ID','android.permission.ACCESS_ADSERVICES_AD_ID',
     'android.permission.READ_MEDIA_IMAGES','android.permission.READ_MEDIA_VIDEO','android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK']) {
     assert(configured.android.blockedPermissions.includes(permission), 'Google Play build must exclude '+permission);
   }
 }
-if(['production', 'playAuth74', 'playArcade75', 'playArcade76', 'walletDirect62', 'facebookDirect63'].includes(process.env.EAS_BUILD_PROFILE)){
+if(['production', 'playAuth74', 'playArcade75', 'playArcade76', 'playArcade77', 'walletDirect62', 'facebookDirect63'].includes(process.env.EAS_BUILD_PROFILE)){
   assert(configured.extra.facebookConfigured===true, 'Android release must enable Facebook login');
   assert(configured.plugins.some(plugin=>Array.isArray(plugin)&&plugin[0]==='react-native-fbsdk-next'),
     'The Android release must include the native Facebook plugin');

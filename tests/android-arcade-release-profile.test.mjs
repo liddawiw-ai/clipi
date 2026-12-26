@@ -10,8 +10,8 @@ function config(profile){
   });
   assert.equal(result.status,0,result.stderr);return JSON.parse(result.stdout);
 }
-test('Android 76 arcade parity has isolated native runtime and preserves 75/74/73',()=>{
-  for(const [profile,code] of [['playArcade76',76],['playArcade75',75],['playAuth74',74],['production',73]]){
+test('Android 77 Arena has isolated native runtime and preserves 76/75/74/73',()=>{
+  for(const [profile,code] of [['playArcade77',77],['playArcade76',76],['playArcade75',75],['playAuth74',74],['production',73]]){
     const c=config(profile);
     assert.equal(c.version,'1.1.0');
     assert.equal(c.android.versionCode,code);
@@ -22,6 +22,7 @@ test('Android 76 arcade parity has isolated native runtime and preserves 75/74/7
     assert.equal(c.facebookConfigured,true);
     for(const permission of ['com.google.android.gms.permission.AD_ID','android.permission.ACCESS_ADSERVICES_AD_ID','android.permission.READ_MEDIA_IMAGES','android.permission.READ_MEDIA_VIDEO','android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK'])assert.ok(c.android.blockedPermissions.includes(permission));
   }
+  assert.deepEqual(eas.build.playArcade77,{extends:'playArcade76',environment:'production'});
   assert.deepEqual(eas.build.playArcade76,{extends:'playArcade75',environment:'production'});
   assert.equal(eas.build.playArcade75.extends,'playAuth74');
   assert.equal(eas.build.playAuth74.extends,'production');
@@ -33,5 +34,6 @@ test('native game source remains pinned and regenerated before Android compilati
   const module=read('modules/clipi-video-export/android/src/main/java/com/clipi/videoexport/ClipiArcadeModule.kt');
   assert.match(module,/context\.assets\.open\("clipi-arcade" \+ path\)/);
   assert.match(read('.gitignore'),/^\/modules\/clipi-video-export\/android\/src\/main\/assets\/clipi-arcade\/$/m);
+  assert.match(read('scripts/check-android-facebook.cjs'),/profile === 'playArcade77'.*config\.android\.versionCode === 77/);
   assert.match(read('scripts/check-android-facebook.cjs'),/profile === 'playArcade76'.*config\.android\.versionCode === 76/);
 });
