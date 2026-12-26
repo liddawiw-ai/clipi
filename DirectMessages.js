@@ -1,5 +1,5 @@
 import ChatStickerPicker,{StickerImage,StickerDraft} from './ChatStickers';
-import {appendEmoji,stickerCaption,validSticker} from './chat-stickers.mjs';
+import {quickChatPayload,stickerCaption,validSticker} from './chat-stickers.mjs';
 import React,{useEffect,useRef,useState} from 'react';
 import {AppState,FlatList,StyleSheet,TextInput,View} from 'react-native';
 import {Text,TouchableOpacity} from './ControlSurface';
@@ -80,20 +80,20 @@ export default function DirectMessages({uid,peer,request,blocked,onSelect}){
     finally{chooserLock.current=false;if(alive.current)setChoosing(false);}
   }
 
-  async function send(){
-    const body=text.trim();
-    if(!peer||!canSend||blockedPeer||!chatDraftValid(body,photo,1000,stickerId)||sendLock.current||chooserLock.current)return;
+  async function send(_event,quick=null){
+    const direct=!!quick,body=direct?quick.text:text.trim(),sendPhoto=direct?null:photo,sendSticker=direct?quick.stickerId:stickerId;
+    if(!peer||!canSend||blockedPeer||!chatDraftValid(body,sendPhoto,1000,sendSticker)||sendLock.current||chooserLock.current)return;
     sendLock.current=true;setSending(true);setError('');
-    const nonce=sameChatDraft(outgoing.current,body,photo,stickerId)?outgoing.current.nonce:randomUUID();
-    outgoing.current={body,photo,stickerId,nonce};
+    const nonce=!direct&&sameChatDraft(outgoing.current,body,sendPhoto,sendSticker)?outgoing.current.nonce:randomUUID();
+    if(!direct)outgoing.current={body,photo,stickerId,nonce};
     const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),photo?30000:12000);
+    const timeout=setTimeout(()=>controller.abort(),sendPhoto?30000:12000);
     try{
-      const {message}=await request('/account-number',{op:'dmSend',peer:peer.uid,body,nonce,...(photo?{photo}:{}),...(stickerId?{stickerId}:{})},controller.signal);
+      const {message}=await request('/account-number',{op:'dmSend',peer:peer.uid,body,nonce,...(sendPhoto?{photo:sendPhoto}:{}),...(sendSticker?{stickerId:sendSticker}:{})},controller.signal);
       if(!alive.current||blockedRef.current)return;
       nearEnd.current=true;
       setRows(old=>[...new Map([...old,message].map(item=>[item.id,item])).values()].sort((a,b)=>a.id-b.id));
-      setText('');setPhoto(null);setStickerId(null);outgoing.current=null;
+      if(!direct){setText('');setPhoto(null);setStickerId(null);outgoing.current=null;}
     }catch(e){
       if(!alive.current||blockedRef.current)return;
       if(e.status===403){paged.current=false;setCanSend(false);setRows([]);setNext(null);setPhoto(null);setStickerId(null);}
@@ -128,7 +128,7 @@ export default function DirectMessages({uid,peer,request,blocked,onSelect}){
       <StickerDraft id={stickerId} disabled={sending||choosing} onRemove={()=>{setStickerId(null);outgoing.current=null}}/>
       <ChatPhotoDraft photo={photo} disabled={sending||choosing} onRemove={()=>{setPhoto(null);outgoing.current=null;}}/>
       <View style={s.composer}>
-      <ChatStickerPicker disabled={sending||choosing} onEmoji={emoji=>{setText(t=>appendEmoji(t,emoji,1000));outgoing.current=null}} onSticker={id=>{setStickerId(id);outgoing.current=null}}/>
+      <ChatStickerPicker disabled={sending||choosing} onEmoji={emoji=>{const quick=quickChatPayload('emoji',emoji);if(quick)void send(null,quick)}} onSticker={id=>{const quick=quickChatPayload('sticker',id);if(quick)void send(null,quick)}}/>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={ui('إرفاق صورة')} onPress={pickPhoto} disabled={sending||choosing} style={[s.action,(sending||choosing)&&{opacity:.5}]}><Text selectable={false} style={s.actionText}>{choosing?'…':'▧'}</Text></TouchableOpacity>
       <TextInput accessibilityLabel={ui('اكتب رسالة')} placeholder={ui('اكتب رسالة')} placeholderTextColor={theme.secondary}
         multiline maxLength={1000} style={s.input} value={text} editable={!sending&&!choosing}

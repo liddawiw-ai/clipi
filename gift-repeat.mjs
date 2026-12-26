@@ -1,7 +1,7 @@
 import {isIlluminatedGift} from './gift-frame.mjs';
 import {giftQuantityCost} from './room-gift-presentation.mjs';
-export const giftRepeatMs=8000;
-export const confirmLargeGift=(quantity,cost)=>quantity>1&&(quantity>=16||cost>=100000);
+export const giftRepeatMs=3000;
+export const repeatFraction=(record,now=Date.now())=>record&&!record.pending?Math.max(0,Math.min(1,(record.expires-now)/giftRepeatMs)):0;
 export function repeatSeconds(record,now=Date.now()){return record&&!record.pending?Math.max(0,Math.ceil((record.expires-now)/1000)):0}
 export function repeatMatches(record,context,now=Date.now(),allowPicker=false){
   if(!record||!context||(record.pending?record.pendingUntil<=now:record.expires<=now)||context.blocked||(!allowPicker&&context.pickerOpen)||record.scope!==context.scope)return false;

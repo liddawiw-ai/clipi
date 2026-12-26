@@ -1,6 +1,8 @@
 // Android-specific, app-owned labels omitted from the original translation catalog.
 // Never pass account names, comments, imported media titles or other user text here.
 export const androidCopy = {
+  "لا يمكن إرسال الهدايا بين نسخة الهاتف ونسخة Pi. اختر حسابًا من نسخة الهاتف.":"Gifts cannot be sent between the phone and Pi editions. Choose an account from the phone edition.",
+  "الهدايا متاحة لحسابات نسخة الهاتف فقط.":"Gifts are available only for phone-edition accounts.",
   "إعادة إرسال الهدية":"Resend gift",
   "إعادة الإرسال":"Resend",
   "تأكيد إرسال الهدية":"Confirm gift send",

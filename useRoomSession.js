@@ -3,7 +3,8 @@ import {communityPath} from './community-path.mjs';
 import {uiError,ui as appText} from './interface-language.mjs';
 import {equippedEntrance,incomingEntries} from './entranceStyles.mjs';
 import {useState,useRef,useEffect} from 'react';
-import {AppState} from 'react-native';
+import {AppState,Platform} from 'react-native';
+import {giftEditionAllowed,phoneOnlyGiftMessage} from './gift-edition-policy.mjs';
 import auth from '@react-native-firebase/auth';
 import {randomUUID} from 'expo-crypto';
 
@@ -23,6 +24,7 @@ export function useRoomSession(endpoint,roomId,username,equipped,onEntry,onExit,
     const user=auth().currentUser;
     if(!user)throw Error(appText('سجّل الدخول أولًا'));
     const gift=op==='paidGift'||op==='phoneTrialGift';
+    if(gift&&!giftEditionAllowed(Platform.OS,user.uid,extra?.recipient))throw Error(appText(phoneOnlyGiftMessage));
     const controller=new AbortController();
     const cancel=()=>controller.abort();
     if(outerSignal?.aborted)cancel();
@@ -92,14 +94,14 @@ export function useRoomSession(endpoint,roomId,username,equipped,onEntry,onExit,
     }
     if(!alive.current||!data.people||index<lastApplied.current)return data;
     lastApplied.current=index;
-    const {known:next,arrivals}=incomingEntries(known.current,data.people,auth().currentUser?.uid);
-    if(!data.bootstrap)known.current=next;
+    const {known:next,arrivals}=incomingEntries(known.current,data.people,auth().currentUser?.uid,data.entranceEvents);
+    if(!data.bootstrap||Array.isArray(data.entranceEvents))known.current=next;
     if(data.pk?.state==='finished')endedPkIds.current.add(data.pk.id);
     const snapshot=endedPkIds.current.has(data.pk?.id)?{...data,pk:null}:data;
     setState(previous=>(previous?.audioTable?.rev??0)>(data.audioTable?.rev??0)
       ?{...snapshot,audioTable:previous.audioTable}:snapshot);
     setError('');setPinRequired(false);
-    if(arrivals.length)current.current.onEntry(arrivals);
+    if(arrivals.length&&(!data.bootstrap||Array.isArray(data.entranceEvents)))current.current.onEntry(arrivals);
     return data;
   }
   const [joining,setJoining]=useState(false);

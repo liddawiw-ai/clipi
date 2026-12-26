@@ -22,6 +22,7 @@ import ShortSeekBar from './ShortSeekBar';
 import DeleteVideoDialog from './DeleteVideoDialog';
 import {Player,shareShort,shortStreamUrl,shortVideoUrl,copyShortLink,saveShort,nonce} from './ShortMedia';
 import {RoomGiftSheet} from './RoomControls';
+import {giftEditionAllowed,phoneOnlyGiftMessage} from './gift-edition-policy.mjs';
 
 const redHeart=require('./assets/actions/like-on.png');
 const commentIcon=require('./assets/actions/comment-bubble.png');
@@ -118,6 +119,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   const deleting=useRef(false);
   const [busyDelete,setBusyDelete]=useState(false);
   const ownerUid=stats?.owner || item.owner;
+  const shortGiftAllowed=giftEditionAllowed(Platform.OS,viewer?.uid,{uid:ownerUid,giftAllowed:stats?.giftAllowed??item.giftAllowed});
   const caption=useShortCaption(playerRef,stats?.cues,isCurrent&&playable);
   const liveRoom=ownerUid&&liveRooms?.find(room=>room.ownerUid===ownerUid);
   const isAuthor=stats?.canDelete ?? item.canDelete ?? (!!viewer?.uid && ownerUid===viewer.uid);
@@ -235,8 +237,8 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   const authorName=stats?.authorName||appText('صاحب المقطع');
   async function submit(kind,value,callback,quantity=1){
     if(lock.current)return;
-    if(kind==='shortGift'&&!isCurrent){
-      setMessage(appText('الفيديو غير متاح'));
+    if(kind==='shortGift'&&(!isCurrent||!shortGiftAllowed||(Platform.OS==='android'&&auth().currentUser?.uid!==viewer?.uid))){
+      setMessage(appText(!shortGiftAllowed?phoneOnlyGiftMessage:'الفيديو غير متاح'));
       return;
     }
     lock.current=true;setMessage('');
@@ -251,18 +253,21 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
     finally{lock.current=false;}
   }
   function openGifts(){
+    if(!shortGiftAllowed){
+      setDialog('');setMessage(appText(phoneOnlyGiftMessage));Alert.alert(appText('صندوق الهدايا'),appText(phoneOnlyGiftMessage));return;
+    }
     setDialog('gift');
     setMessage('');
   }
   useEffect(()=>{
-    if(dialog!=='gift')return;
+    if(dialog!=='gift'||!shortGiftAllowed)return;
     let current=true;
     setBalance(null);
     request('/account-number',{op:Platform.OS==='android'?'walletPocket':'wallet'}).then(v=>{
       if(current)setBalance(Number.isSafeInteger(v?.diamonds)?v.diamonds:null);
     }).catch(()=>{if(current)setBalance(null);});
     return ()=>{current=false;};
-  },[dialog,item.id]);
+  },[dialog,item.id,shortGiftAllowed]);
   return <View style={s.fill}>
     <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<><Player key={playbackAttempt} playback={playback} clipId={item.id} source={playbackSource} onPlaybackError={onPlaybackError} onPlayingChange={onPlayingChange} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/><Overlay text={stats?.overlay}/></>}</View>
     {isCurrent&&!showing&&dialog!=='delete'&&<>
@@ -319,7 +324,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
     }:undefined} onReportComment={onReport?row=>{closeComments();onReport(item.id,row)}:undefined} firstComments={firstComments} invalidateComments={()=>{firstPage.current=null;}} clip={item.id} owner={stats?.owner} viewer={viewer} request={request} count={commentCount}
       engagement={{reaction,counts:reactionCounts,total:reactionTotal,error:message,react:value=>{setMessage('');return react(value)},owner:canSeeReactions,renderPeople:filter=>canSeeReactions?<ShortReactionPeople key={filter+':'+reactionTotal+':'+reaction} owner={ownerUid} viewer={viewer?.uid} viewerProfile={viewer} onPreference={value=>{reactionPreference.current=value;if(viewer?.uid)sessionReactionPreferences.set(viewer.uid,value);setStats(old=>({...old,reactionPreference:value}))}} selected={reaction} request={api} translate={translate} filter={filter} onProfile={row=>{closeComments();onCommentAuthor?.(row.uid,row.name||appText('مستخدم كليبي'),item.id,row.uid===viewer?.uid,row.avatar)}}/>:null}}
       onVisibleHeight={setVisibleVideoHeight} onCount={setCommentCount} topHeight={topHeight} expanded={viewMode==='expanded'} onExpand={()=>setViewMode(viewMode==='expanded'?'half':'expanded')} onClose={closeComments}/>}
-    {dialog==='gift'&&<RoomGiftSheet visible recipientReady={isCurrent} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
+    {dialog==='gift'&&<RoomGiftSheet visible recipientReady={isCurrent&&shortGiftAllowed} feedback={!shortGiftAllowed?appText(phoneOnlyGiftMessage):undefined} gifts={gifts} allLabel="الكل" translate={appText} copy={copy}
       recipient={item.title||appText('الفيديو')} balance={balance} onWallet={onWallet} onShop={onShop} onClose={()=>setDialog('')}
       onSend={(gift,quantity)=>submit('shortGift',gift[1],()=>{setDialog('');setMessage(appText('تم إرسال الهدية'));},quantity)}>
       <Text style={s.paperLabel}>{message||appText('دعم للمقطع بالماس المشترى. الهدية ما إلها عائد نقدي لصاحب الفيديو.')}</Text>

@@ -47,7 +47,7 @@ function GiftRecipientChoice({person,selected,onSelect,request}) {
   </TouchableOpacity>;
 }
 
-export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=false}) {
+export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=false,notice=null}) {
   const request=useRef(act);
   request.current=act;
   const others=people.filter(person=>person.uid!==userId);
@@ -63,6 +63,7 @@ export function GiftRecipients({people,target,userId,act,onSelect,allowSelf=fals
       data={others} extraData={target} initialNumToRender={6} maxToRenderPerBatch={5} windowSize={3}
       keyExtractor={person=>person.uid} renderItem={({item})=>
         <GiftRecipientChoice person={item} selected={item.uid===target} request={request} onSelect={onSelect}/>}/>}
+    {!!notice&&<Text accessibilityLiveRegion="polite" style={s.giftStatus}>{notice}</Text>}
   </>;
 }
 
@@ -94,12 +95,14 @@ export function RoomGiftSheet({visible, inRoom, recipientPicker, gifts, allLabel
 }
 
 export function RepeatRoomGift({record,seconds,busy,translate,onRepeat,onDismiss,onReopen}) {
+  const [progress,setProgress]=useState(()=>Math.max(0,Math.min(1,(record.expires-Date.now())/3000)));
+  useEffect(()=>{const tick=()=>setProgress(Math.max(0,Math.min(1,(record.expires-Date.now())/3000)));tick();const timer=setInterval(tick,50);return()=>clearInterval(timer)},[record.expires]);
   return <View testID="room-repeat-gift" pointerEvents="box-none" style={s.repeatGift}>
     <View style={s.repeatCard}>
       <TouchableOpacity testID="room-repeat-send" accessibilityRole="button" disabled={busy}
         accessibilityState={{busy,disabled:busy}} accessibilityLabel={translate('إعادة إرسال الهدية')+' '+translate(record.gift[1])+' × '+record.quantity+' · '+record.cost+' 💎 · '+record.recipientName}
         onPress={onRepeat} style={[s.repeatCircle,busy&&s.disabled]}>
-        <Text style={s.repeatSeconds}>{busy?'…':seconds}</Text><Text style={s.repeatCaption}>{translate('إعادة الإرسال')}</Text>
+        <View pointerEvents="none" style={s.repeatHighlight}/><View pointerEvents="none" style={StyleSheet.absoluteFill}>{Array.from({length:60},(_,i)=>{const angle=i*Math.PI/30-Math.PI/2;return <View key={i} style={[s.repeatArcDot,{left:33+31*Math.cos(angle),top:33+31*Math.sin(angle),backgroundColor:i<Math.ceil(progress*60)?'#FFF0A8':'#9C390D'}]}/>})}</View><Text style={s.repeatSeconds}>{busy?'…':seconds}</Text><Text style={s.repeatCaption}>{translate('إعادة الإرسال')}</Text>
       </TouchableOpacity>
       <Text numberOfLines={1} style={s.repeatCost}>{record.quantity} × · {record.cost.toLocaleString()} 💎</Text>
       <Text numberOfLines={1} style={s.repeatRecipient}>{record.recipientName}</Text>
@@ -214,7 +217,7 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
         </TouchableOpacity>}
     />
     {!luckSelected&&<View style={s.quantityPanel} testID="room-gift-quantity-panel">
-      <Text style={s.quantityTotal} accessibilityLiveRegion="polite">{translate('الكمية')} · {translate('الإجمالي')} {total===null?'—':total.toLocaleString()} 💎</Text>
+      <Text style={s.quantityTotal} accessibilityLiveRegion="polite">{translate('الكمية')} · {translate('الإجمالي')} {total===null?'—':total.toLocaleString()} 💎{selected?' · ×'+quantity+' · '+recipient:''}</Text>
       <View style={s.quantityRow} accessibilityRole="radiogroup">
         {giftQuantityPresets.map(count=><TouchableOpacity key={count} testID={'room-gift-quantity-'+count} accessibilityRole="radio"
           accessibilityLabel={translate('الكمية')+' '+count} accessibilityState={{selected:quantity===count,disabled:pending||!selected}} disabled={pending||!selected}
@@ -252,7 +255,8 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
 const s=StyleSheet.create({
   repeatGift:{position:'absolute',bottom:112,left:10,zIndex:145,elevation:29},
   repeatCard:{alignItems:'center',maxWidth:116,paddingHorizontal:5,paddingTop:5,paddingBottom:2,borderRadius:13,backgroundColor:'#162C2DEB'},
-  repeatCircle:{width:70,height:70,borderRadius:35,backgroundColor:'#C85011',borderWidth:2,borderColor:'#FFD4A0',alignItems:'center',justifyContent:'center'},
+  repeatCircle:{width:70,height:70,borderRadius:35,backgroundColor:'#F87912',borderWidth:2,borderColor:'#A83F0A',elevation:5,alignItems:'center',justifyContent:'center'},
+  repeatHighlight:{position:'absolute',top:7,width:42,height:22,borderRadius:22,backgroundColor:'rgba(255,237,184,.46)'},repeatArcDot:{position:'absolute',width:4,height:4,borderRadius:2},
   repeatSeconds:{fontSize:26,fontWeight:'800',color:'#FFF'},repeatCaption:{fontSize:10,color:'#FFF',fontWeight:'700',textAlign:'center'},
   repeatCost:{fontSize:12,fontWeight:'700',color:'#FFF'},repeatRecipient:{fontSize:11,color:'#FFF'},repeatActions:{flexDirection:'row'},
   repeatAction:{minHeight:36,minWidth:44,alignItems:'center',justifyContent:'center'},

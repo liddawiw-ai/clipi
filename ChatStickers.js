@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {Image,Keyboard,Modal,ScrollView,StyleSheet,View} from 'react-native';
 import {Pressable,Text} from './ControlSurface';
 import {chatStickers,chatEmoji,validSticker,stickerLabels} from './chat-stickers.mjs';
@@ -15,14 +15,15 @@ export function StickerDraft({id,onRemove,disabled}){
 }
 export default function ChatStickerPicker({disabled,onEmoji,onSticker}){
  const [open,setOpen]=useState(false),[tab,setTab]=useState(0);
- const l=stickerLabels(interfaceLocale()),dismiss=()=>setOpen(false);
+ const l=stickerLabels(interfaceLocale()),dismiss=()=>setOpen(false),selectionLocked=useRef(false);
+ function pick(kind,value){if(disabled||selectionLocked.current)return;selectionLocked.current=true;dismiss();(kind==="emoji"?onEmoji:onSticker)(value)}
  useEffect(()=>{if(disabled)setOpen(false)},[disabled]);
  return <>
-  <Pressable accessibilityRole="button" accessibilityLabel={l[0]+' / '+l[1]} testID="chat-sticker-picker" disabled={disabled} onPress={()=>{Keyboard.dismiss();setTab(0);setOpen(true);}} style={[s.trigger,disabled&&{opacity:.4}]}><Text style={s.triggerText}>☺</Text></Pressable>
+  <Pressable accessibilityRole="button" accessibilityLabel={l[0]+' / '+l[1]} testID="chat-sticker-picker" disabled={disabled} onPress={()=>{Keyboard.dismiss();selectionLocked.current=false;setTab(0);setOpen(true);}} style={[s.trigger,disabled&&{opacity:.4}]}><Text style={s.triggerText}>☺</Text></Pressable>
   {open&&!disabled&&<Modal visible transparent animationType="fade" onRequestClose={dismiss}>
    <View style={s.shade}><Pressable accessibilityLabel={l[2]} style={StyleSheet.absoluteFill} onPress={dismiss}/><View style={s.panel}>
     <View style={s.tabs}>{[0,1].map(i=><Pressable key={i} accessibilityRole="tab" accessibilityState={{selected:tab===i}} style={[s.tab,tab===i&&s.selected]} onPress={()=>setTab(i)}><Text style={s.label}>{l[i]}</Text></Pressable>)}<Pressable accessibilityRole="button" accessibilityLabel={l[2]} style={s.close} onPress={dismiss}><Text style={s.label}>×</Text></Pressable></View>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.grid}>{tab===0?chatEmoji.map(emoji=><Pressable accessibilityRole="button" accessibilityLabel={emoji} key={emoji} style={s.emoji} onPress={()=>{onEmoji(emoji);dismiss()}}><Text style={s.emojiText}>{emoji}</Text></Pressable>):Object.keys(chatStickers).map(id=><Pressable accessibilityRole="button" accessibilityLabel={l[1]+' '+chatStickers[id]} key={id} testID={'sticker-'+id} style={s.sticker} onPress={()=>{onSticker(id);dismiss()}}><StickerImage id={id} size={64}/></Pressable>)}</ScrollView>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.grid}>{tab===0?chatEmoji.map(emoji=><Pressable accessibilityRole="button" accessibilityLabel={emoji} key={emoji} style={s.emoji} onPress={()=>pick("emoji",emoji)}><Text style={s.emojiText}>{emoji}</Text></Pressable>):Object.keys(chatStickers).map(id=><Pressable accessibilityRole="button" accessibilityLabel={l[1]+' '+chatStickers[id]} key={id} testID={'sticker-'+id} style={s.sticker} onPress={()=>pick("sticker",id)}><StickerImage id={id} size={64}/></Pressable>)}</ScrollView>
    </View></View>
   </Modal>}
  </>;

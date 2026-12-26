@@ -21,7 +21,9 @@ test('current session diamond counter never falls back to personal wallet or his
   const host=code('RoomHostCard.js');
   assert.match(host,/roomTotal:true,sessionTotal:true/);
   assert.match(host,/testID="room-session-gift-total"/);
-  assert.match(host,/historicalTotal=\{total\}/);
+  assert.doesNotMatch(host,/historicalTotal=\{total\}/);
+  assert.match(host,/sessionSupporters:true,sessionTotal:true/);
+  assert.match(host,/person.amount/);
   assert.match(host,/Number\.isSafeInteger\(sessionTotal\).*sessionTotal\.toLocaleString/);
 });
 test('voice room retains authoritative slot identities, one central host and two rows of four; actual speaking controls pulse',()=>{
