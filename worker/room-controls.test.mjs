@@ -546,7 +546,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       const {video}=JSON.parse(Buffer.from(credentials.token.split('.')[1],'base64url'));
       assert.deepEqual([video.room,video.canSubscribe,video.canPublish],['clipi:web:'+remoteRoom,true,false]);
     }
-    const senderA='viewer-a';
+    const senderA='pi:viewer-a';
     await enter('pk-first',senderA,host);
     for(const [sender,recipient,roomId] of [[senderA,host,'pk-first'],[viewer,other,'pk-second']]){
       await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)',sender,sender,100000,sender).run();
@@ -608,7 +608,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     const act=(uid,op,extra={})=>call(uid,op,{series:true,...extra},'/room-control',uid,uid,'video',{network:'mainnet'});
     await act(left,'join');
     await act(right,'join');
-    await q("INSERT INTO pi_owner_number(uid,number) VALUES(?,?)",right,'7654321').run();
+    await q("INSERT INTO android_owner_number(uid,number) VALUES(?,?)",right,'7654321').run();
     const listing=await act(left,'pkList',{query:'٧٦٥٤٣٢١',picker:true});
     assert.deepEqual(listing.hosts.map(({uid,number})=>[uid,number]),[[right,'7654321']]);
     const invite=(await act(left,'pkInvite',{targetRoom:right})).challenge;
@@ -851,12 +851,12 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     const q=await roomStore(db);
     sql.exec('SAVEPOINT real_support_fixture');
     t.after(()=>sql.exec('ROLLBACK TO real_support_fixture; RELEASE real_support_fixture'));
-    const room='real-support-fixture',owner='real-support-host',pi='pi:real-support-viewer',phone='real-support-phone';
+    const room='real-support-fixture',owner='real-support-host',pi='pi:real-support-viewer',phone='real-support-phone',piRecipient='pi:real-support-host';
     const founder='pi:real-support-founder',json=(body,status=200)=>({status,...body});
     await q('INSERT INTO clipi_app_owner(uid) VALUES(?)',founder).run();
     await q('INSERT INTO public_numbers(number,uid,cost) VALUES(?,?,0),(?,?,0)','84731101',pi,'84731102',phone).run();
     const act=(uid,op,extra={},mobile=false)=>call(uid,op,{...(mobile?{trialGifts:true,dualGifts:true}:{}),...extra},'/room-control',room,owner,'audio',{network:'mainnet',mobile});
-    for(const [uid,mobile] of [[owner,true],[pi,false],[phone,true]])assert.equal((await act(uid,'join',{},mobile)).status,200);
+    for(const [uid,mobile] of [[owner,true],[pi,false],[phone,true],[piRecipient,false]])assert.equal((await act(uid,'join',{},mobile)).status,200);
     const piGrant={op:'piOwnerGrantDiamonds',uid:pi,number:'84731101',diamonds:100000,token:crypto.randomUUID()};
     const phoneGrant={op:'phoneTrialGrant',uid:phone,number:'84731102',diamonds:100000,nonce:crypto.randomUUID()};
     assert.equal((await piOwnerAction(q,founder,piGrant,{CLIPI_OWNER_UID:'host',PI_GIFTS_DB:db},json)).status,200);
@@ -864,13 +864,15 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     const totals=async()=>Promise.all([act(pi,'hostCard',{roomTotal:true,sessionTotal:true,details:true,supporters:true}),act(phone,'hostCard',{roomTotal:true,sessionTotal:true,details:true,supporters:true},true)]);
     const assertTotals=async expected=>{
       for(const data of await totals()){
-        assert.equal(data.roomTotal,expected);assert.equal(data.sessionTotal,expected);assert.equal(data.totals.received,expected);
+        assert.equal(data.roomTotal,expected);assert.equal(data.sessionTotal,expected);assert.equal(data.totals.received,expected/2);
         assert.equal(data.supporters.people.length,expected?2:0);
       }
     };
     await assertTotals(0);
-    const gift=()=>({gift:'وردة الحب',cost:10,recipient:owner,nonce:crypto.randomUUID()});
-    const moralGift=gift(),trialGift=gift();
+    const gift=(recipient=owner)=>({gift:'وردة الحب',cost:10,recipient,nonce:crypto.randomUUID()});
+    const moralGift=gift(piRecipient),trialGift=gift();
+    const portrait=await act(pi,'giftRecipient',{recipient:owner});assert.equal(portrait.recipient.uid,owner);assert.equal(portrait.giftAllowed,false);
+    for(const [uid,op,d,mobile] of [[pi,'moralGift',gift(owner),false],[phone,'phoneTrialGift',gift(piRecipient),true],[pi,'paidGift',gift(owner),false],[phone,'paidGift',gift(piRecipient),true]])assert.equal((await act(uid,op,d,mobile)).code,'GIFT_EDITION_MISMATCH');
     const moral=await act(pi,'moralGift',moralGift),trial=await act(phone,'phoneTrialGift',trialGift,true);
     assert.equal(moral.receipt.moral,true);assert.equal(trial.receipt.trial,true);
     assert.deepEqual(await act(pi,'moralGift',moralGift),moral);
@@ -883,12 +885,12 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.equal((await readWallet(q,owner,'host',false)).receivedDiamonds,0);
     assert.equal((await readWallet(q,owner,'host',true)).receivedDiamonds,0);
     assert.equal((await readPhoneGiftEarnings(q,owner,false)).hostUnits,0);
-    assert.equal((await act(pi,'paidGift',gift())).status,409);
+    assert.equal((await act(pi,'paidGift',gift(piRecipient))).status,409);
     assert.equal((await act(phone,'paidGift',gift(),true)).status,409);
     // Fixture credits stand in for verified Pi checkout and Play purchase, not real transactions.
     for(const [uid,credit,mobile] of [[pi,'fixture-pi-checkout',false],[phone,'store:fixture-phone-checkout',true]]){
       await q('INSERT INTO diamond_purchase(payment,uid,diamonds,txid) VALUES(?,?,?,?)',credit,uid,100,credit).run();
-      const request=gift(),paid=await act(uid,'paidGift',request,mobile);
+      const request=gift(mobile?owner:piRecipient),paid=await act(uid,'paidGift',request,mobile);
       assert.equal(paid.receipt.diamonds,10);
       assert.deepEqual(await act(uid,'paidGift',request,mobile),paid);
       assert.equal((await readWallet(q,uid,'host',mobile)).diamonds,90);
@@ -897,7 +899,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     await assertTotals(20);
     assert.equal(await interactiveBalance(q,pi),99990);
     assert.equal((await q('SELECT '+phoneTrialBalance+' AS diamonds',phone,phone,phone).first()).diamonds,99990);
-    assert.equal((await readWallet(q,owner,'host',false)).receivedDiamonds,10);
+    assert.equal((await readWallet(q,piRecipient,'host',false)).receivedDiamonds,10);
     assert.equal((await readWallet(q,owner,'host',true)).receivedDiamonds,10);
     assert.equal((await readPhoneGiftEarnings(q,owner,false)).hostUnits,700);
   });
@@ -1219,6 +1221,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
   const q=await roomStore(db);
   const buyer='pi:buyer';
   await call(buyer,'join');
+  const piGiftHost='pi:gift-root-host';await call(piGiftHost,'join');
   // A real payment is never submitted by this fixture.
   const txid='a'.repeat(64), id='test-pack';
   const dto={identifier:id,user_uid:'buyer',direction:'user_to_app',network:'Pi Network',amount:50,metadata:{kind:'diamond_pack',diamonds:500,uid:buyer},status:{developer_approved:true,developer_completed:true,transaction_verified:true},transaction:{txid}};
@@ -1248,16 +1251,16 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
   }finally{globalThis.fetch=originalFetch}
   assert.equal((await readWallet(q,buyer)).diamonds,500);
   await q('INSERT INTO diamond_purchase VALUES(?,?,?,?)','supplement',buyer,69500,'supplement-tx').run();
-  const support={gift:'أسد كليبي الملتهب',cost:70000,nonce:crypto.randomUUID()};
+  const support={recipient:piGiftHost,gift:'أسد كليبي الملتهب',cost:70000,nonce:crypto.randomUUID()};
   assert.equal((await call(buyer,'paidGift',support)).status,200);
   assert.equal((await call(buyer,'paidGift',support)).status,200);
   assert.equal((await readWallet(q,buyer)).diamonds,0);
-  const hostWallet=await readWallet(q,'host');
+  const hostWallet=await readWallet(q,piGiftHost);
   assert.equal(hostWallet.rewardPi,35);
   assert.equal(hostWallet.progress,0);
-  sql.prepare("INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits) VALUES('older','old','oldroom','host','old',500,5)").run();
-  sql.prepare("INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits) VALUES('other','next','otherroom','host','new',19500,0)").run();
-  const cumulative=await readWallet(q,'host');
+  sql.prepare("INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits) VALUES('older','old','oldroom','pi:gift-root-host','old',500,5)").run();
+  sql.prepare("INSERT INTO paid_room_gift(sender,nonce,room,host,gift,cost,hostUnits) VALUES('other','next','otherroom','pi:gift-root-host','new',19500,0)").run();
+  const cumulative=await readWallet(q,piGiftHost);
   assert.equal(cumulative.rewardPi,40);
   assert.equal(cumulative.progress,9500);
   assert.equal(cumulative.earningsUnits/20,0.25);
@@ -1265,15 +1268,15 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
   const second='pi:second-buyer';
   await call(second,'join');
   sql.prepare('INSERT INTO diamond_purchase VALUES(?,?,?,?)').run('second-pack',second,1000000,'second-tx');
-  assert.equal((await call(second,'paidGift',{gift:'أسد كليبي الملتهب',cost:70000,nonce:crypto.randomUUID()})).status,200);
+  assert.equal((await call(second,'paidGift',{recipient:piGiftHost,gift:'أسد كليبي الملتهب',cost:70000,nonce:crypto.randomUUID()})).status,200);
   assert.equal((await readWallet(q,second,'host')).diamonds,930000);
   assert.equal((await readWallet(q,second,'host')).ownerBox,undefined);
-  await call('u0','join',{avatar:'🦊'});
+  const piTarget='pi:gift-target';await call(piTarget,'join',{avatar:'🦊'});
   const revisionBeforeGift=(await call(second,'poll')).chatRevision;
-  const target=await call(second,'giftRecipient',{recipient:'u0'});
+  const target=await call(second,'giftRecipient',{recipient:piTarget});
   assert.equal(target.recipient.avatar,'🦊');
   assert.equal(target.senderDiamonds,930000);
-  const routed={gift:'أسد كليبي الملتهب',cost:70000,recipient:'u0',nonce:crypto.randomUUID()};
+  const routed={gift:'أسد كليبي الملتهب',cost:70000,recipient:piTarget,nonce:crypto.randomUUID()};
   const credited=await call(second,'paidGift',routed);
   assert.equal(credited.status,200);
   assert.equal((await call(second,'poll')).chatRevision,revisionBeforeGift);
@@ -1282,24 +1285,24 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
   const giftAudience=await call('host','poll');
   assert.equal(giftAudience.giftEvents.filter(e=>e.sender===second&&e.nonce===routed.nonce&&e.gift===routed.gift).length,1);
   assert.equal((await call('host','message',{text:'🎁 وردة زرقاء · 30 💎'})).giftEvents.length,giftAudience.giftEvents.length);
-  assert.equal((await call(second,'paidGift',{...routed,recipient:'host'})).status,409);
+  assert.equal((await call(second,'paidGift',{...routed,recipient:piGiftHost})).status,409);
   assert.equal((await readWallet(q,second)).diamonds,860000);
-  assert.equal((await readWallet(q,'u0')).progress,0);
-  await call('host','demote',{uid:'u0'});
-  await call('u0','leave');
+  assert.equal((await readWallet(q,piTarget)).progress,0);
+  await call('host','demote',{uid:piTarget});
+  await call(piTarget,'leave');
   assert.equal((await call(second,'paidGift',{...routed,nonce:crypto.randomUUID()})).status,409);
-  const ownerWallet=await readWallet(q,'host','host');
+  const ownerWallet=await readWallet(q,piGiftHost,piGiftHost);
   assert.equal(ownerWallet.progress,9500);
   assert.equal(ownerWallet.receivedDiamonds,160000);
   assert.equal(ownerWallet.ownerBox.sold,1070000);
   assert.equal((await readWallet(q,buyer)).diamonds,0);
   assert.equal((await call(buyer,'paidGift',{...support,nonce:crypto.randomUUID()})).status,409);
-  const giftRoom=(uid,op,extra={})=>call(uid,op,extra,'/room-control','nine-gifts','gift-host');
+  const giftRoom=(uid,op,extra={})=>call(uid,op,extra,'/room-control','nine-gifts','pi:gift-host');
   const photo='data:image/jpeg;base64,/9j/AAAA';
-  await giftRoom('gift-host','join',{avatar:photo});
+  await giftRoom('pi:gift-host','join',{avatar:photo});
   await giftRoom(second,'join');
   for(let seat=0;seat<=8;seat++){
-    const recipient=seat?'gift-seat-'+seat:'gift-host';
+    const recipient=seat?'pi:gift-seat-'+seat:'pi:gift-host';
     if(seat){
       await giftRoom(recipient,'join',{avatar:photo});
       await giftRoom(recipient,'request',{slot:seat});
@@ -1312,7 +1315,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
     assert.equal((await readWallet(q,recipient)).progress,0);
   }
   assert.equal((await readWallet(q,second)).diamonds,230000);
-  assert.equal((await readWallet(q,'host')).receivedDiamonds,ownerWallet.receivedDiamonds);
+  assert.equal((await readWallet(q,piGiftHost)).receivedDiamonds,ownerWallet.receivedDiamonds);
   const numbers=(uid,op,number)=>account(q,uid,{op,number},100,(data,status=200)=>({...data,status}));
   const standard=await numbers('buyer','read');
   assert.match(standard.number,/^[1-9]\d{6}$/);
@@ -1329,7 +1332,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
   assert.equal((await call('u1','poll')).theme,'palace');
 
   await t.test('a verified pack funds gifts at face value across reward milestones',async()=>{
-    const uid='pi:pack-buyer',recipient='gift-seat-8';
+    const uid='pi:pack-buyer',recipient='pi:gift-seat-8';
     const txid='b'.repeat(64),paymentId='target-test-pack';
     const payment={
       identifier:paymentId,user_uid:'pack-buyer',direction:'user_to_app',network:'Pi Network',amount:100,
@@ -1365,7 +1368,7 @@ test('audio seating, moderation, PIN, chat and visit expiry', async t=>{
       assert.equal(credited.rewardPi,65);
       assert.equal(credited.diamonds,before.diamonds);
     }
-    assert.equal((await readWallet(q,'gift-host')).receivedDiamonds,70000);
+    assert.equal((await readWallet(q,'pi:gift-host')).receivedDiamonds,70000);
     assert.equal((await readWallet(q,second)).diamonds,230000);
   });
 });

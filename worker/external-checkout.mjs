@@ -81,6 +81,8 @@ async function settlePi(q,env,order,payment,txid){
 export async function accountCheckout(env,uid,input,origin){
  try{
   if(env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'الدفع متاح على الشبكة الرئيسية فقط'},503);
+  // Keep historical receipt/order recovery, but Pi accounts cannot initiate native checkout.
+  if(typeof uid!=='string'||!uid||uid.startsWith('pi:')&&input.op!=='externalOrders')return json({error:'الدفع عبر الهاتف متاح لحسابات الهاتف فقط'},403);
   const q=await store(env);
   if(input.op==='externalStoreAccount'){
    const app={PLAY_STORE:env.RC_ANDROID_APP_ID,APP_STORE:env.RC_APPLE_APP_ID}[input.store];

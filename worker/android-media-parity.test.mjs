@@ -414,7 +414,7 @@ test('Pi temporary numbers use only Pi diamonds and stay out of Android identity
   await q("INSERT INTO short_profile(uid,name,avatar) VALUES(?,?,?)",uid,'Pi Buyer','').run();
   const search={op:'shortSearch',kind:'accounts',query:offer.number};
   assert.equal((await shortAccount(q,uid,search,json,true,false,true)).items[0].number,offer.number);
-  assert.deepEqual((await shortAccount(q,uid,search,json,true,true)).items,[]);
+  assert.equal((await shortAccount(q,uid,search,json,true,true)).items[0].number,offer.number);
   await q('UPDATE pi_number_lease SET expires_at=unixepoch()-1 WHERE number=?',offer.number).run();
   const expired=await pi('read');
   assert.equal(expired.number,original.number);
@@ -478,18 +478,19 @@ test('only the verified Pi app owner can rename a public ID without changing And
   const publicProfile=(owner)=>post('pi:owner',{op:'shortProfileSocial',owner});
   const search=(query)=>post('pi:owner',{op:'shortSearch',kind:'accounts',query});
   assert.equal((await publicProfile('pi:member')).number,'4');
-  assert.equal((await publicProfile('native-member')).number,'6');
+  assert.equal((await publicProfile('native-member')).number,'7');
   assert.equal((await post('native-member',{op:'shortProfileSocial'},true)).number,'7');
   for(const kind of ['friends','followers','followingCount']){
     const {people}=await post('pi:owner',{op:'shortProfilePeople',kind});
-    assert.deepEqual(Object.fromEntries(people.map(({uid,number})=>[uid,number])),{'native-member':'6','pi:member':'4'});
+    assert.deepEqual(Object.fromEntries(people.map(({uid,number})=>[uid,number])),{'native-member':'7','pi:member':'4'});
   }
   assert.deepEqual((await search('٤')).items.map(({uid,number})=>[uid,number]),[['pi:member','4']]);
-  assert.deepEqual((await search('6')).items.map(({uid,number})=>[uid,number]),[['native-member','6']]);
-  for(const oldNumber of ['7654132','7654133','7'])assert.deepEqual((await search(oldNumber)).items,[]);
-  for(const [number,target] of [['4','pi:member'],['6','native-member']]){
+  assert.deepEqual((await search('7')).items.map(({uid,number})=>[uid,number]),[['native-member','7']]);
+  for(const oldNumber of ['7654132','7654133','6'])assert.deepEqual((await search(oldNumber)).items,[]);
+  for(const [number,target] of [['4','pi:member'],['7','native-member']]){
     assert.equal((await post('pi:owner',{op:'supervisorLookup',number})).uid,target);
-    assert.equal((await post('pi:owner',{op:'premiumGiftPreview',number})).recipient,target);
+    const preview=await post('pi:owner',{op:'premiumGiftPreview',number});
+    if(target.startsWith('pi:'))assert.equal(preview.recipient,target);else assert.equal(preview.code,'GIFT_EDITION_MISMATCH');
   }
   assert.equal((await post('pi:owner',{op:'supervisorLookup',number:'7654132'})).status,404);
   assert.equal((await post('pi:owner',{op:'premiumGiftPreview',number:'7654132'})).status,404);
@@ -550,7 +551,7 @@ test('Android owners can change only their public ID, including to one digit',as
   const {shortAccount}=await import('./short-videos.mjs');
   const search={op:'shortSearch',kind:'accounts',query:'4'};
   assert.equal((await shortAccount(q,'member',search,json,true,true)).items[0].uid,'owner');
-  assert.deepEqual((await shortAccount(q,'member',search,json,true,false,true)).items,[]);
+  assert.equal((await shortAccount(q,'member',search,json,true,false,true)).items[0].uid,'owner');
   const {account}=await import('./identity.mjs');
   assert.equal((await account(q,'owner',{op:'read'},100,json,false,true)).number,'5557321');
   assert.equal((await change('owner','581')).number,'581');

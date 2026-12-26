@@ -1,11 +1,12 @@
 import {DatabaseSync} from 'node:sqlite';
 import assert from 'node:assert/strict';
+import {piNumberSchema} from './pi-number-store.mjs';
 import {socialSchema,profileSocial,profilePeople,socialComments,authorState} from './short-social.mjs';
 const db=new DatabaseSync(':memory:');
-db.exec('CREATE TABLE public_numbers(uid,number,cost); CREATE TABLE selected_number(uid,number); CREATE TABLE visible_short_clips(owner,object_key); CREATE TABLE visible_short_comments(clip);');
-for(const sql of socialSchema)db.exec(sql);
+db.exec('CREATE TABLE public_numbers(uid,number,cost,wallet_scope); CREATE TABLE selected_number(uid,number); CREATE TABLE visible_short_clips(owner,object_key); CREATE TABLE visible_short_comments(clip);');
+for(const sql of [...socialSchema,...piNumberSchema])db.exec(sql);
 const q=(sql,...params)=>{const cmd=db.prepare(sql);return {run:()=>cmd.run(...params),first:()=>cmd.get(...params),all:()=>({results:cmd.all(...params)})}};
-for(const id of ['a','b','c'])q('INSERT INTO public_numbers VALUES(?,?,0)',id,id).run();
+for(const id of ['a','b','c'])q('INSERT INTO public_numbers(uid,number,cost) VALUES(?,?,0)',id,id).run();
 const action=(viewer,owner,action)=>profileSocial(q,viewer,{op:'shortFriend',owner,action,profile:{name:viewer}},(data,status)=>({...data,status}));
 const inbox=(viewer,owner)=>profilePeople(q,viewer,{owner,kind:'requests'},(data,status)=>({...data,status}));
 assert.equal((await action('a','b','request')).friendship,'outgoing');

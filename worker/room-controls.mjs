@@ -1,3 +1,4 @@
+import {sameGiftEdition,crossEditionGiftError} from './edition-scope.mjs';
 import {publicArenaDeletionSchema} from './arena-public.mjs';
 import {arcadeProgressSchema,arcadeProgressDeletionSchema} from './arcade-progress.mjs';
 import {arenaEnabled,arenaSchema,arenaSummary,roomArenaOperation} from './clipi-arena.mjs';
@@ -505,7 +506,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
       WHERE m.room=? AND m.uid=? AND m.banned=0 AND m.seen>=?`,room,input.recipient,cutoff).first();
     if(!target||(target.uid===user&&!host))return json({error:'المستلم غير متاح'},409);
     const balance=await q('SELECT '+balanceSql+' AS diamonds',user,user).first();
-    return json({recipient:target,senderDiamonds:balance.diamonds});
+    return json({recipient:target,senderDiamonds:balance.diamonds,...(!sameGiftEdition(user,target.uid)?{giftAllowed:false}: {})});
   }
   if(host&&(op==='join'||(op==='poll'&&now-member.seen>=20)))await q('INSERT OR REPLACE INTO room_host VALUES(?,?)',room,user).run();
   if(host&&type==='audio'&&op==='join'){
@@ -702,6 +703,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     const recipient=input.recipient??ownerUid;
     if(giftCost===undefined)return json({error:'هذه الهدية لم تعد متاحة للإرسال'},400);
     if(typeof recipient!=='string'||!recipient||(recipient===user&&!host)||!giftQuantities.includes(quantity)||giftCost*quantity!==cost||!Number.isSafeInteger(cost)||typeof nonce!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(nonce))return json({error:'Invalid support gift'},400);
+    if(!sameGiftEdition(user,recipient))return json({error:crossEditionGiftError,code:'GIFT_EDITION_MISMATCH'},403);
     if(op==='phoneTrialGift'){
       if(!trialGifts)return json({error:'خيار غير متاح'},403);
       const sent=await phoneTrialGift(q,{user,nonce,room,recipient,gift,cost,ownerUid:official?null:ownerUid??'',cutoff,allowPkSelf:host&&type==='video',allowHostSelf:host&&input.quickGifts===true});
