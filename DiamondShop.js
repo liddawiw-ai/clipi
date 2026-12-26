@@ -7,13 +7,13 @@ import * as Crypto from 'expo-crypto';
 import {storeBilling} from './storeBilling';
 import OwnerPlayMarkets from './OwnerPlayMarkets';
 const units=[1,2,5,10,20,50,100];
-const playUnits=[1,5,10,30,60,100];
-const androidDiamondsPerDollar=670;
+import {PLAY_NOMINAL_USD_PACKAGES as playUnits,PLAY_LEGACY_RATE,playRate,availablePlayPackages} from './android-play-pricing.mjs';
 const fmt=n=>n.toLocaleString(interfaceLocale());
 export default function DiamondShop({request,externalAllowed,piAllowed,onRechargeAgents,balance,endpoint,uid,isCurrentUser,canReviewMarkets,previewOnly=false}){
  const googlePayOnly=Platform.OS==='android'&&externalAllowed;
  const playStore=Platform.OS==='android'&&!externalAllowed;
  const [playAvailable,setPlayAvailable]=useState(null);
+ const [playCatalogVersion,setPlayCatalogVersion]=useState(null);
  const canPayWithPi=Platform.OS==='ios'&&externalAllowed&&piAllowed;
  const [method,methodTo]=useState(canPayWithPi?'pi':'card'),[count,select]=useState(1),[offer,setOffer]=useState(null);
  const [prices,setPrices]=useState({});
@@ -27,15 +27,16 @@ export default function DiamondShop({request,externalAllowed,piAllowed,onRecharg
   if((!externalAllowed&&!playStore)||googlePayOnly)return;
   const controller=new AbortController();
   fetch(endpoint+'/external-checkout/availability',{signal:controller.signal}).then(r=>r.json()).then(data=>{
-   if(!controller.signal.aborted){setCardAvailable(data.usd===true);setPlayAvailable(data.play===true);}
+   if(!controller.signal.aborted){setCardAvailable(data.usd===true);setPlayAvailable(data.play===true);setPlayCatalogVersion(data.playCatalogVersion??null);}
   }).catch(()=>{if(!controller.signal.aborted&&playStore)setPlayAvailable(false);});
   return ()=>controller.abort();
  },[endpoint,externalAllowed,googlePayOnly,playStore,catalogRevision]);
  const pi=method==='pi',nativeStore=!externalAllowed&&!pi;
+ const androidDiamondsPerDollar=playStore?playRate(playCatalogVersion):PLAY_LEGACY_RATE;
  const diamondsPerDollar=pi?1200:Platform.OS==='android'?androidDiamondsPerDollar:1000;
  const storeName=Platform.OS==='ios'?'App Store':'Google Play';
  const packages=Platform.OS==='android'?playUnits:units;
- const availablePackages=playStore?packages.filter(n=>prices['clipi_diamonds_'+(n*diamondsPerDollar)]):packages;
+ const availablePackages=playStore?availablePlayPackages(diamondsPerDollar,prices):packages;
  const selectedPackage=availablePackages.includes(count)?count:availablePackages[0];
  useEffect(()=>{
   if(!nativeStore||(playStore&&!playAvailable))return;
@@ -50,7 +51,7 @@ export default function DiamondShop({request,externalAllowed,piAllowed,onRecharg
  function reset(){setStoreMessage('');setOffer(null);setError('');setFallback('');attempt.current=null}
  function refreshPrices(){
    if(lock.current)return;
-   reset();setPrices({});setCatalogStatus('loading');setPlayAvailable(null);
+   reset();setPrices({});setCatalogStatus('loading');setPlayAvailable(null);setPlayCatalogVersion(null);
    setCatalogRevision(value=>value+1);
  }
  async function next(){
