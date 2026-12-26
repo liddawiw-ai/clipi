@@ -597,7 +597,7 @@ export default {
       }
       if([agencyBroadcastOperation,'hostCenterReport'].includes(input?.op)){
         if(!mobile&&env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'خيار غير متاح'},403);
-        return agencyBroadcastReport(qAccount,uid,input,json,Date.now(),!mobile);
+        return agencyBroadcastReport(qAccount,uid,input,json,Date.now(),!mobile,mobile);
       }
       if(agencyJoinOperations.includes(input?.op)){
         if(!mobile&&env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'خيار غير متاح'},403);

@@ -1,4 +1,5 @@
 import {myAgency} from './agency-membership.mjs';
+import {phoneHostCenterReport,phoneAgencyBroadcastReport} from './phone-host-activity.mjs';
 
 const samplePeriod=30;
 const maxGap=50;
@@ -42,13 +43,18 @@ export async function recordAgencyBroadcast(q,{uid,room,visit,kind,host,readPart
     now(),peer.sid,findTrack('MICROPHONE',2),findTrack('CAMERA',1),uid,slot,uid,uid,room,visit).run();
 }
 
-export async function agencyBroadcastReport(q,uid,input,json,now=Date.now(),pi=false){
+export async function agencyBroadcastReport(q,uid,input,json,now=Date.now(),pi=false,androidPolicy=false){
   const agency=await myAgency(q,uid);
   const hostCenter=input.op==='hostCenterReport';
   if(!agency&&!hostCenter)return json({error:'بيانات البث متاحة بعد قبول عضويتك في وكالة.'},403);
   const month=input.month??new Date(now).toISOString().slice(0,7);
   if(typeof month!=='string'||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)||month>new Date(now).toISOString().slice(0,7))
     return json({error:'الشهر غير صالح'},400);
+  if(androidPolicy&&!pi){
+    if(hostCenter)return phoneHostCenterReport(q,uid,input,json,now,{month,timeZone:'UTC',
+      agency:agency?{name:agency.name,area:agency.area,audio:agency.audio,live:agency.live}:null});
+    return phoneAgencyBroadcastReport(q,uid,month,agency,json,now);
+  }
   const start=Date.parse(month+'-01T00:00:00Z')/1000;
   const next=new Date(start*1000);
   next.setUTCMonth(next.getUTCMonth()+1);

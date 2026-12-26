@@ -32,6 +32,7 @@ import {trialSchema} from './trial-diamonds.mjs';
 import {agencySchema} from './agencies.mjs';
 import {agencyMembershipSchema} from './agency-membership.mjs';
 import {agencyBroadcastSchema,recordAgencyBroadcast,recordAgencyRoomEntry} from './agency-broadcast.mjs';
+import {phoneHostActivitySchema,recordPhoneHostActivity} from './phone-host-activity.mjs';
 import {piOwnerGrantSchema} from './pi-owner-actions.mjs';
 import {ownerDiamondRechargeSchema} from './owner-diamond-recharge.mjs';
 import {rechargeAgentStockSchema} from './recharge-agent-stock.mjs';
@@ -152,6 +153,7 @@ const tables = [
   ...agencySchema,
   ...agencyMembershipSchema,
   ...agencyBroadcastSchema,
+  ...phoneHostActivitySchema,
   ...profileCommunitySchema,
   ...phoneGiftEarningsSchema,
   ...phoneTrialSchema,
@@ -387,10 +389,17 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     return photo?json({photo}):json({error:photoUnavailable},404);
   }
   if((mobile||sampleParticipant)&&!resumeVisit&&room!==helpRoomId&&(op==='join'||(op==='poll'&&sampleParticipant))){
+    // Both Android ledgers can share one authenticated LiveKit participant observation.
+    let participant;
+    const readParticipant=()=>participant??=sampleParticipant();
     const activity=op==='join'
       ?recordAgencyRoomEntry(q,{uid:user,kind:type,time:now,host})
-      :recordAgencyBroadcast(q,{uid:user,room,visit,kind:type,host,readParticipant:sampleParticipant});
-    const settled=activity.catch(error=>console.warn('Agency broadcast activity failed',error.name));
+      :recordAgencyBroadcast(q,{uid:user,room,visit,kind:type,host,readParticipant});
+    const observations=[activity.catch(error=>console.warn('Agency broadcast activity failed',error.name))];
+    if(mobile&&op==='poll'&&sampleParticipant)observations.push(
+      recordPhoneHostActivity(q,{uid:user,room,visit,kind:type,host,readParticipant})
+        .catch(error=>console.warn('Android host activity failed',error.name)));
+    const settled=Promise.all(observations);
     if(waitUntil)waitUntil(settled);
     else await settled;
   }
