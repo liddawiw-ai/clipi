@@ -6,7 +6,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import anatomy from './assets/arena/real3d/human-anatomy.json';
 import {ACTOR_HEIGHT_M,ACTOR_SHOULDER_M} from './arena-world.mjs';
-import {gaitFoot,advanceGait} from './arena-gait.mjs';
+import {gaitFoot,advanceGait,gaitProfile} from './arena-gait.mjs';
 import {arenaAppearance} from './arena-catalog.mjs';
 import {adultFacialPoint,adultTorsoPoint} from './arena-anatomy-detail.mjs';
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),from=a=>V(...a);
@@ -304,7 +304,7 @@ export function makeHumanKit(textures){
    const velocity=V(p.vx||0,0,p.vy||0).applyAxisAngle(V(0,1,0),-yaw);
    if(velocity.lengthSq()<.01)velocity.set(0,0,-1);else velocity.normalize();
    const swing=Math.sin(phase*Math.PI*2),double=Math.cos(phase*Math.PI*4);
-   const hipBob=movement*(-.062-.012*double),armed=!!props[p.weapon];
+   const pace=gaitProfile(movement),hipBob=pace.idle*(-.025-.037*pace.run-(.006+.008*pace.run)*double),armed=!!props[p.weapon];
    // Torso, head and fitted gear move together around the pelvis; hands use
    // the same body transform so they stay on the held fictional game prop.
    bodyQ.setFromEuler(new THREE.Euler(movement*.045*velocity.z,movement*.055*swing*(armed?.35:1),movement*.021*swing,'YXZ'));
@@ -327,8 +327,8 @@ export function makeHumanKit(textures){
       // front or meets it on the smaller prop, with elbows naturally bent.
       wrist=side<0?V(-.052,1.207,-.264):p.weapon==='pistol'?V(.043,1.195,-.325):V(.055,1.238,p.weapon==='scout'?-.49:-.436);
     }else{
-      const opposite=-foot.reach*.60;
-      wrist=V(side*(.205+movement*.022),.95+movement*(.065+.025*Math.abs(swing)),opposite*velocity.z-.018);
+      const opposite=-foot.reach*(.40+.22*pace.run);
+      wrist=V(side*(.205+movement*.022),.95+pace.idle*(.040+.045*pace.run+.025*Math.abs(swing)),opposite*velocity.z-.018);
     }
     wrist=bodyPoint(wrist);
     const [elbow,wristFinal]=twoBone(shoulder,wrist,restLengths[u],restLengths[f],V(side*.78,-.45,.48));
