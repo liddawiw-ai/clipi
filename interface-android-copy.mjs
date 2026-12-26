@@ -1,6 +1,29 @@
 // Android-specific, app-owned labels omitted from the original translation catalog.
 // Never pass account names, comments, imported media titles or other user text here.
 export const androidCopy = {
+  "سجل أرباح الهدايا السابق":"Legacy gift earnings history",
+  "السجل السابق منفصل عن نقاط الدعم المؤهل الجديدة في مركز المضيف.":"Legacy history is separate from new eligible support points in Host Center.",
+  "الرصيد المؤكد السابق للسحب":"Legacy confirmed withdrawable balance",
+  "الرصيد بالدولار وفق النظام السابق":"USD balance under the previous policy",
+
+  "ألماس الدعم المدفوع المؤهل":"Eligible purchased diamond support",
+  "نقاط الأرباح المؤهلة":"Eligible earnings points",
+  "قيمة الأرباح التقديرية":"Estimated earnings value",
+  "نقاط مؤكدة قابلة للسحب":"Confirmed withdrawable points",
+  "لم يتم بعد التحقق من سجل الدعم المدفوع لهذه الفترة.":"Purchased support for this period has not been verified.",
+  "القيمة التقديرية ليست رصيداً مؤكداً للسحب. لا تُحسب الهدايا المجانية أو التجريبية.":"Estimated earnings are not confirmed withdrawable funds. Free or test gifts do not qualify.",
+  "مدة الصوت الفعلية":"Actual audio activity",
+  "أيام الصوت الفعلية":"Actual audio days",
+  "مدة الفيديو الخاص الفعلية":"Actual time hosting own video live",
+  "أيام الفيديو الخاص الفعلية":"Actual own-video days",
+  "سجل النشاط السابق غير مؤكد للأهلية المالية.":"Legacy activity is not verified for earnings eligibility.",
+  "هدف ترحيب المضيف الجديد":"New host welcome target",
+  "٧ دولارات إجمالي حصة المضيف للشهر الأول، تُستحق بعد استكمال شروط الشهر الثاني. ليست مكافأة إضافية.":"The first month includes a total $7 host share, held until second-month requirements are met. It is not an additional bonus.",
+  "تم استيفاء الشروط؛ لم يتم السداد":"Requirements met; not yet paid",
+  "لم يثبت تسجيل مضيف جديد مؤهل":"No verified new-host enrollment",
+  "لم تكتمل الشروط":"Requirements not met",
+  "الأهلية قيد التحقق":"Eligibility pending verification",
+
   "إعادة إرسال الهدية":"Resend gift",
   "إعادة الإرسال":"Resend",
   "تأكيد إرسال الهدية":"Confirm gift send",

@@ -82,7 +82,8 @@ function GiftEarnings({data,locale}) {
   <Text style={S.giftTotal}>{appText('النقاط')} {points(units)}  ·  {appText('المبلغ')} {usd(units)}</Text>
  </View>;
  return <View style={S.panel}>
-  <Text accessibilityRole="header" style={S.section}>{appText('أرباح الهدايا')}</Text>
+  <Text accessibilityRole="header" style={S.section}>{appText('سجل أرباح الهدايا السابق')}</Text>
+  <Text style={S.label}>{appText('السجل السابق منفصل عن نقاط الدعم المؤهل الجديدة في مركز المضيف.')}</Text>
   {amount('أرباح المضيف من الهدايا',hostUnits)}
   {(manages||agentUnits>0)&&amount('نقاط عمولة الوكيل',agentUnits)}
   {Number.isFinite(platformUnits)&&<Text style={S.label}>{appText('إجمالي حصة التطبيق من الهدايا')} · {points(platformUnits)} 💎</Text>}
@@ -320,8 +321,9 @@ export default function EarningsWalletScreen({request,playStore=false,onBack}){
    Number.isFinite(data?.giftEarnings?.pointsPerUsd)&&data.giftEarnings.pointsPerUsd>0&&
    <GiftEarnings data={data.giftEarnings} locale={locale}/>}
   <View style={S.panel}>
-   <Text style={S.section}>{appText(android?'الرصيد المؤكد للسحب':'النقاط المتاحة')}</Text>
+   <Text style={S.section}>{appText(android?'الرصيد المؤكد السابق للسحب':'النقاط المتاحة')}</Text>
    <Text style={S.number}>{data?quantity(data.availablePoints):'…'}{appText(' نقطة')}</Text>
+   {android&&data&&<Text style={S.label}>{appText('الرصيد بالدولار وفق النظام السابق')} · {'$'+(data.availablePoints/100).toFixed(2)}</Text>}
    {data&&<Text style={S.label}>{appText('نقاط معلقة: ')}{quantity(data.pendingPoints||0)}</Text>}
    {!data&&!busy&&<Text style={S.label}>{balanceError||appText('تعذّر تأكيد الرصيد')}</Text>}
    {btn('تحديث المحفظة',load)}
