@@ -7,6 +7,7 @@ import {useWatchVisit} from './useWatchVisit';
 import {useShortPlayback} from './useShortPlayback';
 import {useProtectedShortPlayback} from './ProtectedShortPlayback';
 import {shortPreloadWindow} from './short-playback.mjs';
+import {editorPosterUri} from './short-editor-model.mjs';
 import {uiError,ui as appText,interfaceLocale,isRTL} from './interface-language.mjs';
 import {feedPage,mergeFeedPage,feedQuery,loadFeedPreference,saveFeedPreference} from './short-feed-scope.mjs';
 import * as FileSystem from 'expo-file-system';
@@ -159,6 +160,8 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   const [streamFailed,setStreamFailed]=useState(false);
   const useStream=Platform.OS==='android'&&!!item.streamReady&&!streamFailed&&!preferOriginal;
   const playbackSource=useStream?shortStreamUrl(endpoint,item.id):source;
+  const coverUri=editorPosterUri(endpoint,item),coverKey=playbackSource+':'+playbackAttempt;
+  const [renderedCoverKey,setRenderedCoverKey]=useState(null);
   const shouldPlay=allowPlayer&&isCurrent&&playable&&!paused&&!playbackUnavailable&&dialog!=='insights';
   function onPlaybackError(){
     setPlaying(false);
@@ -288,7 +291,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
     return ()=>{current=false;};
   },[dialog,item.id]);
   return <View style={s.fill}>
-    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<>{allowPlayer&&<Player key={playbackAttempt} playback={playback} clipId={item.id} source={playbackSource} onPlaybackError={onPlaybackError} onPlayingChange={onPlayingChange} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>}<Overlay text={stats?.overlay}/></>}</View>
+    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<>{allowPlayer&&<Player key={playbackAttempt} playback={playback} clipId={item.id} source={playbackSource} onPlaybackError={onPlaybackError} onPlayingChange={onPlayingChange} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted} onFrame={()=>setRenderedCoverKey(coverKey)}/>}{coverUri&&renderedCoverKey!==coverKey&&allowPlayer&&<Image accessible={false} pointerEvents="none" source={{uri:coverUri}} resizeMode={showing?'contain':'cover'} style={StyleSheet.absoluteFill}/>}<Overlay text={stats?.overlay}/></>}</View>
     {isCurrent&&!showing&&dialog!=='delete'&&<>
     <MusicPlayback source={musicSource(endpoint,stats?.music)} video={item.photoCount?null:playerRef}
       active={allowPlayer&&isCurrent&&playable&&!paused&&!muted&&dialog!=='insights'&&(!!item.photoCount||playing)}/>

@@ -676,7 +676,7 @@ async function mediaRequest(path,body,signal,appCheckToken){
   const result=await (response.ok?response.json():response.json().catch(()=>({})));
   requireSameAccount();
   if(!response.ok)enforceAccountSuspension(result,user);
-  if(!response.ok)throw Object.assign(new Error(appText(result.error)||appText('تعذّر الاتصال بالخدمة (')+response.status+')'),{status:response.status});
+  if(!response.ok)throw Object.assign(new Error(appText(result.error)||appText('تعذّر الاتصال بالخدمة (')+response.status+')'),{status:response.status,...(body?.op?.startsWith('shortEdit')&&typeof result.code==='string'?{code:result.code}:{})});
   return result;
 }
 

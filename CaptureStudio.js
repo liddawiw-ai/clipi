@@ -50,7 +50,7 @@ function ZoomControl({value,onChange,disabled}){
   </View>;
 }
 
-export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRestore,onEffects}){
+export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRestore,onEffects,onAdvancedEditor}){
   const [mode,setMode]=useState('video'),[facing,setFacing]=useState('user'),[muted,setMuted]=useState(false),[torch,setTorch]=useState(false);
   const [device,setDevice]=useState({recording:false,torch:false,audio:true}),[seconds,setSeconds]=useState(0);
   const [zoom,setZoom]=useState(0);
@@ -115,6 +115,7 @@ export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRes
       {!photo&&<CameraTool icon={muted||!device.audio?'silent':'mic'} label={muted?'تشغيل الميكروفون':'كتم الميكروفون'} selected={muted} disabled={unavailable||!device.audio} onPress={()=>setMuted(v=>!v)}/>}
       <CameraTool icon="T" label="الكتابة على الشاشة" disabled={unavailable} selected={!!text} onPress={()=>setWriting(true)}/>
       {!!onEffects&&<CameraTool icon="✦" label="فلاتر الكاميرا" disabled={unavailable} onPress={()=>onEffects(text)}/> }
+      {onAdvancedEditor&&<CameraTool icon="✂" label="محرر الفيديو المتقدم" disabled={unavailable} onPress={onAdvancedEditor}/>}
       {hasDraft&&<CameraTool icon="↩" label="متابعة المسودة" disabled={unavailable} onPress={onRestore}/>}
     </View>
     <View style={s.dock} pointerEvents="box-none">

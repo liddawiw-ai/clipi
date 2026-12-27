@@ -13,7 +13,7 @@ export function Player(props) {
   return <ShortVideoPlayer key={props.source} {...props}/>;
 }
 
-function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurface = true, muted = true, playerRef, onPlayingChange, onPlaybackError, fit = 'cover'}) {
+function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurface = true, muted = true, playerRef, onPlayingChange, onPlaybackError, onFrame, fit = 'cover'}) {
   const [rendered,setRendered]=useState(false),[playing,setPlaying]=useState(false);
   const player = useVideoPlayer(source, p => {
     p.loop = true;
@@ -71,7 +71,7 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
   },[active,player,playback,clipId,source]);
   useLayoutEffect(()=>{audio.current?.();},[muted]);
   if (!mountedSurface) return null;
-  return <VideoView accessible={!!clipId} accessibilityLabel={clipId?appText('تشغيل الفيديو'):undefined} testID={clipId&&active&&rendered&&playing?'short-frame-'+clipId:undefined} onFirstFrameRender={()=>setRendered(true)} style={StyleSheet.absoluteFill} player={player} contentFit={fit} surfaceType="textureView" nativeControls={false}/>;
+  return <VideoView accessible={!!clipId} accessibilityLabel={clipId?appText('تشغيل الفيديو'):undefined} testID={clipId&&active&&rendered&&playing?'short-frame-'+clipId:undefined} onFirstFrameRender={()=>{setRendered(true);onFrame?.();}} style={StyleSheet.absoluteFill} player={player} contentFit={fit} surfaceType="textureView" nativeControls={false}/>;
 }
 export async function pickShort() {
   const result=await launchImageLibraryAsync({mediaTypes:['videos'],allowsEditing:false});
