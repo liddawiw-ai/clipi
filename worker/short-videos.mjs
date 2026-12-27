@@ -218,12 +218,27 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     const id = crypto.randomUUID();
     const title = String(input.title || '').trim().slice(0,100);
     await q('INSERT INTO short_clip(id,owner,title) VALUES(?,?,?)',id,uid,title).run();
-    if(!notes&&input.allowDownload===false)await q('INSERT INTO short_download_policy VALUES(?,0)',id).run();
+    if(!notes)await q('INSERT INTO short_download_policy VALUES(?,?)',id,Number(input.allowDownload===true)).run();
     if(notes)await q('INSERT INTO short_album VALUES(?,?,?)',id,JSON.stringify(notes),notes.length).run();
     if(input.music)await q('INSERT INTO short_music VALUES(?,?)',id,input.music).run();
     if(cues.length)await q('INSERT INTO short_captions VALUES(?,?)',id,JSON.stringify(cues.map(c=>({at:c.at,text:c.text.trim()})))).run();
     if(overlay.trim())await q('INSERT INTO short_overlay VALUES(?,?)',id,overlay.trim()).run();
     return json({id});
+  }
+  // Allow an authenticated owner to reset an unfinished ordinary video draft,
+  // never a published post, photo album, or another account's draft.
+  if(op==='shortDraftDownloadPolicy'){
+    if(typeof input.allowDownload!=='boolean')return json({error:'اختيار غير صالح'},400);
+    if(!publishedId.test(clip))return json({error:'الفيديو غير متاح'},404);
+    const saved=await q(`INSERT INTO short_download_policy(clip,allow_download)
+      SELECT id,? FROM short_clip WHERE id=? AND owner=? AND object_key IS NULL
+      AND NOT EXISTS(SELECT 1 FROM short_album WHERE clip=short_clip.id)
+      ON CONFLICT(clip) DO UPDATE SET allow_download=excluded.allow_download`,Number(input.allowDownload),clip,uid).run();
+    if(!saved.meta.changes){
+      const existing=await q('SELECT object_key FROM short_clip WHERE id=? AND owner=?',clip,uid).first();
+      return existing?.object_key?json({error:'الفيديو منشور بالفعل',code:'SHORT_ALREADY_PUBLISHED'},409):json({error:'الفيديو غير متاح'},404);
+    }
+    return json({allowDownload:input.allowDownload});
   }
   const owner=publishedId.test(clip)?(await q('SELECT owner FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL',clip).first())?.owner:null;
   if(!owner)return json({error:'الفيديو غير متاح'},404);

@@ -16,7 +16,7 @@ export async function admitPiVideo({request,input,signal,onWaiting,wait=waitForU
     }
   }
 }
-export async function queuePiVideo({endpoint, request, getToken, file, job, title, cues, overlay, allowDownload=true, profile, onProgress, onWaiting, signal}) {
+export async function queuePiVideo({endpoint, request, getToken, file, job, title, cues, overlay, allowDownload=false, profile, onProgress, onWaiting, signal}) {
   // An explicitly expired raw upload cannot reuse its storage key. A later
   // user-initiated retry receives a fresh ID and starts at part one.
   function resetExpired(error){
@@ -45,7 +45,7 @@ export async function queuePiVideo({endpoint, request, getToken, file, job, titl
     onProgress(Math.min(offset + partSize,file.size),file.size);
   }
   try {
-    return await request('/account-number',{op:'shortPiFinish',id,parts:job.parts},signal);
+    return await request('/account-number',{op:'shortPiFinish',id,parts:job.parts,allowDownload:allowDownload===true},signal);
   } catch (error) {
     // An invalid part list can be rebuilt from the same file.
     if (error.status === 400) job.parts.length = 0;

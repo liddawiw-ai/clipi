@@ -6,7 +6,7 @@ import {PolicyModal} from './PolicySheet';
 import {runUploadBatch} from './pi-batch-queue.mjs';
 
 export default function PiBatchUpload({files,endpoint,request,getToken,viewer,onCancel,onDone}){
-  const [items,setItems]=useState(()=>files.map(file=>({file,title:file.name.replace(/\.[^.]+$/,'').slice(0,100),job:{id:crypto.randomUUID(),parts:[]},state:'queued',progress:0,allowDownload:true,started:false})));
+  const [items,setItems]=useState(()=>files.map(file=>({file,title:file.name.replace(/\.[^.]+$/,'').slice(0,100),job:{id:crypto.randomUUID(),parts:[]},state:'queued',progress:0,allowDownload:false,started:false})));
   const [accepted,setAccepted]=useState(false),[busy,setBusy]=useState(false),[policy,setPolicy]=useState(null);
   const ref=useRef(null),alive=useRef(true);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;ref.current?.abort();};},[]);

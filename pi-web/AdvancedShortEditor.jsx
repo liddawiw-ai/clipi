@@ -6,7 +6,7 @@ import {loadAdvancedDraft,saveAdvancedDraft,clearAdvancedDraft} from './advanced
 import {uploadEditor} from './advanced-editor-upload.mjs';
 import {PolicyModal} from './PolicySheet';
 import './advanced-editor.css';
-const empty=()=>({files:[],sources:[],manifest:{version:1,segments:[],overlays:[],audio:[],cover:{time:0,title:'',font:'sans',color:'#FFFFFF',x:.5,y:.8,size:.08}},title:'',allowDownload:true});
+const empty=()=>({files:[],sources:[],manifest:{version:1,segments:[],overlays:[],audio:[],cover:{time:0,title:'',font:'sans',color:'#FFFFFF',x:.5,y:.8,size:.08}},title:'',allowDownload:false});
 const options={filter:['normal','cinematic','warm','cool','mono','vivid'],effect:['none','vignette','fade'],font:['sans','serif','bold'],sticker:['star','heart','sparkle','crown'],sound:['whoosh','chime','impact']};
 const labels={normal:'طبيعي',cinematic:'سينمائي',warm:'دافئ',cool:'بارد',mono:'أبيض وأسود',vivid:'ألوان زاهية',none:'بدون',vignette:'تعتيم الأطراف',fade:'ظهور تدريجي',sans:'خط عادي',serif:'خط كلاسيكي',bold:'خط عريض',star:'نجمة',heart:'قلب',sparkle:'لمعة',crown:'تاج',whoosh:'اندفاع',chime:'رنين',impact:'ضربة'};
 const seconds=n=>Math.round(n*1000)/1000;
@@ -62,7 +62,7 @@ export default function AdvancedShortEditor({endpoint,request,getToken,viewer,on
    if(!uid){setRestoring(false);return;}
    loadAdvancedDraft(draftKey).then(value=>{
      if(!active)return;
-     if(value?.project){setProject(value.project);setJob(value.job||null);setAccepted(!!value.accepted);setNotice(ui('تم استرجاع مسودتك'));}
+     if(value?.project){setProject({...value.project,allowDownload:replaceClip?value.project.allowDownload===true:false});setJob(value.job||null);setAccepted(!!value.accepted);setNotice(ui('تم استرجاع مسودتك'));}
      else if(replaceClip){
        return (async()=>{
          const info=await request('/account-number',{op:'shortEditSource',clip:replaceClip});
@@ -145,7 +145,7 @@ export default function AdvancedShortEditor({endpoint,request,getToken,viewer,on
    catch(e){if(replaceClip&&e.status===404){setJob(null);setStatus(null);await persist(null);}else setNotice(ui(e.message||'انتظر اكتمال المعالجة أولاً'));}finally{setBusy(false);}
  }
  async function retry(){if(!job||busy)return;setBusy(true);try{await request('/account-number',{op:'shortEditRetry',id:job.id});setStatus(await requestStatus(job.id));}catch(e){setNotice(ui(e.message));}finally{setBusy(false);}}
- async function publish(){if(!job||!status?.previewReady||!preview||!cover||busy)return;if(seriesSlot&&!window.confirm(ui('انشر هذه الحلقة الخاصة فقط في السلسلة؟ الفيديوهات العامة السابقة لن تتغير.')))return;setBusy(true);try{const result=await request('/account-number',{op:'shortEditPublish',id:job.id});if(result?.id!==job.id||result.state!=='ready')throw Error(ui('تعذّر نشر المعاينة'));
+ async function publish(){if(!job||!status?.previewReady||!preview||!cover||busy)return;if(seriesSlot&&!window.confirm(ui('انشر هذه الحلقة الخاصة فقط في السلسلة؟ الفيديوهات العامة السابقة لن تتغير.')))return;setBusy(true);try{const result=await request('/account-number',{op:'shortEditPublish',id:job.id,...(!replaceClip&&!seriesSlot?{allowDownload:project.allowDownload===true}:{})});if(result?.id!==job.id||result.state!=='ready')throw Error(ui('تعذّر نشر المعاينة'));
    await clearAdvancedDraft(draftKey).catch(()=>{});if(result.clip?.id!==(replaceClip||job.id))throw Error(ui('تعذّر نشر المعاينة'));if(seriesSlot&&result.seriesSlot!==seriesSlot)throw Error(ui('تعذّر نشر المعاينة'));onDone?.(result.clip.id);
  }catch(e){setNotice(ui(e.message||'تعذّر نشر المعاينة'));}finally{setBusy(false);}}
  async function discard(){if(job||busy)return;await clearAdvancedDraft(draftKey);if(replaceClip||seriesSlot){onBack?.();return;}setProject(empty());setAccepted(false);setNotice('');}
@@ -209,7 +209,7 @@ export default function AdvancedShortEditor({endpoint,request,getToken,viewer,on
  <button disabled={!segment} onClick={coverAt}>{ui('اختيار اللقطة الحالية للغلاف')}</button>
  <Select label="الخط" value={project.manifest.cover.font} values={options.font} onChange={font=>patchCover({font})}/><Color value={project.manifest.cover.color} onChange={color=>patchCover({color})}/><Position item={project.manifest.cover} onChange={patchCover}/></section>
  <section><h3>{ui('تفاصيل النشر')}</h3><label>{ui('عنوان الفيديو')}<input aria-label={ui('عنوان الفيديو')} maxLength={100} disabled={!!replaceClip} value={project.title} onChange={e=>setProject(p=>({...p,title:e.target.value}))}/></label>
- <label><input type="checkbox" role="switch" disabled={!!replaceClip||!!seriesSlot} checked={seriesSlot?false:project.allowDownload} onChange={e=>setProject(p=>({...p,allowDownload:e.target.checked}))}/>{ui('السماح بتنزيل الفيديو')}</label>
+ <label><input type="checkbox" role="switch" disabled={!!replaceClip||!!seriesSlot} checked={!seriesSlot&&project.allowDownload===true} onChange={e=>setProject(p=>({...p,allowDownload:e.target.checked}))}/>{ui('السماح بتنزيل الفيديو')}</label>
  <div className="clipi-editor-buttons"><button onClick={()=>setPolicy('terms')}>{ui('شروط الخدمة')}</button><button onClick={()=>setPolicy('privacy')}>{ui('سياسة الخصوصية')}</button></div>
  <label><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>{ui('أوافق على الشروط وأملك حقوق جميع الوسائط المرفوعة')}</label>
  {!valid&&project.files.length>0&&<p>{ui('تحقّق من أزمنة المقاطع والنصوص والغلاف. الحد الأقصى ثلاث دقائق.')}</p>}
@@ -220,6 +220,7 @@ export default function AdvancedShortEditor({endpoint,request,getToken,viewer,on
    {!busy&&!job.recovered&&(!status||status.state==='uploading')&&<button className="clipi-editor-primary" onClick={render}>{ui('متابعة رفع المسودة')}</button>}
    {busy&&control.current&&<button onClick={()=>control.current?.abort()}>{ui('إيقاف الرفع مؤقتًا')}</button>}
    {status?.state==='failed'&&status.canRetry&&<button onClick={retry} disabled={busy}>{ui('إعادة محاولة التحويل')}</button>}
+   {status?.previewReady&&!replaceClip&&!seriesSlot&&<label><input type="checkbox" role="switch" disabled={busy} checked={project.allowDownload===true} onChange={e=>setProject(p=>({...p,allowDownload:e.target.checked}))}/>{ui('السماح بتنزيل الفيديو')}</label>}
    {status?.previewReady&&<button className="clipi-editor-primary" disabled={busy||!preview||!cover} onClick={publish}>{ui('انشر الفيديو المعاين')}</button>}
    {status?.state==='ready'&&<button onClick={()=>{clearAdvancedDraft(draftKey).catch(()=>{});onDone?.(job.id);}}>{ui('الفيديو جاهز للعرض')}</button>}
    {status?.state==='expired'&&<button disabled={busy} onClick={()=>{setJob(null);setStatus(null);void persist(null);}}>{ui('ابدأ جلسة رفع جديدة')}</button>}

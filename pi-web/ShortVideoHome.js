@@ -585,7 +585,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
 export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   const [cues,setCues]=useState([]),[cueText,setCueText]=useState(''),[editingCues,setEditingCues]=useState(false),[cueAt,setCueAt]=useState(0);
   const [draft,setDraft]=useState(null),[title,setTitle]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
-  const [allowDownload,setAllowDownload]=useState(true);
+  const [allowDownload,setAllowDownload]=useState(false);
   const [trimOpen,setTrimOpen]=useState(false),[mediaInfo,setMediaInfo]=useState(null);
   const [trimChanged,setTrimChanged]=useState(false);
   const [posting,setPosting]=useState(false),[tool,setTool]=useState(null);
@@ -614,7 +614,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     readShortDraft(uid).then(value=>{
       if(!current){if(value?.draft)releaseDraft(value.draft);return;}
       if(value){
-        cached.current=value.draft;setDraft(value.draft);setPosting(!!value.job);setTrimOpen(!value.job);setTitle(value.title||'');setCues(value.cues||[]);setOverlay(value.overlay||'');setAllowDownload(value.allowDownload!==false);
+        cached.current=value.draft;setDraft(value.draft);setPosting(!!value.job);setTrimOpen(!value.job);setTitle(value.title||'');setCues(value.cues||[]);setOverlay(value.overlay||'');setAllowDownload(false);
         setLook(cameraFilterPresets.some(({id})=>id===value.look?.id)?value.look:{...naturalLook,light:value.look?.light||0});job.current=value.job?.id&&Array.isArray(value.job.parts)?value.job:null;setAccepted(!!value.accepted);setRetryUpload(!!value.attempted);
         setNotice(appText('تم استرجاع مسودتك'));setStudio(false);
       }
@@ -637,11 +637,11 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     lock.current=true;setBusy(true);
     try{
       await clearShortDraft(uid);
-      if(alive.current){cached.current=null;sourceFile.current=null;setMusic(null);setLook(naturalLook);job.current=null;setDraft(null);setAllowDownload(true);setPosting(false);setTool(null);setTitle('');setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setRetryUpload(false);setNotice('');}
+      if(alive.current){cached.current=null;sourceFile.current=null;setMusic(null);setLook(naturalLook);job.current=null;setDraft(null);setAllowDownload(false);setPosting(false);setTool(null);setTitle('');setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setRetryUpload(false);setNotice('');}
     }catch(e){if(alive.current)setNotice(uiError(e))}
     finally{lock.current=false;if(alive.current)setBusy(false)}
   }
-  function acceptMedia(file,openTrim){if(!alive.current){releaseDraft(file);return;}setAllowDownload(true);cached.current=null;setRetryUpload(false);job.current=null;setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setTrimChanged(false);setPosting(false);setTool(null);setTrimOpen(openTrim);setDraft(file);setNotice('');setStudio(false);}
+  function acceptMedia(file,openTrim){if(!alive.current){releaseDraft(file);return;}setAllowDownload(false);cached.current=null;setRetryUpload(false);job.current=null;setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setTrimChanged(false);setPosting(false);setTool(null);setTrimOpen(openTrim);setDraft(file);setNotice('');setStudio(false);}
   const [batchFiles,setBatchFiles]=useState(null);
   const [advanced,setAdvanced]=useState(false);
   function chooseBatch(files){if(!lock.current)setBatchFiles(files.filter(file=>file?.size));}
@@ -851,7 +851,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
         <input value={title} maxLength={100} disabled={busy||!!job.current} onChange={event=>setTitle(event.target.value)} placeholder={appText('عنوان الفيديو')}/>
       </label>
       <label className="clipi-publish-consent" dir="auto">
-        <input type="checkbox" role="switch" checked={allowDownload} disabled={busy||!!job.current}
+        <input type="checkbox" role="switch" checked={allowDownload} disabled={busy}
           onChange={event=>setAllowDownload(event.target.checked)}/>
         {appText('السماح بتنزيل الفيديو')}
       </label>

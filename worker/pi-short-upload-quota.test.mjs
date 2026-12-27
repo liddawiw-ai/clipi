@@ -227,6 +227,9 @@ test('fresh Pi legacy video preparations cannot bypass quota; photos and previou
   assert.equal((await upload(uid,jobId())).status,404);
   assert.equal((await upload(uid)).status,200);
   assert.equal((await upload('native-user',phone.id)).status,200);
+  assert.equal((await f.call('native-user','shortLookup',{clip:phone.id},'google.com','/mobile-community/account-number')).clip.allowDownload,false);
+  assert.equal((await f.call(uid,'shortLookup',{clip:id})).clip.allowDownload,true,'legacy direct preparation without policy remains allowed');
+  assert.equal((await worker.fetch(new Request('https://clipi.test/shorts/media/'+phone.id+'?download=1'),f.env)).status,403);
   assert.deepEqual(f.created,[],'guarded preparation never creates raw multipart storage');
 });
 
@@ -487,7 +490,8 @@ test('editor is owner and edition scoped, quota reserved, unpublished preview an
  assert.equal((await owner.call('shortEditBegin',p)).state,'uploading');
  assert.equal((await owner.call('shortEditBegin',p)).state,'uploading');
  assert.equal((await owner.call('shortEditBegin',{...p,title:'changed'})).status,400);
- assert.equal((await owner.call('shortEditBegin',{...p,allowDownload:true})).status,400);
+ assert.equal((await owner.call('shortEditBegin',{...p,allowDownload:true})).state,'uploading');
+ assert.equal((await owner.call('shortEditBegin',{...p,allowDownload:'true'})).status,400);
  assert.equal((await outsider.call('shortEditStatus')).status,404);
  assert.equal((await outsider.part(new Uint8Array(10))).status,404);
  assert.equal((await f.part(uid,id,new Uint8Array(10))).status,404,'legacy upload path cannot write an edit');
@@ -828,4 +832,62 @@ test('actual FFmpeg Viewer Zero founder episode stays private through preview an
  assert.deepEqual(f.objects.get(published.object_key).body,bytes);
  assert.equal((await f.call('pi:viewer','viewerZeroPlay',{slot:3})).status,404);
  assert.ok(events.some(([path,status])=>path.endsWith('/publish')&&status===200));
+});
+
+test('Android unpublished permission may reset safely, explicit opt-in works, published rows cannot change by draft route',async t=>{
+ const f=setup(t,true),owner='native-owner',other='native-visitor',route='/mobile-community/account-number';
+ const call=(actor,op,extra={})=>f.call(actor,op,extra,'google.com',route);
+ const bytes=readFileSync(new URL('./fixtures/short-180s.mp4',import.meta.url));
+ const upload=clip=>worker.fetch(new Request('https://clipi.test/shorts/media/'+clip,{method:'PUT',headers:{Authorization:'Bearer '+token(owner),'Content-Type':'video/mp4','Content-Length':String(bytes.length)},body:bytes}),f.env);
+ for(const [initial,final,allowed] of [[undefined,undefined,false],[true,undefined,true],[true,false,false],[false,true,true]]){
+   const {id}=await call(owner,'shortPrepare',{allowDownload:initial});
+   assert.equal((await call(other,'shortDraftDownloadPolicy',{clip:id,allowDownload:true})).status,404);
+   assert.equal((await call(owner,'shortDraftDownloadPolicy',{clip:id,allowDownload:'true'})).status,400);
+   if(final!==undefined)assert.equal((await call(owner,'shortDraftDownloadPolicy',{clip:id,allowDownload:final})).allowDownload,final);
+   assert.equal((await upload(id)).status,200);
+   assert.equal((await call(owner,'shortAndroidStatus',{clip:id})).published,true);
+   assert.equal((await call(owner,'shortDraftDownloadPolicy',{clip:id,allowDownload:!allowed})).status,409);
+   assert.equal((await call(other,'shortLookup',{clip:id})).clip.allowDownload,allowed);
+   assert.equal((await worker.fetch(new Request('https://clipi.test/shorts/media/'+id+'?download=1'),f.env)).status,allowed?200:403);
+ }
+ const photo=await call(owner,'shortPrepare',{photos:[''],includePhotos:true});
+ assert.equal((await call(owner,'shortDraftDownloadPolicy',{clip:photo.id,allowDownload:false})).status,404);
+});
+test('Pi upload defaults private, literal opt-in and renewed final consent, never change already-published policy',async t=>{
+ const f=setup(t,true),uid='pi:privacy';
+ for(const [initial,final,allowed] of [[undefined,undefined,false],[true,undefined,true],[true,false,false],[false,true,true]]){
+   const id=jobId();
+   assert.equal((await f.begin(uid,id,10,{allowDownload:initial})).status,200);
+   const part=await f.part(uid,id,new Uint8Array(10));
+   const fin={id,parts:[{partNumber:1,etag:part.etag}],allowDownload:final};
+   assert.equal((await f.call(uid,'shortPiFinish',fin)).status,202);
+   const {job}=await f.process('claim');assert.equal(job.id,id);
+   await f.process(id+'/output',job.lease);
+   const out=await f.process(id+'/part/1',job.lease,'PUT',new Uint8Array(5),{'X-Clipi-Output-Size':'5'});
+   await f.process(id+'/poster',job.lease,'PUT',new Uint8Array([255,216,255,217]));
+   assert.equal((await f.process(id+'/publish',job.lease,'POST',JSON.stringify({size:5,parts:[{partNumber:1,etag:out.etag}]}))).state,'ready');
+   assert.equal((await f.call(uid,'shortPiFinish',{...fin,allowDownload:!allowed})).state,'ready');
+   assert.equal((await f.call(uid,'shortLookup',{clip:id})).clip.allowDownload,allowed);
+   assert.equal((await worker.fetch(new Request('https://clipi.test/shorts/media/'+id+'?download=1'),f.env)).status,allowed?200:403);
+ }
+});
+test('new advanced previews honor final fresh consent or default false, compatibility with explicit Begin, both editions',async t=>{
+ const f=setup(t,true);
+ for(const [uid,initial,final,allowed] of [['pi:owner',undefined,undefined,false],['native-owner',true,undefined,true],['pi:owner',true,false,false],['native-owner',false,true,true]]){
+   const id=jobId(),api=editorApi(f,uid,id),p={...editorProject(5),allowDownload:initial};
+   assert.equal((await api.call('shortEditBegin',p)).status,200);
+   const part=await api.part(new Uint8Array(10));
+   assert.equal((await api.call('shortEditFinish',{parts:[{partNumber:1,etag:part.etag}]})).state,'processing');
+   const {job}=await f.process('claim');assert.equal(job.id,id);
+   await f.process(id+'/output',job.lease);
+   const out=await f.process(id+'/part/1',job.lease,'PUT',new Uint8Array(5),{'X-Clipi-Output-Size':'5'});
+   await f.process(id+'/poster',job.lease,'PUT',new Uint8Array([255,216,255,217]));
+   assert.equal((await f.process(id+'/publish',job.lease,'POST',JSON.stringify({size:5,parts:[{partNumber:1,etag:out.etag}]}))).state,'preview_ready');
+   assert.equal((await api.call('shortEditPublish',{allowDownload:'true'})).status,400);
+   assert.equal((await editorApi(f,'native-outsider',id).call('shortEditPublish',{allowDownload:true})).status,404);
+   assert.equal((await api.call('shortEditPublish',{allowDownload:final})).state,'ready');
+   assert.equal((await api.call('shortEditPublish',{allowDownload:!allowed})).state,'ready');
+   assert.equal((await f.call('pi:viewer','shortLookup',{clip:id})).clip.allowDownload,allowed);
+   assert.equal((await worker.fetch(new Request('https://clipi.test/shorts/media/'+id+'?download=1'),f.env)).status,allowed?200:403);
+ }
 });

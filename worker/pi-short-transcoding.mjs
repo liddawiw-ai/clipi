@@ -248,7 +248,7 @@ export async function piShortAccount(q, env, uid, input, editContext=null) {
     let upload;
     try {
       await query(db,`INSERT OR IGNORE INTO pi_short_download_pending(id,allow_download)
-        SELECT id,? FROM pi_short_job WHERE id=? AND owner=? AND lease=? AND state='initializing'`,Number(input.allowDownload!==false),id,uid,init).run();
+        SELECT id,? FROM pi_short_job WHERE id=? AND owner=? AND lease=? AND state='initializing'`,Number(input.allowDownload===true),id,uid,init).run();
       if(editContext){
         await query(db,`INSERT OR IGNORE INTO pi_short_edit(id,edition,sources,manifest)
           SELECT id,?,?,? FROM pi_short_job WHERE id=? AND owner=? AND lease=? AND state='initializing'`,
@@ -294,7 +294,7 @@ export async function piShortAccount(q, env, uid, input, editContext=null) {
   if (input.op === 'shortPiFinish') {
     if (['expired','discarded'].includes(row.state)) return uploadExpired();
     if (['processing','ready','failed','preview_ready'].includes(row.state)) return reply({id,state:row.state});
-    if (row.state !== 'uploading' || !validParts(input.parts,row.size)) return invalid();
+    if (row.state !== 'uploading' || !validParts(input.parts,row.size) || (input.allowDownload!==undefined&&typeof input.allowDownload!=='boolean')) return invalid();
     const currentUpload=await query(db,`UPDATE pi_short_job SET changed=?
       WHERE id=? AND owner=? AND state='uploading' AND upload=?`,now(),id,uid,row.upload).run();
     if(!currentUpload.meta.changes){
@@ -304,8 +304,17 @@ export async function piShortAccount(q, env, uid, input, editContext=null) {
         ? reply({id,state:current.state}) : fail('تغيّرت حالة الفيديو. حدّث الصفحة.',409);
     }
     if (!await completeUpload(bucket,sourceKey(id),row.upload,input.parts,row.size)) return invalid();
-    const advanced = await query(db, `UPDATE pi_short_job SET state='processing', changed=?, upload=NULL
-      WHERE id=? AND owner=? AND state='uploading' AND upload=?`, time, id,uid,row.upload).run();
+    const transition=query(db,`UPDATE pi_short_job SET state='processing', changed=?, upload=NULL
+      WHERE id=? AND owner=? AND state='uploading' AND upload=?`,time,id,uid,row.upload);
+    // A resumed upload may have a fresh, unchecked selection. Apply it in the
+    // same transaction as the final upload transition, not after publication.
+    const advanced=!edit&&typeof input.allowDownload==='boolean'
+      ? (await db.batch([
+        query(db,`INSERT INTO pi_short_download_pending(id,allow_download)
+          SELECT id,? FROM pi_short_job WHERE id=? AND owner=? AND state='uploading' AND upload=?
+          ON CONFLICT(id) DO UPDATE SET allow_download=excluded.allow_download`,Number(input.allowDownload),id,uid,row.upload),
+        transition
+      ]))[1]:await transition.run();
     if (advanced.meta.changes) return reply({id,state:'processing'},202);
     const current = await getJob(db,id);
     if(current?.owner===uid&&['expired','discarded'].includes(current.state))return uploadExpired();
@@ -535,8 +544,8 @@ export async function piShortProcessor(request, env, path) {
         WHERE id=? AND lease=? AND state='processing'
         AND EXISTS (SELECT 1 FROM short_clip WHERE id=? AND object_key=?)`, time,poster,id,lease,id,key),
       query(db, `INSERT OR IGNORE INTO short_download_policy(clip,allow_download)
-        SELECT j.id,p.allow_download FROM pi_short_job j JOIN short_clip c ON c.id=j.id
-        JOIN pi_short_download_pending p ON p.id=j.id WHERE j.id=? AND j.lease=? AND j.state='ready'`, id,lease),
+        SELECT j.id,COALESCE(p.allow_download,0) FROM pi_short_job j JOIN short_clip c ON c.id=j.id
+        LEFT JOIN pi_short_download_pending p ON p.id=j.id WHERE j.id=? AND j.lease=? AND j.state='ready'`, id,lease),
       query(db, `DELETE FROM pi_short_download_pending WHERE id=? AND EXISTS(SELECT 1 FROM pi_short_job WHERE id=? AND lease=? AND state='ready')`,id,id,lease),
       query(db, `INSERT OR IGNORE INTO short_captions(clip,cues)
         SELECT j.id,j.cues FROM pi_short_job j JOIN short_clip c ON c.id=j.id
@@ -662,10 +671,10 @@ export async function shortEditAccount(q,env,uid,input,edition){
     if(!sizeOK(input.size,env)||!validateEditProject(input.sources,input.manifest,input.size))return invalid();
     if(['expired','discarded'].includes(row?.state))return uploadExpired();
     if(row?.state==='ready'&&edit)return await query(db,'SELECT 1 FROM visible_short_clips WHERE id=? AND owner=?',targetId,uid).first()?reply({id,state:'ready',partSize}):fail('الفيديو غير متاح',404);
-    if(edit&&row?.state!=='discarded'){
-      const policy=await query(db,'SELECT allow_download FROM pi_short_download_pending WHERE id=?',id).first();
-      if(policy&&policy.allow_download!==Number(input.allowDownload!==false))return invalid();
-    }
+    // Download permission is not part of the rendered image. A reopened
+    // upload may select a different value at final publication; legacy clients
+    // still retain a literal boolean selected at Begin when Publish omits it.
+    if(input.allowDownload!==undefined&&typeof input.allowDownload!=='boolean')return invalid();
     return piShortAccount(q,env,uid,{...input,op:'shortPiBegin',overlay:'',cues:[]},
       {edition,sources:canonical(input.sources),manifest:canonical(input.manifest),replacement:replace,series:seriesContext});
   }
@@ -692,6 +701,7 @@ export async function shortEditAccount(q,env,uid,input,edition){
     return reply({cancelled:true});
   }
   if(op==='shortEditPublish'){
+    if(input.allowDownload!==undefined&&typeof input.allowDownload!=='boolean')return invalid();
     if(row.state==='ready'&&series)return reply({id,clip:{id},seriesSlot:series.slot,state:'ready'});
     if(row.state==='ready')return await query(db,'SELECT 1 FROM visible_short_clips WHERE id=? AND owner=?',targetId,uid).first()?reply({id,clip:{id:targetId},state:'ready'}):fail('الفيديو غير متاح',404);
     if(row.state!=='preview_ready'||!edit.preview_key||!row.poster||!await bucket.head(edit.preview_key)||!await bucket.head(row.poster))return fail('المعاينة غير جاهزة للنشر',409);
@@ -739,7 +749,7 @@ export async function shortEditAccount(q,env,uid,input,edition){
       query(db,`UPDATE pi_short_job SET state='ready',changed=? WHERE id=? AND owner=? AND state='preview_ready'
         AND EXISTS(SELECT 1 FROM short_clip c WHERE c.id=pi_short_job.id AND c.owner=?)`,time,id,uid,uid),
       query(db,`INSERT OR IGNORE INTO short_download_policy(clip,allow_download)
-        SELECT j.id,p.allow_download FROM pi_short_job j JOIN pi_short_download_pending p ON p.id=j.id WHERE j.id=? AND j.owner=? AND j.state='ready'`,id,uid),
+        SELECT j.id,COALESCE(?,p.allow_download,0) FROM pi_short_job j LEFT JOIN pi_short_download_pending p ON p.id=j.id WHERE j.id=? AND j.owner=? AND j.state='ready'`,typeof input.allowDownload==='boolean'?Number(input.allowDownload):null,id,uid),
       query(db,`DELETE FROM pi_short_download_pending WHERE id=? AND EXISTS(SELECT 1 FROM pi_short_job j WHERE j.id=? AND j.owner=? AND j.state='ready')`,id,id,uid),
       query(db,`UPDATE pi_short_edit SET sources='[]',manifest='{}',preview_key=NULL,preview_size=NULL
         WHERE id=? AND EXISTS(SELECT 1 FROM pi_short_job j WHERE j.id=? AND j.owner=? AND j.state='ready')`,id,id,uid)

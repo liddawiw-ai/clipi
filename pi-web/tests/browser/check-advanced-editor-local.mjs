@@ -15,9 +15,11 @@ import {ShortUpload} from './ShortVideoHome';import AdvancedShortEditor from './
 configureInterface('','en',null,accountLabels);
 window.editorCalls=[];window.editorStatus=null;window.published=null;window.target=null;
 async function request(path,input){window.editorCalls.push(input);if(input.op==='shortEditSource')return {url:'/shorts/editor-source/'+input.clip+'?revision='+('a'.repeat(64)),size:${input.length},duration:null,revision:'a'.repeat(64),title:'Editor test',allowDownload:false};
+ if(input.op==='shortPiBegin')return {id:input.id,state:'uploading',partSize:8388608};
+ if(input.op==='shortPiFinish')return {id:input.id,state:'processing'};
  if(input.op==='shortEditBegin'){window.target=input.replaceClip||null;return {id:input.id,state:'uploading',partSize:8388608};}
  if(input.op==='shortEditFinish'){window.editorStatus={id:input.id,state:'preview_ready',phase:'preview',percent:null,previewReady:true,previewUrl:'/shorts/editor-preview/'+input.id,posterUrl:'/shorts/editor-preview/'+input.id+'?poster=1'};return {id:input.id,state:'processing'};}
- if(input.op==='shortEditStatus')return window.editorStatus||{id:input.id,state:'uploading',phase:'uploading',percent:null,previewReady:false};
+ if(input.op==='shortEditStatus')return window.editorStatus||(new URLSearchParams(location.search).has('recoverPreview')?{id:input.id,state:'preview_ready',phase:'preview',percent:null,previewReady:true,previewUrl:'/shorts/editor-preview/'+input.id,posterUrl:'/shorts/editor-preview/'+input.id+'?poster=1'}:{id:input.id,state:'uploading',phase:'uploading',percent:null,previewReady:false});
  if(input.op==='shortEditPublish'){window.published=window.target||input.id;return {id:input.id,clip:{id:window.published},state:'ready'};}
  if(input.op==='shortProfileList'||input.op==='shortList')return {clips:window.published?[{id:window.published,owner:'pi:editor-fixture',title:'Editor test',poster:'/shorts/media/'+window.published+'?poster=1',progressiveReady:1,allowDownload:false,canDelete:true}]:[],canDelete:true,nextCursor:null};
  if(input.op==='shortPiStatus')return {items:[]};
@@ -40,13 +42,14 @@ try{
   const req=route.request(),url=new URL(req.url()),path=url.pathname;
   if(path==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/editor.css"><div id="app" style="height:100vh;display:flex;flex-direction:column"></div><script src="/editor.js"></script>'});
   if(files.has(path))return route.fulfill({contentType:path.endsWith('.css')?'text/css':'application/javascript',body:Buffer.from(files.get(path))});
+  if(path.startsWith('/shorts/pi-upload/')){assert.equal(req.headers().authorization,'Bearer fixture');return route.fulfill({json:{partNumber:1,etag:'fixture-tag'}});}
   if(path.startsWith('/shorts/editor-upload/')){assert.equal(req.headers().authorization,'Bearer fixture');puts.push(req.postDataBuffer());return route.fulfill({json:{partNumber:1,etag:'fixture-tag'}});}
   if(path.startsWith('/shorts/media/')){const photo=url.searchParams.get('poster')==='1',data=photo?poster:output;return route.fulfill({headers:{'Content-Type':photo?'image/jpeg':'video/mp4','Content-Length':String(data.length)},body:data});}
   if(path.startsWith('/shorts/editor-source/')){assert.equal(req.headers().authorization,'Bearer fixture');return route.fulfill({headers:{'Content-Type':'video/mp4','Content-Length':String(input.length)},body:input});}
   if(path.startsWith('/shorts/editor-preview/')){assert.equal(req.headers().authorization,'Bearer fixture');const photo=url.searchParams.get('poster')==='1',data=photo?poster:output;return route.fulfill({headers:{'Content-Type':photo?'image/jpeg':'video/mp4','Content-Length':String(data.length)},body:data});}
   return route.abort();
  });
- async function open(){await page.goto('https://clipi.fixture/');await page.getByRole('button',{name:'Advanced video editor',exact:true}).first().click();await page.getByRole('heading',{name:'Advanced video editor'}).waitFor();}
+ async function open(query=''){await page.goto('https://clipi.fixture/'+query);await page.getByRole('button',{name:'Advanced video editor',exact:true}).first().click();await page.getByRole('heading',{name:'Advanced video editor'}).waitFor();}
  await open();
  await page.locator('input[type=file][accept="video/*"]').setInputFiles([{name:'one.mp4',mimeType:'video/mp4',buffer:input},{name:'two.mp4',mimeType:'video/mp4',buffer:input}]);
  await page.getByText('1 · one.mp4',{exact:true}).waitFor({timeout:15000});
@@ -60,8 +63,13 @@ try{
  await page.getByRole('button',{name:'Add sound effect',exact:true}).click();
  await page.getByLabel('Cover title',{exact:true}).fill('جوهرة التنين');
  await page.getByLabel('Video title',{exact:true}).fill('Editor test');
- await page.getByRole('switch',{name:'Allow video downloads'}).uncheck();
+ const download=page.getByRole('switch',{name:'Allow video downloads'});
+ assert.equal(await download.isChecked(),false);
+ await download.check();
+ assert.equal(await page.getByRole('checkbox',{name:/permission to use all uploaded media/}).isChecked(),false);
  await page.getByRole('checkbox',{name:/permission to use all uploaded media/}).check();
+ assert.equal(await download.isChecked(),true);
+
  await page.getByRole('button',{name:'Save draft',exact:true}).click();
  await page.getByText(/draft.*saved/i).waitFor({timeout:5000});
  await open();
@@ -85,7 +93,9 @@ try{
  assert.deepEqual(Buffer.concat(puts),Buffer.concat([input,input]));
  assert.equal(calls.some(x=>x.op==='shortEditPublish'),false);
  await page.getByRole('button',{name:'Publish this preview',exact:true}).click();
+ await page.waitForFunction(()=>!!window.done);
  assert.equal(await page.evaluate(()=>window.done),begin.id);
+ assert.equal((await page.evaluate(()=>window.editorCalls)).find(x=>x.op==='shortEditPublish').allowDownload,false);
  const tile=page.locator('.clipi-profile-tile').first();
  await tile.waitFor({timeout:10000});
  const publicPoster='/shorts/media/'+begin.id+'?poster=1';
@@ -109,8 +119,76 @@ try{
  assert.equal(replacement.replaceClip,begin.id);assert.equal(replacement.replaceRevision,'a'.repeat(64));assert.equal(replacement.manifest.cover.title,'New cover');
  await page.getByRole('button',{name:'Publish this preview',exact:true}).click();
  await page.locator('.clipi-profile-tile').first().waitFor();
+ await page.waitForFunction(()=>!!window.done);
  assert.equal(await page.evaluate(()=>window.done),begin.id);
 
+ // New advanced draft consent is opt-in again; final preview can explicitly
+ // allow without affecting render assets or the independent terms checkbox.
+ await open();
+ await page.locator('input[type=file][accept="video/*"]').setInputFiles([{name:'new.mp4',mimeType:'video/mp4',buffer:input}]);
+ await page.getByText('1 · new.mp4',{exact:true}).waitFor();
+ assert.equal(await download.isChecked(),false);
+ assert.equal(await page.getByRole('checkbox',{name:/permission to use all uploaded media/}).isChecked(),false);
+ await page.getByRole('checkbox',{name:/permission to use all uploaded media/}).check();
+ await page.getByRole('button',{name:'Render final preview',exact:true}).click();
+ await page.getByRole('heading',{name:'Final preview before publishing'}).waitFor({timeout:15000});
+ assert.equal(await download.isChecked(),false);
+ await download.check();
+ await page.getByRole('button',{name:'Save draft',exact:true}).click();
+ await page.getByText(/draft.*saved/i).waitFor();
+ await open('?recoverPreview');
+ await page.getByRole('heading',{name:'Final preview before publishing'}).waitFor({timeout:15000});
+ assert.equal(await download.isChecked(),false);
+ await download.check();
+ await page.getByRole('button',{name:'Publish this preview',exact:true}).click();
+ await page.waitForFunction(()=>!!window.done);
+ assert.equal((await page.evaluate(()=>window.editorCalls)).find(x=>x.op==='shortEditPublish').allowDownload,true);
+
+ // Ordinary camera-gallery entry, opt-in stored on draft only during same
+ // session, reopened draft returns unchecked while terms remain independent.
+ await page.goto('https://clipi.fixture/');
+ await page.locator('input[type=file][accept="video/*"][multiple]').setInputFiles([{name:'ordinary.mp4',mimeType:'video/mp4',buffer:input}]);
+ await download.waitFor();
+ assert.equal(await download.isChecked(),false);
+ const terms=page.locator('.clipi-video-post input[type=checkbox]:not([role=switch])');
+ assert.equal(await terms.isChecked(),false);
+ await download.check();
+ assert.equal(await terms.isChecked(),false);
+ await terms.check();assert.equal(await download.isChecked(),true);
+ await page.getByRole('button',{name:'Save draft',exact:true}).click();
+ await page.getByText(/draft.*saved/i).waitFor({timeout:5000});
+ await page.goto('https://clipi.fixture/');
+ await page.getByRole('button',{name:'Next',exact:true}).click();
+ await download.waitFor();
+ assert.equal(await download.isChecked(),false);
+ assert.equal(await terms.isChecked(),true);
+ await page.locator('button.clipi-publish-button').click();
+ await page.waitForFunction(()=>window.editorCalls.some(x=>x.op==='shortPiFinish'));
+ const raw=await page.evaluate(()=>window.editorCalls);
+ assert.equal(raw.find(x=>x.op==='shortPiBegin').allowDownload,false);
+ assert.equal(raw.find(x=>x.op==='shortPiFinish').allowDownload,false);
+ await page.goto('https://clipi.fixture/');
+ await page.locator('input[type=file][accept="video/*"][multiple]').setInputFiles([{name:'ordinary2.mp4',mimeType:'video/mp4',buffer:input}]);
+ await download.waitFor();
+ assert.equal(await download.isChecked(),false);
+ await download.check();await terms.check();
+ await page.locator('button.clipi-publish-button').click();
+ await page.waitForFunction(()=>window.editorCalls.some(x=>x.op==='shortPiFinish'));
+ const opted=await page.evaluate(()=>window.editorCalls);
+ assert.equal(opted.find(x=>x.op==='shortPiBegin').allowDownload,true);
+ assert.equal(opted.find(x=>x.op==='shortPiFinish').allowDownload,true);
+ await page.goto('https://clipi.fixture/');
+ await page.locator('input[type=file][accept="video/*"][multiple]').setInputFiles([{name:'batch1.mp4',mimeType:'video/mp4',buffer:input},{name:'batch2.mp4',mimeType:'video/mp4',buffer:input}]);
+ await download.first().waitFor();
+ assert.equal(await download.count(),2);
+ assert.equal(await download.first().isChecked(),false);assert.equal(await download.last().isChecked(),false);
+ await download.last().check();assert.equal(await download.first().isChecked(),false);
+ await page.locator('input[type=checkbox]:not([role=switch])').check();
+ await page.locator('button.clipi-publish-button').click();
+ await page.waitForFunction(()=>window.editorCalls.filter(x=>x.op==='shortPiFinish').length===2);
+ const batch=(await page.evaluate(()=>window.editorCalls)).filter(x=>x.op==='shortPiBegin');
+ assert.equal(batch.find(x=>x.title==='batch1').allowDownload,false);
+ assert.equal(batch.find(x=>x.title==='batch2').allowDownload,true);
  assert.deepEqual(errors,[]);
  console.log('PASS actual mobile capture entry, multi-clip reorder/speed, text/sticker/SFX, cover, account draft reload, bounded original upload, private final preview, explicit publish, public profile/feed cover and preserved owner download control');
 }finally{await browser.close();}

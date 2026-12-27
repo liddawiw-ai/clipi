@@ -28,12 +28,12 @@ test('expired upload part and finish require an explicit fresh-ID retry',async t
   assert.notEqual(p.job.id,afterPart);assert.deepEqual(p.job.parts,[]);assert.equal(requestCount,3);assert.equal(fetchCount,1);
 });
 
-test('Pi upload sends creator download choice, and legacy/default uploads stay allowed',async()=>{
+test('Pi upload sends creator download choice, and omitted selection is denied',async()=>{
   for(const value of [false,true,undefined]){
     const p=setup();
     const result=await queuePiVideo({...p,allowDownload:value,request:async(_path,input)=>{
       assert.equal(input.op,'shortPiBegin');
-      assert.equal(input.allowDownload,value!==false);
+      assert.equal(input.allowDownload,value===true);
       return {id:p.job.id,state:'processing'};
     }});
     assert.equal(result.state,'processing');
