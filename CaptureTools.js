@@ -5,12 +5,13 @@ import {ui} from './interface-language.mjs';
 import symbols from './camera-symbols.json';
 import {PhotoCaptionControls} from './PhotoCaption';
 
-export function CameraTool({icon,label,onPress,disabled=false,selected=false}){
+export function CameraTool({icon,label,onPress,disabled=false,selected=false,caption=false}){
   return <Pressable accessibilityRole="button" accessibilityLabel={ui(label)} accessibilityState={{disabled,selected}}
-    disabled={disabled} onPress={onPress} style={[s.hit,disabled&&s.disabled]}>
+    disabled={disabled} onPress={onPress} style={[s.hit,caption&&s.captionHit,disabled&&s.disabled]}>
     <View style={[s.disc,selected&&s.selected]}>{symbols[icon]
       ?<Image accessible={false} source={{uri:symbols[icon]}} style={s.icon}/>
       :<Text accessible={false} style={icon==='T'?s.type:s.glyph}>{icon}</Text>}</View>
+    {caption&&<Text accessible={false} style={s.caption}>{ui(label)}</Text>}
   </Pressable>;
 }
 
@@ -31,6 +32,7 @@ export function CameraTextEditor({value,onChange,onDone,label,photoCaption,onCap
 }
 const s=StyleSheet.create({
   hit:{width:44,height:44,alignItems:'center',justifyContent:'center'},
+  captionHit:{width:78,height:54},caption:{maxWidth:78,color:'#fff',fontSize:10,fontWeight:'700',textAlign:'center',textShadowColor:'#111',textShadowRadius:4},
   disc:{width:32,height:32,alignItems:'center',justifyContent:'center',borderRadius:16,backgroundColor:'rgba(12,14,16,.64)'},
   selected:{backgroundColor:'#84344c',borderWidth:1,borderColor:'white'},disabled:{opacity:.5},
   icon:{width:22,height:22},type:{fontSize:23,lineHeight:27,fontWeight:'700',color:'#fff'},glyph:{fontSize:22,lineHeight:26,color:'#fff'},

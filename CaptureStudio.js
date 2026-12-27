@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {ActivityIndicator,PanResponder,Platform,StyleSheet,View} from 'react-native';
+import {ActivityIndicator,AppState,PanResponder,Platform,ScrollView,StyleSheet,View} from 'react-native';
 import {Pressable,Text} from './ControlSurface';
 import {ui} from './interface-language.mjs';
 import {CaptureDevice,pickPhotos} from './CaptureDevice';
@@ -8,7 +8,7 @@ import {pickShort,releaseDraft} from './ShortMedia';
 import {Overlay} from './Album';
 
 function Mode({label,active,disabled,onPress}){
-  return <Pressable accessibilityRole="tab" aria-selected={active} accessibilityLabel={ui(label)} accessibilityState={{selected:active,disabled}}
+  return <Pressable accessibilityRole={active===undefined?"button":"tab"} accessibilityLabel={ui(label)} accessibilityState={{selected:active,disabled}}
     disabled={disabled} onPress={onPress} style={s.mode}>
     <Text style={[s.modeLabel,active&&s.activeLabel]}>{ui(label)}</Text>
     <View style={[s.indicator,active&&s.activeIndicator]}/>
@@ -50,93 +50,134 @@ function ZoomControl({value,onChange,disabled}){
   </View>;
 }
 
-export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRestore,onEffects}){
-  const [mode,setMode]=useState('video'),[facing,setFacing]=useState('user'),[muted,setMuted]=useState(false),[torch,setTorch]=useState(false);
+export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRestore,onEffects,onLive,onMoment,onMusic,musicSelected,modalOpen}){
+  const [mode,setMode]=useState('short'),[facing,setFacing]=useState('user'),[muted,setMuted]=useState(false),[torch,setTorch]=useState(false);
   const [device,setDevice]=useState({recording:false,torch:false,audio:true}),[seconds,setSeconds]=useState(0);
   const [zoom,setZoom]=useState(0);
+  const [delay,setDelay]=useState(0),[countdown,setCountdown]=useState(0),[album,setAlbum]=useState(false);
+  const countdownTimer=useRef(null);
+  const maxDuration=mode==='short'?60:180;
   const [loading,setLoading]=useState(false),[error,setError]=useState('');
   const [text,setText]=useState(''),[writing,setWriting]=useState(false);
   const control=useRef(null),lock=useRef(false),live=useRef(true),current=useRef({});
-  useEffect(()=>{live.current=true;return ()=>{live.current=false;};},[]);
+  useEffect(()=>{
+    live.current=true;
+    const subscription=AppState.addEventListener('change',state=>{
+      if(state==='background'&&countdownTimer.current)cancelCountdown();
+    });
+    return ()=>{live.current=false;clearInterval(countdownTimer.current);subscription.remove();};
+  },[]);
   useEffect(()=>{
     if(!device.recording){setSeconds(0);return;}
-    const start=Date.now(),timer=setInterval(()=>setSeconds(Math.min(180,Math.floor((Date.now()-start)/1000))),200);
+    const start=Date.now(),timer=setInterval(()=>setSeconds(Math.min(maxDuration,Math.floor((Date.now()-start)/1000))),200);
     return ()=>clearInterval(timer);
-  },[device.recording]);
-  const unavailable=loading||device.processing||device.recording||writing;
+  },[device.recording,maxDuration]);
+  const unavailable=loading||device.processing||device.starting||device.recording||writing||!!countdown||modalOpen;
   function deliver(media){
     if(live.current)onMedia(media,text);
     else releaseDraft(media);
   }
   async function gallery(nextMode){
     if(lock.current||unavailable)return;
-    lock.current=true;setLoading(true);setError('');
+    setAlbum(false);lock.current=true;setLoading(true);setError('');
     try{
       const media=await (nextMode==='photos'?pickPhotos():pickShort());
       if(media)deliver(media);
     }catch(e){if(live.current)setError(e.message);}
     finally{lock.current=false;if(live.current)setLoading(false);}
   }
+  function cancelCountdown(){
+    clearInterval(countdownTimer.current);
+    countdownTimer.current=null;setCountdown(0);
+  }
   function shutter(){
     setError('');
-    Promise.resolve(control.current?.()).catch(e=>{if(live.current)setError(e.message);});
+    if(countdownTimer.current){cancelCountdown();return;}
+    setAlbum(false);
+    const capture=()=>Promise.resolve(control.current?.()).catch(e=>{if(live.current)setError(e.message);});
+    if(!delay||device.recording){void capture();return;}
+    const deadline=Date.now()+delay*1000;
+    setCountdown(delay);
+    countdownTimer.current=setInterval(()=>{
+      const remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+      if(remaining)setCountdown(remaining);
+      else{cancelCountdown();void capture();}
+    },100);
   }
   function changeMode(next){
     if(unavailable||lock.current)return;
-    setError('');setMode(next);
+    setError('');setAlbum(false);setMode(next);
   }
-  current.current={changeMode,unavailable,onClose,recording:device.recording,writing};
+  const modes=['video','short','photos'];
+  current.current={changeMode,mode,unavailable,onClose,recording:device.recording,writing,album,shutter};
   useEffect(()=>{
     if(!backAction)return;
     backAction.current=()=>{
       if(current.current.writing)setWriting(false);
-      else if(current.current.recording)shutter();
+      else if(current.current.album)setAlbum(false);
+      else if(current.current.recording||countdownTimer.current)current.current.shutter();
       else if(!current.current.unavailable)current.current.onClose();
     };
     return ()=>{backAction.current=null;};
   },[backAction]);
 
   const swipe=useRef(PanResponder.create({
-    onMoveShouldSetPanResponder:(_,g)=>!current.current.unavailable&&Math.abs(g.dx)>14&&Math.abs(g.dx)>Math.abs(g.dy)*1.4,
-    onPanResponderRelease:(_,g)=>{if(Math.abs(g.dx)>40)current.current.changeMode(g.dx<0?'photos':'video');}
+    onMoveShouldSetPanResponder:(_,g)=>!current.current.unavailable&&!current.current.album&&Math.abs(g.dx)>14&&Math.abs(g.dx)>Math.abs(g.dy)*1.4,
+    onPanResponderRelease:(_,g)=>{
+      if(Math.abs(g.dx)<=40)return;
+      const next=modes[modes.indexOf(current.current.mode)+(g.dx<0?1:-1)];
+      if(next)current.current.changeMode(next);
+    }
   })).current;
   const photo=mode==='photos';
   return <View style={s.screen} {...swipe.panHandlers}>
-    <CaptureDevice control={control} mode={mode} facing={facing} muted={muted} torch={torch} zoom={zoom}
+    <CaptureDevice control={control} mode={photo?'photos':'video'} maxDuration={maxDuration} facing={facing} muted={muted} torch={torch} zoom={zoom}
       onState={patch=>setDevice(d=>({...d,...patch}))} onReady={deliver} onError={setError}/>
+    <View pointerEvents="none" style={s.topShade}/>
+    <View pointerEvents="none" style={s.bottomShade}/>
     {!!text&&!writing&&<Overlay text={text} unshaded={photo}/>}
     <View style={s.top} pointerEvents="box-none">
+      <CameraTool icon="flip" label="تبديل الكاميرا" disabled={unavailable} onPress={()=>{setTorch(false);setZoom(0);setFacing(f=>f==='user'?'environment':'user');}}/>
+      {device.recording
+        ?<Text style={s.clock}>● {Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</Text>
+        :<Pressable accessibilityRole="button" disabled={unavailable} onPress={onMusic} style={[s.pill,musicSelected&&s.selected]}>
+          <Text style={s.modeLabel}>♫  {ui(musicSelected?'تعديل الأغنية':'إضافة أغنية')}</Text>
+        </Pressable>}
       <CameraTool icon="×" label="رجوع" onPress={onClose} disabled={unavailable}/>
-      {!photo&&<Text style={s.clock}>{device.recording?'●  ':''}{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')} / 3:00</Text>}
     </View>
     <View style={s.rail}>
-      <CameraTool icon="flip" label="تبديل الكاميرا" disabled={unavailable} onPress={()=>{setTorch(false);setZoom(0);setFacing(f=>f==='user'?'environment':'user');}}/>
-      {device.torch&&<CameraTool icon="flash" label="الفلاش" disabled={unavailable} selected={torch} onPress={()=>setTorch(v=>!v)}/>}
-      {!photo&&<CameraTool icon={muted||!device.audio?'silent':'mic'} label={muted?'تشغيل الميكروفون':'كتم الميكروفون'} selected={muted} disabled={unavailable||!device.audio} onPress={()=>setMuted(v=>!v)}/>}
-      <CameraTool icon="T" label="الكتابة على الشاشة" disabled={unavailable} selected={!!text} onPress={()=>setWriting(true)}/>
-      {!!onEffects&&<CameraTool icon="✦" label="فلاتر الكاميرا" disabled={unavailable} onPress={()=>onEffects(text)}/> }
-      {hasDraft&&<CameraTool icon="↩" label="متابعة المسودة" disabled={unavailable} onPress={onRestore}/>}
+      {device.torch&&<CameraTool caption icon="flash" label="الفلاش" disabled={unavailable} selected={torch} onPress={()=>setTorch(v=>!v)}/>}
+      {!!onEffects&&<CameraTool caption icon="◐" label="فلاتر الكاميرا" disabled={unavailable} onPress={()=>onEffects(text)}/>}
+      <CameraTool caption icon={delay?String(delay):'◷'} label="المؤقت" disabled={unavailable} selected={!!delay} onPress={()=>setDelay(value=>value===0?3:value===3?10:0)}/>
+      {!photo&&<CameraTool caption icon={muted||!device.audio?'silent':'mic'} label={muted?'تشغيل الميكروفون':'كتم الميكروفون'} selected={muted} disabled={unavailable||!device.audio} onPress={()=>setMuted(v=>!v)}/>}
+      <CameraTool caption icon="T" label="الكتابة على الشاشة" disabled={unavailable} selected={!!text} onPress={()=>setWriting(true)}/>
+      {hasDraft&&<CameraTool caption icon="↩" label="متابعة المسودة" disabled={unavailable} onPress={onRestore}/>}
     </View>
+    {!!countdown&&<View pointerEvents="none" style={s.countdown}><Text accessibilityLiveRegion="polite" style={s.count}>{countdown}</Text></View>}
     <View style={s.dock} pointerEvents="box-none">
       {(loading||device.processing)&&<ActivityIndicator color="#fff"/>}
       {!!error&&<Text accessibilityLiveRegion="polite" style={s.status}>{ui(error)}</Text>}
-      {Platform.OS==='android'&&<ZoomControl value={zoom} onChange={setZoom} disabled={loading||device.processing||writing}/>}
-      <View style={s.selector}>
-        <Mode label="فيديو" active={!photo} disabled={unavailable} onPress={()=>changeMode('video')}/>
-        <Pressable accessibilityRole="button" accessibilityLabel={ui(device.recording?'إيقاف التسجيل':photo?'التقاط صورة':'بدء التسجيل')}
-          disabled={loading||device.processing||device.starting||writing} style={s.ring} onPress={shutter}>
+      {Platform.OS==='android'&&<ZoomControl value={zoom} onChange={setZoom} disabled={loading||device.processing||writing||!!countdown}/>}
+      {album&&<View style={s.selector}>
+        <Pressable accessibilityRole="button" disabled={unavailable} style={s.pill} onPress={()=>gallery('video')}><Text style={s.modeLabel}>{ui('رفع فيديو')}</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={unavailable} style={s.pill} onPress={()=>gallery('photos')}><Text style={s.modeLabel}>{ui('رفع صور')}</Text></Pressable>
+      </View>}
+      <View style={s.captureRow}>
+        <CameraTool caption icon="▧" label="الألبوم" selected={album} disabled={unavailable} onPress={()=>setAlbum(value=>!value)}/>
+        <Pressable accessibilityRole="button" accessibilityLabel={ui(countdown?'إلغاء':device.recording?'إيقاف التسجيل':photo?'التقاط صورة':'بدء التسجيل')}
+          disabled={loading||device.processing||device.starting||writing||modalOpen} style={s.ring} onPress={shutter}>
           <View style={[s.shutter,photo&&s.photo,device.recording&&s.stop]}/>
         </Pressable>
+        <CameraTool caption icon="✦" label={onEffects?'تأثير':'الكتابة على الشاشة'} disabled={unavailable}
+          onPress={()=>onEffects?onEffects(text):setWriting(true)}/>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.modeScroll} contentContainerStyle={s.modeBar}>
+        <Mode label="البث المباشر" disabled={unavailable} onPress={onLive}/>
+        <Mode label="الحالة" disabled={unavailable} onPress={onMoment}/>
+        <Mode label="فيديو" active={mode==='video'} disabled={unavailable} onPress={()=>changeMode('video')}/>
+        <Mode label="قصير" active={mode==='short'} disabled={unavailable} onPress={()=>changeMode('short')}/>
         <Mode label="صور" active={photo} disabled={unavailable} onPress={()=>changeMode('photos')}/>
-      </View>
-      <View style={s.selector}>
-        <Pressable accessibilityRole="button" disabled={unavailable} style={[s.upload,unavailable&&s.disabled]} onPress={()=>gallery('video')}>
-          <Text style={s.modeLabel}>{ui('رفع فيديو')}</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" disabled={unavailable} style={[s.upload,unavailable&&s.disabled]} onPress={()=>gallery('photos')}>
-          <Text style={s.modeLabel}>{ui('رفع صور')}</Text>
-        </Pressable>
-      </View>
+      </ScrollView>
     </View>
     {writing&&<CameraTextEditor value={text} onChange={setText} onDone={()=>setWriting(false)} label="الكتابة على الشاشة"/>}
   </View>;
@@ -144,7 +185,16 @@ export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRes
 const s=StyleSheet.create({
   screen:{flex:1,backgroundColor:'#101415',...(Platform.OS==='web'?{touchAction:'pan-y'}:{})},
   top:{position:'absolute',top:Platform.OS==='web'?'max(8px,env(safe-area-inset-top))':12,left:8,right:8,flexDirection:'row',direction:'ltr',alignItems:'center',justifyContent:'space-between'},
-  rail:{position:'absolute',top:Platform.OS==='web'?'max(60px,calc(env(safe-area-inset-top) + 48px))':62,right:6,alignItems:'center'},
+  topShade:{position:'absolute',top:0,left:0,right:0,height:79,backgroundColor:'#080c1266'},
+  bottomShade:{position:'absolute',bottom:0,left:0,right:0,height:168,backgroundColor:'#080c1280'},
+  rail:{position:'absolute',top:'15%',left:10,alignItems:'flex-start',gap:3},
+  pill:{backgroundColor:'#131b28cc',borderRadius:22,paddingHorizontal:15,minHeight:44,justifyContent:'center'},
+  selected:{borderWidth:1,borderColor:'#77e6d0'},
+  countdown:{...StyleSheet.absoluteFillObject,justifyContent:'center',alignItems:'center'},
+  count:{color:'#fff',fontSize:78,fontWeight:'800',textShadowColor:'#101722',textShadowRadius:12},
+  captureRow:{width:'100%',maxWidth:390,flexDirection:'row',direction:'ltr',alignItems:'center',justifyContent:'space-evenly'},
+  modeScroll:{maxWidth:'100%',flexGrow:0,direction:'ltr'},
+  modeBar:{flexDirection:'row',gap:5,paddingHorizontal:8},
   dock:{position:'absolute',bottom:Platform.OS==='web'?'max(20px,calc(env(safe-area-inset-bottom) + 12px))':24,left:4,right:4,alignItems:'center',gap:5},
   zoom:{width:'67%',maxWidth:260,height:44,justifyContent:'center',direction:'ltr'},
   zoomTrack:{height:14,flexDirection:'row',alignItems:'center'},
@@ -153,12 +203,12 @@ const s=StyleSheet.create({
   zoomThumbWrap:{...StyleSheet.absoluteFillObject,alignItems:'center',justifyContent:'center'},
   zoomThumb:{width:14,height:14,borderRadius:7,backgroundColor:'#fff',borderWidth:1,borderColor:'#343c42'},
   selector:{flexDirection:'row',direction:'ltr',alignItems:'center',justifyContent:'center',gap:6},
-  upload:{backgroundColor:'rgba(12,14,16,.74)',paddingHorizontal:15,minHeight:44,justifyContent:'center',borderRadius:12},disabled:{opacity:.45},
-  mode:{minWidth:62,minHeight:48,alignItems:'center',justifyContent:'center',paddingTop:7},
+  disabled:{opacity:.45},
+  mode:{minWidth:48,paddingHorizontal:4,minHeight:44,alignItems:'center',justifyContent:'center',paddingTop:7},
   modeLabel:{color:'#e2e2e2',fontSize:15,fontWeight:'500',textShadowColor:'#101010',textShadowRadius:4,textShadowOffset:{width:0,height:1}},
-  activeLabel:{color:'#fff',fontWeight:'800'},indicator:{width:15,height:2,borderRadius:1,marginTop:5},activeIndicator:{backgroundColor:'white'},
+  activeLabel:{color:'#fff',fontWeight:'800'},indicator:{width:15,height:2,borderRadius:1,marginTop:5},activeIndicator:{backgroundColor:'#77e6d0'},
   clock:{color:'#fff',fontSize:12,fontWeight:'600',backgroundColor:'rgba(12,14,16,.64)',paddingVertical:4,paddingHorizontal:9,borderRadius:12},
   ring:{width:70,height:70,borderRadius:35,borderWidth:3,borderColor:'#fff',alignItems:'center',justifyContent:'center',backgroundColor:'rgba(0,0,0,.24)'},
-  shutter:{width:56,height:56,borderRadius:28,backgroundColor:'#ed4058'},photo:{backgroundColor:'#fff'},stop:{width:28,height:28,borderRadius:6},
+  shutter:{width:56,height:56,borderRadius:28,backgroundColor:'#77e6d0'},photo:{backgroundColor:'#fff'},stop:{width:28,height:28,borderRadius:6},
   status:{color:'white',backgroundColor:'rgba(12,14,16,.78)',textAlign:'center',padding:6,borderRadius:7,maxWidth:'85%'}
 });
