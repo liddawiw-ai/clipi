@@ -21,8 +21,10 @@ export default {
     const notifications=queueOwnerNotices(q)
       .catch(()=>console.warn('Clipi owner notification queue failed'))
       .then(()=>Promise.all([deliverSocialPush(q,env),deliverPiPhoneNotifications(q,env).catch(()=>console.warn('Clipi Pi phone notification relay failed'))]));
-    await Promise.all([settlePhoneWheel(q,controller.scheduledTime),releaseExpiredAndroidNumbers(q),syncShortStream(q,env.CLIPI_STREAM),cleanPiShorts(env).then(()=>startPiShortEncoder(env)).catch(error=>{
-      console.error('Clipi Pi video scheduler failed', error?.name);
+    await Promise.all([settlePhoneWheel(q,controller.scheduledTime),releaseExpiredAndroidNumbers(q),syncShortStream(q,env.CLIPI_STREAM),cleanPiShorts(env).catch(error=>{
+      console.error('Clipi Pi video cleanup failed', error?.name);
+    }),startPiShortEncoder(env).catch(error=>{
+      console.error('Clipi Pi video encoder scheduling failed', error?.name);
     }),notifications]);
   },
   async fetch(request, env, context) {

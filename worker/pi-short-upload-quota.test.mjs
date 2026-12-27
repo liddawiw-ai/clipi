@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import worker from './worker.mjs';
+import mainnet from './mainnet.mjs';
 import {cleanPiShorts,piShortProcessor} from './pi-short-transcoding.mjs';
 
 const GiB=1024**3;
@@ -221,4 +222,51 @@ test('fresh Pi legacy video preparations cannot bypass quota; photos and previou
   assert.equal((await upload(uid)).status,200);
   assert.equal((await upload('native-user',phone.id)).status,200);
   assert.deepEqual(f.created,[],'guarded preparation never creates raw multipart storage');
+});
+
+
+test('a stale cleanup error must never starve a new queued video or prevent other cleanup',async t=>{
+  const f=setup(t),uid='pi:current',fresh=jobId(),bad=jobId(),good=jobId();
+  assert.equal((await f.begin(uid,fresh,10)).status,200);
+  const part=await f.part(uid,fresh,new Uint8Array(10));
+  assert.equal((await f.call(uid,'shortPiFinish',{id:fresh,parts:[{partNumber:1,etag:part.etag}]})).status,202);
+  // Emulate originals retained after otherwise successful prior publication.
+  for(const id of [bad,good]){
+    f.sql.prepare(`INSERT INTO pi_short_job(id,owner,title,overlay,cues,size,state,changed,original_deleted)
+      VALUES(?,?,'old','','[]',1,'ready',?,0)`).run(id,'pi:previous',Math.floor(Date.now()/1000));
+    f.objects.set('pi-original/'+id,{size:1});
+  }
+  const originalDelete=f.env.PI_SHORTS_PRIVATE.delete;
+  f.env.PI_SHORTS_PRIVATE.delete=async key=>{
+    if(key==='pi-original/'+bad)throw Error('synthetic R2 temporary cleanup error');
+    return originalDelete(key);
+  };
+  let claim=null,starts=0;
+  f.env.PI_SHORTS_ENCODER={getByName(name){
+    assert.equal(name,'pi-video-encoder');
+    return {async fetch(_url,options){
+      assert.equal(options.method,'POST');starts++;
+      claim=await f.process('claim');
+      return new Response(null,{status:202});
+    }};
+  }};
+  await mainnet.scheduled({scheduledTime:Date.now()},f.env);
+  assert.equal(starts,1,'one stale cleanup must not block the singleton encoder');
+  assert.equal(claim.job.id,fresh);
+  assert.equal(f.row(bad).original_deleted,0,'the failed cleanup remains retryable');
+  assert.ok(f.objects.has('pi-original/'+bad));
+  assert.equal(f.row(good).original_deleted,1,'healthy original cleanup still succeeds');
+  assert.ok(!f.objects.has('pi-original/'+good));
+  assert.ok(f.objects.has('pi-original/'+fresh),'active original is untouched');
+  const {lease}=claim.job;
+  assert.equal((await f.process(fresh+'/output',lease)).status,200);
+  const out=await f.process(fresh+'/part/1',lease,'PUT',new Uint8Array(5),{'X-Clipi-Output-Size':'5'});
+  assert.equal((await f.process(fresh+'/poster',lease,'PUT',new Uint8Array([255,216,255,217]))).status,200);
+  assert.equal((await f.process(fresh+'/publish',lease,'POST',JSON.stringify({size:5,parts:[{partNumber:1,etag:out.etag}]}))).state,'ready');
+  assert.equal(f.row(fresh).original_deleted,1);
+  assert.equal((await f.call(uid,'shortLookup',{clip:fresh})).clip.id,fresh);
+  f.env.PI_SHORTS_PRIVATE.delete=originalDelete;
+  await mainnet.scheduled({scheduledTime:Date.now()},f.env);
+  assert.equal(f.row(bad).original_deleted,1,'temporary failure is retried on later cron');
+  assert.equal(starts,1,'no pending videos means no new encoder start');
 });

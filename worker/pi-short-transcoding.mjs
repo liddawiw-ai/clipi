@@ -299,39 +299,45 @@ export async function cleanPiShorts(env) {
     OR (state='initializing' AND expires<=?)
     OR state IN ('expired','cleaning') LIMIT 10`,time,time-retention,time-uploadIdleExpiry,time).all();
   for (const row of results) {
-    if (row.state === 'initializing') {
-      await query(db,`DELETE FROM pi_short_job WHERE id=? AND state='initializing' AND lease=? AND expires<=?`,
-        row.id,row.lease,time).run();
-      continue;
-    }
-    if (row.state === 'processing' || row.state === 'cleaning') {
-      const owned = row.state === 'cleaning' || (await query(db, `UPDATE pi_short_job SET state='cleaning'
-        WHERE id=? AND state='processing' AND lease=? AND expires<?`, row.id, row.lease, time).run()).meta.changes;
-      if (!owned) continue;
+    try {
+      if (row.state === 'initializing') {
+        await query(db,`DELETE FROM pi_short_job WHERE id=? AND state='initializing' AND lease=? AND expires<=?`,
+          row.id,row.lease,time).run();
+        continue;
+      }
+      if (row.state === 'processing' || row.state === 'cleaning') {
+        const owned = row.state === 'cleaning' || (await query(db, `UPDATE pi_short_job SET state='cleaning'
+          WHERE id=? AND state='processing' AND lease=? AND expires<?`, row.id, row.lease, time).run()).meta.changes;
+        if (!owned) continue;
+        await clearAttempt(bucket, row);
+        await query(db, `UPDATE pi_short_job SET state='failed',changed=?,output=NULL,expires=0
+          WHERE id=? AND state='cleaning' AND lease=?`, time, row.id, row.lease).run();
+        continue;
+      }
+      if (row.state === 'ready') {
+        await removeOriginal(db, bucket, row);
+        continue;
+      }
+      const expired = row.state === 'expired' || (await query(db, `UPDATE pi_short_job SET state='expired'
+        WHERE id=? AND state=? AND (changed<? OR (state='uploading' AND changed<?
+        AND EXISTS(SELECT 1 FROM pi_short_upload_reservation r WHERE r.id=pi_short_job.id)))`,
+        row.id,row.state,time-retention,time-uploadIdleExpiry).run()).meta.changes;
+      if (!expired) continue;
+      if (row.upload) await bucket.resumeMultipartUpload(sourceKey(row.id), row.upload).abort().catch(() => {});
       await clearAttempt(bucket, row);
-      await query(db, `UPDATE pi_short_job SET state='failed',changed=?,output=NULL,expires=0
-        WHERE id=? AND state='cleaning' AND lease=?`, time, row.id, row.lease).run();
-      continue;
+      await bucket.delete(sourceKey(row.id));
+      // Retain a terminal upload tombstone so a concurrent/stale cleanup
+      // never deletes a fresh upload reusing this raw storage key.
+      if (row.upload) await query(db,`UPDATE pi_short_job SET state='discarded',original_deleted=1,
+        title='',overlay='',cues='[]',changed=?,upload=NULL,lease=NULL,expires=0,output=NULL
+        WHERE id=? AND state='expired' AND upload=?`,time,row.id,row.upload).run();
+      else await query(db, `UPDATE pi_short_job SET state='failed',original_deleted=1,output=NULL
+        WHERE id=? AND state='expired'`, row.id).run();
+    } catch (error) {
+      // Preserve each row's existing state/lease/tombstone and retry later.
+      // One unavailable R2 object must not prevent cleanup of other jobs.
+      console.warn('Clipi Pi video cleanup row failed',error?.name);
     }
-    if (row.state === 'ready') {
-      await removeOriginal(db, bucket, row);
-      continue;
-    }
-    const expired = row.state === 'expired' || (await query(db, `UPDATE pi_short_job SET state='expired'
-      WHERE id=? AND state=? AND (changed<? OR (state='uploading' AND changed<?
-      AND EXISTS(SELECT 1 FROM pi_short_upload_reservation r WHERE r.id=pi_short_job.id)))`,
-      row.id,row.state,time-retention,time-uploadIdleExpiry).run()).meta.changes;
-    if (!expired) continue;
-    if (row.upload) await bucket.resumeMultipartUpload(sourceKey(row.id), row.upload).abort().catch(() => {});
-    await clearAttempt(bucket, row);
-    await bucket.delete(sourceKey(row.id));
-    // Retain a terminal upload tombstone so a concurrent/stale cleanup
-    // never deletes a fresh upload reusing this raw storage key.
-    if (row.upload) await query(db,`UPDATE pi_short_job SET state='discarded',original_deleted=1,
-      title='',overlay='',cues='[]',changed=?,upload=NULL,lease=NULL,expires=0,output=NULL
-      WHERE id=? AND state='expired' AND upload=?`,time,row.id,row.upload).run();
-    else await query(db, `UPDATE pi_short_job SET state='failed',original_deleted=1,output=NULL
-      WHERE id=? AND state='expired'`, row.id).run();
   }
   // Compact discarded upload markers are retained for the same seven-day
   // window as the old raw objects, then removed in bounded batches.
