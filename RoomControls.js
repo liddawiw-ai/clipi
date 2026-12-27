@@ -1,4 +1,5 @@
 import {GiftCreateButton,OwnerGiftForm,useGiftCatalog} from './GiftCatalog';
+import {repeatRingSegments,repeatElapsed} from './gift-repeat.mjs';
 import {giftQuantityPresets,giftQuantityCost} from './room-gift-presentation.mjs';
 import {luckGiftOdds} from './room-video-gifts.mjs';
 import DiamondFundingChoice from './DiamondFundingChoice';
@@ -93,21 +94,27 @@ export function RoomGiftSheet({visible, inRoom, recipientPicker, gifts, allLabel
   </Modal>;
 }
 
-export function RepeatRoomGift({record,seconds,busy,translate,onRepeat,onDismiss,onReopen}) {
+export function RepeatRoomGift({record,seconds,busy,translate,onRepeat}) {
+  const [progress,setProgress]=useState(()=>repeatElapsed(record,record.pending?record.submittedAt:Date.now()));
+  useEffect(()=>{
+    const tick=()=>setProgress(repeatElapsed(record,record.pending?record.submittedAt:Date.now()));
+    tick();if(record.pending)return;const timer=setInterval(tick,50);return()=>clearInterval(timer);
+  },[record]);
   return <View testID="room-repeat-gift" pointerEvents="box-none" style={s.repeatGift}>
-    <View style={s.repeatCard}>
-      <TouchableOpacity testID="room-repeat-send" accessibilityRole="button" disabled={busy}
-        accessibilityState={{busy,disabled:busy}} accessibilityLabel={translate('إعادة إرسال الهدية')+' '+translate(record.gift[1])+' × '+record.quantity+' · '+record.cost+' 💎 · '+record.recipientName}
-        onPress={onRepeat} style={[s.repeatCircle,busy&&s.disabled]}>
-        <Text style={s.repeatSeconds}>{busy?'…':seconds}</Text><Text style={s.repeatCaption}>{translate('إعادة الإرسال')}</Text>
-      </TouchableOpacity>
-      <Text numberOfLines={1} style={s.repeatCost}>{record.quantity} × · {record.cost.toLocaleString()} 💎</Text>
-      <Text numberOfLines={1} style={s.repeatRecipient}>{record.recipientName}</Text>
-      <View style={s.repeatActions}>
-        <TouchableOpacity testID="room-repeat-reopen" accessibilityRole="button" onPress={onReopen} style={s.repeatAction}><Text style={s.repeatRecipient}>{translate('الهدايا')}</Text></TouchableOpacity>
-        <TouchableOpacity testID="room-repeat-dismiss" accessibilityRole="button" accessibilityLabel={translate('إغلاق')} onPress={onDismiss} style={s.repeatAction}><Text style={s.repeatRecipient}>×</Text></TouchableOpacity>
+    <TouchableOpacity testID="room-repeat-send" accessibilityRole="button" disabled={busy}
+      accessibilityState={{busy,disabled:busy}} accessibilityLabel={translate('إعادة إرسال الهدية')+' '+translate(record.gift[1])+' × '+record.quantity+' · '+record.cost+' 💎 · '+record.recipientName}
+      onPress={onRepeat} style={s.repeatCircle}>
+      <View pointerEvents="none" style={s.repeatFace}>
+        <View style={s.repeatGloss}/><View style={s.repeatGlint}/>
+        <Text style={s.repeatSeconds}>{busy?'…':seconds}</Text>
+        <Text style={s.repeatCaption}>{translate('إعادة الإرسال')}</Text>
       </View>
-    </View>
+      <View pointerEvents="none" style={StyleSheet.absoluteFillObject} testID="room-repeat-progress">
+        {repeatRingSegments(progress).map(({angle,elapsed},i)=><View key={i} style={[s.repeatRingSpoke,{transform:[{rotate:angle+'deg'}]}]}><View style={[s.repeatRingMark,elapsed&&s.repeatRingElapsed]}/></View>)}
+      </View>
+    </TouchableOpacity>
+    <Text numberOfLines={1} style={s.repeatCost}>{record.quantity} × · {record.cost.toLocaleString()} 💎</Text>
+    <Text numberOfLines={1} style={s.repeatRecipient}>{record.recipientName}</Text>
   </View>;
 }
 
@@ -250,12 +257,15 @@ function GiftPanel({recipientPicker, gifts:baseGifts, allLabel, translate, copy,
 }
 
 const s=StyleSheet.create({
-  repeatGift:{position:'absolute',bottom:112,left:10,zIndex:145,elevation:29},
-  repeatCard:{alignItems:'center',maxWidth:116,paddingHorizontal:5,paddingTop:5,paddingBottom:2,borderRadius:13,backgroundColor:'#162C2DEB'},
-  repeatCircle:{width:70,height:70,borderRadius:35,backgroundColor:'#C85011',borderWidth:2,borderColor:'#FFD4A0',alignItems:'center',justifyContent:'center'},
-  repeatSeconds:{fontSize:26,fontWeight:'800',color:'#FFF'},repeatCaption:{fontSize:10,color:'#FFF',fontWeight:'700',textAlign:'center'},
-  repeatCost:{fontSize:12,fontWeight:'700',color:'#FFF'},repeatRecipient:{fontSize:11,color:'#FFF'},repeatActions:{flexDirection:'row'},
-  repeatAction:{minHeight:36,minWidth:44,alignItems:'center',justifyContent:'center'},
+  repeatGift:{position:'absolute',bottom:112,left:10,zIndex:180,elevation:36,alignItems:'center',width:86},
+  repeatCircle:{width:80,height:80,borderRadius:40,backgroundColor:'#7C350A',alignItems:'center',justifyContent:'center',shadowColor:'#1C1106',shadowOpacity:.7,shadowRadius:5,shadowOffset:{width:0,height:4},elevation:8},
+  repeatFace:{width:66,height:66,borderRadius:33,backgroundColor:'#EC6A12',borderColor:'#FFB966',borderWidth:2,alignItems:'center',justifyContent:'center',overflow:'hidden'},
+  repeatGloss:{position:'absolute',top:1,left:3,right:3,height:28,borderRadius:22,backgroundColor:'#FFAA46'},
+  repeatGlint:{position:'absolute',top:5,left:13,right:13,height:7,borderRadius:8,backgroundColor:'rgba(255,241,204,.65)'},
+  repeatRingSpoke:{position:'absolute',left:38,top:0,width:4,height:80,alignItems:'center'},
+  repeatRingMark:{width:4,height:6,borderRadius:2,backgroundColor:'#FFE0A5'},repeatRingElapsed:{backgroundColor:'#98501A'},
+  repeatSeconds:{fontSize:24,fontWeight:'800',color:'#FFF',textShadowColor:'#6A2C05',textShadowRadius:3,textShadowOffset:{width:0,height:1}},repeatCaption:{fontSize:9,color:'#FFF',fontWeight:'700',textAlign:'center'},
+  repeatCost:{maxWidth:86,fontSize:11,fontWeight:'700',color:'#FFF',textShadowColor:'#000',textShadowRadius:3,textShadowOffset:{width:0,height:1}},repeatRecipient:{maxWidth:86,fontSize:10,color:'#FFF',textShadowColor:'#000',textShadowRadius:3,textShadowOffset:{width:0,height:1}},
   trialGiftResult:{position:'absolute',top:'16%',left:20,right:20,zIndex:140,elevation:28},
   trialGiftCard:{padding:12,borderRadius:14,borderWidth:1,borderColor:royalColors.gold,backgroundColor:'#122B2A',alignItems:'center'},
   trialGiftHeading:{color:royalColors.gold,fontSize:13,fontWeight:'700'},trialGiftMultiplier:{color:'#FFF',fontSize:32,fontWeight:'800'},
