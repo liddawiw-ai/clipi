@@ -4,9 +4,23 @@ import {saveShortProfile} from './short-social.mjs';
 const partSize = 8 * 1024 * 1024;
 // Keep each chunk below Worker request limits and the final ETag list below 1 MiB.
 const maxPartCount = 3840;
-const uploadLimit = partSize * maxPartCount;
+const uploadLimit = Math.min(partSize * maxPartCount, 8 * 1024 ** 3);
 const retention = 7 * 86400;
 const leaseDuration = 2 * 3600;
+const initializationLease = 120;
+const uploadIdleExpiry = 1800;
+// The day field is retained solely for bounded reservation/tombstone cleanup;
+// no daily count or byte limit is enforced. Admission depends on live backlog.
+const globalLimit = 24;
+const pressureThreshold = 12;
+const concurrentLimit = 3;
+const utcDay = time => Math.floor(time / 86400);
+// Count queued encodes and cleanup, not just work with an encoder lease.
+const activeJobs = "(state IN ('uploading','processing','cleaning','expired') OR (state='initializing' AND expires>?))";
+const allActive = `(SELECT count(*) FROM pi_short_job WHERE ${activeJobs})`;
+const ownerLimit = `CASE WHEN ${allActive}>=? THEN 1 ELSE ? END`;
+const quotaExceeded = () => Response.json({error:'بانتظار توفر مساحة للرفع. سيبدأ الفيديو تلقائيًا.',code:'PI_SHORT_UPLOAD_QUOTA'}, {status:429,headers:{'Cache-Control':'no-store','Retry-After':'10'}});
+const uploadExpired = () => reply({error:'انتهت جلسة رفع الفيديو. أعد محاولة الرفع.',code:'PI_SHORT_UPLOAD_EXPIRED'},409);
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const piShortPartPath = /^\/shorts\/pi-upload\/([0-9a-f-]{36})\/(\d{1,5})$/;
 export const piDisplayPrefix = 'pi-display/';
@@ -29,7 +43,23 @@ function jobs(db) {
         lease TEXT, expires INTEGER NOT NULL DEFAULT 0, output TEXT, poster TEXT, original_deleted INTEGER NOT NULL DEFAULT 0
       )`),
       db.prepare('CREATE INDEX IF NOT EXISTS pi_short_pending ON pi_short_job(state, changed)'),
-      db.prepare('CREATE INDEX IF NOT EXISTS pi_short_owner ON pi_short_job(owner, changed DESC)')
+      db.prepare('CREATE INDEX IF NOT EXISTS pi_short_owner ON pi_short_job(owner, changed DESC)'),
+      db.prepare('CREATE INDEX IF NOT EXISTS pi_short_active_owner ON pi_short_job(owner,state,expires)'),
+      db.prepare(`CREATE TABLE IF NOT EXISTS pi_short_upload_reservation (
+        id TEXT NOT NULL, owner TEXT NOT NULL, size INTEGER NOT NULL CHECK(size>0), day INTEGER NOT NULL, PRIMARY KEY(id,day)
+      )`),
+      db.prepare('CREATE INDEX IF NOT EXISTS pi_short_daily_upload ON pi_short_upload_reservation(owner,day)'),
+      db.prepare('CREATE INDEX IF NOT EXISTS pi_short_reservation_expiry ON pi_short_upload_reservation(day,id)'),
+      db.prepare(`CREATE TRIGGER IF NOT EXISTS pi_short_reserve_upload AFTER INSERT ON pi_short_job
+        WHEN NEW.state='initializing'
+        BEGIN INSERT INTO pi_short_upload_reservation(id,owner,size,day)
+          VALUES(NEW.id,NEW.owner,NEW.size,CAST(NEW.changed/86400 AS INTEGER))
+          ON CONFLICT(id,day) DO NOTHING; END`),
+      db.prepare(`CREATE TRIGGER IF NOT EXISTS pi_short_reclaim_upload AFTER UPDATE OF lease ON pi_short_job
+        WHEN OLD.state='initializing' AND NEW.state='initializing' AND OLD.lease<>NEW.lease
+        BEGIN INSERT INTO pi_short_upload_reservation(id,owner,size,day)
+          VALUES(NEW.id,NEW.owner,NEW.size,CAST(NEW.changed/86400 AS INTEGER))
+          ON CONFLICT(id,day) DO NOTHING; END`)
     ]).catch(error => {
       stores.delete(db);
       throw error;
@@ -59,11 +89,12 @@ async function metadata(request) {
   try {return JSON.parse(await boundedRequestText(request, 1048576));}
   catch {return null;}
 }
-async function uploadPart(bucket, key, uploadId, request, number, size) {
+async function uploadPart(bucket, key, uploadId, request, number, size, beforeWrite) {
   const length = Math.min(partSize, size - (number - 1) * partSize);
   if (!Number.isInteger(number) || number < 1 || length < 1) return invalid();
   const body = await bytes(request, length);
   if (body?.length !== length) return invalid();
+  if (beforeWrite && !await beforeWrite()) return uploadExpired();
   return reply(await bucket.resumeMultipartUpload(key, uploadId).uploadPart(number, body));
 }
 async function completeUpload(bucket, key, uploadId, parts, size) {
@@ -85,8 +116,15 @@ export async function receivePiShortPart(env, uid, request, [, id, part]) {
   const db = env.PI_GIFTS_DB;
   await jobs(db);
   const row = await getJob(db, id);
-  if (!row || row.owner !== uid || row.state !== 'uploading') return fail('رفع الفيديو غير متاح', 404);
-  return uploadPart(env.PI_SHORTS_PRIVATE, sourceKey(id), row.upload, request, Number(part), row.size);
+  if (!row || row.owner !== uid) return fail('رفع الفيديو غير متاح',404);
+  if (['expired','discarded'].includes(row.state)) return uploadExpired();
+  if (row.state!=='uploading') return fail('رفع الفيديو غير متاح',404);
+  const heartbeat = async () => (await query(db,`UPDATE pi_short_job SET changed=?
+    WHERE id=? AND owner=? AND state='uploading' AND upload=?`,now(),id,uid,row.upload).run()).meta.changes>0;
+  const result = await uploadPart(env.PI_SHORTS_PRIVATE, sourceKey(id), row.upload, request, Number(part), row.size,heartbeat);
+  if (result.ok) await query(db, `UPDATE pi_short_job SET changed=?
+    WHERE id=? AND owner=? AND state='uploading' AND upload=?`, now(), id, uid, row.upload).run();
+  return result;
 }
 
 export async function piShortAccount(q, env, uid, input) {
@@ -115,37 +153,105 @@ export async function piShortAccount(q, env, uid, input) {
           !cue || !Number.isFinite(cue.at) || cue.at < 0 || cue.at > 86400 ||
           (index > 0 && cue.at <= cues[index - 1].at) ||
           typeof cue.text !== 'string' || !cue.text.trim() || cue.text.length > 160)) return invalid();
-    if (!row) {
-      await saveShortProfile(q, uid, input.profile);
-      const upload = await bucket.createMultipartUpload(sourceKey(id));
-      try {
-        await query(db, `INSERT OR IGNORE INTO pi_short_job(id,owner,title,overlay,cues,size,upload,state,changed)
-          VALUES (?,?,?,?,?,?,?,'uploading',?)`, id, uid, title, overlay.trim(),
-          JSON.stringify(cues.map(({at,text}) => ({at,text:text.trim()}))), input.size, upload.uploadId, time).run();
-        row = await getJob(db, id);
-      } finally {
-        if (row?.upload !== upload.uploadId) await upload.abort().catch(() => {});
-      }
+    if (row && row.size !== input.size) return invalid();
+    if (row && ['expired','discarded'].includes(row.state)) return uploadExpired();
+    if (row && row.state !== 'initializing') return reply({id,state:row.state,partSize});
+    const init = crypto.randomUUID();
+    let claimed;
+    if (row) {
+      // A timed-out initializer can be reclaimed once, with the same owner and size.
+      // A new initialization after expiry preserves the owner/size tombstone.
+      if (row.expires > time) return reply({error:'يجري تجهيز رفع الفيديو. أعد المحاولة بعد قليل.',code:'PI_SHORT_UPLOAD_INITIALIZING'},409);
+      claimed = await query(db, `UPDATE pi_short_job SET lease=?,expires=?,changed=?
+        WHERE id=? AND owner=? AND size=? AND state='initializing' AND expires<=?
+        AND (SELECT count(*) FROM pi_short_job WHERE owner=? AND id<>? AND ${activeJobs})<${ownerLimit}
+        AND ${allActive}<?`,
+        init,time+initializationLease,time,id,uid,input.size,time,uid,id,time,time,pressureThreshold,concurrentLimit,time,globalLimit).run();
+    } else {
+      const reservation = await query(db,'SELECT owner,size FROM pi_short_upload_reservation WHERE id=? ORDER BY day DESC LIMIT 1',id).first();
+      if (reservation && reservation.owner !== uid) return fail('الفيديو غير متاح',404);
+      if (reservation && reservation.size !== input.size) return invalid();
+      // One serialized D1 statement checks live capacity and claims the unique job
+      // before storage allocation. The trigger retains an ownership tombstone.
+      claimed = await query(db, `INSERT OR IGNORE INTO pi_short_job(id,owner,title,overlay,cues,size,state,changed,lease,expires)
+        SELECT ?,?,?,?,?,?,'initializing',?,?,?
+        WHERE (SELECT count(*) FROM pi_short_job WHERE owner=? AND ${activeJobs})<${ownerLimit}
+        AND ${allActive}<?
+        AND NOT EXISTS(SELECT 1 FROM pi_short_upload_reservation WHERE id=? AND (owner<>? OR size<>?))`,
+        id,uid,title,overlay.trim(),JSON.stringify(cues.map(({at,text})=>({at,text:text.trim()}))),input.size,time,init,time+initializationLease,
+        uid,time,time,pressureThreshold,concurrentLimit,time,globalLimit,id,uid,input.size).run();
     }
-    return row?.owner === uid && row.size === input.size
-      ? reply({id, state: row.state, partSize}) : invalid();
+    if (!claimed.meta.changes) {
+      row = await getJob(db,id);
+      if (row && row.owner !== uid) return fail('الفيديو غير متاح',404);
+      if (row && row.size !== input.size) return invalid();
+      if (row && ['expired','discarded'].includes(row.state)) return uploadExpired();
+      if (row?.state==='initializing' && row.expires>time)
+        return reply({error:'يجري تجهيز رفع الفيديو. أعد المحاولة بعد قليل.',code:'PI_SHORT_UPLOAD_INITIALIZING'},409);
+      if (row && row.state!=='initializing') return reply({id,state:row.state,partSize});
+      return quotaExceeded();
+    }
+    let upload;
+    try {
+      await saveShortProfile(q,uid,input.profile);
+      upload = await bucket.createMultipartUpload(sourceKey(id));
+      const activated = await query(db, `UPDATE pi_short_job SET upload=?,state='uploading',changed=?,lease=NULL,expires=0
+        WHERE id=? AND owner=? AND state='initializing' AND lease=? AND expires>?`,
+        upload.uploadId,now(),id,uid,init,now()).run();
+      if (activated.meta.changes) return reply({id,state:'uploading',partSize});
+      // An expired claim cannot overwrite a newer initializer or upload.
+      await upload.abort().catch(()=>{});
+      return fail('انتهت مهلة تجهيز الرفع. أعد المحاولة.',409);
+    } catch {
+      // If the storage call failed ambiguously, retain the claim until its short
+      // lease expires rather than immediately launching another multipart call.
+      if (upload) {
+        try {
+          const current = await getJob(db,id);
+          if (current?.owner===uid && current.upload===upload.uploadId && current.state==='uploading')
+            return reply({id,state:'uploading',partSize});
+          // Only abort if D1 confirms this upload is not attached to the job.
+          if (!current || current.upload!==upload.uploadId) await upload.abort().catch(()=>{});
+        } catch { /* Preserve a possibly committed upload when D1 is unavailable. */ }
+      }
+      return unavailable();
+    }
   }
   if (!row) return fail('الفيديو غير متاح', 404);
   if (input.op === 'shortPiFinish') {
+    if (['expired','discarded'].includes(row.state)) return uploadExpired();
     if (['processing','ready','failed'].includes(row.state)) return reply({id,state:row.state});
-    if (row.state !== 'uploading' ||
-        !await completeUpload(bucket, sourceKey(id), row.upload, input.parts, row.size)) return invalid();
-    await query(db, `UPDATE pi_short_job SET state='processing', changed=?, upload=NULL
-      WHERE id=? AND state='uploading'`, time, id).run();
-    return reply({id, state: 'processing'}, 202);
+    if (row.state !== 'uploading' || !validParts(input.parts,row.size)) return invalid();
+    const currentUpload=await query(db,`UPDATE pi_short_job SET changed=?
+      WHERE id=? AND owner=? AND state='uploading' AND upload=?`,now(),id,uid,row.upload).run();
+    if(!currentUpload.meta.changes){
+      const current=await getJob(db,id);
+      if(current?.owner===uid&&['expired','discarded'].includes(current.state))return uploadExpired();
+      return current?.owner===uid&&['processing','ready','failed'].includes(current.state)
+        ? reply({id,state:current.state}) : fail('تغيّرت حالة الفيديو. حدّث الصفحة.',409);
+    }
+    if (!await completeUpload(bucket,sourceKey(id),row.upload,input.parts,row.size)) return invalid();
+    const advanced = await query(db, `UPDATE pi_short_job SET state='processing', changed=?, upload=NULL
+      WHERE id=? AND owner=? AND state='uploading' AND upload=?`, time, id,uid,row.upload).run();
+    if (advanced.meta.changes) return reply({id,state:'processing'},202);
+    const current = await getJob(db,id);
+    if(current?.owner===uid&&['expired','discarded'].includes(current.state))return uploadExpired();
+    return current?.owner===uid&&['processing','ready','failed'].includes(current.state)
+      ? reply({id,state:current.state}) : fail('تغيّرت حالة الفيديو. حدّث الصفحة.',409);
   }
   if (input.op === 'shortPiRetry') {
     if (row.state === 'processing') return reply({id,state:row.state});
     if (row.state !== 'failed' || row.original_deleted || !await bucket.head(sourceKey(id)))
       return fail('الملف الأصلي غير متاح. ارفع الفيديو من جديد.', 409);
     const result = await query(db, `UPDATE pi_short_job SET state='processing',changed=?,lease=NULL,expires=0
-      WHERE id=? AND state='failed' AND original_deleted=0`, time, id).run();
-    return result.meta.changes ? reply({id,state:'processing'}, 202) : fail('تغيّرت حالة الفيديو. حدّث الصفحة.', 409);
+      WHERE id=? AND owner=? AND state='failed' AND original_deleted=0
+      AND (SELECT count(*) FROM pi_short_job WHERE owner=? AND ${activeJobs})<${ownerLimit}
+      AND ${allActive}<?`, time,id,uid,uid,time,time,pressureThreshold,concurrentLimit,time,globalLimit).run();
+    if (result.meta.changes) return reply({id,state:'processing'},202);
+    const current=await getJob(db,id);
+    if(current?.owner===uid&&current.state==='processing') return reply({id,state:'processing'});
+    return current?.owner===uid&&current.state==='failed'&&!current.original_deleted
+      ? quotaExceeded() : fail('تغيّرت حالة الفيديو. حدّث الصفحة.',409);
   }
   return invalid();
 }
@@ -182,8 +288,16 @@ export async function cleanPiShorts(env) {
     (state='ready' AND original_deleted=0)
     OR (state='processing' AND lease IS NOT NULL AND expires<?)
     OR (state IN ('failed','uploading') AND original_deleted=0 AND changed<?)
-    OR state IN ('expired','cleaning') LIMIT 10`, time, time - retention).all();
+    OR (state='uploading' AND original_deleted=0 AND changed<?
+      AND EXISTS(SELECT 1 FROM pi_short_upload_reservation r WHERE r.id=pi_short_job.id))
+    OR (state='initializing' AND expires<=?)
+    OR state IN ('expired','cleaning') LIMIT 10`,time,time-retention,time-uploadIdleExpiry,time).all();
   for (const row of results) {
+    if (row.state === 'initializing') {
+      await query(db,`DELETE FROM pi_short_job WHERE id=? AND state='initializing' AND lease=? AND expires<=?`,
+        row.id,row.lease,time).run();
+      continue;
+    }
     if (row.state === 'processing' || row.state === 'cleaning') {
       const owned = row.state === 'cleaning' || (await query(db, `UPDATE pi_short_job SET state='cleaning'
         WHERE id=? AND state='processing' AND lease=? AND expires<?`, row.id, row.lease, time).run()).meta.changes;
@@ -198,15 +312,29 @@ export async function cleanPiShorts(env) {
       continue;
     }
     const expired = row.state === 'expired' || (await query(db, `UPDATE pi_short_job SET state='expired'
-      WHERE id=? AND state=? AND changed<?`, row.id, row.state, time - retention).run()).meta.changes;
+      WHERE id=? AND state=? AND (changed<? OR (state='uploading' AND changed<?
+      AND EXISTS(SELECT 1 FROM pi_short_upload_reservation r WHERE r.id=pi_short_job.id)))`,
+      row.id,row.state,time-retention,time-uploadIdleExpiry).run()).meta.changes;
     if (!expired) continue;
     if (row.upload) await bucket.resumeMultipartUpload(sourceKey(row.id), row.upload).abort().catch(() => {});
     await clearAttempt(bucket, row);
     await bucket.delete(sourceKey(row.id));
-    if (row.upload) await query(db, "DELETE FROM pi_short_job WHERE id=? AND state='expired'", row.id).run();
+    // Retain a terminal upload tombstone so a concurrent/stale cleanup
+    // never deletes a fresh upload reusing this raw storage key.
+    if (row.upload) await query(db,`UPDATE pi_short_job SET state='discarded',original_deleted=1,
+      title='',overlay='',cues='[]',changed=?,upload=NULL,lease=NULL,expires=0,output=NULL
+      WHERE id=? AND state='expired' AND upload=?`,time,row.id,row.upload).run();
     else await query(db, `UPDATE pi_short_job SET state='failed',original_deleted=1,output=NULL
       WHERE id=? AND state='expired'`, row.id).run();
   }
+  // Compact discarded upload markers are retained for the same seven-day
+  // window as the old raw objects, then removed in bounded batches.
+  await query(db,`DELETE FROM pi_short_job WHERE id IN (SELECT id FROM pi_short_job
+    WHERE state='discarded' AND changed<? LIMIT 100)`,time-retention).run();
+  // Retain replay tombstones for the existing raw retention window.
+  await query(db,`DELETE FROM pi_short_upload_reservation WHERE (id,day) IN (
+    SELECT id,day FROM pi_short_upload_reservation r WHERE day<? AND NOT EXISTS
+      (SELECT 1 FROM pi_short_job j WHERE j.id=r.id AND j.state IN ('initializing','uploading')) LIMIT 100)`,utcDay(time)-8).run();
 }
 
 export const piProcessingPath = '/internal/pi-short-processing/';

@@ -1,5 +1,15 @@
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
+  "حدّث كليبي لرفع الفيديو بالطريقة الآمنة الجديدة.":"Update Clipi to upload videos using the new secure upload method.",
+  "بانتظار توفر مساحة للرفع. سيبدأ الفيديو تلقائيًا.":"Waiting for upload capacity. Your video will start automatically.",
+  "رفع فيديوهات متعددة":"Upload multiple videos",
+  "بانتظار الرفع":"Waiting to upload",
+  "تم إرسال الفيديو للمعالجة":"Submitted for processing",
+  "إيقاف الرفع مؤقتًا":"Pause upload",
+  "نشر الفيديوهات":"Publish videos",
+  "يجري تجهيز رفع الفيديو. أعد المحاولة بعد قليل.":"Preparing your upload. Try again shortly.",
+  "انتهت مهلة تجهيز الرفع. أعد المحاولة.":"Upload preparation timed out. Retry.",
+  "انتهت جلسة رفع الفيديو. أعد محاولة الرفع.":"Your upload session expired. Retry the upload.",
   "الرصيد أو الهدية أو المستلم تغيّر. افتح صندوق الهدايا مجددًا.":"Balance, gift or recipient changed. Open the gift box again.",
   "إعادة الإرسال":"Repeat",
   "إعادة إرسال الهدية":"Repeat gift",

@@ -72,8 +72,10 @@ test('report review, room authority and account suspensions on the Pi request ro
       assert.equal((await act(admin,type,'eject',{uid:viewer})).status,403);
     });
   }
-  const clip=(await account(author,'shortPrepare',{title:'Test clip'})).id;
-  await q('UPDATE short_clip SET object_key=? WHERE id=?','old-bucket-file',clip).run();
+  // Moderation fixture represents an already-published legacy video; fresh Pi
+  // non-album preparations now require the quota-controlled raw upload API.
+  const clip=crypto.randomUUID();
+  await q('INSERT INTO short_clip(id,owner,title,object_key) VALUES(?,?,?,?)',clip,author,'Test clip','old-bucket-file').run();
   const id=await report('video','https://clipi.test/#short='+clip);
   const data=await account(owner,'caseQueue');const ticket=data.cases.find(x=>x.id===id);
   assert.equal(ticket.target,author);assert.equal(ticket.uid,viewer);assert.equal(ticket.clip,clip);

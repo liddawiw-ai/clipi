@@ -210,12 +210,12 @@ function selectShortFile(event,onFile){
   if(file)onFile(file);
 }
 
-export function ShortFilePicker({label,disabled,onFile,style}){
+export function ShortFilePicker({label,disabled,onFile,onFiles,style}){
   return <label className="clipi-short-file-picker" style={{display:'grid',placeItems:'center',position:'relative',minHeight:44,opacity:disabled ? 0.5 : 1,...style}}>
     {label}
-    <input type="file" accept="video/*" disabled={disabled}
+    <input type="file" accept="video/*" multiple={!!onFiles} disabled={disabled}
       style={{position:'absolute',inset:0,width:'100%',height:'100%',margin:0,opacity:0,cursor:disabled?'default':'pointer'}}
-      onChange={event=>selectShortFile(event,onFile)}/>
+      onChange={event=>{if(!onFiles)return selectShortFile(event,onFile);const input=event.currentTarget;const files=Array.from(input.files||[]);input.value='';if(files.length===1)onFile(files[0]);else if(files.length)onFiles(files);}}/>
   </label>;
 }
 

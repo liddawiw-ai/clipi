@@ -1,5 +1,6 @@
 import {ui as localizeRaw} from './interface-language.mjs';
 import {queuePiVideo} from './PiShortUpload';
+import PiBatchUpload from './PiBatchUpload';
 import {MarketShortcut} from './Marketplace';
 import {cameraFilterPresets} from './camera-filter-presets.mjs';
 import {MusicLibrary} from './MusicLibrary';
@@ -570,12 +571,12 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   const [trimChanged,setTrimChanged]=useState(false);
   const [posting,setPosting]=useState(false),[tool,setTool]=useState(null);
   const [muted,setMuted]=useState(true),[overlay,setOverlay]=useState(''),[studio,setStudio]=useState(true);
-  const playerRef=useRef(null),lookExport=useRef(null);
+  const playerRef=useRef(null),lookExport=useRef(null),uploadController=useRef(null);
   const [look,setLook]=useState(naturalLook),[filters]=useState(supportedLookCanvas),videoFilters=useVideoLookSupport();
   const [accepted,setAccepted]=useState(false),[policy,setPolicy]=useState(null);
   const consentInput=useRef(null),trimPanel=useRef(null);
   const job=useRef(null),lock=useRef(false),alive=useRef(true);
-  useEffect(()=>{alive.current=true;return ()=>{alive.current=false;lookExport.current?.abort();};},[]);
+  useEffect(()=>{alive.current=true;return ()=>{alive.current=false;lookExport.current?.abort();uploadController.current?.abort();};},[]);
   useEffect(()=>()=>{if(draft)releaseDraft(draft);},[draft]);
   useEffect(()=>{
     if(!draft)return;
@@ -622,6 +623,8 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     finally{lock.current=false;if(alive.current)setBusy(false)}
   }
   function acceptMedia(file,openTrim){if(!alive.current){releaseDraft(file);return;}cached.current=null;setRetryUpload(false);job.current=null;setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setTrimChanged(false);setPosting(false);setTool(null);setTrimOpen(openTrim);setDraft(file);setNotice('');setStudio(false);}
+  const [batchFiles,setBatchFiles]=useState(null);
+  function chooseBatch(files){if(!lock.current)setBatchFiles(files.filter(file=>file?.size));}
   function choose(file){
     if(lock.current)return;
     if(!file?.size){setNotice(appText('اختر فيديو صالحًا'));return;}
@@ -723,14 +726,15 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       if(!job.current)job.current={id:crypto.randomUUID(),parts:[]};
       failure='تعذّر رفع الفيديو';
       if(alive.current)setNotice(appText('جارٍ رفع الفيديو…'));
+      uploadController.current=new AbortController();
       await queuePiVideo({endpoint,request,getToken,file:media.file,job:job.current,title,cues,overlay,
-        profile:await shortProfile(viewer),onProgress:(sent,total)=>{
+        profile:await shortProfile(viewer),signal:uploadController.current.signal,onWaiting:()=>{if(alive.current)setNotice(appText('بانتظار توفر مساحة للرفع. سيبدأ الفيديو تلقائيًا.'));},onProgress:(sent,total)=>{
           if(alive.current)setNotice(appText('جارٍ رفع الفيديو…')+' '+Math.floor(100*sent/total)+'%');
         }});
       await clearShortDraft(uid).catch(()=>{});
       if(alive.current)onDone(null);
     }catch(e){if(alive.current){setRetryUpload(true);setNotice(uiError(e,failure));}}
-    finally{lookExport.current=null;lock.current=false;if(alive.current)setBusy(false);}
+    finally{lookExport.current=null;uploadController.current=null;lock.current=false;if(alive.current)setBusy(false);}
   }
   async function publishPhotoAlbum(album,signal){
     const token=await getToken();
@@ -750,8 +754,9 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     }
     if(alive.current)onDone(album.id);
   }
+  if(batchFiles?.length)return <PiBatchUpload files={batchFiles} {...{endpoint,request,getToken,viewer,onDone}} onCancel={()=>setBatchFiles(null)}/>;
   if(photos)return <PhotoSlideshow files={photos} initialLook={photoLook} onPick={choosePhotos} onBack={()=>setPhotos(null)} onPublish={publishPhotoAlbum}/>;
-  if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onPhotos={choosePhotos} onClose={onClose} notice={notice}/>;
+  if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onGalleryBatch={chooseBatch} onPhotos={choosePhotos} onClose={onClose} notice={notice}/>;
   function openTool(next){
     if(pendingTrim){
       setNotice(appText('طبّق القص لحفظ التحديد أو أغلق أدوات القص لنشر الفيديو كاملاً.'));
@@ -801,7 +806,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     </nav>}
     {tool==='filters'&&!posting&&<div className="clipi-video-options"><LookStrip value={look} onChange={setLook} disabled={busy||!!job.current}/></div>}
     {(tool==='files'||!draft)&&<div className="clipi-video-options">
-      <ShortFilePicker label={draft?appText('اختيار فيديو آخر'):appText('اختيار فيديو من الجهاز')} disabled={busy||restoring} onFile={choose}/>
+      <ShortFilePicker label={draft?appText('اختيار فيديو آخر'):appText('اختيار فيديو من الجهاز')} disabled={busy||restoring} onFile={choose} onFiles={chooseBatch}/>
       {draft?.file?.name==='clipi-photos.mp4'&&<PhotoPicker label={localizeRaw("اختيار صور أخرى")} disabled={busy} onPick={choosePhotos}/>}
       <Button label={appText('رجوع للكاميرا')} disabled={busy||restoring} onPress={()=>{setNotice('');setTool(null);setStudio(true);}}/>
       {draft&&<Button label={appText('حذف المسودة')} disabled={busy} onPress={discard}/>}
@@ -835,6 +840,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       <button className="clipi-publish-button" type="button" disabled={busy} onClick={publish}>
         {appText(busy&&!trimOpen?'جارٍ النشر…':retryUpload?'إعادة رفع الفيديو':'نشر الفيديو')}
       </button>
+      {busy&&uploadController.current&&<Button label={appText('إيقاف الرفع مؤقتًا')} onPress={()=>uploadController.current?.abort()}/>}
       <Button label={appText('حفظ المسودة')} disabled={busy} onPress={keepDraft}/>
     </div>}
     {!!notice&&<p className="clipi-video-notice" role="status">{appText(notice)}</p>}

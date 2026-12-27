@@ -608,6 +608,11 @@ export default {
         mobile,allowAppOwner:mobile||env.PI_GIFTS_NETWORK==='mainnet',configuredOwnerUid:env.CLIPI_OWNER_UID,piBucket:env.PI_SHORTS_PRIVATE,
       });
       if(typeof input?.op==='string'&&input.op.startsWith('short')){
+        // New Pi videos must use authenticated raw-upload reservations. The
+        // legacy direct-media route may still finish previously prepared IDs;
+        // photo albums and Android preparation are not part of this quota.
+        if(piNumbers&&input.op==='shortPrepare'&&input.photos==null)
+          return json({error:'حدّث كليبي لرفع الفيديو بالطريقة الآمنة الجديدة.',code:'PI_SHORT_UPLOAD_REQUIRED'},409);
         const adaptive=Boolean(piNumbers&&env.CLIPI_STREAM&&input.adaptive===true);
         return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile,piNumbers,adaptive,{
           actorName:identity.displayName,resolveNames:uids=>publicReactionNames(env,uids)
