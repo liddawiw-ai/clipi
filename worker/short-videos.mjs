@@ -116,14 +116,14 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     return json({updated:true});
   }
   const stream=mobile||adaptive
-    ? "EXISTS(SELECT 1 FROM short_stream WHERE clip=visible_short_clips.id AND state='ready') AS streamReady,"
+    ? "CASE WHEN object_key NOT LIKE 'pi-display/%' THEN EXISTS(SELECT 1 FROM short_stream WHERE clip=visible_short_clips.id AND state='ready') ELSE 0 END AS streamReady,"
     : '';
   const poster=piNumbers||mobile
     ? "CASE WHEN object_key LIKE 'pi-display/%' THEN '/shorts/media/' || id || '?poster=1' END AS poster,"
     : '';
   const progressive=piNumbers?
     "CASE WHEN object_key LIKE 'pi-display/%' THEN 1 ELSE 0 END AS progressiveReady,":'';
-  const policy='COALESCE((SELECT allow_download FROM short_download_policy WHERE clip=visible_short_clips.id),1) AS allowDownload,';
+  const policy="CASE WHEN object_key LIKE 'pi-display/%' THEN substr(object_key,49,36) END AS mediaRevision,"+'COALESCE((SELECT allow_download FROM short_download_policy WHERE clip=visible_short_clips.id),1) AS allowDownload,';
   const wire=row=>({...row,allowDownload:row.allowDownload!==0});
   const photos=input.includePhotos===true
     ? '(SELECT count FROM short_album WHERE clip=visible_short_clips.id) AS photoCount,'

@@ -77,11 +77,16 @@ async function importVideo(q,stream,row,now){
       creator:clip,meta:{source:'clipi-shorts',name:'Clipi '+clip},requireSignedURLs:true
     });
     if(!streamId.test(video.id))throw Error('Invalid Stream video ID');
-    await q("UPDATE short_stream SET video=?,state='processing',due=? WHERE clip=?",
+    const saved=await q("UPDATE short_stream SET video=?,state='processing',due=? WHERE clip=? AND EXISTS(SELECT 1 FROM short_clip WHERE id=short_stream.clip AND object_key NOT LIKE 'pi-display/%')",
       video.id,now+45,clip).run();
+    if(!saved.meta.changes){
+      // Replacement may commit while the external upload is in flight. Retain
+      // the returned ID under its old row, without moving the retirement date.
+      await q("UPDATE short_stream SET video=? WHERE clip=? AND video IS NULL AND EXISTS(SELECT 1 FROM short_clip WHERE id=short_stream.clip AND object_key LIKE 'pi-display/%')",video.id,clip).run();
+    }
   }catch(error){
     const delay=error.name==='QuotaReachedError'?3600:Math.min(7200,60*2**Math.min(row.attempts,7));
-    await q("UPDATE short_stream SET due=? WHERE clip=? AND state='waiting'",now+delay,clip).run();
+    await q("UPDATE short_stream SET due=? WHERE clip=? AND state='waiting' AND EXISTS(SELECT 1 FROM short_clip WHERE id=short_stream.clip AND object_key NOT LIKE 'pi-display/%')",now+delay,clip).run();
     console.warn('Clipi Stream import postponed',clip,error.name);
   }
 }
@@ -96,7 +101,7 @@ export async function syncShortStream(q,stream,now=Math.floor(Date.now()/1000)){
       AND NOT EXISTS(SELECT 1 FROM short_stream WHERE clip=id)
     ORDER BY rowid DESC LIMIT 60`).run();
   const removed=await q(`SELECT clip,video FROM short_stream
-    WHERE due<=? AND NOT EXISTS(SELECT 1 FROM short_clip WHERE id=short_stream.clip) LIMIT 10`,now).all();
+    WHERE due<=? AND NOT EXISTS(SELECT 1 FROM short_clip WHERE id=short_stream.clip AND object_key NOT LIKE 'pi-display/%') LIMIT 10`,now).all();
   for(const {clip,video} of removed.results){
     try{
       if(video)await stream.video(video).delete();
@@ -109,7 +114,7 @@ export async function syncShortStream(q,stream,now=Math.floor(Date.now()/1000)){
   const pending=await q(`SELECT clip,video,state FROM short_stream WHERE
     (state='processing' OR (state='ready' AND EXISTS(SELECT 1 FROM short_stream_progress p
       WHERE p.clip=short_stream.clip AND p.video=short_stream.video AND p.percent<100))) AND due<=?
-    AND EXISTS(SELECT 1 FROM short_clip WHERE id=short_stream.clip) ORDER BY due LIMIT 15`,now).all();
+    AND EXISTS(SELECT 1 FROM short_clip WHERE id=short_stream.clip AND object_key NOT LIKE 'pi-display/%') ORDER BY due LIMIT 15`,now).all();
   for(const {clip,video,state} of pending.results){
     try{
       const details=await stream.video(video).details();
@@ -123,29 +128,29 @@ export async function syncShortStream(q,stream,now=Math.floor(Date.now()/1000)){
         try{await q(`INSERT INTO short_stream_progress(clip,video,percent,failed)
           SELECT clip,video,NULL,1 FROM short_stream WHERE clip=? AND video=?
           ON CONFLICT(clip) DO UPDATE SET percent=NULL,failed=1`,clip,video).run();}catch{}
-        await q("UPDATE short_stream SET state='ready',due=0 WHERE clip=?",clip).run();
+        await q("UPDATE short_stream SET state='ready',due=0 WHERE clip=? AND EXISTS(SELECT 1 FROM short_clip WHERE id=short_stream.clip AND object_key NOT LIKE 'pi-display/%')",clip).run();
       }else if(details.readyToStream){
         if(percent===null)try{await q('DELETE FROM short_stream_progress WHERE clip=? AND video=?',clip,video).run();}catch{}
-        await q("UPDATE short_stream SET host=?,state='ready',due=? WHERE clip=?",streamHost(details),percent!==null&&percent<100?now+60:0,clip).run();
+        await q("UPDATE short_stream SET host=?,state='ready',due=? WHERE clip=? AND EXISTS(SELECT 1 FROM short_clip WHERE id=short_stream.clip AND object_key NOT LIKE 'pi-display/%')",streamHost(details),percent!==null&&percent<100?now+60:0,clip).run();
       }else if(details.status?.state==='error'){
         console.warn('Clipi Stream encoding failed',clip,details.status.errReasonCode);
-        await q("UPDATE short_stream SET state='error',due=0 WHERE clip=?",clip).run();
-      }else await q('UPDATE short_stream SET due=? WHERE clip=?',now+60,clip).run();
+        await q("UPDATE short_stream SET state='error',due=0 WHERE clip=? AND EXISTS(SELECT 1 FROM short_clip WHERE id=short_stream.clip AND object_key NOT LIKE 'pi-display/%')",clip).run();
+      }else await q("UPDATE short_stream SET due=? WHERE clip=? AND EXISTS(SELECT 1 FROM short_clip WHERE id=short_stream.clip AND object_key NOT LIKE 'pi-display/%')",now+60,clip).run();
     }catch(error){
       if(error.name==='NotFoundError'&&state!=='ready')
-        await q("UPDATE short_stream SET video=NULL,state='waiting',due=? WHERE clip=?",now+120,clip).run();
-      else await q('UPDATE short_stream SET due=? WHERE clip=?',now+180,clip).run();
+        await q("UPDATE short_stream SET video=NULL,state='waiting',due=? WHERE clip=? AND EXISTS(SELECT 1 FROM short_clip WHERE id=short_stream.clip AND object_key NOT LIKE 'pi-display/%')",now+120,clip).run();
+      else await q("UPDATE short_stream SET due=? WHERE clip=? AND EXISTS(SELECT 1 FROM short_clip WHERE id=short_stream.clip AND object_key NOT LIKE 'pi-display/%')",now+180,clip).run();
     }
   }
   const queued=await q(`SELECT s.clip,s.attempts FROM short_stream s JOIN visible_short_clips c ON c.id=s.clip
-    WHERE s.state='waiting' AND s.due<=? ORDER BY s.due,c.rowid DESC LIMIT 8`,now).all();
+    WHERE s.state='waiting' AND c.object_key NOT LIKE 'pi-display/%' AND s.due<=? ORDER BY s.due,c.rowid DESC LIMIT 8`,now).all();
   for(const row of queued.results)await importVideo(q,stream,row,now);
 }
 
 export async function shortStreamPlayback(q,stream,id){
   if(!stream)return null;
   const row=await q(`SELECT s.video,s.host FROM short_stream s JOIN visible_short_clips c ON c.id=s.clip
-    WHERE s.clip=? AND s.state='ready'`,id).first();
+    WHERE s.clip=? AND s.state='ready' AND c.object_key NOT LIKE 'pi-display/%'`,id).first();
   if(!row)return null;
   const token=await stream.video(row.video).generateToken({expiresAt:Math.floor(Date.now()/1000)+900});
   return new Response(null,{status:302,headers:{

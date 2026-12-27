@@ -16,7 +16,7 @@ import {piPhoneAccount,piPhoneOps} from './pi-phone-notifications.mjs';
 import {marketplace} from './marketplace.mjs';
 import {marketFilePath,marketFileRequest} from './market-files.mjs';
 import {serveEntranceFilm} from './entrance-film.mjs';
-import {piShortAccount,piShortPartPath,receivePiShortPart,shortEditAccount,editPartPath,editPreviewPath,serveEditPreview} from './pi-short-transcoding.mjs';
+import {piShortAccount,piShortPartPath,receivePiShortPart,shortEditAccount,editPartPath,editPreviewPath,serveEditPreview,editSourcePath,serveEditSource} from './pi-short-transcoding.mjs';
 import {shortStreamPlayback,shortAndroidStatus} from './short-stream.mjs';
 import {recordedEntrances,recordedEntrancePath} from './android-entrance-catalog.mjs';
 import {recordedRoomGiftIds} from '../room-video-gifts.mjs';
@@ -263,6 +263,7 @@ export default {
     }
     const editPart=request.method==='PUT'&&editPartPath.exec(path);
     const editPreview=['GET','HEAD'].includes(request.method)&&editPreviewPath.exec(path);
+    const editSource=['GET','HEAD'].includes(request.method)&&editSourcePath.exec(path);
     const piShortPart = request.method === 'PUT' && piShortPartPath.exec(path);
     const shortFile=/^\/shorts\/media\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(path);
     if (shortFile && ['GET','HEAD'].includes(request.method)) {
@@ -290,11 +291,11 @@ export default {
     const marketDownload=request.method==='GET'?marketFilePath.exec(path):null;
     const marketMedia=marketUpload||marketDownload;
     const registration=path==='/registration/admit'&&request.method==='POST';
-    if(editPart||editPreview||piShortPart||adminMediaUpload||giftUpload||marketMedia||registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music||androidMusic)&&request.method==='PUT')){
+    if(editPart||editPreview||editSource||piShortPart||adminMediaUpload||giftUpload||marketMedia||registration||(path==='/account-number'&&request.method==='POST')||((shortFile||music||androidMusic)&&request.method==='PUT')){
       const token=(request.headers.get('Authorization')||'').match(/^Bearer ([^ ]{1,8192})$/)?.[1];
       if(!token)return json({error:'سجل الدخول'},401);
       let input=null;
-      if(!editPart&&!editPreview&&!piShortPart&&!adminMediaUpload&&!giftUpload&&!marketMedia&&!registration&&!(shortFile||music||androidMusic)){
+      if(!editPart&&!editPreview&&!editSource&&!piShortPart&&!adminMediaUpload&&!giftUpload&&!marketMedia&&!registration&&!(shortFile||music||androidMusic)){
         try{
           input=JSON.parse(await boundedRequestText(request,1_048_576));
           if(!input||typeof input!=='object'||Array.isArray(input))return json({error:'طلب غير صالح'},400);
@@ -325,7 +326,7 @@ export default {
       const androidNumberStore=env.PI_GIFTS_NETWORK==='mainnet'&&requestedPath==='/account-number'&&
         ['read','buy','equip','customNumberQuote','ownerChangePublicNumber'].includes(input?.op)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID);
       if(input?.op==='ownerChangePublicNumber'&&!androidNumberStore)return json({error:'غير مصرح'},403);
-      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!mobileGiftUpload&&!mobileAdminMedia&&!nativeOwnerAgency&&!androidNumberStore&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT')||editPart||editPreview)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!piNumbers)
+      if(env.PI_GIFTS_NETWORK==='mainnet'&&!mobileMusicUpload&&!mobileGiftUpload&&!mobileAdminMedia&&!nativeOwnerAgency&&!androidNumberStore&&!mobile&&!((registration||legacyMobileCommunity||((shortFile||androidMusic)&&request.method==='PUT')||editPart||editPreview||editSource)&&nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID))&&!piNumbers)
         return json({error:'سجّل الدخول بحساب Pi'},403);
       const qAccount=await (registration?loginStore:roomStore)(env.PI_GIFTS_DB);
       if(nativeOwnerAgency&&!await isAppOwner(qAccount,uid,env.CLIPI_OWNER_UID))
@@ -465,6 +466,7 @@ export default {
       if(input?.op==='musicList'&&env.PI_GIFTS_NETWORK==='mainnet')return musicList(qAccount,uid,env,json);
       const editorEdition=piNumbers?'pi':nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)?'android':null;
       if(editPart)return editorEdition?receivePiShortPart(env,uid,request,editPart,editorEdition):json({error:'غير متاح'},404);
+      if(editSource)return editorEdition?serveEditSource(env,uid,editorEdition,editSource[1],request):json({error:'غير متاح'},404);
       if(editPreview)return editorEdition?serveEditPreview(env,uid,editorEdition,editPreview[1],request):json({error:'غير متاح'},404);
       if(typeof input?.op==='string'&&input.op.startsWith('shortEdit'))
         return (mobile||piNumbers)&&editorEdition?shortEditAccount(qAccount,env,uid,input,editorEdition):json({error:'غير متاح'},404);

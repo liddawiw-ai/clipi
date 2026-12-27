@@ -1,5 +1,6 @@
 import {validateEditProject} from './short-edit-manifest.mjs';
-import {progressiveBucketPlayback} from './bucket-playback.mjs';
+import {getVideo,playback,removeVideo} from './video-storage.mjs';
+import {bucketPlayback,progressiveBucketPlayback} from './bucket-playback.mjs';
 import {boundedRequestText, readBoundedBytes, RequestBodyTooLarge} from './http-safety.mjs';
 import {saveShortProfile} from './short-social.mjs';
 
@@ -25,6 +26,7 @@ const quotaExceeded = () => Response.json({error:'بانتظار توفر مسا
 const uploadExpired = () => reply({error:'انتهت جلسة رفع الفيديو. أعد محاولة الرفع.',code:'PI_SHORT_UPLOAD_EXPIRED'},409);
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 export const editPartPath=/^\/shorts\/editor-upload\/([0-9a-f-]{36})\/(\d{1,5})$/;
+export const editSourcePath=/^\/shorts\/editor-source\/([0-9a-f-]{36})$/;
 export const editPreviewPath=/^\/shorts\/editor-preview\/([0-9a-f-]{36})$/;
 export const piShortPartPath = /^\/shorts\/pi-upload\/([0-9a-f-]{36})\/(\d{1,5})$/;
 export const piDisplayPrefix = 'pi-display/';
@@ -34,6 +36,7 @@ export const piPosterKey = key => key.replace(/\.mp4$/, '.jpg');
 const now = () => Math.floor(Date.now() / 1000);
 const reply = (data, status = 200) => Response.json(data, {status, headers: {'Cache-Control': 'no-store'}});
 const fail = (error, status) => reply({error}, status);
+const staleEdit=()=>reply({error:'تغير الفيديو. افتح النسخة الحالية.',code:'SHORT_EDIT_STALE'},409);
 const invalid = () => fail('طلب رفع الفيديو غير صالح', 400);
 const unavailable = () => fail('معالجة الفيديو غير متاحة مؤقتًا', 503);
 
@@ -50,6 +53,9 @@ function jobs(db) {
         id TEXT PRIMARY KEY, edition TEXT NOT NULL CHECK(edition IN ('pi','android')),
         sources TEXT NOT NULL, manifest TEXT NOT NULL, preview_key TEXT, preview_size INTEGER
       )`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS pi_short_replacement(id TEXT PRIMARY KEY,clip TEXT NOT NULL,base_key TEXT NOT NULL,edition TEXT NOT NULL)`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS pi_short_retired(object_key TEXT PRIMARY KEY,clip TEXT NOT NULL,due INTEGER NOT NULL)`),
+      db.prepare(`CREATE TRIGGER IF NOT EXISTS pi_short_replace_cleanup AFTER DELETE ON pi_short_job BEGIN DELETE FROM pi_short_replacement WHERE id=OLD.id; END`),
       db.prepare(`CREATE TRIGGER IF NOT EXISTS pi_short_edit_delete AFTER DELETE ON pi_short_job
         BEGIN DELETE FROM pi_short_edit WHERE id=OLD.id; END`),
       db.prepare('CREATE TABLE IF NOT EXISTS short_download_policy(clip TEXT PRIMARY KEY,allow_download INTEGER NOT NULL CHECK(allow_download IN (0,1)))'),
@@ -244,6 +250,11 @@ export async function piShortAccount(q, env, uid, input, editContext=null) {
         await query(db,`INSERT OR IGNORE INTO pi_short_edit(id,edition,sources,manifest)
           SELECT id,?,?,? FROM pi_short_job WHERE id=? AND owner=? AND lease=? AND state='initializing'`,
           editContext.edition,editContext.sources,editContext.manifest,id,uid,init).run();
+        if(editContext.replacement){
+          await query(db,`INSERT OR IGNORE INTO pi_short_replacement(id,clip,base_key,edition)
+            SELECT id,?,?,? FROM pi_short_job WHERE id=? AND owner=? AND lease=? AND state='initializing'`,
+            editContext.replacement.clip,editContext.replacement.base_key,editContext.edition,id,uid,init).run();
+        }
         const saved=await query(db,'SELECT edition,sources,manifest FROM pi_short_edit WHERE id=?',id).first();
         if(saved?.edition!==editContext.edition||saved.sources!==editContext.sources||saved.manifest!==editContext.manifest)return invalid();
       }
@@ -389,6 +400,17 @@ export async function cleanPiShorts(env) {
       console.warn('Clipi Pi video cleanup row failed',error?.name);
     }
   }
+  // Old published bytes remain available to in-flight requests for a full day.
+  // Immutable keys are never reused; only delete keys no longer referenced.
+  const retired=await query(db,`SELECT object_key FROM pi_short_retired r WHERE due<=?
+    AND NOT EXISTS(SELECT 1 FROM short_clip c WHERE c.object_key=r.object_key) LIMIT 10`,time).all();
+  for(const {object_key:key} of retired.results)try{
+    if(key.startsWith(piDisplayPrefix))await bucket.delete([key,piPosterKey(key)]);
+    else if(key.startsWith('cloud/')){const result=await removeVideo(env.CLIP_MEDIA,key);if(!result.ok&&result.status!==404)continue;}
+    else if(env.SHORT_VIDEOS)await env.SHORT_VIDEOS.delete(key);
+    else continue;
+    await query(db,'DELETE FROM pi_short_retired WHERE object_key=?',key).run();
+  }catch{}
   // Compact discarded upload markers are retained for the same seven-day
   // window as the old raw objects, then removed in bounded batches.
   await query(db,`DELETE FROM pi_short_job WHERE id IN (SELECT id FROM pi_short_job
@@ -534,21 +556,65 @@ function editorStatusRecord(row){
   const state=row.state==='cleaning'?'processing':row.state;
   const phase=previewReady?'preview':state==='ready'?'ready':state==='failed'?'failed':state==='uploading'?'uploading':
     queued?'queued':row.output?'publishing':row.tracked?'encoding':'preparing';
-  return {id:row.id,title:row.title,state,phase,percent:state==='ready'?100:phase==='encoding'?row.percent:null,
+  return {id:row.id,title:row.title,replaceClip:row.replaceClip??null,state,phase,percent:state==='ready'?100:phase==='encoding'?row.percent:null,
     queuePosition:queued?row.queuePosition:null,previewReady,
     ...(previewReady?{previewUrl:'/shorts/editor-preview/'+row.id,posterUrl:'/shorts/editor-preview/'+row.id+'?poster=1'}:{}),
     canRetry:state==='failed'&&!row.original_deleted,
     canCancel:['uploading','preview_ready','failed','expired'].includes(row.state)||queued};
 }
-const editorStatusProjection=`j.*,e.preview_key,p.id AS tracked,p.percent,
+const editorStatusProjection=`j.*,(SELECT clip FROM pi_short_replacement WHERE id=j.id) AS replaceClip,e.preview_key,p.id AS tracked,p.percent,
   CASE WHEN j.state='processing' AND j.lease IS NULL THEN 1+(
     SELECT count(*) FROM pi_short_job a WHERE a.state='processing' AND a.lease IS NULL
     AND (a.changed<j.changed OR (a.changed=j.changed AND a.rowid<j.rowid))
   ) ELSE NULL END AS queuePosition`;
+const replacementRevision=async key=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))),b=>b.toString(16).padStart(2,'0')).join('');
+async function editablePublished(db,uid,edition,clip){
+  if(typeof clip!=='string'||!idPattern.test(clip))return null;
+  const row=await query(db,`SELECT c.id,c.owner,c.title,c.object_key,COALESCE(d.allow_download,1) AS allowDownload,
+    (SELECT e.edition FROM pi_short_edit e WHERE e.id=c.id) AS originalEdition,
+    (SELECT r.edition FROM pi_short_replacement r JOIN pi_short_job j ON j.id=r.id
+      WHERE r.clip=c.id AND j.state='ready' AND c.object_key LIKE 'pi-display/'||r.id||'/%' LIMIT 1) AS editedEdition
+    FROM visible_short_clips c LEFT JOIN short_download_policy d ON d.clip=c.id WHERE c.id=? AND c.owner=?`,clip,uid).first();
+  if(!row?.object_key||row.object_key.startsWith('photos/')||((row.editedEdition||row.originalEdition)&& (row.editedEdition||row.originalEdition)!==edition))return null;
+  if(edition==='android'&&uid.startsWith('pi:')||edition==='pi'&&!uid.startsWith('pi:'))return null;
+  return row;
+}
+async function originalResponse(env,row,request){
+  const key=row.object_key;
+  if(key.startsWith(piDisplayPrefix))return progressiveBucketPlayback(request,env.PI_SHORTS_PRIVATE,key);
+  if(key.startsWith('cloud/'))return env.CLIP_MEDIA?getVideo(env.CLIP_MEDIA,key,request):null;
+  const bucket=env.SHORT_VIDEOS,head=await bucket?.head(key);
+  if(!head)return null;
+  const spec=playback(request,head.size);
+  return spec instanceof Response?spec:bucketPlayback(request,bucket,key,head,spec);
+}
+export async function serveEditSource(env,uid,edition,clip,request){
+  if(!enabled(env))return unavailable();
+  const db=env.PI_GIFTS_DB;await jobs(db);
+  const row=await editablePublished(db,uid,edition,clip);
+  if(!row||new URL(request.url).searchParams.get('revision')!==await replacementRevision(row.object_key))return fail('الفيديو غير متاح أو تغير',404);
+  const media=await originalResponse(env,row,request);
+  if(!media)return fail('الفيديو غير متاح',404);
+  const result=new Response(media.body,media);result.headers.set('Cache-Control','private,no-store');return result;
+}
+async function existingClipInfo(env,uid,edition,clip){
+  const row=await editablePublished(env.PI_GIFTS_DB,uid,edition,clip);
+  if(!row)return fail('الفيديو غير متاح',404);
+  const revision=await replacementRevision(row.object_key);
+  const url='/shorts/editor-source/'+clip+'?revision='+revision;
+  const head=await originalResponse(env,row,new Request('https://clipi.internal'+url,{method:'HEAD'}));
+  const size=Number(head?.headers.get('Content-Length'));
+  if(!head?.ok||!sizeOK(size,env))return fail('ملف الفيديو غير متاح',409);
+  const db=env.PI_GIFTS_DB;
+  const overlay=(await query(db,'SELECT body FROM short_overlay WHERE clip=?',clip).first())?.body||'';
+  let cues=[];try{cues=JSON.parse((await query(db,'SELECT cues FROM short_captions WHERE clip=?',clip).first())?.cues||'[]');}catch{}
+  return reply({url,size,duration:null,revision,title:row.title,allowDownload:row.allowDownload!==0,overlay,cues});
+}
 export async function shortEditAccount(q,env,uid,input,edition){
   if(!enabled(env)||!['pi','android'].includes(edition))return unavailable();
   const {id,op}=input,db=env.PI_GIFTS_DB,bucket=env.PI_SHORTS_PRIVATE,time=now();
   await jobs(db);
+  if(op==='shortEditSource')return existingClipInfo(env,uid,edition,input.clip);
   if(op==='shortEditList'){
     const {results}=await query(db,`SELECT ${editorStatusProjection}
       FROM pi_short_job j JOIN pi_short_edit e ON e.id=j.id LEFT JOIN pi_short_progress p ON p.id=j.id AND p.lease=j.lease
@@ -559,23 +625,35 @@ export async function shortEditAccount(q,env,uid,input,edition){
   if(typeof id!=='string'||!idPattern.test(id))return invalid();
   const row=await getJob(db,id),edit=await query(db,'SELECT * FROM pi_short_edit WHERE id=?',id).first();
   if(row&&row.owner!==uid||edit&&edit.edition!==edition)return fail('الفيديو غير متاح',404);
+  const replacement=await query(db,'SELECT * FROM pi_short_replacement WHERE id=?',id).first();
+  const targetId=replacement?.clip||id;
   if(op==='shortEditBegin'){
+    let replace=null;
+    if(input.replaceClip!==undefined||input.replaceRevision!==undefined){
+      const target=await editablePublished(db,uid,edition,input.replaceClip);
+      if(!target||input.replaceClip===id)return fail('الفيديو غير متاح',404);
+      if(replacement&&replacement.clip!==target.id)return invalid();
+      if(row?.state==='ready'&&replacement)return reply({id,state:'ready',partSize});
+      if(input.replaceRevision!==await replacementRevision(target.object_key)||replacement&&replacement.base_key!==target.object_key)return staleEdit();
+      if(row&&edit&&!replacement)return invalid();
+      replace={clip:target.id,base_key:target.object_key};
+    }else if(replacement)return invalid();
     if(!sizeOK(input.size,env)||!validateEditProject(input.sources,input.manifest,input.size))return invalid();
     if(['expired','discarded'].includes(row?.state))return uploadExpired();
-    if(row?.state==='ready'&&edit)return await query(db,'SELECT 1 FROM visible_short_clips WHERE id=? AND owner=?',id,uid).first()?reply({id,state:'ready',partSize}):fail('الفيديو غير متاح',404);
+    if(row?.state==='ready'&&edit)return await query(db,'SELECT 1 FROM visible_short_clips WHERE id=? AND owner=?',targetId,uid).first()?reply({id,state:'ready',partSize}):fail('الفيديو غير متاح',404);
     if(edit&&row?.state!=='discarded'){
       const policy=await query(db,'SELECT allow_download FROM pi_short_download_pending WHERE id=?',id).first();
       if(policy&&policy.allow_download!==Number(input.allowDownload!==false))return invalid();
     }
     return piShortAccount(q,env,uid,{...input,op:'shortPiBegin',overlay:'',cues:[]},
-      {edition,sources:canonical(input.sources),manifest:canonical(input.manifest)});
+      {edition,sources:canonical(input.sources),manifest:canonical(input.manifest),replacement:replace});
   }
   if(!row||!edit)return fail('الفيديو غير متاح',404);
   if(op==='shortEditFinish'||op==='shortEditRetry')return piShortAccount(q,env,uid,
     {...input,op:op==='shortEditFinish'?'shortPiFinish':'shortPiRetry'},{edition});
   if(op==='shortEditStatus'){
     if(['expired','discarded','initializing'].includes(row.state))return row.state==='initializing'?reply({id,state:'uploading',phase:'uploading',percent:null,previewReady:false,canRetry:false,queuePosition:null}):uploadExpired();
-    if(row.state==='ready'&&!await query(db,'SELECT 1 FROM visible_short_clips WHERE id=? AND owner=?',id,uid).first())return fail('الفيديو غير متاح',404);
+    if(row.state==='ready'&&!await query(db,'SELECT 1 FROM visible_short_clips WHERE id=? AND owner=?',targetId,uid).first())return fail('الفيديو غير متاح',404);
     const record=await query(db,`SELECT ${editorStatusProjection} FROM pi_short_job j JOIN pi_short_edit e ON e.id=j.id
       LEFT JOIN pi_short_progress p ON p.id=j.id AND p.lease=j.lease WHERE j.id=? AND j.owner=? AND e.edition=?`,id,uid,edition).first();
     return record?reply(editorStatusRecord(record)):fail('الفيديو غير متاح',404);
@@ -593,8 +671,26 @@ export async function shortEditAccount(q,env,uid,input,edition){
     return reply({cancelled:true});
   }
   if(op==='shortEditPublish'){
-    if(row.state==='ready')return await query(db,'SELECT 1 FROM visible_short_clips WHERE id=? AND owner=?',id,uid).first()?reply({id,clip:{id},state:'ready'}):fail('الفيديو غير متاح',404);
+    if(row.state==='ready')return await query(db,'SELECT 1 FROM visible_short_clips WHERE id=? AND owner=?',targetId,uid).first()?reply({id,clip:{id:targetId},state:'ready'}):fail('الفيديو غير متاح',404);
     if(row.state!=='preview_ready'||!edit.preview_key||!row.poster||!await bucket.head(edit.preview_key)||!await bucket.head(row.poster))return fail('المعاينة غير جاهزة للنشر',409);
+    if(replacement){
+      const current=await editablePublished(db,uid,edition,replacement.clip);
+      if(!current||current.object_key!==replacement.base_key)return (await getJob(db,id))?.state==='ready'?reply({id,clip:{id:targetId},state:'ready'}):staleEdit();
+      const [updated]=await db.batch([
+        query(db,`UPDATE short_clip SET object_key=? WHERE id=? AND owner=? AND object_key=?
+          AND EXISTS(SELECT 1 FROM pi_short_job j JOIN pi_short_edit e ON e.id=j.id WHERE j.id=? AND j.owner=? AND j.state='preview_ready' AND e.edition=? AND e.preview_key=?)
+          AND EXISTS(SELECT 1 FROM visible_short_clips WHERE id=short_clip.id)`,edit.preview_key,targetId,uid,replacement.base_key,id,uid,edition,edit.preview_key),
+        query(db,`UPDATE pi_short_job SET state='ready',changed=? WHERE id=? AND owner=? AND state='preview_ready'
+          AND EXISTS(SELECT 1 FROM short_clip WHERE id=? AND owner=? AND object_key=?)`,time,id,uid,targetId,uid,edit.preview_key),
+        query(db,`UPDATE short_stream SET due=? WHERE clip=? AND EXISTS(SELECT 1 FROM pi_short_job WHERE id=? AND state='ready')`,time+86400,targetId,id),
+        query(db,`INSERT OR IGNORE INTO pi_short_retired(object_key,clip,due) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM pi_short_job WHERE id=? AND state='ready')`,replacement.base_key,targetId,time+86400,id),
+        query(db,`UPDATE pi_short_edit SET sources='[]',manifest='{}',preview_key=NULL,preview_size=NULL WHERE id=? AND EXISTS(SELECT 1 FROM pi_short_job WHERE id=? AND state='ready')`,id,id),
+        query(db,`DELETE FROM pi_short_download_pending WHERE id=? AND EXISTS(SELECT 1 FROM pi_short_job WHERE id=? AND state='ready')`,id,id)
+      ]);
+      if(!updated.meta.changes&&(await getJob(db,id))?.state!=='ready')return staleEdit();
+      await removeOriginal(db,bucket,{id,state:'ready'}).catch(()=>{});
+      return reply({id,clip:{id:targetId},state:'ready'});
+    }
     // The catalog and creator's download policy become visible atomically,
     // only after explicit approval of the actual rendered private preview.
     const [,changed]=await db.batch([
@@ -611,7 +707,7 @@ export async function shortEditAccount(q,env,uid,input,edition){
     ]);
     if(!changed.meta.changes&&(await getJob(db,id))?.state!=='ready')return fail('تعذّر نشر المعاينة',409);
     await removeOriginal(db,bucket,{id,state:'ready'}).catch(()=>{});
-    return reply({id,clip:{id},state:'ready'});
+    return reply({id,clip:{id:targetId},state:'ready'});
   }
   return invalid();
 }

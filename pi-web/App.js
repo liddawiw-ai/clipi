@@ -48,6 +48,7 @@ import HostCenterReport from './HostCenterReport';
 import {RoomEntrance,useRoomEntrances} from './RoomEntrance';
 import {roomLuckGifts,roomVideoGifts,roomVideoGiftByName} from '../room-video-gifts.mjs';
 import {ShortVideoHome,ShortUpload} from './ShortVideoHome';
+import AdvancedShortEditor from './AdvancedShortEditor';
 import ProfileShorts from './ProfileShorts';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
@@ -2529,7 +2530,7 @@ export default function App(){
       enterRoom({...snap.data(),id:roomId});
     }catch(e){Alert.alert(appText('تعذر الاتصال'),uiError(e))}
   }
-  const shortPlayerProps={getCurrentViewer:()=>auth().currentUser?.uid,translate:appText,liveRooms:rooms.filter(r=>!blockedUsers.includes(r.ownerUid)),
+  const shortPlayerProps={onEditVideo:id=>{setInitialShort(id);go('editPublished');},getCurrentViewer:()=>auth().currentUser?.uid,translate:appText,liveRooms:rooms.filter(r=>!blockedUsers.includes(r.ownerUid)),
     onVisitLive:room=>visitLiveRoom(room.id),followRevision,onFollowChange,followLabels:menu,
     viewer:{uid:user?.uid,name:name||user?.displayName||'مستخدم كليبي',avatar,canModeratePosts:supervision?.manage===true},
     playable:!activeRoom,gifts:roomVideoGifts,onWallet:()=>go('wallet'),onShop:()=>go('wallet'),
@@ -2633,6 +2634,9 @@ export default function App(){
     </HubScreen>;
   }
   if(page==='reportShort')return <HelpCenter key={user.uid+'report'+initialShort} request={supportRequest} newId={()=>crypto.randomUUID()} initialKind={reportComment?'comment':'video'} reportedComment={reportComment} initialSubject={reportComment?initialShort:MEDIA_ENDPOINT+'/#short='+initialShort} onBack={()=>go('home')}/>;
+  if(page==='editPublished')return <AdvancedShortEditor key={user.uid+'|'+initialShort} viewer={shortPlayerProps.viewer}
+     endpoint={MEDIA_ENDPOINT} request={mediaRequest} getToken={()=>auth().currentUser.getIdToken()} replaceClip={initialShort}
+     onBack={()=>go('home')} onDone={id=>{setInitialShort(id);go('home');}}/>;
   if(page==='uploadShort')return <ShortUpload viewer={{uid:user?.uid,name:name||user?.displayName||'مستخدم كليبي',avatar}} key={user?.uid} endpoint={MEDIA_ENDPOINT} request={mediaRequest} getToken={()=>auth().currentUser.getIdToken()}
     onClose={()=>go('home')} onDone={id=>{if(id){setInitialShort(id);go('home');}else go('myVideos');}}/>;
   const hostField=<View>

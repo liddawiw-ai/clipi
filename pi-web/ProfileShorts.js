@@ -145,7 +145,7 @@ export default function ProfileShorts({playerProps,request, endpoint, authorUid,
     setSelected(null);
   }
 
-  const source = clip => endpoint + '/shorts/media/' + clip.id;
+  const source = clip => endpoint + '/shorts/media/' + clip.id+(clip.mediaRevision?'?v='+encodeURIComponent(clip.mediaRevision):'');
   function open(index,poster) {
     const chosen=clips[index], videos=new Map();
     for (const clip of clips.slice(Math.max(0,index-1),index+ahead+1)) {
@@ -175,7 +175,7 @@ export default function ProfileShorts({playerProps,request, endpoint, authorUid,
     </ul>}
     {!authorUid && uploadError && <p role="alert">{uploadError}</p>}
     <div className={'clipi-profile-grid'+(!authorUid?' clipi-profile-grid-own':'')}>{clips.map((clip,index)=><ClipTile key={clip.id}
-      poster={clip.poster} previews={previews} warm={index===0} suspended={!!selected} source={source(clip)} label={translate('تشغيل الفيديو')+' '+(clip.title||index+1)} onOpen={poster=>open(index,poster)}/>)}</div>
+      poster={clip.poster&&clip.mediaRevision?clip.poster+'&v='+encodeURIComponent(clip.mediaRevision):clip.poster} previews={previews} warm={index===0} suspended={!!selected} source={source(clip)} label={translate('تشغيل الفيديو')+' '+(clip.title||index+1)} onOpen={poster=>open(index,poster)}/>)}</div>
     {loading && <p role="status">{translate('جارٍ تحميل الفيديوهات…')}</p>}
     {!loading && !!error && <><p role="alert">{appText(error)}</p><button type="button" onClick={()=>load(cursor)}>{translate('إعادة المحاولة')}</button></>}
     {!loading && !error && !clips.length && <p>{translate('لا توجد فيديوهات منشورة بعد')}</p>}

@@ -14,3 +14,5 @@
 .clipi-editor-fields,.clipi-editor-buttons{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .clipi-advanced-editor video{display:block;max-height:42vh;width:100%;background:#000;object-fit:contain}
 .clipi-editor-cover{display:block;max-height:35vh;max-width:100%;margin:auto}.clipi-advanced-editor progress{width:100%;accent-color:#f59a33}
+
+.clipi-existing-preview-overlay,.clipi-existing-preview-caption{position:absolute;left:10%;right:10%;text-align:center;color:white;text-shadow:0 1px 4px #000;pointer-events:none;font-weight:bold}.clipi-existing-preview-overlay{top:20%}.clipi-existing-preview-caption{bottom:13%}

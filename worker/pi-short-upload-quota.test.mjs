@@ -568,3 +568,100 @@ test('actual Python editor renders a private multi-source preview through the Wo
  assert.equal((await api.fetch('/shorts/media/'+id+'?poster=1')).status,200);
  assert.ok(events.some(([path,status])=>path.endsWith('/publish')&&status===200));
 });
+
+test('actual Python replacement renders owner source, keeps original until approval, preserves original ID and metadata',{skip:!process.env.CLIPI_REAL_ENCODER_FIXTURE},async t=>{
+ const f=setup(t,true),id=jobId(),uid='native-editor-real',api=editorApi(f,uid,id);
+ const file=readFileSync(process.env.CLIPI_REAL_ENCODER_FIXTURE),p=editorProject(file.length),clip=jobId();
+ await api.call('shortEditList');
+ const oldKey='pi-display/'+clip+'/'+jobId()+'.mp4';
+ await f.env.PI_SHORTS_PRIVATE.put(oldKey,file);
+ f.sql.prepare('INSERT INTO short_clip(id,owner,title,object_key) VALUES(?,?,?,?)').run(clip,uid,'Original title',oldKey);
+ f.sql.prepare('INSERT INTO short_download_policy VALUES(?,?)').run(clip,0);
+ const rowBefore=f.sql.prepare('SELECT rowid,* FROM short_clip WHERE id=?').get(clip);
+ f.sql.prepare('INSERT INTO short_reaction VALUES(?,?,?)').run(clip,'pi:fan','love');
+ f.sql.prepare('INSERT INTO short_comment VALUES(?,?,?,?)').run(clip,'pi:fan','fixture-nonce','Existing comment');
+ f.sql.prepare('INSERT INTO short_visit VALUES(?,?,?,?)').run(clip,'pi:fan','fixture-visit',1);
+ f.sql.prepare('INSERT INTO short_overlay VALUES(?,?)').run(clip,'Legacy overlay');
+ f.sql.prepare('INSERT INTO short_captions VALUES(?,?)').run(clip,'[{"at":0,"text":"Legacy cue"}]');
+
+ const src=await api.call('shortEditSource',{clip});
+ assert.equal(src.status,200,JSON.stringify(src)); assert.equal(src.size,file.length);
+ const other=editorApi(f,'pi:other',id);
+ assert.equal((await other.call('shortEditSource',{clip})).status,404);
+ assert.equal((await other.fetch(src.url)).status,404);
+ assert.equal((await worker.fetch(new Request('https://clipi.test'+src.url),f.env)).status,401);
+ assert.deepEqual(Buffer.from(await (await api.fetch(src.url)).arrayBuffer()),file);
+ Object.assign(p,{replaceClip:clip,replaceRevision:src.revision});
+
+ assert.equal((await api.call('shortEditBegin',p)).status,200);
+ const part=await api.part(Buffer.concat([file,file]));
+ assert.equal(part.status,200);
+ assert.equal((await api.call('shortEditFinish',{parts:[{partNumber:1,etag:part.etag}]})).state,'processing');
+ const gateway=new PiShortProcessorGateway({},f.env),events=[];
+ const server=createServer(async(req,res)=>{
+   try{
+    const chunks=[];for await(const chunk of req)chunks.push(chunk);
+    const body=Buffer.concat(chunks);
+    const r=await gateway.fetch(new Request('http://'+piEncoderHost+req.url,{method:req.method,headers:req.headers,...(req.method==='GET'?{}:{body})}));
+    events.push([req.url,r.status]);const data=Buffer.from(await r.arrayBuffer());res.writeHead(r.status,Object.fromEntries(r.headers));res.end(data);
+   }catch(e){res.writeHead(500);res.end();throw e;}
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>server.close());
+ const result=await new Promise((resolve,reject)=>{
+  const child=spawn('python3',['deploy/pi-video-processor/processor.py','--once'],{env:{PATH:process.env.PATH,CLIPI_PI_ORIGIN:'http://127.0.0.1:'+server.address().port,PI_SHORTS_PROCESSOR_TOKEN:f.env.PI_SHORTS_PROCESSOR_TOKEN,NO_PROXY:'127.0.0.1'},stdio:['ignore','pipe','pipe']});
+  let output='';child.stdout.on('data',c=>output+=String(c));child.stderr.on('data',c=>output+=String(c));child.on('error',reject);child.on('close',code=>resolve({code,output}));
+ });
+ assert.equal(result.code,0,result.output);
+ const status=await api.call('shortEditStatus');assert.equal(status.state,'preview_ready');assert.equal(status.percent,null);
+ const raw=await api.fetch(status.previewUrl);assert.equal(raw.status,200);const bytes=Buffer.from(await raw.arrayBuffer());assert.ok(bytes.includes(Buffer.from('ftyp')));
+ const poster=await api.fetch(status.posterUrl);assert.equal(poster.status,200);assert.ok(Buffer.from(await poster.arrayBuffer()).length>1000);
+ assert.equal(status.replaceClip,clip);
+ assert.deepEqual(f.sql.prepare('SELECT rowid,* FROM short_clip WHERE id=?').get(clip),rowBefore);
+ assert.deepEqual(Buffer.from(await (await api.fetch('/shorts/media/'+clip)).arrayBuffer()),file);
+ const resultPublish=await api.call('shortEditPublish');assert.equal(resultPublish.state,'ready',JSON.stringify(resultPublish));assert.equal(resultPublish.clip.id,clip);
+ assert.equal((await api.call('shortEditPublish')).clip.id,clip);
+ const after=f.sql.prepare('SELECT rowid,* FROM short_clip WHERE id=?').get(clip);
+ assert.equal(after.rowid,rowBefore.rowid);assert.equal(after.title,rowBefore.title);assert.equal(after.owner,uid);assert.notEqual(after.object_key,oldKey);
+ assert.equal(f.sql.prepare('SELECT count(*) n FROM short_clip').get().n,1);
+ for(const [table,value] of [['short_reaction','love'],['short_like','pi:fan'],['short_comment','Existing comment'],['short_visit','fixture-visit'],['short_overlay','Legacy overlay']]){
+  const row=f.sql.prepare('SELECT * FROM '+table+' WHERE clip=?').get(clip);
+  assert.ok(Object.values(row).includes(value),table+' unchanged');
+ }
+ const lookup=await api.call('shortLookup',{clip});
+ assert.equal(lookup.clip.mediaRevision,after.object_key.split('/').at(-1).replace('.mp4',''));
+ assert.equal(lookup.clip.streamReady,0);
+ assert.deepEqual(Buffer.from(await (await api.fetch('/shorts/media/'+clip)).arrayBuffer()),bytes);
+ assert.equal((await api.fetch('/shorts/media/'+clip+'?poster=1')).status,200);
+ assert.equal((await api.fetch('/shorts/media/'+clip+'?download=1')).status,403);
+ assert.equal((await api.fetch(src.url)).status,404);
+ assert.ok(f.objects.has(oldKey));await cleanPiShorts(f.env);assert.ok(f.objects.has(oldKey));
+ f.advance(86401);await cleanPiShorts(f.env);assert.ok(!f.objects.has(oldKey));assert.ok(f.objects.has(after.object_key));
+ assert.ok(events.some(([path,status])=>path.endsWith('/publish')&&status===200));
+});
+
+test('existing replacement CAS rejects stale or foreign source and cancel leaves original untouched',async t=>{
+ const f=setup(t,true),uid='pi:replace-owner',clip=jobId(),id=jobId(),p=editorProject(5),owner=editorApi(f,uid,id);
+ await owner.call('shortEditList');
+ const key='pi-display/'+clip+'/'+jobId()+'.mp4';await f.env.PI_SHORTS_PRIVATE.put(key,new Uint8Array(5));
+ f.sql.prepare('INSERT INTO short_clip(id,owner,title,object_key) VALUES(?,?,?,?)').run(clip,uid,'Unchanged',key);
+ const src=await owner.call('shortEditSource',{clip});assert.equal(src.status,200);
+ Object.assign(p,{replaceClip:clip,replaceRevision:src.revision});
+ assert.equal((await editorApi(f,'pi:foreign',id).call('shortEditBegin',p)).status,404);
+ assert.equal((await owner.call('shortEditBegin',{...p,replaceRevision:'0'.repeat(64)})).code,'SHORT_EDIT_STALE');
+ assert.equal((await owner.call('shortEditBegin',p)).state,'uploading');
+ assert.equal((await owner.call('shortEditList')).items[0].replaceClip,clip);
+ assert.equal((await owner.call('shortEditCancel')).cancelled,true);
+ assert.ok(f.objects.has(key));assert.equal(f.sql.prepare('SELECT object_key FROM short_clip WHERE id=?').get(clip).object_key,key);
+ const stale=editorApi(f,uid,jobId());assert.equal((await stale.call('shortEditBegin',p)).state,'uploading');
+ const part=await stale.part(new Uint8Array(10));await stale.call('shortEditFinish',{parts:[{partNumber:1,etag:part.etag}]});
+ const {job}=await f.process('claim');const lease=job.lease;
+ await f.process(job.id+'/output',lease);
+ const out=await f.process(job.id+'/part/1',lease,'PUT',new Uint8Array([0,0,0,8,102,116,121,112]),{'X-Clipi-Output-Size':'8'});
+ await f.process(job.id+'/poster',lease,'PUT',new Uint8Array([255,216,255,217]));
+ assert.equal((await f.process(job.id+'/publish',lease,'POST',JSON.stringify({size:8,parts:[{partNumber:1,etag:out.etag}]}))).state,'preview_ready');
+ const competing='pi-display/'+clip+'/'+jobId()+'.mp4';await f.env.PI_SHORTS_PRIVATE.put(competing,new Uint8Array(7));
+ f.sql.prepare('UPDATE short_clip SET object_key=? WHERE id=?').run(competing,clip);
+ assert.equal((await stale.call('shortEditPublish')).code,'SHORT_EDIT_STALE');
+ assert.equal((await stale.call('shortEditCancel')).cancelled,true);
+ assert.ok(f.objects.has(competing));assert.equal(f.sql.prepare('SELECT object_key FROM short_clip WHERE id=?').get(clip).object_key,competing);
+});

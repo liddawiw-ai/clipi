@@ -11,20 +11,21 @@ const output=readFileSync(process.env.CLIPI_EDITOR_VIDEO);
 const poster=readFileSync(process.env.CLIPI_EDITOR_POSTER);
 const fixture=`
 import React,{useState} from 'react';import ProfileShorts from './ProfileShorts';import {createRoot} from 'react-dom/client';
-import {ShortUpload} from './ShortVideoHome';import {configureInterface} from './interface-language.mjs';import {accountLabels} from './AccountLabels';
+import {ShortUpload} from './ShortVideoHome';import AdvancedShortEditor from './AdvancedShortEditor';import {configureInterface} from './interface-language.mjs';import {accountLabels} from './AccountLabels';
 configureInterface('','en',null,accountLabels);
-window.editorCalls=[];window.editorStatus=null;window.published=null;
-async function request(path,input){window.editorCalls.push(input);if(input.op==='shortEditBegin')return {id:input.id,state:'uploading',partSize:8388608};
+window.editorCalls=[];window.editorStatus=null;window.published=null;window.target=null;
+async function request(path,input){window.editorCalls.push(input);if(input.op==='shortEditSource')return {url:'/shorts/editor-source/'+input.clip+'?revision='+('a'.repeat(64)),size:${input.length},duration:null,revision:'a'.repeat(64),title:'Editor test',allowDownload:false};
+ if(input.op==='shortEditBegin'){window.target=input.replaceClip||null;return {id:input.id,state:'uploading',partSize:8388608};}
  if(input.op==='shortEditFinish'){window.editorStatus={id:input.id,state:'preview_ready',phase:'preview',percent:null,previewReady:true,previewUrl:'/shorts/editor-preview/'+input.id,posterUrl:'/shorts/editor-preview/'+input.id+'?poster=1'};return {id:input.id,state:'processing'};}
  if(input.op==='shortEditStatus')return window.editorStatus||{id:input.id,state:'uploading',phase:'uploading',percent:null,previewReady:false};
- if(input.op==='shortEditPublish'){window.published=input.id;return {id:input.id,clip:{id:input.id},state:'ready'};}
+ if(input.op==='shortEditPublish'){window.published=window.target||input.id;return {id:input.id,clip:{id:window.published},state:'ready'};}
  if(input.op==='shortProfileList'||input.op==='shortList')return {clips:window.published?[{id:window.published,owner:'pi:editor-fixture',title:'Editor test',poster:'/shorts/media/'+window.published+'?poster=1',progressiveReady:1,allowDownload:false,canDelete:true}]:[],canDelete:true,nextCursor:null};
  if(input.op==='shortPiStatus')return {items:[]};
  if(input.op==='shortState')return {owner:'pi:editor-fixture',authorName:'Fixture',allowDownload:false,canDelete:true,social:false,commentCount:0};
  return {};
 }
-function App(){const [published,setPublished]=useState(false),viewer={uid:'pi:editor-fixture',displayName:'Fixture'};
- return published?<ProfileShorts request={request} endpoint={location.origin} playerProps={{viewer,roomLabels:accountLabels.en,gifts:[]}}/>:
+function App(){const [published,setPublished]=useState(false),[editing,setEditing]=useState(null),viewer={uid:'pi:editor-fixture',displayName:'Fixture'};
+ return editing?<AdvancedShortEditor request={request} endpoint={location.origin} getToken={async()=> 'fixture'} viewer={viewer} replaceClip={editing} onDone={id=>{window.done=id;setEditing(null);}} onBack={()=>setEditing(null)}/>:published?<ProfileShorts request={request} endpoint={location.origin} playerProps={{viewer,roomLabels:accountLabels.en,gifts:[],onEditVideo:id=>{window.editorStatus=null;setEditing(id)}}}/>:
  <ShortUpload request={request} endpoint={location.origin} getToken={async()=> 'fixture'} viewer={viewer} onDone={id=>{window.done=id;setPublished(true);}} onClose={()=>{}}/>;
 }
 createRoot(document.getElementById('app')).render(<App/>);
@@ -41,6 +42,7 @@ try{
   if(files.has(path))return route.fulfill({contentType:path.endsWith('.css')?'text/css':'application/javascript',body:Buffer.from(files.get(path))});
   if(path.startsWith('/shorts/editor-upload/')){assert.equal(req.headers().authorization,'Bearer fixture');puts.push(req.postDataBuffer());return route.fulfill({json:{partNumber:1,etag:'fixture-tag'}});}
   if(path.startsWith('/shorts/media/')){const photo=url.searchParams.get('poster')==='1',data=photo?poster:output;return route.fulfill({headers:{'Content-Type':photo?'image/jpeg':'video/mp4','Content-Length':String(data.length)},body:data});}
+  if(path.startsWith('/shorts/editor-source/')){assert.equal(req.headers().authorization,'Bearer fixture');return route.fulfill({headers:{'Content-Type':'video/mp4','Content-Length':String(input.length)},body:input});}
   if(path.startsWith('/shorts/editor-preview/')){assert.equal(req.headers().authorization,'Bearer fixture');const photo=url.searchParams.get('poster')==='1',data=photo?poster:output;return route.fulfill({headers:{'Content-Type':photo?'image/jpeg':'video/mp4','Content-Length':String(data.length)},body:data});}
   return route.abort();
  });
@@ -95,6 +97,20 @@ try{
  assert.equal(await page.getByRole('button',{name:'Download video',exact:true}).count(),0);
  await page.getByRole('button',{name:'More',exact:true}).click();
  await page.getByRole('button',{name:'Allow video downloads',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Edit video',exact:true}).click();
+ await page.getByText('1 · clipi.mp4',{exact:true}).waitFor({timeout:15000});
+ assert.equal(await page.getByLabel('Video title',{exact:true}).inputValue(),'Editor test');
+ assert.equal(await page.getByRole('switch',{name:'Allow video downloads'}).isDisabled(),true);
+ await page.getByLabel('Cover title',{exact:true}).fill('New cover');
+ await page.getByRole('checkbox',{name:/permission to use all uploaded media/}).check();
+ await page.getByRole('button',{name:'Render final preview',exact:true}).click();
+ await page.getByRole('heading',{name:'Final preview before publishing'}).waitFor({timeout:15000});
+ const replacement=(await page.evaluate(()=>window.editorCalls)).filter(x=>x.op==='shortEditBegin').at(-1);
+ assert.equal(replacement.replaceClip,begin.id);assert.equal(replacement.replaceRevision,'a'.repeat(64));assert.equal(replacement.manifest.cover.title,'New cover');
+ await page.getByRole('button',{name:'Publish this preview',exact:true}).click();
+ await page.locator('.clipi-profile-tile').first().waitFor();
+ assert.equal(await page.evaluate(()=>window.done),begin.id);
+
  assert.deepEqual(errors,[]);
  console.log('PASS actual mobile capture entry, multi-clip reorder/speed, text/sticker/SFX, cover, account draft reload, bounded original upload, private final preview, explicit publish, public profile/feed cover and preserved owner download control');
 }finally{await browser.close();}

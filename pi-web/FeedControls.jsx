@@ -22,6 +22,7 @@ const paths = {
   muted: 'M3 9h4l5-4v14l-5-4H3z M17 9l5 6 M22 9l-5 6',
   sound: 'M3 9h4l5-4v14l-5-4H3z M16 8a6 6 0 0 1 0 8 M19 5a10 10 0 0 1 0 14',
   download: 'M12 3v12 M7 10l5 5 5-5 M4 16v4h16v-4',
+  edit: 'M4 16l-1 5 5-1L21 7l-4-4L4 16z M15 5l4 4',
   trash: 'M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',
   flag: 'M5 21V4c5-4 9 4 14 0v10c-5 4-9-4-14 0',
   close: 'M6 6l12 12 M18 6 6 18',

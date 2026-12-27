@@ -50,7 +50,7 @@ function SoundControl({playerRef,muted,setMuted,iconOnly=false}){
   </button>;
 }
 const sessionReactionPreferences=new Map();
-function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,getCurrentViewer,viewMode,setViewMode,topHeight,onDeleted,initialComments,onInitialCommentsOpened}){
+function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,getCurrentViewer,viewMode,setViewMode,topHeight,onDeleted,onEditVideo,initialComments,onInitialCommentsOpened}){
   const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState(''),[commentTab,setCommentTab]=useState('comments');
   const playerRef=useRef(null);
   const [paused,setPaused]=useState(false);
@@ -141,7 +141,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
       if(alive.current)setBusyDelete(false);
     }
   }
-  const source=shortVideoUrl(endpoint,item.id);
+  const source=shortVideoUrl(endpoint,item.id)+(item.mediaRevision?'?v='+encodeURIComponent(item.mediaRevision):'');
   const playbackKind=shortPlaybackKind(item,failedSources,!!initialVideo);
   const usingStream=playbackKind==='stream';
   const playbackSource=usingStream?shortStreamUrl(endpoint,item.id):source;
@@ -277,7 +277,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
         <span aria-live="polite">{photoIndex+1} / {item.photoCount}</span>
         <button type="button" aria-label={translate('الصورة التالية')} disabled={photoIndex===item.photoCount-1} onClick={()=>setPhotoIndex(i=>Math.min(item.photoCount-1,i+1))}>›</button>
       </div>}
-      </div>:<Player source={playbackSource} adaptive={usingStream} initialVideo={initialVideo} preload={preload} prepare={prepare} retain={retain} poster={prepare||isCurrent?item.poster:undefined}
+      </div>:<Player source={playbackSource} adaptive={usingStream} initialVideo={initialVideo} preload={preload} prepare={prepare} retain={retain} poster={prepare||isCurrent?(item.poster&&item.mediaRevision?item.poster+'&v='+encodeURIComponent(item.mediaRevision):item.poster):undefined}
       onPlayingChange={value=>{setPlaying(value);if(value)setPlaybackBlocked(false);}} onBufferingChange={setBuffering}
       onFirstFrame={()=>{if(isCurrent)onFirstFrame?.(item.id);}} onPlaybackError={playbackError}
       fit={showing?'contain':'cover'} onPlayBlocked={()=>{setPlaying(false);setPlaybackBlocked(true);}} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>}
@@ -320,6 +320,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
       choices={[
         {icon:'share',label:translate(isPhotoPost?'نسخ رابط الصور':'نسخ رابط الفيديو'),onClick:copyLink},
         {icon:'gift',label:appText(isPhotoPost?'إهداء المنشور':'إهداء الفيديو'),onClick:openGifts},
+        ...(ownPost&&!isPhotoPost&&onEditVideo?[{icon:'edit',label:appText('تعديل الفيديو'),onClick:()=>onEditVideo(item.id)}]:[]),
         ...(ownPost&&!isPhotoPost?[{icon:'download',label:appText(allowDownload?'منع تنزيل الفيديو':'السماح بتنزيل الفيديو'),onClick:toggleDownloadPolicy}]:[]),
         ...(canDelete?[{icon:'trash',label:translate(isPhotoPost?'حذف منشور الصور':'حذف الفيديو'),onClick:openDelete}]:[]),
         ...(onReport?[{icon:'flag',label:appText(isPhotoPost?'الإبلاغ عن منشور الصور':'إبلاغ عن الفيديو'),onClick:()=>{setDialog('');setViewMode('');onReport(item.id);}}]:[])
@@ -364,7 +365,7 @@ function DiscoveryTabs({mode,personalize,onMode,onPersonalize,translate}){
     </div>}
   </div>
 }
-export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onOpenLive,onOpenMarket,onOpenGames,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,getCurrentViewer,profileFeed,initialComments,onInitialCommentsOpened}){
+export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onOpenLive,onOpenMarket,onOpenGames,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,getCurrentViewer,profileFeed,onEditVideo,initialComments,onInitialCommentsOpened}){
   const goLiveLabel=['ar','en'].includes(interfaceLocale())?'Go Live':roomLabels?.startBroadcast||translate('ابدأ البث');
   const fromProfile=!!profileFeed;
   const ahead=shortsLookahead();
@@ -545,7 +546,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     if(index<active-1||index>active+ahead)return null;
     const initialVideo=profileFeed?.initialVideos?.get(item.id);
     const mode=shortFeedMediaMode({index,active,playable,visible:pageVisible,locked:!!viewMode,warm:warmFor===currentId,prepared:!!initialVideo});
-    return <Clip key={JSON.stringify([viewer?.uid,item.id])} isCurrent={index===active} {...shortFeedMediaOptions(mode)} onFirstFrame={firstFrame} initialVideo={initialVideo} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,getCurrentViewer,viewMode,setViewMode,topHeight,onDeleted,initialComments,onInitialCommentsOpened}}/>;
+    return <Clip key={JSON.stringify([viewer?.uid,item.id])} isCurrent={index===active} {...shortFeedMediaOptions(mode)} onFirstFrame={firstFrame} initialVideo={initialVideo} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,getCurrentViewer,viewMode,setViewMode,topHeight,onDeleted,onEditVideo,initialComments,onInitialCommentsOpened}}/>;
   }
   // Feed pagination stays near the tail, including a first catalog shorter
   // than a viewport. The request's existing in-flight/cursor guard prevents
