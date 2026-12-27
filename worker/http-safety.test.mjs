@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
-import mainnet from './mainnet.mjs';
+import mainnet from './test-mainnet.mjs';
 import {boundedRequestText, RequestBodyTooLarge, secureResponse} from './http-safety.mjs';
 
 test('bounded reads preserve UTF-8 across chunks and cancel an oversized request stream', async () => {

@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import worker from './worker.mjs';
-import mainnet from './mainnet.mjs';
+import mainnet,{PiShortProcessorGateway} from './test-mainnet.mjs';
+import {ClipiPiShortEncoder,piEncoderHost} from './pi-short-container.mjs';
+import {createServer} from 'node:http';
+import {spawn} from 'node:child_process';
 import {cleanPiShorts,piShortProcessor} from './pi-short-transcoding.mjs';
 
 const GiB=1024**3;
@@ -12,7 +15,7 @@ const token=(uid,provider=uid.startsWith('pi:')?'custom':'google.com')=>'header.
 const jobId=()=>crypto.randomUUID();
 const deferred=()=>{let resolve,reject;const promise=new Promise((r,j)=>{resolve=r;reject=j});return{promise,resolve,reject}};
 async function until(fn){for(let i=0;i<100&&!fn();i++)await new Promise(r=>setTimeout(r,1));assert.ok(fn(),'expected queued operation');}
-function setup(t){
+function setup(t,storeBytes=false){
   const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());
   let time=Date.UTC(2026,11,27,10,0,0);
   t.mock.method(Date,'now',()=>time);
@@ -33,8 +36,8 @@ function setup(t){
   function multipart(key,uploadId){
     return {uploadId,
       async abort(){aborted.push(uploadId);uploads.delete(uploadId);},
-      async uploadPart(partNumber,body){const rec=uploads.get(uploadId);assert.ok(rec);rec.parts.set(partNumber,body.byteLength);return{partNumber,etag:'tag-'+partNumber};},
-      async complete(parts){const rec=uploads.get(uploadId);assert.ok(rec);const size=parts.reduce((n,p)=>n+(rec.parts.get(p.partNumber)||0),0);const object={size};objects.set(key,object);uploads.delete(uploadId);return object;}};
+      async uploadPart(partNumber,body){const rec=uploads.get(uploadId);assert.ok(rec);rec.parts.set(partNumber,storeBytes?Buffer.from(body):body.byteLength);return{partNumber,etag:'tag-'+partNumber};},
+      async complete(parts){const rec=uploads.get(uploadId);assert.ok(rec);const size=parts.reduce((n,p)=>n+(storeBytes?(rec.parts.get(p.partNumber)?.length||0):(rec.parts.get(p.partNumber)||0)),0);const object={size,...(storeBytes?{body:Buffer.concat(parts.map(p=>rec.parts.get(p.partNumber)))}:{})};objects.set(key,object);uploads.delete(uploadId);return object;}};
   }
   const bucket={
     async createMultipartUpload(key){
@@ -44,8 +47,9 @@ function setup(t){
     },
     resumeMultipartUpload:multipart,
     async head(key){return objects.get(key)||null},
+    async get(key){return objects.get(key)||null},
     async delete(key){for(const k of(Array.isArray(key)?key:[key]))objects.delete(k);},
-    async put(key,body){objects.set(key,{size:body.byteLength});}
+    async put(key,body){objects.set(key,{size:body.byteLength,...(storeBytes?{body:Buffer.from(body)}:{})});}
   };
   const env={PI_GIFTS_DB:db,PI_GIFTS_NETWORK:'mainnet',PI_SHORTS_PRIVATE:bucket,SHORT_VIDEOS:bucket,PI_SHORTS_MAX_BYTES:String(8*GiB),
     PI_SHORTS_PROCESSOR_TOKEN:'test_processor_token_1234567890123456789',FIREBASE_PROJECT_ID:'fixture',CLIPI_OWNER_UID:'pi:founder'};
@@ -269,4 +273,77 @@ test('a stale cleanup error must never starve a new queued video or prevent othe
   await mainnet.scheduled({scheduledTime:Date.now()},f.env);
   assert.equal(f.row(bad).original_deleted,1,'temporary failure is retried on later cron');
   assert.equal(starts,1,'no pending videos means no new encoder start');
+});
+
+
+test('private encoder intercept is registered before boot, refuses wrong hosts and unauthorized claim, and preserves one process',async t=>{
+  const f=setup(t),uid='pi:private',id=jobId();
+  const gateway=new PiShortProcessorGateway({},f.env);
+  const api=(path,headers={},method='POST',body)=>gateway.fetch(new Request('http://'+piEncoderHost+'/internal/pi-short-processing/'+path,{method,headers,body}));
+  const headers={Authorization:'Bearer '+f.env.PI_SHORTS_PROCESSOR_TOKEN};
+  assert.equal((await f.begin(uid,id,10)).status,200);
+  const part=await f.part(uid,id,new Uint8Array(10));
+  assert.equal((await f.call(uid,'shortPiFinish',{id,parts:[{partNumber:1,etag:part.etag}]})).status,202);
+  for(const invalid of ['http://evil.internal/internal/pi-short-processing/claim','https://'+piEncoderHost+'/internal/pi-short-processing/claim','http://'+piEncoderHost+'/account-number','http://'+piEncoderHost+'/internal/pi-short-processing/claim?x=1']){
+    assert.equal((await gateway.fetch(new Request(invalid,{method:'POST',headers}))).status,404);
+  }
+  assert.equal((await api('claim')).status,404);
+  assert.equal(f.row(id).lease,null);
+  const order=[],gate=deferred(),running={value:false};
+  const container={images:{base:'fixture'},get running(){return running.value;},
+    async interceptOutboundHttp(host,handler){assert.equal(host,piEncoderHost);assert.equal(handler,gateway);order.push('intercept');await gate.promise;},
+    start(opts){assert.equal(opts.enableInternet,false);assert.equal(opts.env.CLIPI_PI_ORIGIN,'http://'+piEncoderHost);assert.equal(opts.env.PI_SHORTS_PROCESSOR_TOKEN,f.env.PI_SHORTS_PROCESSOR_TOKEN);order.push('start');running.value=true;},
+    async setInactivityTimeout(){order.push('timeout');},async monitor(){order.push('monitor');}
+  };
+  const encoder=new ClipiPiShortEncoder({container,exports:{PiShortProcessorGateway:()=>gateway},waitUntil(){}},f.env);
+  const start=()=>encoder.fetch(new Request('https://container.internal/start',{method:'POST'}));
+  const one=start(),two=start();await until(()=>order.length===1);gate.resolve();
+  assert.deepEqual((await Promise.all([one,two])).map(r=>r.status),[202,202]);assert.deepEqual(order,['intercept','start','timeout','monitor']);
+  const {job}=await (await api('claim',headers)).json();
+  assert.equal(job.id,id);
+  assert.equal((await api(id+'/source',headers,'GET')).status,400);
+  assert.equal((await api(id+'/output',{...headers,'X-Clipi-Job-Lease':crypto.randomUUID()})).status,409);
+  const leaseHeaders={...headers,'X-Clipi-Job-Lease':job.lease};
+  assert.equal((await api(id+'/output',leaseHeaders)).status,200);
+  const uploaded=await (await api(id+'/part/1',{...leaseHeaders,'X-Clipi-Output-Size':'5'},'PUT',new Uint8Array(5))).json();
+  assert.equal((await api(id+'/poster',leaseHeaders,'PUT',new Uint8Array([255,216,255,217]))).status,200);
+  assert.equal((await api(id+'/publish',{...leaseHeaders,'Content-Type':'application/json'},'POST',JSON.stringify({size:5,parts:[uploaded]}))).status,200);
+  assert.equal(f.row(id).state,'ready');assert.equal(f.row(id).original_deleted,1);
+  assert.equal((await (await api('claim',headers)).json()).job,null);
+  running.value=false;await start();assert.equal(order.filter(x=>x==='intercept').length,2,'reinstall intercept on reboot');
+});
+
+test('real FFmpeg processor exercises mock private gateway and D1/R2 publish',{skip:!process.env.CLIPI_REAL_ENCODER_FIXTURE},async t=>{
+  const f=setup(t,true),id=jobId(),uid='pi:real-fixture';
+  const video=readFileSync(process.env.CLIPI_REAL_ENCODER_FIXTURE);
+  assert.ok(video.length<8*1024*1024);
+  assert.equal((await f.begin(uid,id,video.length)).status,200);
+  const part=await f.part(uid,id,video);
+  assert.equal((await f.call(uid,'shortPiFinish',{id,parts:[{partNumber:1,etag:part.etag}]})).status,202);
+  const gateway=new PiShortProcessorGateway({},f.env);
+  const events=[];
+  // Local transport emulates the platform intercept while preserving URL,
+  // headers, methods and response bytes; no external services are contacted.
+  const server=createServer(async(req,res)=>{
+    try{
+      const chunks=[];for await(const chunk of req)chunks.push(chunk);
+      const body=Buffer.concat(chunks),url='http://'+piEncoderHost+req.url;
+      const r=await gateway.fetch(new Request(url,{method:req.method,headers:req.headers,...(req.method==='GET'?{}:{body})}));
+      events.push([req.url,r.status]);
+      const data=Buffer.from(await r.arrayBuffer());res.writeHead(r.status,Object.fromEntries(r.headers));res.end(data);
+    }catch(e){res.writeHead(500);res.end();throw e;}
+  });
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>server.close());
+  const {port}=server.address(),result=await new Promise((resolve,reject)=>{
+    const child=spawn('python3',['deploy/pi-video-processor/processor.py','--once'],{
+      env:{PATH:process.env.PATH,CLIPI_PI_ORIGIN:'http://127.0.0.1:'+port,PI_SHORTS_PROCESSOR_TOKEN:f.env.PI_SHORTS_PROCESSOR_TOKEN,NO_PROXY:'127.0.0.1'},stdio:['ignore','pipe','pipe']});
+    let output='';child.stdout.on('data',c=>output+=String(c));child.stderr.on('data',c=>output+=String(c));child.on('error',reject);child.on('close',code=>resolve({code,output}));
+  });
+  assert.equal(result.code,0,result.output);
+  assert.equal(f.row(id).state,'ready');assert.equal(f.row(id).original_deleted,1);
+  const display=[...f.objects.entries()].find(([key])=>key.startsWith('pi-display/'+id)&&key.endsWith('.mp4'));
+  assert.ok(display?.[1].body?.includes(Buffer.from('ftyp')));
+  assert.ok(events.some(([path,status])=>path.endsWith('/source')&&status===200));
+  assert.ok(events.some(([path,status])=>path.endsWith('/publish')&&status===200));
+  assert.ok(!f.objects.has('pi-original/'+id));
 });

@@ -2,7 +2,7 @@
 name = "clipi-mainnet"
 main = "worker/mainnet.mjs"
 compatibility_date = "2025-10-01"
-compatibility_flags = ["nodejs_compat"]
+compatibility_flags = ["nodejs_compat", "enable_ctx_exports"]
 workers_dev = true
 keep_vars = true
 

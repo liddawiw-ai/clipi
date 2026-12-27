@@ -1,3 +1,5 @@
+import {WorkerEntrypoint} from 'cloudflare:workers';
+import {piEncoderHost} from './pi-short-container.mjs';
 export {ClipiAndroidArena} from './clipi-android-arena.mjs';
 export {ClipiArena} from './clipi-arena.mjs';
 import {cleanPiShorts,startPiShortEncoder,piProcessingPath,piShortProcessor} from './pi-short-transcoding.mjs';
@@ -14,6 +16,17 @@ import {settlePhoneWheel} from './phone-wheel.mjs';
 export {ClipiPiShortEncoder} from './pi-short-container.mjs';
 export {ClipiVideo} from './worker.mjs';
 export {ClipiWalletRecovery} from './wallet-service.mjs';
+
+// Private service entrypoint; not exposed through default public fetch.
+export class PiShortProcessorGateway extends WorkerEntrypoint {
+  async fetch(request) {
+    const url=new URL(request.url);
+    if(url.protocol!=='http:'||url.host!==piEncoderHost||url.username||url.password||url.search||
+      !url.pathname.startsWith(piProcessingPath))
+      return Response.json({error:'غير متاح'},{status:404,headers:{'Cache-Control':'no-store'}});
+    return piShortProcessor(request,this.env,url.pathname.slice(piProcessingPath.length));
+  }
+}
 
 export default {
   async scheduled(controller,env){
