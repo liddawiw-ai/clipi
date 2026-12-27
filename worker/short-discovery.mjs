@@ -78,7 +78,7 @@ export async function shortDiscoveryPage(q,uid,input,columns,mediaFilter){
   const interested=new Set(raw.filter(row=>row.interested===1).map(row=>row.owner));
   const page=personalized?blendPage(raw,interested):raw;
   // Never expose the derived ranking signal, even to the querying account.
-  return {clips:page.map(({interested:_private,...row})=>({...row,canDelete:row.owner===uid})),nextCursor};
+  return {clips:page.map(({interested:_private,...row})=>({...row,allowDownload:row.allowDownload!==0,canDelete:row.owner===uid})),nextCursor};
 }
 export async function shortDiscoveryLookup(q,uid,input,columns,mediaFilter){
   const {sql,args}=eligibility(uid,input.mode);

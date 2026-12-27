@@ -6,7 +6,7 @@ import {PolicyModal} from './PolicySheet';
 import {runUploadBatch} from './pi-batch-queue.mjs';
 
 export default function PiBatchUpload({files,endpoint,request,getToken,viewer,onCancel,onDone}){
-  const [items,setItems]=useState(()=>files.map(file=>({file,title:file.name.replace(/\.[^.]+$/,'').slice(0,100),job:{id:crypto.randomUUID(),parts:[]},state:'queued',progress:0})));
+  const [items,setItems]=useState(()=>files.map(file=>({file,title:file.name.replace(/\.[^.]+$/,'').slice(0,100),job:{id:crypto.randomUUID(),parts:[]},state:'queued',progress:0,allowDownload:true,started:false})));
   const [accepted,setAccepted]=useState(false),[busy,setBusy]=useState(false),[policy,setPolicy]=useState(null);
   const ref=useRef(null),alive=useRef(true);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;ref.current?.abort();};},[]);
@@ -17,9 +17,9 @@ export default function PiBatchUpload({files,endpoint,request,getToken,viewer,on
     try{
       const profile=await shortProfile(viewer);
       await runUploadBatch(items.filter(item=>item.state!=='submitted'),async item=>{
-        patch(item.file,{state:'queued',error:''});
+        patch(item.file,{state:'queued',error:'',started:true});
         try{
-          const result=await queuePiVideo({endpoint,request,getToken,file:item.file,job:item.job,title:item.title,cues:[],overlay:'',profile,signal:controller.signal,
+          const result=await queuePiVideo({endpoint,request,getToken,file:item.file,job:item.job,title:item.title,cues:[],overlay:'',allowDownload:item.allowDownload,profile,signal:controller.signal,
             onWaiting:()=>patch(item.file,{state:'waiting'}),
             onProgress:(sent,total)=>patch(item.file,{state:'uploading',progress:Math.floor(100*sent/total)})});
           if(!['processing','ready','failed','cleaning'].includes(result.state))throw Error('تعذّر رفع الفيديو');
@@ -39,12 +39,14 @@ export default function PiBatchUpload({files,endpoint,request,getToken,viewer,on
       {items.map((item,index)=><section key={index} style={{background:'#20272c',padding:12,borderRadius:12}}>
         <bdi style={{display:'block',overflowWrap:'anywhere'}}>{item.file.name}</bdi>
         <label>{ui('عنوان الفيديو')}<input value={item.title} maxLength={100} disabled={busy||item.state==='submitted'||item.job.parts.length>0} onChange={e=>patch(item.file,{title:e.target.value})} style={{width:'100%'}} /></label>
+        <label className="clipi-publish-consent"><input type="checkbox" role="switch" checked={item.allowDownload} disabled={busy||item.started}
+          onChange={e=>patch(item.file,{allowDownload:e.target.checked})}/>{ui('السماح بتنزيل الفيديو')}</label>
         <p role="status">{ui(labels[item.state])} {item.state==='uploading'?item.progress+'%':''}</p>
         {item.error&&<p>{item.error}</p>}
       </section>)}
     </div>
     <div style={{display:'flex',gap:12,padding:'12px 0'}}><button onClick={()=>setPolicy('terms')}>{ui('شروط الخدمة')}</button><button onClick={()=>setPolicy('privacy')}>{ui('سياسة الخصوصية')}</button></div>
-    <label className="clipi-publish-consent"><input type="checkbox" checked={accepted} disabled={busy} onChange={e=>setAccepted(e.target.checked)}/>{ui('أوافق على شروط نشر المقطع وإتاحة مشاركته وتنزيله')}</label>
+    <label className="clipi-publish-consent"><input type="checkbox" checked={accepted} disabled={busy} onChange={e=>setAccepted(e.target.checked)}/>{ui('أوافق على شروط نشر المقطع وإتاحة مشاركته')}</label>
     {done?<button className="clipi-publish-button" onClick={()=>onDone(null)}>{ui('تم')}</button>:busy?<button className="clipi-publish-button" onClick={()=>ref.current?.abort()}>{ui('إيقاف الرفع مؤقتًا')}</button>:<button className="clipi-publish-button" disabled={!accepted} onClick={publish}>{ui('نشر الفيديوهات')}</button>}
     <PolicyModal page={policy} endpoint={endpoint} onClose={()=>setPolicy(null)}/>
   </main>;

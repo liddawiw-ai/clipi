@@ -269,7 +269,7 @@ export default {
       try {
         return await serveShort(request,env.SHORT_VIDEOS,query,shortFile[1],json,env.CLIP_MEDIA,env.PI_SHORTS_PRIVATE);
       } catch (error) {
-        if (/no such table: (?:main\.)?visible_short_clips\b/i.test(error.message))
+        if (/no such table: (?:main\.)?(?:visible_short_clips|short_download_policy)\b/i.test(error.message))
           return serveShort(request,env.SHORT_VIDEOS,await roomStore(env.PI_GIFTS_DB),shortFile[1],json,env.CLIP_MEDIA,env.PI_SHORTS_PRIVATE);
         if (/no such table: (?:main\.)?short_clip\b/i.test(error.message))
           return json({error:'الفيديو غير موجود'},404);

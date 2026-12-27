@@ -20,6 +20,7 @@ function setup(){
   db.exec(`CREATE TABLE short_clip(id TEXT PRIMARY KEY,owner TEXT,title TEXT,object_key TEXT,hidden INTEGER DEFAULT 0);
     CREATE VIEW visible_short_clips AS SELECT rowid,* FROM short_clip WHERE hidden=0 AND object_key IS NOT NULL;
     CREATE TABLE short_stream(clip TEXT PRIMARY KEY,state TEXT);
+    CREATE TABLE short_download_policy(clip TEXT PRIMARY KEY,allow_download INTEGER);
     CREATE TABLE short_hidden(viewer TEXT,clip TEXT)`);
   db.prepare('INSERT INTO short_clip(id,owner,title,object_key) VALUES(?,?,?,?)').run(piId,'pi:owner','Pi',key);
   db.prepare('INSERT INTO short_clip(id,owner,title,object_key) VALUES(?,?,?,?)').run(oldId,'pi:owner','Legacy',oldKey);
@@ -125,5 +126,24 @@ test('visibility still gates every Pi media request, posters stay separate, and 
     assert.equal((await t.play()).status,404);
     t.calls.length=0;t.db.prepare('DELETE FROM short_clip WHERE id=?').run(piId);
     assert.equal((await t.play()).status,404);assert.deepEqual(t.calls,[]);
+  }finally{t.db.close();}
+});
+
+test('protected Pi progressive video blocks official GET, HEAD and ranges while watch and poster work',async()=>{
+  const t=setup();try{
+    assert.equal((await t.play(piId,undefined,'HEAD','?download=1')).headers.get('Content-Disposition'), 'attachment; filename="Clipi-'+piId+'.mp4"');
+    t.db.prepare('INSERT INTO short_download_policy VALUES(?,0)').run(piId);
+    for(const [method,range] of [['GET',undefined],['HEAD',undefined],['GET','bytes=0-7']]){
+      t.calls.length=0;
+      const forbidden=await t.play(piId,range,method,'?download=1');
+      assert.equal(forbidden.status,403);
+      assert.equal(forbidden.headers.get('Cache-Control'),'no-store');
+      assert.deepEqual(t.calls,[]);
+    }
+    assert.equal((await t.play(piId,'bytes=0-7')).status,206);
+    assert.equal((await t.play(piId,undefined,'GET','?poster=1')).status,200);
+    assert.equal((await t.play(oldId,undefined,'HEAD','?download=1')).status,200);
+    t.db.prepare('UPDATE short_download_policy SET allow_download=1 WHERE clip=?').run(piId);
+    assert.equal((await t.play(piId,'bytes=0-7','GET','?download=1')).status,206);
   }finally{t.db.close();}
 });

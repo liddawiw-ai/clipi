@@ -16,7 +16,8 @@ test('video uploads, playback ranges, likes, comments and non-cash gifts',async(
   const api=(uid,op,extras,configured=true)=>shortAccount(q,uid,{op,...extras},json,configured);
   assert.equal((await api('owner','shortPrepare',{},false)).status,503);
   assert.equal((await api('owner','shortPrepare',{overlay:'x'.repeat(161)})).status,400);
-  const {id}=await api('owner','shortPrepare',{title:'مقطعي',overlay:'نص الاختبار'});
+  assert.equal((await api('owner','shortPrepare',{allowDownload:'false'})).status,400);
+  const {id}=await api('owner','shortPrepare',{title:'مقطعي',overlay:'نص الاختبار',allowDownload:false});
   assert.equal((await api('other','shortList',{})).clips.length,0);
   const bytes=await readFile(new URL('./fixtures/short-180s.mp4',import.meta.url));
   const objects=new Map(),bucket={
@@ -38,6 +39,16 @@ test('video uploads, playback ranges, likes, comments and non-cash gifts',async(
   assert.equal((await adaptive('shortList')).clips[0].streamReady,1);
   assert.equal((await adaptive('shortLookup')).clip.streamReady,1);
   assert.equal((await api('other','shortList',{})).clips[0].streamReady,undefined);
+  assert.equal((await api('other','shortList',{})).clips[0].allowDownload,false);
+  assert.equal((await api('other','shortDownloadPolicy',{clip:id,allowDownload:true})).status,403);
+  for(const method of ['GET','HEAD']){
+    assert.equal((await serveShort(new Request('https://test.local/?download=1',{method}),bucket,q,id,json)).status,403);
+  }
+  assert.equal((await api('owner','shortDownloadPolicy',{clip:id,allowDownload:true})).allowDownload,true);
+  const allowed=await serveShort(new Request('https://test.local/?download=1',{headers:{Range:'bytes=4-7'}}),bucket,q,id,json);
+  assert.equal(allowed.status,206);
+  assert.match(allowed.headers.get('Content-Disposition'),/^attachment;/);
+  assert.equal(await allowed.text(),'ftyp');
   const range=await serveShort(new Request('https://test.local/',{headers:{Range:'bytes=4-7'}}),bucket,q,id,json);
   assert.equal(range.status,206);assert.equal(await range.text(),'ftyp');
   const invalid=await serveShort(new Request('https://test.local/',{headers:{Range:'bytes='+bytes.length+'-'}}),bucket,q,id,json);

@@ -103,6 +103,21 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
   },[isPhotoPost,playable,stats?.cues]);
   const liveRoom=ownerUid&&liveRooms?.find(room=>room.ownerUid===ownerUid);
   const ownPost=!!viewer?.uid&&ownerUid===viewer.uid;
+  const allowDownload=(stats?.allowDownload??item.allowDownload)!==false;
+  async function toggleDownloadPolicy(){
+    if(!ownPost||isPhotoPost||lock.current)return;
+    lock.current=true;
+    try{
+      const saved=await api('shortDownloadPolicy',{allowDownload:!allowDownload});
+      if(alive.current&&isViewerCurrent()){
+        if(typeof saved.allowDownload!=='boolean')throw Error(appText('تعذّر حفظ إذن التنزيل'));
+        setStats(old=>({...old,allowDownload:saved.allowDownload}));
+        setDialog('');setViewMode('');
+        setMessage(appText(saved.allowDownload?'تم السماح بتنزيل الفيديو':'تم منع تنزيل الفيديو'));
+      }
+    }catch(error){if(alive.current)setMessage(uiError(error,'تعذّر حفظ إذن التنزيل'));}
+    finally{lock.current=false;}
+  }
   const canViewReactions=!!viewer?.uid&&stats?.canViewReactions!==false;
   const canDelete=viewer?.canModeratePosts===true||(stats?.canDelete ?? item.canDelete ?? ownPost);
   function openDelete(){
@@ -202,7 +217,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
     return ()=>{current=false;alive.current=false;document.removeEventListener('visibilitychange',refresh);};
   },[item.id,followRevision,isCurrent]);
   const photoUrl=source+'?photo='+photoIndex;
-  const videoLink=isPhotoPost?endpoint+'/#short='+encodeURIComponent(item.id):source;
+  const videoLink=(isPhotoPost||!allowDownload)?endpoint+'/#short='+encodeURIComponent(item.id):source;
   function copyLink(){
     setDialog('');
     run(async()=>{
@@ -287,7 +302,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
       <FeedAction icon="comment" label={appText("التعليقات")} count={commentCount} onClick={openComments}/>
 
       <FeedAction icon="share" label={appText(isPhotoPost?"مشاركة الصور":"مشاركة الفيديو")} onClick={()=>run(()=>shareShort(videoLink))}/>
-      <FeedAction icon="download" label={appText(isPhotoPost?"تنزيل الصورة":"تنزيل الفيديو")} onClick={()=>run(()=>saveShort(item.id,isPhotoPost?photoUrl:source,isPhotoPost))}/>
+      {(isPhotoPost||allowDownload)&&<FeedAction icon="download" label={appText(isPhotoPost?"تنزيل الصورة":"تنزيل الفيديو")} onClick={()=>run(()=>saveShort(item.id,isPhotoPost?photoUrl:source,isPhotoPost))}/>}
       <FeedAction icon="more" label={translate('المزيد')} onClick={()=>{setViewMode('more');setDialog('more')}}/>
     </div>
     <div className="clipi-caption">{!!caption&&<span data-clipi-selectable="true" dir="auto" style={{alignSelf:"flex-start",background:"#111b",color:"white",padding:"2px 6px",whiteSpace:"pre-wrap"}}>{caption}</span>}
@@ -300,10 +315,11 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
       {!!message&&!dialog&&<p role="status">{appText(message)}</p>}
     </div>
     {!isPhotoPost&&<ShortSeekBar key={playbackSource} playerRef={playerRef} label={translate('التنقل داخل الفيديو')}/>}
-    {dialog==='more'&&<FeedSheet title={translate('المزيد')} closeLabel={translate('إغلاق')} onClose={()=>{setDialog('');setViewMode('')}}
+    {dialog==='more'&&<FeedSheet title={translate('المزيد')} note={message||undefined} closeLabel={translate('إغلاق')} onClose={()=>{setDialog('');setViewMode('')}}
       choices={[
         {icon:'share',label:translate(isPhotoPost?'نسخ رابط الصور':'نسخ رابط الفيديو'),onClick:copyLink},
         {icon:'gift',label:appText(isPhotoPost?'إهداء المنشور':'إهداء الفيديو'),onClick:openGifts},
+        ...(ownPost&&!isPhotoPost?[{icon:'download',label:appText(allowDownload?'منع تنزيل الفيديو':'السماح بتنزيل الفيديو'),onClick:toggleDownloadPolicy}]:[]),
         ...(canDelete?[{icon:'trash',label:translate(isPhotoPost?'حذف منشور الصور':'حذف الفيديو'),onClick:openDelete}]:[]),
         ...(onReport?[{icon:'flag',label:appText(isPhotoPost?'الإبلاغ عن منشور الصور':'إبلاغ عن الفيديو'),onClick:()=>{setDialog('');setViewMode('');onReport(item.id);}}]:[])
       ]}/>}
@@ -567,6 +583,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
 export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   const [cues,setCues]=useState([]),[cueText,setCueText]=useState(''),[editingCues,setEditingCues]=useState(false),[cueAt,setCueAt]=useState(0);
   const [draft,setDraft]=useState(null),[title,setTitle]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
+  const [allowDownload,setAllowDownload]=useState(true);
   const [trimOpen,setTrimOpen]=useState(false),[mediaInfo,setMediaInfo]=useState(null);
   const [trimChanged,setTrimChanged]=useState(false);
   const [posting,setPosting]=useState(false),[tool,setTool]=useState(null);
@@ -595,7 +612,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     readShortDraft(uid).then(value=>{
       if(!current){if(value?.draft)releaseDraft(value.draft);return;}
       if(value){
-        cached.current=value.draft;setDraft(value.draft);setPosting(!!value.job);setTrimOpen(!value.job);setTitle(value.title||'');setCues(value.cues||[]);setOverlay(value.overlay||'');
+        cached.current=value.draft;setDraft(value.draft);setPosting(!!value.job);setTrimOpen(!value.job);setTitle(value.title||'');setCues(value.cues||[]);setOverlay(value.overlay||'');setAllowDownload(value.allowDownload!==false);
         setLook(cameraFilterPresets.some(({id})=>id===value.look?.id)?value.look:{...naturalLook,light:value.look?.light||0});job.current=value.job?.id&&Array.isArray(value.job.parts)?value.job:null;setAccepted(!!value.accepted);setRetryUpload(!!value.attempted);
         setNotice(appText('تم استرجاع مسودتك'));setStudio(false);
       }
@@ -603,7 +620,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     return ()=>{current=false};
   },[uid]);
   async function persist(attempted,source=job.current&&cached.current||draft,filter=job.current?naturalLook:look){
-    const media=await saveShortDraft(uid,source,{title,cues,overlay,accepted,job:job.current,attempted,look:filter});
+    const media=await saveShortDraft(uid,source,{title,cues,overlay,allowDownload,accepted,job:job.current,attempted,look:filter});
     cached.current=media;
   }
   async function keepDraft(){
@@ -618,11 +635,11 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     lock.current=true;setBusy(true);
     try{
       await clearShortDraft(uid);
-      if(alive.current){cached.current=null;sourceFile.current=null;setMusic(null);setLook(naturalLook);job.current=null;setDraft(null);setPosting(false);setTool(null);setTitle('');setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setRetryUpload(false);setNotice('');}
+      if(alive.current){cached.current=null;sourceFile.current=null;setMusic(null);setLook(naturalLook);job.current=null;setDraft(null);setAllowDownload(true);setPosting(false);setTool(null);setTitle('');setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setRetryUpload(false);setNotice('');}
     }catch(e){if(alive.current)setNotice(uiError(e))}
     finally{lock.current=false;if(alive.current)setBusy(false)}
   }
-  function acceptMedia(file,openTrim){if(!alive.current){releaseDraft(file);return;}cached.current=null;setRetryUpload(false);job.current=null;setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setTrimChanged(false);setPosting(false);setTool(null);setTrimOpen(openTrim);setDraft(file);setNotice('');setStudio(false);}
+  function acceptMedia(file,openTrim){if(!alive.current){releaseDraft(file);return;}setAllowDownload(true);cached.current=null;setRetryUpload(false);job.current=null;setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setTrimChanged(false);setPosting(false);setTool(null);setTrimOpen(openTrim);setDraft(file);setNotice('');setStudio(false);}
   const [batchFiles,setBatchFiles]=useState(null);
   function chooseBatch(files){if(!lock.current)setBatchFiles(files.filter(file=>file?.size));}
   function choose(file){
@@ -727,7 +744,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       failure='تعذّر رفع الفيديو';
       if(alive.current)setNotice(appText('جارٍ رفع الفيديو…'));
       uploadController.current=new AbortController();
-      await queuePiVideo({endpoint,request,getToken,file:media.file,job:job.current,title,cues,overlay,
+      await queuePiVideo({endpoint,request,getToken,file:media.file,job:job.current,title,cues,overlay,allowDownload,
         profile:await shortProfile(viewer),signal:uploadController.current.signal,onWaiting:()=>{if(alive.current)setNotice(appText('بانتظار توفر مساحة للرفع. سيبدأ الفيديو تلقائيًا.'));},onProgress:(sent,total)=>{
           if(alive.current)setNotice(appText('جارٍ رفع الفيديو…')+' '+Math.floor(100*sent/total)+'%');
         }});
@@ -828,6 +845,11 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       <label className="clipi-video-title">{appText('عنوان الفيديو')}
         <input value={title} maxLength={100} disabled={busy||!!job.current} onChange={event=>setTitle(event.target.value)} placeholder={appText('عنوان الفيديو')}/>
       </label>
+      <label className="clipi-publish-consent" dir="auto">
+        <input type="checkbox" role="switch" checked={allowDownload} disabled={busy||!!job.current}
+          onChange={event=>setAllowDownload(event.target.checked)}/>
+        {appText('السماح بتنزيل الفيديو')}
+      </label>
       <p>{appText('بعد الرفع، تابع حالة الفيديو من «فيديوهاتي».')}</p>
       <View style={{flexDirection:'row-reverse',justifyContent:'space-around'}}><Button label={appText("شروط الخدمة")} onPress={()=>setPolicy('terms')}/><Button label={appText("سياسة الخصوصية")} onPress={()=>setPolicy('privacy')}/></View>
       <label className="clipi-publish-consent" dir="auto">
@@ -835,7 +857,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
           setAccepted(event.target.checked);
           if(notice===appText(consentRequirement))setNotice('');
         }}/>
-        {appText('أوافق على شروط نشر المقطع وإتاحة مشاركته وتنزيله')}
+        {appText('أوافق على شروط نشر المقطع وإتاحة مشاركته')}
       </label>
       <button className="clipi-publish-button" type="button" disabled={busy} onClick={publish}>
         {appText(busy&&!trimOpen?'جارٍ النشر…':retryUpload?'إعادة رفع الفيديو':'نشر الفيديو')}

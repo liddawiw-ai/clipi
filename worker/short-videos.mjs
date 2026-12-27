@@ -66,6 +66,8 @@ export const shortSchema = [
   'CREATE INDEX IF NOT EXISTS published_shorts_by_owner ON short_clip(owner) WHERE object_key IS NOT NULL',
   'CREATE TABLE IF NOT EXISTS short_like(clip TEXT NOT NULL, uid TEXT NOT NULL, PRIMARY KEY(clip,uid))',
   ...shortDiscoverySchema,
+  'CREATE TABLE IF NOT EXISTS short_download_policy(clip TEXT PRIMARY KEY,allow_download INTEGER NOT NULL CHECK(allow_download IN (0,1)))',
+  'CREATE TRIGGER IF NOT EXISTS short_download_policy_cleanup AFTER DELETE ON short_clip BEGIN DELETE FROM short_download_policy WHERE clip=OLD.id; END',
   `CREATE TABLE IF NOT EXISTS short_reaction(clip TEXT NOT NULL,uid TEXT NOT NULL,kind TEXT NOT NULL CHECK(kind IN ('like','love','laugh','wow','sad','angry')),PRIMARY KEY(clip,uid))`,
   'CREATE TABLE IF NOT EXISTS short_reaction_public(clip TEXT NOT NULL,uid TEXT NOT NULL,PRIMARY KEY(clip,uid))',
   'CREATE TABLE IF NOT EXISTS short_reaction_preference(uid TEXT PRIMARY KEY,public INTEGER NOT NULL CHECK(public IN (0,1)))',
@@ -121,6 +123,8 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     : '';
   const progressive=piNumbers?
     "CASE WHEN object_key LIKE 'pi-display/%' THEN 1 ELSE 0 END AS progressiveReady,":'';
+  const policy='COALESCE((SELECT allow_download FROM short_download_policy WHERE clip=visible_short_clips.id),1) AS allowDownload,';
+  const wire=row=>({...row,allowDownload:row.allowDownload!==0});
   const photos=input.includePhotos===true
     ? '(SELECT count FROM short_album WHERE clip=visible_short_clips.id) AS photoCount,'
     : '';
@@ -128,10 +132,10 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
   if(op==='shortHistory'){
     const before=input.before??Number.MAX_SAFE_INTEGER;
     if(!Number.isSafeInteger(before)||before<1)return json({error:'طلب غير صالح'},400);
-    const {results}=await q(`SELECT s.id,s.title,s.owner,v.cursor FROM visible_short_clips s
+    const {results}=await q(`SELECT s.id,s.title,s.owner,v.cursor,COALESCE((SELECT allow_download FROM short_download_policy WHERE clip=s.id),1) AS allowDownload FROM visible_short_clips s
       JOIN (SELECT clip,MAX(rowid) AS cursor FROM short_visit WHERE uid=? GROUP BY clip) v ON v.clip=s.id
       WHERE v.cursor<? ORDER BY v.cursor DESC LIMIT 21`,uid,before).all();
-    return json({items:results.slice(0,20),next:results.length>20?results[19].cursor:null});
+    return json({items:results.slice(0,20).map(wire),next:results.length>20?results[19].cursor:null});
   }
   if(op==='shortSearch'){
     const query=typeof input.query==='string'?input.query.trim().slice(0,100):'';
@@ -148,9 +152,9 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
       await q(`SELECT p.uid,p.name,p.avatar,${number} AS number
         FROM short_profile p WHERE instr(lower(p.name),lower(?))>0
         ORDER BY p.name,p.uid LIMIT 21 OFFSET ?`,query,offset).all():
-      await q(`SELECT id,title,owner FROM visible_short_clips WHERE instr(lower(title),lower(?))>0 ${mediaFilter}
+      await q(`SELECT ${policy} id,title,owner FROM visible_short_clips WHERE instr(lower(title),lower(?))>0 ${mediaFilter}
         ORDER BY rowid DESC LIMIT 21 OFFSET ?`,query,offset).all();
-    return json({items:result.results.slice(0,20),next:result.results.length>20?offset+20:null});
+    return json({items:result.results.slice(0,20).map(row=>input.kind==='videos'?wire(row):row),next:result.results.length>20?offset+20:null});
   }
   if(op==='shortProfilePeople')return profilePeople(q,uid,input,json,piNumbers);
   if(op==='shortFriend'||op==='shortProfileSocial'||op==='shortProfileFollow')return profileSocial(q,uid,input,json,piNumbers);
@@ -160,51 +164,52 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     if (typeof owner !== 'string' || !owner || owner.length > 128 ||
         !Number.isSafeInteger(before) || before < 1) return json({error:'طلب غير صالح'},400);
     const {results} = await q(
-      `SELECT ${photos}${stream}${poster}${progressive} rowid AS cursor,id,title,owner FROM visible_short_clips WHERE owner=? AND object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<? ORDER BY rowid DESC LIMIT 31`,
+      `SELECT ${photos}${stream}${poster}${progressive}${policy} rowid AS cursor,id,title,owner FROM visible_short_clips WHERE owner=? AND object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<? ORDER BY rowid DESC LIMIT 31`,
       owner,before
     ).all();
-    const clips = results.slice(0,30);
+    const clips = results.slice(0,30).map(wire);
     return json({clips,canDelete:uid === owner,nextCursor:results.length > 30 ? clips.at(-1).cursor : null});
   }
   if (op === 'shortList') {
     if(input.mode!==undefined){
       if(!validDiscoveryInput(input,true))return json({error:'طلب غير صالح'},400);
-      return json(await shortDiscoveryPage(q,uid,input,`${photos}${stream}${poster}${progressive}`,mediaFilter));
+      return json(await shortDiscoveryPage(q,uid,input,`${photos}${stream}${poster}${progressive}${policy}`,mediaFilter));
     }
     const before = Number(input.before) || Number.MAX_SAFE_INTEGER;
-    const rows = await q(`SELECT ${photos}${stream}${poster}${progressive} rowid AS cursor,id,title,owner FROM visible_short_clips
+    const rows = await q(`SELECT ${photos}${stream}${poster}${progressive}${policy} rowid AS cursor,id,title,owner FROM visible_short_clips
       WHERE object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND rowid<?
         AND NOT EXISTS(SELECT 1 FROM short_hidden WHERE viewer=? AND clip=visible_short_clips.id)
       ORDER BY rowid DESC LIMIT 30`, before,uid).all();
-    return json({clips: rows.results.map(row => ({...row,canDelete:row.owner === uid}))});
+    return json({clips: rows.results.map(row => ({...wire(row),canDelete:row.owner === uid}))});
   }
   if (op === 'shortRandom') {
     const exclude = input.exclude ?? '';
     if (exclude !== '' && (typeof exclude !== 'string' || !publishedId.test(exclude)))
       return json({error:'طلب غير صالح'},400);
     const row = await q(`SELECT * FROM (
-      SELECT ${photos}${stream}${poster}${progressive} rowid AS cursor,id,title,owner FROM visible_short_clips
+      SELECT ${photos}${stream}${poster}${progressive}${policy} rowid AS cursor,id,title,owner FROM visible_short_clips
       WHERE object_key IS NOT NULL ${mediaFilter} AND length(id)=36 AND id<>?
         AND NOT EXISTS(SELECT 1 FROM short_hidden WHERE viewer=? AND clip=visible_short_clips.id)
       ORDER BY rowid DESC LIMIT 30
     ) ORDER BY RANDOM() LIMIT 1`, exclude,uid).first();
-    return json({clip:row ? {...row,canDelete:row.owner === uid} : null});
+    return json({clip:row ? {...wire(row),canDelete:row.owner === uid} : null});
   }
   if (op === 'shortLookup') {
     if(input.mode!==undefined){
       if(!validDiscoveryInput(input))return json({error:'طلب غير صالح'},400);
       const row=typeof clip==='string'&&publishedId.test(clip)&&await shortDiscoveryLookup(q,uid,input,
-        `${photos}${stream}${poster}${progressive}`,mediaFilter);
-      return json({clip:row?{...row,canDelete:row.owner===uid}:null});
+        `${photos}${stream}${poster}${progressive}${policy}`,mediaFilter);
+      return json({clip:row?{...wire(row),canDelete:row.owner===uid}:null});
     }
-    const row = publishedId.test(clip) && await q(`SELECT ${photos}${stream}${poster}${progressive} id,title,owner FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL ${mediaFilter}`,clip).first();
-    return json({clip: row ? {...row,canDelete:row.owner === uid} : null});
+    const row = publishedId.test(clip) && await q(`SELECT ${photos}${stream}${poster}${progressive}${policy} id,title,owner FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL ${mediaFilter}`,clip).first();
+    return json({clip: row ? {...wire(row),canDelete:row.owner === uid} : null});
   }
   if (op === 'shortPrepare') {
     if (!hasStorage) return json({error:'تخزين الفيديوهات غير مفعّل بعد'},503);
     const cues=input.cues??[], overlay=input.overlay??'';
     if(typeof overlay!=='string'||overlay.length>160)return json({error:'نص الفيديو غير صالح'},400);
     if(!Array.isArray(cues)||cues.length>80||cues.some((c,i)=>!c||!Number.isFinite(c.at)||c.at<0||c.at>3600||(i>0&&c.at<=cues[i-1].at)||typeof c.text!=='string'||!c.text.trim()||c.text.length>160))return json({error:'تحقّق من توقيت النص'},400);
+    if(input.allowDownload!==undefined&&typeof input.allowDownload!=='boolean')return json({error:'اختيار غير صالح'},400);
     const notes=input.photos;
     if(notes!=null&&(!input.includePhotos||!Array.isArray(notes)||notes.length<1||notes.length>10||
       notes.some(note=>typeof note!=='string'||note.length>160)))return json({error:'صور غير صالحة'},400);
@@ -213,6 +218,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     const id = crypto.randomUUID();
     const title = String(input.title || '').trim().slice(0,100);
     await q('INSERT INTO short_clip(id,owner,title) VALUES(?,?,?)',id,uid,title).run();
+    if(!notes&&input.allowDownload===false)await q('INSERT INTO short_download_policy VALUES(?,0)',id).run();
     if(notes)await q('INSERT INTO short_album VALUES(?,?,?)',id,JSON.stringify(notes),notes.length).run();
     if(input.music)await q('INSERT INTO short_music VALUES(?,?)',id,input.music).run();
     if(cues.length)await q('INSERT INTO short_captions VALUES(?,?)',id,JSON.stringify(cues.map(c=>({at:c.at,text:c.text.trim()})))).run();
@@ -221,6 +227,15 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
   }
   const owner=publishedId.test(clip)?(await q('SELECT owner FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL',clip).first())?.owner:null;
   if(!owner)return json({error:'الفيديو غير متاح'},404);
+  if(op==='shortDownloadPolicy'){
+    if(owner!==uid)return json({error:'غير مصرح'},403);
+    if(typeof input.allowDownload!=='boolean')return json({error:'اختيار غير صالح'},400);
+    const saved=await q(`INSERT INTO short_download_policy(clip,allow_download)
+      SELECT id,? FROM visible_short_clips WHERE id=? AND owner=? AND object_key NOT LIKE 'photos/%'
+      ON CONFLICT(clip) DO UPDATE SET allow_download=excluded.allow_download`,Number(input.allowDownload),clip,uid).run();
+    if(!saved.meta.changes)return json({error:'الفيديو غير متاح'},404);
+    return json({allowDownload:input.allowDownload});
+  }
   if(op==='shortHide'){
     await q('INSERT OR IGNORE INTO short_hidden(viewer,clip) VALUES(?,?)',uid,clip).run();
     return json({hidden:true});
@@ -308,7 +323,8 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     const overlay=op==='shortState'?await q('SELECT body FROM short_overlay WHERE clip=?',clip).first():null;
     const album=op==='shortState'&&input.includePhotos?await q('SELECT notes FROM short_album WHERE clip=?',clip).first():null;
     const music=op==='shortState'&&input.includePhotos?await q('SELECT track FROM short_music WHERE clip=?',clip).first():null;
-    return json({...state,...(album?{photos:JSON.parse(album.notes)}:{}),...(music?{music:music.track}:{}),...(overlay?{overlay:overlay.body}:{}),...(captions?{cues:JSON.parse(captions.cues)}:{}),canDelete:owner===uid,canViewReactions:true,liked:Boolean(state.liked),...await authorState(q,uid,clip,owner)});
+    const download=op==='shortState'?await q('SELECT allow_download FROM short_download_policy WHERE clip=?',clip).first():null;
+    return json({...state,...(op==='shortState'?{allowDownload:download?.allow_download!==0}:{}),...(album?{photos:JSON.parse(album.notes)}:{}),...(music?{music:music.track}:{}),...(overlay?{overlay:overlay.body}:{}),...(captions?{cues:JSON.parse(captions.cues)}:{}),canDelete:owner===uid,canViewReactions:true,liked:Boolean(state.liked),...await authorState(q,uid,clip,owner)});
   }
   if (['shortComment','shortComments','shortCommentLike','shortFollow'].includes(op))return socialComments(q,uid,input,json,owner);
   if (op === 'shortGift') {
@@ -410,6 +426,16 @@ export async function serveShort(request, bucket, q, id, json, videos, piBucket)
   if (!bucket && !videos && !piBucket) return json({error:'التخزين غير متاح'},503);
   const row=await q('SELECT object_key FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL',id).first();
   if (!row) return json({error:'الفيديو غير موجود'},404);
+  const officialDownload=new URL(request.url).searchParams.get('download')==='1'&&!row.object_key.startsWith('photos/');
+  if(officialDownload&&(await q('SELECT allow_download FROM short_download_policy WHERE clip=?',id).first())?.allow_download===0)
+    return new Response(JSON.stringify({error:'صاحب الفيديو لا يسمح بالتنزيل'}),{status:403,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
+  const downloadable=response=>{
+    if(!officialDownload||!response.ok)return response;
+    const result=new Response(response.body,response);
+    result.headers.set('Content-Disposition','attachment; filename="Clipi-'+id+'.mp4"');
+    result.headers.set('Cache-Control','private, no-store');
+    return result;
+  };
   if (row.object_key.startsWith(piDisplayPrefix)) {
     if (!piBucket) return json({error:'التخزين غير متاح'},503);
     if (new URL(request.url).searchParams.get('poster') === '1') {
@@ -421,7 +447,7 @@ export async function serveShort(request, bucket, q, id, json, videos, piBucket)
     }
     // Only trusted processor outputs use this direct path. The catalog row
     // is checked above on every request, so hidden/deleted media stay private.
-    return await progressiveBucketPlayback(request,piBucket,row.object_key)||json({error:'الفيديو غير موجود'},404);
+    return downloadable(await progressiveBucketPlayback(request,piBucket,row.object_key)||json({error:'الفيديو غير موجود'},404));
   }
   if(row.object_key.startsWith('photos/')){
     const index=new URL(request.url).searchParams.get('photo')??'0';
@@ -442,13 +468,13 @@ export async function serveShort(request, bucket, q, id, json, videos, piBucket)
         const response=new Response(compatible.body,compatible);
         response.headers.set('Cache-Control','private, no-store');
         response.headers.set('X-Clipi-Video-Codec','avc1');
-        return response;
+        return downloadable(response);
       }
     }
     const stored = await getVideo(videos, row.object_key, request);
     const response = new Response(stored.body, stored);
     response.headers.set('Cache-Control', 'private, no-store');
-    return response;
+    return downloadable(response);
   }
   if (!bucket) return json({error:'التخزين غير متاح'},503);
   const head = await bucket.head(row.object_key);
@@ -457,5 +483,5 @@ export async function serveShort(request, bucket, q, id, json, videos, piBucket)
   if (spec instanceof Response) return spec;
   spec.headers.set('Cache-Control', 'private, no-store');
   const response = await bucketPlayback(request,bucket,row.object_key,head,spec);
-  return response || json({error:'الفيديو غير موجود'},404);
+  return downloadable(response || json({error:'الفيديو غير موجود'},404));
 }

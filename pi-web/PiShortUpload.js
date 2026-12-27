@@ -16,7 +16,7 @@ export async function admitPiVideo({request,input,signal,onWaiting,wait=waitForU
     }
   }
 }
-export async function queuePiVideo({endpoint, request, getToken, file, job, title, cues, overlay, profile, onProgress, onWaiting, signal}) {
+export async function queuePiVideo({endpoint, request, getToken, file, job, title, cues, overlay, allowDownload=true, profile, onProgress, onWaiting, signal}) {
   // An explicitly expired raw upload cannot reuse its storage key. A later
   // user-initiated retry receives a fresh ID and starts at part one.
   function resetExpired(error){
@@ -25,7 +25,7 @@ export async function queuePiVideo({endpoint, request, getToken, file, job, titl
   }
   let admission;
   try {admission=await admitPiVideo({request,input:{
-    op:'shortPiBegin',id:job.id,size:file.size,title,cues,overlay,profile,
+    op:'shortPiBegin',id:job.id,size:file.size,title,cues,overlay,allowDownload,profile,
   },signal,onWaiting});}catch(error){resetExpired(error);}
   const {id,state,partSize}=admission;
   if (state !== 'uploading') return {id,state};

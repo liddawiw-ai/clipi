@@ -148,7 +148,7 @@ test('legacy active uploads and failed retries use live slots, other account can
 
 test('raw upload completes, encoder publishes, and next upload is admitted',async t=>{
   const f=setup(t),uid='pi:encode',id=jobId();
-  assert.equal((await f.begin(uid,id,10)).status,200);
+  assert.equal((await f.begin(uid,id,10,{allowDownload:false})).status,200);
   const part=await f.part(uid,id,new Uint8Array(10));assert.equal(part.status,200);
   const fin={id,parts:[{partNumber:1,etag:part.etag}]};
   assert.equal((await f.call(uid,'shortPiFinish',fin)).status,202);
@@ -162,6 +162,20 @@ test('raw upload completes, encoder publishes, and next upload is admitted',asyn
   const published=await f.process(id+'/publish',lease,'POST',JSON.stringify({size:5,parts:[{partNumber:1,etag:out.etag}]}));
   assert.equal(published.state,'ready');assert.equal(f.row(id).original_deleted,1);
   assert.equal((await f.process(id+'/publish',lease,'POST','{}')).state,'ready');
+  for(const [viewer,provider,route] of [['pi:viewer',undefined,undefined],['native-viewer','google.com','/mobile-community/account-number']]){
+    const call=(op,extra={})=>f.call(viewer,op,{clip:id,...extra},provider,route);
+    assert.equal((await call('shortLookup')).clip.allowDownload,false);
+    assert.equal((await call('shortLookup',{mode:'forYou'})).clip.allowDownload,false);
+    assert.equal((await call('shortList')).clips.find(x=>x.id===id).allowDownload,false);
+    assert.equal((await call('shortList',{mode:'forYou',personalize:false})).clips.find(x=>x.id===id).allowDownload,false);
+    assert.equal((await call('shortProfileList',{owner:uid})).clips.find(x=>x.id===id).allowDownload,false);
+    assert.equal((await call('shortState')).allowDownload,false);
+    assert.equal((await call('shortDownloadPolicy',{allowDownload:true})).status,403);
+  }
+  assert.equal((await f.call(uid,'shortDownloadPolicy',{clip:id,allowDownload:true})).allowDownload,true);
+  assert.equal((await f.call(uid,'shortDownloadPolicy',{clip:id,allowDownload:false})).allowDownload,false);
+  assert.equal((await f.call(uid,'shortDownloadPolicy',{clip:id,allowDownload:'false'})).status,400);
+  assert.equal((await worker.fetch(new Request('https://clipi.test/shorts/media/'+id+'?download=1'),f.env)).status,403);
   assert.equal((await f.begin(uid,jobId(),8*GiB)).status,200);
 });
 

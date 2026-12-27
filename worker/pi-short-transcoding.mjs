@@ -42,6 +42,9 @@ function jobs(db) {
         size INTEGER NOT NULL, upload TEXT, state TEXT NOT NULL, changed INTEGER NOT NULL,
         lease TEXT, expires INTEGER NOT NULL DEFAULT 0, output TEXT, poster TEXT, original_deleted INTEGER NOT NULL DEFAULT 0
       )`),
+      db.prepare('CREATE TABLE IF NOT EXISTS short_download_policy(clip TEXT PRIMARY KEY,allow_download INTEGER NOT NULL CHECK(allow_download IN (0,1)))'),
+      db.prepare('CREATE TABLE IF NOT EXISTS pi_short_download_pending(id TEXT PRIMARY KEY,allow_download INTEGER NOT NULL CHECK(allow_download IN (0,1)))'),
+      db.prepare('CREATE TRIGGER IF NOT EXISTS pi_short_download_pending_cleanup AFTER DELETE ON pi_short_job BEGIN DELETE FROM pi_short_download_pending WHERE id=OLD.id; END'),
       db.prepare('CREATE INDEX IF NOT EXISTS pi_short_pending ON pi_short_job(state, changed)'),
       db.prepare('CREATE INDEX IF NOT EXISTS pi_short_owner ON pi_short_job(owner, changed DESC)'),
       db.prepare('CREATE INDEX IF NOT EXISTS pi_short_active_owner ON pi_short_job(owner,state,expires)'),
@@ -146,6 +149,7 @@ export async function piShortAccount(q, env, uid, input) {
   if (row && row.owner !== uid) return fail('الفيديو غير متاح', 404);
   if (input.op === 'shortPiBegin') {
     if (!sizeOK(input.size, env)) return fail('حجم الفيديو يتجاوز الحد المسموح للرفع', 413);
+    if(input.allowDownload!==undefined&&typeof input.allowDownload!=='boolean')return invalid();
     const title = typeof input.title === 'string' ? input.title.trim().slice(0, 100) : '';
     const overlay = input.overlay ?? '', cues = input.cues ?? [];
     if (typeof overlay !== 'string' || overlay.length > 160 ||
@@ -193,6 +197,8 @@ export async function piShortAccount(q, env, uid, input) {
     }
     let upload;
     try {
+      await query(db,`INSERT OR IGNORE INTO pi_short_download_pending(id,allow_download)
+        SELECT id,? FROM pi_short_job WHERE id=? AND owner=? AND lease=? AND state='initializing'`,Number(input.allowDownload!==false),id,uid,init).run();
       await saveShortProfile(q,uid,input.profile);
       upload = await bucket.createMultipartUpload(sourceKey(id));
       const activated = await query(db, `UPDATE pi_short_job SET upload=?,state='uploading',changed=?,lease=NULL,expires=0
@@ -413,6 +419,10 @@ export async function piShortProcessor(request, env, path) {
       query(db, `UPDATE pi_short_job SET state='ready',changed=?,output=NULL,poster=?
         WHERE id=? AND lease=? AND state='processing'
         AND EXISTS (SELECT 1 FROM short_clip WHERE id=? AND object_key=?)`, time,poster,id,lease,id,key),
+      query(db, `INSERT OR IGNORE INTO short_download_policy(clip,allow_download)
+        SELECT j.id,p.allow_download FROM pi_short_job j JOIN short_clip c ON c.id=j.id
+        JOIN pi_short_download_pending p ON p.id=j.id WHERE j.id=? AND j.lease=? AND j.state='ready'`, id,lease),
+      query(db, `DELETE FROM pi_short_download_pending WHERE id=? AND EXISTS(SELECT 1 FROM pi_short_job WHERE id=? AND lease=? AND state='ready')`,id,id,lease),
       query(db, `INSERT OR IGNORE INTO short_captions(clip,cues)
         SELECT j.id,j.cues FROM pi_short_job j JOIN short_clip c ON c.id=j.id
         WHERE j.id=? AND j.lease=? AND j.state='ready' AND j.cues<>'[]'`, id,lease),
