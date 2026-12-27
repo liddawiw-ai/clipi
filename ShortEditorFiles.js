@@ -4,9 +4,23 @@ import {createVideoPlayer} from 'expo-video';
 import {launchImageLibraryAsync} from 'expo-image-picker';
 import {getDocumentAsync} from 'expo-document-picker';
 import {File} from 'expo-file-system/next';
-import {MAX_EDIT_BYTES} from './short-editor-model.mjs';
+import {MAX_EDIT_BYTES,validateEditSource} from './short-editor-model.mjs';
 
 const directory=uid=>FS.documentDirectory+'short-editor/'+encodeURIComponent(uid)+'/';
+export const replacementDraftKey=(uid,clip)=>clip?uid+'|published:'+clip:uid;
+export async function keepPublishedEditorSource(key,clip,info,endpoint,getToken){
+  validateEditSource(clip,info);
+  const dir=directory(key);await FS.makeDirectoryAsync(dir,{intermediates:true});
+  const target=dir+'source-'+randomUUID()+'.mp4';
+  try{
+    const token=await getToken();
+    const receipt=await FS.downloadAsync(endpoint.replace(/\/+$/,'')+info.url,target,{headers:{Authorization:'Bearer '+token}});
+    const size=new File(target).size;
+    if(receipt.status!==200||size!==info.size)throw Error('Could not load video edit source');
+    const duration=await probeDuration(target,info.duration);
+    return {uri:target,size,duration,kind:'video'};
+  }catch(e){await FS.deleteAsync(target,{idempotent:true}).catch(()=>{});throw e;}
+}
 const records=async dir=>(await FS.getInfoAsync(dir)).exists?(await FS.readDirectoryAsync(dir)).filter(n=>/^record-\d+-[a-f0-9-]+\.json$/i.test(n)).sort().reverse():[];
 async function probeDuration(uri,reported){
   if(Number.isFinite(reported)&&reported>.04)return reported;
