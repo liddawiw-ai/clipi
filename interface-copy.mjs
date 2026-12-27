@@ -2,6 +2,12 @@ import {androidCopy} from './interface-android-copy.mjs';
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
   ...androidCopy,
+  "السماح بتنزيل الفيديو": "Allow video downloads",
+  "مفعّل": "Enabled",
+  "معطّل": "Disabled",
+  "أوافق على نشر المنشور ومشاركته": "I agree to publish and share this post",
+  "تنزيل هذا الفيديو غير مسموح": "Downloads are disabled for this video",
+  "تعذّر تعديل خيار التنزيل": "Could not change download setting",
   "التنقل داخل الفيديو": "Seek through video",
   "منشور صور": "Photo post",
   "مشاركة الصور": "Share photo post",
