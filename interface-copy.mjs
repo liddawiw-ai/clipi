@@ -2,6 +2,18 @@ import {androidCopy} from './interface-android-copy.mjs';
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
   ...androidCopy,
+  "تم نشر الفيديو": "Video published",
+  "اكتمل النشر": "Publication complete",
+  "بانتظار تحسين جودة الفيديو": "Video quality optimization queued",
+  "جارٍ تحسين جودة الفيديو": "Optimizing video quality",
+  "اكتمل تحسين جودة الفيديو": "Video quality optimization complete",
+  "تعذّر تحسين الجودة، والفيديو منشور": "Quality optimization failed; the video is published",
+  "تحسين الجودة غير متاح، والفيديو منشور": "Quality optimization unavailable; the video is published",
+  "جارٍ التحقق من حالة تحسين الجودة": "Checking video quality optimization status",
+  "يمكنك العودة الآن ومشاهدة الفيديو المنشور.": "You can return now and watch the published video.",
+  "جارٍ تأكيد نشر الفيديو…": "Confirming video publication…",
+  "جارٍ تجهيز الفيديو للنشر…": "Preparing video for publication…",
+  "تعذّر تأكيد نشر الفيديو": "Could not confirm video publication",
   "تعذّر تشغيل الفيديو المحمي": "Protected playback unavailable",
   "السماح بتنزيل الفيديو": "Allow video downloads",
   "مفعّل": "Enabled",

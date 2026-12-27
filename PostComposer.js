@@ -9,6 +9,7 @@ import {CameraTool,CameraTextEditor} from './CaptureTools';
 import {Album,Overlay} from './Album';
 import {defaultPhotoCaption} from './PhotoCaption';
 import {Player,releaseDraft,uploadFile} from './ShortMedia';
+import {readStreamProgress,streamTerminal} from './short-upload-progress.mjs';
 import {editPhoto,trimVideo,releaseEditedVideo} from './ShortEdits';
 import {prepareDraftPhoto} from './ShortPhotos';
 import {photoUploadMode} from './photo-upload.mjs';
@@ -25,6 +26,13 @@ const albumExporter=Platform.OS==='android'?requireOptionalNativeModule('ClipiVi
 const styledPhotoAvailable=typeof albumExporter?.renderStyledPhoto==='function';
 const styledAlbumAvailable=styledPhotoAvailable||typeof albumExporter?.exportStyledAlbum==='function';
 
+function Progress({label,percent,terminal=false}){
+  const measured=Number.isFinite(percent);
+  return <View accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={measured?{min:0,max:100,now:percent}:undefined} style={{gap:5}}>
+    <Text accessibilityLiveRegion="polite" style={s.label}>{label}{measured?' · '+percent+'%':''}</Text>
+    {measured?<View style={{height:8,backgroundColor:'#35403f',borderRadius:4,overflow:'hidden'}}><View style={{height:8,width:percent+'%',backgroundColor:'#77e6d0'}}/></View>:!terminal?<ActivityIndicator color="#77e6d0"/>:null}
+  </View>;
+}
 function Action({label,onPress,disabled,primary}){
   return <Pressable accessibilityRole="button" accessibilityLabel={ui(label)} disabled={disabled} onPress={onPress}
     style={[s.action,primary&&s.primary,disabled&&{opacity:.45}]}><Text style={[s.label,primary&&s.primaryLabel]}>{ui(label)}</Text></Pressable>;
@@ -40,7 +48,9 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   const [writing,setWriting]=useState(false),[crop,setCrop]=useState(false),[trim,setTrim]=useState(null);
   const [music,setMusic]=useState(null),[musicFile,setMusicFile]=useState(null),[musicOpen,setMusicOpen]=useState(false),[musicMuted,setMusicMuted]=useState(false);
   const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[policy,setPolicy]=useState(null);
-  const uid=viewer?.uid,life=useRef(true),job=useRef(null),cached=useRef(null),lock=useRef(false),player=useRef(null);
+  const [transfer,setTransfer]=useState(null),[publishedClip,setPublishedClip]=useState(null),[streamProgress,setStreamProgress]=useState(null);
+  const uid=viewer?.uid,currentUid=useRef(uid);currentUid.current=uid;
+  const life=useRef(true),job=useRef(null),cached=useRef(null),lock=useRef(false),player=useRef(null);
   const studioBack=useRef(null),savedPhotoMode=useRef(null);
   const publishedMusic=musicSource(endpoint,music);
   const musicPreview=musicFile||publishedMusic;
@@ -62,7 +72,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     return ()=>{current=false;life.current=false;};
   },[uid]);
   function selectMedia(media,initialText=''){
-    setWriting(false);setCrop(false);setTrimPreview(false);setPosting(false);
+    setWriting(false);setCrop(false);setTrimPreview(false);setPosting(false);setTransfer(null);setPublishedClip(null);setStreamProgress(null);
     const duration=media.duration;
     setTrim(Platform.OS==='android'&&duration>=.2?{start:0,end:Math.min(180,duration),duration}:null);
     job.current=null;savedPhotoMode.current=null;cached.current=null;setDraft(media);setStudio(false);setTitle('');setOverlay(media.photos?'':initialText);setNotes(media.photos?.map((_,i)=>i===0?initialText:'')||[]);
@@ -156,7 +166,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     finally{lock.current=false;if(life.current)setBusy(false);}
   }
   function publish(){
-    if(lock.current||!draft)return;
+    if(lock.current||!draft||publishedClip)return;
     if(!accepted){setNotice(ui('وافق على شروط النشر لتتمكن من نشر الفيديو.'));return;}
     const duration=draft.duration||player.current?.duration||0;
     if(!photos&&draft.quickTime&&!job.current&&duration>0&&duration<=180){
@@ -172,6 +182,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       return;
     }
     if(!photos&&duration>180){setPosting(false);openTrim();setNotice(ui('اختر جزءًا مدته ثلاث دقائق أو أقل.'));return;}
+    setTransfer(!photos?{phase:'preparing',percent:null}:null);
     void perform(async()=>{
       const finalCues=withCue();
       setCue(null);setCues(finalCues);
@@ -215,22 +226,48 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
         }
         await save(true,finalCues).catch(()=>{});
         if(life.current)setNotice(ui(photos?'جارٍ رفع الصور…':'جارٍ رفع الفيديو…'));
+        if(currentUid.current!==uid)throw Error('Account changed');
         const token=await getToken();
+        if(currentUid.current!==uid)throw Error('Account changed');
         const url=endpoint+'/shorts/media/'+job.current;
         if(photos&&photoMode!=='video'){
           const response=await fetch(url,{method:'PUT',headers:{Authorization:'Bearer '+token,
             'Content-Type':'application/json'},body:JSON.stringify(images)});
           if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'تعذّر رفع الصور');
-        }else await uploadFile(url,rendered?{uri:rendered}:cached.current||draft,token);
+        }else {
+          if(!photos&&life.current&&currentUid.current===uid)setTransfer({phase:'uploading',percent:null});
+          const receipt=await uploadFile(url,rendered?{uri:rendered}:cached.current||draft,token,({percent,complete})=>{
+            if(!photos&&life.current&&currentUid.current===uid)setTransfer({phase:complete?'publishing':'uploading',percent});
+          });
+          if(receipt!==job.current)throw Error('تعذّر تأكيد نشر الفيديو');
+        }
       }finally{
         if(rendered)await FS.deleteAsync(rendered.slice(0,rendered.lastIndexOf('/')),{idempotent:true}).catch(()=>{});
       }
-      await clearShortDraft(uid).catch(()=>{});if(life.current)onDone(job.current);
+      await clearShortDraft(uid).catch(()=>{});
+      if(life.current&&currentUid.current===uid){
+        if(photos)onDone(job.current);
+        else{setTransfer(null);setStreamProgress(null);setPublishedClip({id:job.current,uid});}
+      }
     },photos?'تعذّر رفع الصور. أعد المحاولة.':undefined);
   }
   useEffect(()=>{
+    if(!publishedClip||publishedClip.uid!==uid)return;
+    let alive=true,timer;
+    async function poll(){
+      let state;
+      try{state=await readStreamProgress(request,publishedClip.id);}catch{}
+      if(!alive||currentUid.current!==uid)return;
+      setStreamProgress(state||null);
+      if(!streamTerminal(state))timer=setTimeout(poll,5000);
+    }
+    void poll();
+    return ()=>{alive=false;clearTimeout(timer);};
+  },[publishedClip,uid,request]);
+  useEffect(()=>{
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!lock.current){
+        if(publishedClip?.uid===uid&&publishedClip?.id){onDone(publishedClip.id);return true;}
         if(effects)setEffects(null);
         else if(writing)setWriting(false);
         else if(trim){closeTrim();setNotice('');}
@@ -243,8 +280,15 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       return true;
     });
     return ()=>back.remove();
-  },[writing,policy,studio,trim,crop,effects,posting]);
+  },[writing,policy,studio,trim,crop,effects,posting,publishedClip,uid,onDone]);
   if(!ready)return <View style={s.screen}><ActivityIndicator color="#fff"/></View>;
+  if(publishedClip?.uid===uid&&publishedClip?.id)return <View style={[s.screen,s.content,{justifyContent:'center'}]}>
+    <Text accessibilityLiveRegion="polite" style={s.heading}>{ui('تم نشر الفيديو')} ✓</Text>
+    <Progress label={ui('اكتمل النشر')} percent={100}/>
+    <Progress label={ui(({queued:'بانتظار تحسين جودة الفيديو',processing:'جارٍ تحسين جودة الفيديو',ready:'اكتمل تحسين جودة الفيديو',error:'تعذّر تحسين الجودة، والفيديو منشور',unavailable:'تحسين الجودة غير متاح، والفيديو منشور'})[streamProgress?.phase]||'جارٍ التحقق من حالة تحسين الجودة')} percent={streamProgress?.percent??null} terminal={streamTerminal(streamProgress)}/>
+    <Text style={s.label}>{ui('يمكنك العودة الآن ومشاهدة الفيديو المنشور.')}</Text>
+    <Action primary label="تم" onPress={()=>onDone(publishedClip.id)}/>
+  </View>;
   if(effects)return <AndroidCameraEffects media={effects.kind} uri={effects.uri} photo={effects.photo} soundtrack={effects.soundtrack}
     onClose={()=>setEffects(null)}
     onResult={result=>{
@@ -324,6 +368,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       {!photos&&<Pressable accessibilityRole="switch" accessibilityLabel={ui('السماح بتنزيل الفيديو')} accessibilityState={{checked:allowDownload,disabled:!editable}} disabled={!editable} onPress={()=>setAllowDownload(v=>!v)} style={s.action}><Text style={s.label}>{allowDownload?'● ':'○ '}{ui('السماح بتنزيل الفيديو')} · {ui(allowDownload?'مفعّل':'معطّل')}</Text></Pressable>}
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted}} disabled={busy} onPress={()=>setAccepted(!accepted)} style={s.action}><Text style={s.label}>{accepted?'☑ ':'☐ '}{ui(photos?'أوافق على نشر المنشور ومشاركته وتنزيله':'أوافق على نشر المنشور ومشاركته')}</Text></Pressable>
       {!!notice&&<Text accessibilityLiveRegion="polite" style={s.label}>{notice}</Text>}
+      {busy&&transfer&&<Progress label={ui(transfer.phase==='publishing'?'جارٍ تأكيد نشر الفيديو…':transfer.phase==='preparing'?'جارٍ تجهيز الفيديو للنشر…':'جارٍ رفع الفيديو…')} percent={transfer.percent}/>}
       <Action primary label={busy?'جارٍ الحفظ…':job.current?'إعادة المحاولة':photos?'نشر':'نشر الفيديو'} disabled={busy} onPress={publish}/>
       <View style={s.row}><Action label="حفظ المسودة" disabled={busy} onPress={()=>perform(async()=>{await save(false);if(life.current)setNotice(ui('تم حفظ المسودة على هذا الجهاز'));})}/>
         <Action label="حذف المسودة" disabled={busy} onPress={()=>perform(async()=>{await clearShortDraft(uid);if(life.current){job.current=null;cached.current=null;setDraft(null);setStudio(true);}})}/>
