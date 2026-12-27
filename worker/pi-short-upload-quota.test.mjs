@@ -463,10 +463,10 @@ const editorProject=(size)=>({
     {source:1,in:.2,out:1.7,speed:1.5,volume:0,filter:'warm',effect:'fade'},
     {source:0,in:0,out:1.5,speed:1,volume:0,filter:'mono',effect:'vignette'}
   ],overlays:[
-    {kind:'text',text:'مرحبا Clipi',font:'bold',color:'#FFFFFF',start:0,end:1.3,x:.5,y:.3,size:.08},
+    {kind:'text',text:'الحلقة الأولى — نص عربي طويل\nمشاهدة جديدة مع Clipi 🎬 2026',font:'bold',color:'#FFFFFF',start:0,end:1.3,x:.5,y:.3,size:.08},
     {kind:'sticker',sticker:'heart',start:.8,end:2.4,x:.75,y:.75,size:.15}
   ],audio:[{kind:'sfx',effect:'whoosh',at:.5,volume:.65}],
-  cover:{time:1.3,title:'جوهرة التنين',font:'bold',color:'#FFFF00',x:.5,y:.8,size:.09}},
+  cover:{time:1.3,title:'جوهرة التنين — الحلقة الأولى\nClipi 2026 🎬',font:'bold',color:'#FFFF00',x:.5,y:.8,size:.09}},
   title:'Editor fixture',allowDownload:false,size:size*2
 });
 function editorApi(f,uid,id,provider=uid.startsWith('pi:')?'custom':'google.com'){

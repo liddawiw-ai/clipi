@@ -252,9 +252,11 @@ class Processor:
                         print(f"Failed {job['id']}: {type(error).__name__}", flush=True)
                         self.json(job["id"] + "/failed", lease=job["lease"])
                         if once:
-                            raise
+                            # Failure is acknowledged under the current lease. Preserve
+                            # exit_1 diagnostics without emitting a private traceback.
+                            return 1
                 if once:
-                    return
+                    return 0
                 if not job:
                     time.sleep(10)
             except (URLError, TimeoutError) as error:
@@ -274,9 +276,9 @@ def main():
     if args.encode:
         encode(*(Path(path).resolve() for path in args.encode))
         return
-    Processor(os.environ["CLIPI_PI_ORIGIN"], os.environ["PI_SHORTS_PROCESSOR_TOKEN"]).run(
+    raise SystemExit(Processor(os.environ["CLIPI_PI_ORIGIN"], os.environ["PI_SHORTS_PROCESSOR_TOKEN"]).run(
         args.workdir, args.once,
-    )
+    ))
 
 
 if __name__ == "__main__":

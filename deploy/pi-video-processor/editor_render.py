@@ -104,6 +104,15 @@ def choose_font(text, name, pixels):
     raise RuntimeError("No authorized font available")
 
 
+def pixel_bounds(bbox):
+    # Pillow/RAQM can report fractional extents (multiline centering, overhangs).
+    # Round the *edges* outward, not the width alone: retain every covered pixel,
+    # including negative glyph bearings, and always allocate integral dimensions.
+    if len(bbox) != 4 or not all(math.isfinite(v) for v in bbox) or bbox[2] < bbox[0] or bbox[3] < bbox[1]:
+        raise ValueError("Invalid text bounds")
+    return math.floor(bbox[0]), math.floor(bbox[1]), math.ceil(bbox[2]), math.ceil(bbox[3])
+
+
 def text_image(text, style, target):
     # RAQM shapes Arabic, RTL and other complex scripts; users never control font paths.
     pixels=max(18,round(WIDTH*style["size"]))
@@ -126,14 +135,16 @@ def text_image(text, style, target):
     wrapped="\n".join(lines)
     # Long unbroken text is safely reduced rather than clipped off the cover.
     while True:
-        bbox=draw.multiline_textbbox((0,0),wrapped,font=font,spacing=5,align="center",direction=direction,stroke_width=2)
+        bbox=pixel_bounds(draw.multiline_textbbox((0,0),wrapped,font=font,spacing=5,align="center",direction=direction,stroke_width=2))
         if bbox[2]-bbox[0]<=WIDTH-2*pad and bbox[3]-bbox[1]<=HEIGHT-2*pad:
             break
         if pixels<=12:
             raise ValueError("Text layout exceeds the video")
         pixels-=1;font=choose_font(text,style["font"],pixels)
-    w=min(WIDTH,bbox[2]-bbox[0]+2*pad);h=min(HEIGHT,bbox[3]-bbox[1]+2*pad)
-    image=Image.new("RGBA",(max(1,w),max(1,h)),(0,0,0,0))
+    w=bbox[2]-bbox[0]+2*pad;h=bbox[3]-bbox[1]+2*pad
+    if not 1<=w<=WIDTH or not 1<=h<=HEIGHT:
+        raise ValueError("Text image exceeds the video")
+    image=Image.new("RGBA",(w,h),(0,0,0,0))
     ImageDraw.Draw(image).multiline_text((pad-bbox[0],pad-bbox[1]),wrapped,font=font,
         fill=style["color"],stroke_width=2,stroke_fill=(0,0,0,180),spacing=5,align="center",direction=direction)
     image.save(target)
