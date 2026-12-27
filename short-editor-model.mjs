@@ -45,6 +45,7 @@ const fonts=['sans','serif','bold'];const color=value=>typeof value==='string'&&
 const position=(item,lo,hi)=>bounded(item.x,0,1)&&bounded(item.y,0,1)&&bounded(item.size,lo,hi);
 export function validateEditorDraft(draft){
   const {sources,manifest,title,allowDownload}=draft||{},m=manifest;
+  if(draft?.replace&&(!uuid.test(draft.replace.clip||'')||!/^([a-f0-9]{64})$/i.test(draft.replace.revision||'')))throw Error('Invalid video edit revision');
   if(!Array.isArray(sources)||sources.length<1||sources.length>8||sources.some(s=>!['video','audio'].includes(s.kind)||!Number.isSafeInteger(s.size)||s.size<1||!bounded(s.duration,.04,86400))||
     sources.reduce((n,s)=>n+s.size,0)>MAX_EDIT_BYTES||typeof title!=='string'||title.length>100||typeof allowDownload!=='boolean')throw Error('Choose valid editor source files');
   if(m?.version!==1||!Array.isArray(m.segments)||!m.segments.length||m.segments.length>12)throw Error('Choose at least one video segment');
@@ -81,10 +82,19 @@ export function editorPreviewPaths(id,status){
   if(status.previewUrl!==previewUrl||status.posterUrl!==posterUrl)return null;
   return {previewUrl,posterUrl};
 }
+export const canEditPublishedVideo=(clip,owner,viewer)=>!clip?.photoCount&&uuid.test(clip?.id||'')&&!!viewer&&owner===viewer;
+export const safeMediaRevision=value=>typeof value==='string'&&uuid.test(value)?value:'';
+export const revisionQuery=(value,separator='?')=>safeMediaRevision(value)?separator+'v='+encodeURIComponent(value):'';
+export function validateEditSource(clip,result){
+  if(!uuid.test(clip||'')||!result||!/^([a-f0-9]{64})$/i.test(result.revision||'')||
+    result.url!=='/shorts/editor-source/'+clip+'?revision='+result.revision||!Number.isSafeInteger(result.size)||result.size<1||result.size>MAX_EDIT_BYTES||
+    typeof result.title!=='string'||typeof result.allowDownload!=='boolean')throw Error('Invalid video edit source');
+  return result;
+}
 export function editorPosterUri(endpoint,clip){
   if(!uuid.test(clip?.id||''))return null;
   const path='/shorts/media/'+clip.id+'?poster=1';
-  return clip.poster===path?endpoint.replace(/\/+$/,'')+path:null;
+  return clip.poster===path?endpoint.replace(/\/+$/,'')+path+revisionQuery(clip.mediaRevision,'&'):null;
 }
 export function validateEditorStatus(result,id){
   if(result?.id!==id||!['uploading','processing','preview_ready','failed','ready'].includes(result.state))throw Error('Invalid editor status');

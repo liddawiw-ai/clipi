@@ -57,7 +57,7 @@ test('real entry point, feed/profile and owner-auth route integration; no premat
   const app=fs.readFileSync('App.js','utf8'),composer=fs.readFileSync('PostComposer.js','utf8'),editor=fs.readFileSync('AdvancedShortEditor.js','utf8'),native=fs.readFileSync('ShortEditorFiles.js','utf8'),feed=fs.readFileSync('ShortVideoHome.js','utf8'),profile=fs.readFileSync('ProfileShorts.js','utf8');
   assert.match(app,/<ShortUpload key=\{user.uid\}/);assert.match(composer,/<AdvancedShortEditor uid=\{uid\}/);
   assert.match(editor,/stage\?\.state==='preview_ready'&&!!preview/);assert.match(editor,/if\(!preview\|\|stage\?\.state!=='preview_ready'\|\|!\(recovery\?recoveryAccepted:accepted\)\)return/);
-  assert.match(editor,/downloadEditorPreview\(endpoint,getToken,paths\)/);assert.match(editor,/setPublishedId\(result.id\)/);
+  assert.match(editor,/downloadEditorPreview\(endpoint,getToken,paths\)/);assert.match(editor,/setPublishedId\(result.clip.id\)/);
   assert.match(native,/Authorization:'Bearer '\+token/);assert.match(native,/Math.min\(1024\*1024,range.length-offset\)/);
   assert.match(native,/getDocumentAsync\(\{type:'audio\/\*',copyToCacheDirectory:true\}\)/);
   assert.match(profile,/editorPosterUri\(endpoint,clip\)/);assert.match(feed,/editorPosterUri\(endpoint,item\)/);assert.match(feed,/renderedCoverKey!==coverKey/);

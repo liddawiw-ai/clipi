@@ -21,7 +21,7 @@ function Tile({clip,index,endpoint,onOpen,translate}){
     shortThumbnail(clip.id,endpoint+'/shorts/media/'+clip.id,()=>current)
       .then(value=>{if(current)setUri(value);}).catch(()=>{if(current)setFailed(true);});
     return ()=>{current=false;};
-  },[clip.id,clip.photoCount,clip.poster,endpoint]);
+  },[clip.id,clip.photoCount,clip.poster,clip.mediaRevision,endpoint]);
   return <Pressable accessibilityRole="button" accessibilityLabel={translate('تشغيل الفيديو')+' '+(clip.title||index+1)}
     style={s.tile} onPress={()=>onOpen(clip)}>
     {uri?<Image accessible={false} source={{uri}} resizeMode="cover" onError={()=>{setUri(null);setFailed(true);}} style={StyleSheet.absoluteFill}/>:failed&&<Text numberOfLines={2} style={s.tileLabel}>{clip.title||'▶'}</Text>}
@@ -77,7 +77,7 @@ export default function ProfileShorts({playerProps,request,endpoint,authorUid,he
         initialId={selected.id} onAuthor={()=>setSelected(null)} onCommentAuthor={playerProps?.onAuthor?(...args)=>{
           setSelected(null);playerProps.onAuthor(...args);
         }:undefined}
-        profileFeed={{clips,canDelete,onClose:()=>setSelected(null),onDeleted:removed,
+        profileFeed={{clips,canDelete,onClose:()=>setSelected(null),onDeleted:removed,onUpdated:clip=>setClips(old=>old.map(item=>item.id===clip.id?{...item,...clip}:item)),onRefresh:()=>{setSelected(null);load(null);},
           onMore:()=>{if(cursor!=null&&!loading&&!error)load(cursor);}}}/>
     </Modal>}
   </>;

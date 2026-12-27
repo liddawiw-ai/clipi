@@ -7,7 +7,8 @@ import {useWatchVisit} from './useWatchVisit';
 import {useShortPlayback} from './useShortPlayback';
 import {useProtectedShortPlayback} from './ProtectedShortPlayback';
 import {shortPreloadWindow} from './short-playback.mjs';
-import {editorPosterUri} from './short-editor-model.mjs';
+import AdvancedShortEditor from './AdvancedShortEditor';
+import {editorPosterUri,canEditPublishedVideo,safeMediaRevision} from './short-editor-model.mjs';
 import {uiError,ui as appText,interfaceLocale,isRTL} from './interface-language.mjs';
 import {feedPage,mergeFeedPage,feedQuery,loadFeedPreference,saveFeedPreference} from './short-feed-scope.mjs';
 import * as FileSystem from 'expo-file-system';
@@ -92,7 +93,7 @@ class ShortClipBoundary extends React.Component {
 }
 
 const sessionReactionPreferences=new Map();
-function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}){
+function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,onEditPublished,translate}){
   const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState('');
   const playerRef=useRef(null);
   const [paused,setPaused]=useState(false);
@@ -132,6 +133,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   const canEditDownloadPolicy=canChangeDownloadPolicy(item,ownerUid,viewer?.uid);
   const protection=useProtectedShortPlayback(item.id,!allowDownload&&isCurrent&&playable);
   const allowPlayer=allowDownload||(isCurrent&&playable&&protection.ready);
+  const canEditVideo=canEditPublishedVideo(item,ownerUid,viewer?.uid);
   const deleteLabel=translate(isPhotoPost?'حذف منشور الصور':'حذف الفيديو');
   function openDelete(){
     if(!canDelete)return;
@@ -156,10 +158,10 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
       if(alive.current)setBusyDelete(false);
     }
   }
-  const source=shortVideoUrl(endpoint,item.id);
+  const source=shortVideoUrl(endpoint,item.id,item.mediaRevision);
   const [streamFailed,setStreamFailed]=useState(false);
   const useStream=Platform.OS==='android'&&!!item.streamReady&&!streamFailed&&!preferOriginal;
-  const playbackSource=useStream?shortStreamUrl(endpoint,item.id):source;
+  const playbackSource=useStream?shortStreamUrl(endpoint,item.id,item.mediaRevision):source;
   const coverUri=editorPosterUri(endpoint,item),coverKey=playbackSource+':'+playbackAttempt;
   const [renderedCoverKey,setRenderedCoverKey]=useState(null);
   const shouldPlay=allowPlayer&&isCurrent&&playable&&!paused&&!playbackUnavailable&&dialog!=='insights';
@@ -178,7 +180,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   }
 
   const [slide,setSlide]=useState(0);
-  const shareUrl=item.photoCount||!allowDownload||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
+  const shareUrl=item.photoCount||!!safeMediaRevision(item.mediaRevision)||!allowDownload||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
   const sameReactionAccount=()=>!!viewer?.uid&&auth().currentUser?.uid===viewer.uid;
   const requireReactionAccount=()=>{if(!sameReactionAccount())throw Object.assign(Error('Account changed'),{name:'AbortError'});};
   const api=(op,body={})=>{
@@ -332,6 +334,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
     {!isPhotoPost&&isCurrent&&playable&&!playbackUnavailable&&<ShortSeekBar key={playbackSource+':'+playbackAttempt}
       playerRef={playerRef} label={translate('التنقل داخل الفيديو')}/>}
     {dialog==='more'&&<VideoSettings closeLabel={translate('إغلاق')} onClose={()=>setDialog('')} actions={[
+      ...(canEditVideo?[{label:translate('تعديل الفيديو'),onPress:()=>{if(sameReactionAccount()){setDialog('');onEditPublished?.(item.id,ownerUid);}}}]:[]),
       ...(canDelete?[{label:deleteLabel,onPress:openDelete,destructive:true}]:[]),
       ...(canEditDownloadPolicy?[{label:translate('السماح بتنزيل الفيديو'),checked:allowDownload,disabled:policyBusy,onPress:toggleDownloadPolicy}]:[]),
       {label:translate(isPhotoPost?'نسخ رابط الصور':'نسخ رابط الفيديو'),onPress:copyLink},
@@ -436,7 +439,9 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
     const selected=profileClips.find(clip=>clip.id===initialId);
     return selected?[selected,...profileClips.filter(clip=>clip.id!==initialId)]:profileClips;
   },[profileClips,initialId,homeItems]);
-  const playback=useShortPlayback(items[active]?.id,playable);
+  const [editing,setEditing]=useState(null);
+  const editorOpen=!!editing&&editing.uid===uid;
+  const playback=useShortPlayback(items[active]?.id,playable&&!editorOpen);
   const [settledClip,setSettledClip]=useState(null);
   useEffect(()=>{
     if(!homePending)return;
@@ -498,7 +503,7 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
   }
   useEffect(()=>{
     if(lastUid.current===uid)return;
-    lastUid.current=uid;removed.current=new Set();invalidate();setMode('forYou');setItems(null);setLoadedScope('');setError('');setNotice('');
+    lastUid.current=uid;setEditing(null);setViewMode('');removed.current=new Set();invalidate();setMode('forYou');setItems(null);setLoadedScope('');setError('');setNotice('');
   },[uid]);
   const lastInitial=useRef(initialId);
   useEffect(()=>{
@@ -570,6 +575,16 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
     setNotice(translate(hidden?'تم إخفاء الفيديو من الرئيسية':isPhotoPost?'تم حذف منشور الصور':'تم حذف الفيديو'));
     if(index!==active)requestAnimationFrame(()=>list.current?.scrollToOffset({offset:index*height,animated:false}));
   }
+  function openPublishedEditor(id,owner){if(accountCurrent()&&canEditPublishedVideo(items.find(c=>c.id===id),owner,uid)){playback.select(null);setViewMode('edit');setEditing({uid,id});}}
+  function closePublishedEditor(){setEditing(null);setViewMode('');playback.select(latestItems.current[active]?.id);}
+  async function editorPublished(id){
+    if(!accountCurrent()||id!==editing?.id||editing.uid!==uid)return;
+    try{const {clip}=await request('/account-number',{op:'shortLookup',clip:id});
+      if(!accountCurrent()||clip?.id!==id||!safeMediaRevision(clip.mediaRevision))throw Error('Could not refresh updated video');
+      if(fromProfile)profileFeed.onUpdated?.(clip);else setItems(old=>(old||[]).map(item=>item.id===id?{...item,...clip}:item));
+      closePublishedEditor();setNotice(translate('تم تحديث الفيديو'));
+    }catch{if(accountCurrent()){closePublishedEditor();if(fromProfile)profileFeed.onRefresh?.();else{invalidate();setRetry(n=>n+1);}setNotice(translate('تم تحديث الفيديو؛ أعد فتحه لعرض النسخة الجديدة'));}}
+  }
   const paging=useAndroidVideoPaging({list,active,setActive,height,count:items.length,locked,onLeavePage:()=>playback.select(null),onPull:canRefresh?refresh:null});
   const automaticVisibility=useRef(true);
   automaticVisibility.current=!paging.manual;
@@ -586,14 +601,14 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
       onScroll={e=>{if(!locked.current&&Platform.OS==='web')setActive(Math.max(0,Math.min(items.length-1,Math.round(e.nativeEvent.contentOffset.y/height))));}}
       scrollEventThrottle={32} onEndReached={more} onEndReachedThreshold={0.5}
       renderItem={({item,index})=><View style={[{height},Platform.OS==='web'&&{scrollSnapAlign:'start'}]}>
-        {shortPreloadWindow(index,active,playable)&&
-          <ShortClipBoundary key={viewer?.uid+':'+item.id} clip={item} translate={translate}>
+        {shortPreloadWindow(index,active,playable&&!editorOpen)&&
+          <ShortClipBoundary key={viewer?.uid+':'+item.id+':'+safeMediaRevision(item.mediaRevision)} clip={item} translate={translate}>
             {(preferOriginal,attempt)=><Clip key={attempt} preferOriginal={preferOriginal}
               showDeleteButton={!fromProfile} canDeleteAsAppOwner={canDeleteAsAppOwner} onSettled={setSettledClip}
               onHide={hideFromFeed} isCurrent={index===active} playback={playback}
               {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,onCommentAuthor,
-                followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,
-                setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,translate}}/>}
+                followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable:playable&&!editorOpen,onReport,muted,
+                setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,onEditPublished:openPublishedEditor,translate}}/>}
           </ShortClipBoundary>}
       </View>}/>}
     {!fromProfile&&!viewMode&&!homePending&&viewer?.uid&&<OfficialFollow key={viewer.uid} {...{viewer,request,translate,onFollowChange}} onError={setNotice}/>}
@@ -629,7 +644,9 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
     </Panel>}
     {!viewMode&&!!notice&&<View pointerEvents="none" style={s.notice}><Text accessibilityLiveRegion="polite" style={s.paperLabel}>{appText(notice)}</Text></View>}
     {!viewMode&&!!error&&<Pressable accessibilityRole="button" onPress={()=>setRetry(n=>n+1)} style={s.retry}><Text style={s.count}>{appText(error)}{appText(" · إعادة المحاولة")}</Text></Pressable>}
-  </View><View style={viewMode&&{opacity:0}} pointerEvents={viewMode?'none':'auto'}>{dock}</View></View>;
+  </View><View style={viewMode&&{opacity:0}} pointerEvents={viewMode?'none':'auto'}>{dock}</View>
+    {editorOpen&&<Modal visible animationType="slide" onRequestClose={()=>{}}><AdvancedShortEditor key={uid+':'+editing.id} uid={uid} existingClip={editing.id} endpoint={endpoint} request={request} viewer={viewer} getToken={()=>{if(!accountCurrent())throw Error('Account changed');return auth().currentUser.getIdToken();}} onExit={closePublishedEditor} onPublished={editorPublished}/></Modal>}
+  </View>;
 }
 
 export {default as ShortUpload} from './PostComposer';

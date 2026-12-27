@@ -2,6 +2,12 @@ import {androidCopy} from './interface-android-copy.mjs';
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
   ...androidCopy,
+  "تعديل الفيديو": "Edit video",
+  "تم تحديث الفيديو": "Video updated",
+  "اعتماد التعديل": "Apply changes",
+  "إلغاء التعديل والإبقاء على الفيديو": "Discard edit and keep video",
+  "تم تحديث الفيديو؛ أعد فتحه لعرض النسخة الجديدة": "Video updated; reopen it to view the new version",
+  "تعديل المنشور الحالي؛ يبقى الفيديو الأصلي متاحًا حتى اعتماد التعديل. النصوص والصوت المدمجان في الملف لا يمكن فصلهما إلى طبقات أصلية.": "Edit this post; the current video remains available until you apply changes. Text and audio already baked into the file cannot be separated into original layers.",
   "استعادة مهام التحرير السابقة": "Recover previous editing jobs",
   "لا توجد مهام تحرير سابقة": "No previous editing jobs",
   "مهمة تحرير محفوظة على الخادم": "Editing job saved on the server",

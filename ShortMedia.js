@@ -6,6 +6,7 @@ import {launchImageLibraryAsync} from 'expo-image-picker';
 import * as FS from 'expo-file-system';
 import * as Crypto from 'expo-crypto';
 import {Asset} from 'expo-asset';
+import {revisionQuery} from './short-editor-model.mjs';
 import {sendVideoUpload} from './short-upload-progress.mjs';
 
 export const nonce = () => Crypto.randomUUID();
@@ -86,11 +87,11 @@ export async function uploadFile(url,file,token,onProgress) {
   return sendVideoUpload(FS,url,file,token,onProgress);
 }
 export const releaseDraft=()=>{};
-export function shortStreamUrl(endpoint,id) {
-  return endpoint.replace(/\/+$/,'')+'/shorts/stream/'+encodeURIComponent(id)+'.m3u8';
+export function shortStreamUrl(endpoint,id,revision) {
+  return endpoint.replace(/\/+$/,'')+'/shorts/stream/'+encodeURIComponent(id)+'.m3u8'+revisionQuery(revision);
 }
-export function shortVideoUrl(endpoint,id) {
-  return endpoint.replace(/\/+$/,'')+'/shorts/media/'+encodeURIComponent(id);
+export function shortVideoUrl(endpoint,id,revision) {
+  return endpoint.replace(/\/+$/,'')+'/shorts/media/'+encodeURIComponent(id)+revisionQuery(revision);
 }
 export const copyShortLink=url=>Clipboard.setString(url);
 export const shareShort=url=>Share.share({message:url});

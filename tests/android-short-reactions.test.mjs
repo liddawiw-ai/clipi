@@ -23,7 +23,7 @@ test('authenticated viewers request server-consented identities; preferences and
  assert.match(app,/sameReactionAccount=\(\)=>!!viewer\?\.uid&&auth\(\).currentUser\?\.uid===viewer.uid/);
  assert.match(app,/requireReactionAccount\(\);\s*reactionPreference.current=chosen/);
  assert.match(app,/const profile=wanted\?await shortProfile\(viewer\):null;\s*requireReactionAccount\(\);/);
- assert.match(app,/<ShortClipBoundary key=\{viewer\?\.uid\+':'\+item.id\}/);
+ assert.match(app,/<ShortClipBoundary key=\{viewer\?\.uid\+':'\+item.id\+':'\+safeMediaRevision\(item.mediaRevision\)\}/);
  assert.match(app,/publicReaction:!!wanted&&reactionPreference.current===true/);
  assert.match(app,/sessionReactionPreferences.set\(uid,reactionPreference.current\)/);
  assert.match(list,/const allowed=!!viewer/);

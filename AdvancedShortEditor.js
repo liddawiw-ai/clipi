@@ -5,10 +5,11 @@ import {randomUUID} from 'expo-crypto';
 import {Pressable,Text} from './ControlSurface';
 import {ui,uiError} from './interface-language.mjs';
 import {shortProfile} from './photo';
+import {useShortCaption} from './useShortCaption';
 import {PolicyModal} from './PolicySheet';
 import {initialEditor,addEditorSource,removeEditorSource,defaultSegment,editorLength,splitEditorSegment,reorderEditorSegment,outputTimeForSource,sourceAtOutputTime,validateEditorDraft,editorPreviewPaths,EDIT_SPEEDS,EDIT_FILTERS,EDIT_EFFECTS} from './short-editor-model.mjs';
-import {uploadEditorDraft,editorStatus,publishEditor,listEditorJobs} from './short-editor-client.mjs';
-import {keepEditorSource,pickEditorVideos,pickEditorAudio,readEditorDraft,saveEditorDraft,clearEditorDraft,makeEditorPart,removeEditorPart,putEditorPart,downloadEditorPreview,releaseEditorPreview} from './ShortEditorFiles';
+import {uploadEditorDraft,editorStatus,publishEditor,listEditorJobs,editPublishedSource} from './short-editor-client.mjs';
+import {keepEditorSource,pickEditorVideos,pickEditorAudio,readEditorDraft,saveEditorDraft,clearEditorDraft,makeEditorPart,removeEditorPart,putEditorPart,downloadEditorPreview,releaseEditorPreview,keepPublishedEditorSource,replacementDraftKey} from './ShortEditorFiles';
 
 const colorOptions=['#FFFFFF','#FFD54A','#FF4D6D','#68E6C1','#6DB6FF','#000000'];
 const fonts=['sans','serif','bold'],stickers=['star','heart','sparkle','crown'],sounds=['whoosh','chime','impact'];
@@ -34,8 +35,9 @@ function Position({value,onChange,sticker=false,disabled}){
   <NumberField title="الموضع الرأسي" value={value.y} min={0} max={1} step={.05} onChange={y=>onChange({y})} disabled={disabled}/>
   <NumberField title="الحجم" value={value.size} min={sticker ? .05 : .025} max={sticker ? .4 : .18} step={.01} onChange={size=>onChange({size})} disabled={disabled}/>
 </View></View>;}
-function PlayerPreview({uri,initialTime=0,readFrame,sourceOnly=false,playing=true}){
+function PlayerPreview({uri,initialTime=0,readFrame,sourceOnly=false,playing=true,legacy}){
   const player=useVideoPlayer(uri,p=>{p.loop=false;p.muted=false;});
+  const captionRef=useRef(player);captionRef.current=player;const caption=useShortCaption(captionRef,legacy?.cues,!!legacy);
   useEffect(()=>{
     function seek(){if(player.duration>0)player.currentTime=Math.min(player.duration,Math.max(0,initialTime));}
     const listener=player.addListener('statusChange',({status})=>{if(status==='readyToPlay')seek();});seek();
@@ -44,12 +46,13 @@ function PlayerPreview({uri,initialTime=0,readFrame,sourceOnly=false,playing=tru
   useEffect(()=>()=>{player.pause();},[player]);
   return <View style={s.preview}>
     <Text style={s.note}>{ui(sourceOnly?'معاينة المقطع الأصلي (قبل المعالجة)':'المعاينة النهائية المطابقة للنشر')}</Text>
-    <VideoView player={player} style={s.video} surfaceType="textureView" contentFit="contain" nativeControls/>
+    <View style={{width:"100%",height:250}}><VideoView player={player} style={s.video} surfaceType="textureView" contentFit="contain" nativeControls/>{!!legacy?.overlay&&<View pointerEvents="none" style={{position:"absolute",top:"40%",left:"8%",right:"8%",alignItems:"center"}}><Text style={{color:"white",backgroundColor:"rgba(0,0,0,.55)",fontWeight:"700",fontSize:16,textAlign:"center",padding:4}}>{legacy.overlay}</Text></View>}{!!caption&&<View pointerEvents="none" style={{position:"absolute",bottom:"10%",left:"8%",right:"8%",alignItems:"center"}}><Text style={{color:"white",backgroundColor:"rgba(0,0,0,.7)",paddingHorizontal:6}}>{caption}</Text></View>}</View>
     {readFrame&&<Btn text="اختيار الإطار الحالي للغلاف" onPress={()=>readFrame(player.currentTime)}/>}
   </View>;
 }
 const stateText={uploading:'جارٍ رفع ملفات التحرير…',queued:'بانتظار المعالجة',preparing:'جارٍ تجهيز الفيديو للنشر…',encoding:'جارٍ معالجة الفيديو',publishing:'جارٍ تجهيز المعاينة النهائية',preview:'المعاينة النهائية جاهزة',failed:'تعذّرت معالجة الفيديو',ready:'تم نشر الفيديو'};
-export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewer,initialMedia,initialTitle='',initialAllow=true,initialOverlay='',initialCues=[],onExit,onPublished}){
+export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewer,initialMedia,initialTitle='',initialAllow=true,initialOverlay='',initialCues=[],existingClip=null,onExit,onPublished}){
+  const draftKey=replacementDraftKey(uid,existingClip);
   const [draft,setDraft]=useState(initialEditor),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
   const [stage,setStage]=useState(null),[preview,setPreview]=useState(null),[tab,setTab]=useState('clips'),[selected,setSelected]=useState(0),[overlayIndex,setOverlayIndex]=useState(0),[audioIndex,setAudioIndex]=useState(0);
   const [recovery,setRecovery]=useState(null),[recoveryJobs,setRecoveryJobs]=useState(null),[recoveryAccepted,setRecoveryAccepted]=useState(false);
@@ -63,14 +66,21 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
   const replaceOverlay=patch=>replaceMan({overlays:m.overlays.map((o,i)=>i===overlayIndex?{...o,...patch}:o)});
   const replaceAudio=patch=>replaceMan({audio:m.audio.map((a,i)=>i===audioIndex?{...a,...patch}:a)});
   const replaceCover=patch=>replaceMan({cover:{...m.cover,...patch}});
-  async function persist(next){await saveEditorDraft(uid,next);if(alive.current){current.current=next;setDraft(next);}}
+  async function persist(next){await saveEditorDraft(draftKey,next);if(alive.current){current.current=next;setDraft(next);}}
   async function work(fn){if(lock.current)return;lock.current=true;setBusy(true);setNotice('');try{await fn();}catch(error){if(alive.current)setNotice(uiError(error,'تعذّرت عملية تحرير الفيديو'));}finally{lock.current=false;if(alive.current)setBusy(false);}}
   async function removePreview(){const old=previewRef.current;previewRef.current=null;if(alive.current)setPreview(null);await releaseEditorPreview(old);}
   useEffect(()=>{
     alive.current=true;
     (async()=>{try{
-      const restored=await readEditorDraft(uid);
-      if(restored){if(alive.current){current.current=restored;setDraft(restored);setAccepted(restored.accepted===true);setAudioRights(restored.audioRights===true);}}
+      const restored=await readEditorDraft(draftKey);
+      if(restored&&(restored.replace?.clip||null)===(existingClip||null)){if(alive.current){current.current=restored;setDraft(restored);setAccepted(restored.accepted===true);setAudioRights(restored.audioRights===true);}}
+      else if(existingClip){
+        const info=await editPublishedSource(latestRequest.current,existingClip);
+        const source=await keepPublishedEditorSource(draftKey,existingClip,info,endpoint,getToken);
+        if(!alive.current){await removeEditorPart(source.uri);return;}
+        // Legacy display overlays/captions remain server metadata; never burn them twice.
+        const next=addEditorSource({...initialEditor(),title:info.title,allowDownload:info.allowDownload,replace:{clip:existingClip,revision:info.revision,legacy:{overlay:info.overlay||'',cues:Array.isArray(info.cues)?info.cues:[]}}},source);await persist(next);
+      }
       else if(initialMedia?.uri){
         const source=await keepEditorSource(uid,initialMedia.uri,'video',initialMedia.duration);
         let next=addEditorSource({...initialEditor(),title:initialTitle,allowDownload:initialAllow},source);
@@ -82,9 +92,9 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
       }
     }catch(error){if(alive.current)setNotice(uiError(error,'تعذّرت قراءة المسودة المحلية'));}finally{if(alive.current)setReady(true);}})();
     return ()=>{alive.current=false;void releaseEditorPreview(previewRef.current);};
-  },[uid]);
+  },[uid,existingClip]);
   useEffect(()=>{
-    const back=BackHandler.addEventListener('hardwareBackPress',()=>{if(!lock.current){if(publishedId){onPublished(publishedId);return true;}void work(async()=>{await persist({...current.current,accepted,audioRights});onExit();});}return true;});
+    const back=BackHandler.addEventListener('hardwareBackPress',()=>{if(!lock.current){if(publishedId){onPublished(publishedId);return true;}void work(async()=>{if(!existingClip||current.current.replace?.clip===existingClip)await persist({...current.current,accepted,audioRights});onExit();});}return true;});
     return ()=>back.remove();
   },[accepted,audioRights,onExit,publishedId,onPublished]);
   useEffect(()=>{
@@ -94,6 +104,7 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
       try{
         const result=await editorStatus(latestRequest.current,activeJob.id);
         if(!active||!alive.current)return;
+        if((result.replaceClip||null)!==(activeJob.replaceClip||draft.replace?.clip||null))throw Error('Invalid editor replacement status');
         setStage(result);setResumeFresh(false);
         if(result.state==='preview_ready'&&!previewRef.current){
           const paths=editorPreviewPaths(activeJob.id,result);
@@ -102,7 +113,7 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
           if(!active||!alive.current){await releaseEditorPreview(output);return;}
           previewRef.current=output;setPreview(output);
         }
-        if(result.state==='ready'){if(!recovery)await clearEditorDraft(uid);if(active&&alive.current)setPublishedId(result.id);return;}
+        if(result.state==='ready'){if(!recovery)await clearEditorDraft(draftKey);if(active&&alive.current)setPublishedId(result.replaceClip||result.id);return;}
         if(result.state!=='processing')return;
       }catch(error){
         if(!active||!alive.current)return;
@@ -117,7 +128,7 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
     await work(async()=>{
       let next=current.current;for(const media of await pickEditorVideos()){
         if(next.sources.length>=8)break;
-        const source=await keepEditorSource(uid,media.uri,'video',media.duration);
+        const source=await keepEditorSource(draftKey,media.uri,'video',media.duration);
         try{next=addEditorSource(next,source);}catch(error){await removeEditorPart(source.uri);throw error;}
         await persist(next);
       }
@@ -129,7 +140,7 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
     await work(async()=>{
       const media=await pickEditorAudio();if(!media)return;
       let next=current.current;if(next.sources.length>=8)throw Error('Video editor source limit reached');
-      const source=await keepEditorSource(uid,media.uri,'audio');
+      const source=await keepEditorSource(draftKey,media.uri,'audio');
       try{next=addEditorSource(next,source);}catch(error){await removeEditorPart(source.uri);throw error;}
       const total=editorLength(next.manifest.segments);
       if(total>.04&&next.manifest.audio.length<8)next={...next,manifest:{...next.manifest,audio:[...next.manifest.audio,{kind:'source',source:next.sources.length-1,at:0,in:0,out:Math.min(source.duration,total),volume:1}]}};
@@ -146,7 +157,7 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
   async function render(){
     if(!accepted){setNotice(ui('وافق على شروط النشر لتتمكن من نشر الفيديو.'));return;}
     await work(async()=>{
-      let next=current.current;validateEditorDraft(next);
+      let next=current.current;if(existingClip&&next.replace?.clip!==existingClip)throw Error('Could not load video edit source');validateEditorDraft(next);
       if(!next.job){next={...next,accepted,audioRights,job:{id:randomUUID(),parts:[]}};await persist(next);}
       const id=next.job.id;setStage({state:'uploading',phase:'uploading',percent:null});await removePreview();
       await uploadEditorDraft({draft:next,request,id,profile:await shortProfile(viewer),
@@ -167,31 +178,36 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
   }
   async function publish(){
     if(!preview||stage?.state!=='preview_ready'||!(recovery?recoveryAccepted:accepted))return;
-    await work(async()=>{const result=await publishEditor(request,activeJob.id);if(!recovery)await clearEditorDraft(uid);await removePreview();if(alive.current){setPublishedId(result.id);setStage({state:'ready',phase:'ready',percent:100});}});
+    await work(async()=>{const result=await publishEditor(request,activeJob.id,recovery?.replaceClip||draft.replace?.clip||null);if(!recovery)await clearEditorDraft(draftKey);await removePreview();if(alive.current){setPublishedId(result.clip.id);setStage({state:'ready',phase:'ready',percent:100});}});
   }
-  async function loadRecoveryJobs(){await work(async()=>setRecoveryJobs(await listEditorJobs(request)));}
-  function openRecovery(item){if(lock.current||current.current.job)return;setRecovery({id:item.id});setRecoveryAccepted(false);setStage(item);setPreview(null);setNotice('');}
+  async function loadRecoveryJobs(){await work(async()=>setRecoveryJobs((await listEditorJobs(request)).filter(item=>(item.replaceClip||null)===(existingClip||null))));}
+  async function openRecovery(item){if(lock.current||current.current.job)return;let legacy=current.current.replace?.legacy;if(existingClip&&!legacy){try{const info=await editPublishedSource(latestRequest.current,existingClip);legacy={overlay:info.overlay||'',cues:Array.isArray(info.cues)?info.cues:[]};}catch{legacy=null;}}if(!alive.current)return;setRecovery({id:item.id,replaceClip:item.replaceClip||null,legacy});setRecoveryAccepted(false);setStage(item);setPreview(null);setNotice('');}
   async function closeRecovery(){await work(async()=>{await removePreview();setRecovery(null);setRecoveryAccepted(false);setStage(null);setResumeFresh(false);});}
-  async function saveAndExit(){await work(async()=>{await persist({...current.current,accepted,audioRights});onExit();});}
+  async function saveAndExit(){await work(async()=>{if(!existingClip||current.current.replace?.clip===existingClip)await persist({...current.current,accepted,audioRights});onExit();});}
+  async function discardReplacement(){await work(async()=>{
+    if(activeJob){try{const result=await request('/account-number',{op:'shortEditCancel',id:activeJob.id});if(result?.cancelled!==true)throw Error('Could not cancel editor preview');}catch(error){if(error?.status!==404&&error?.code!=='PI_SHORT_UPLOAD_EXPIRED')throw error;}}
+    await clearEditorDraft(draftKey);await removePreview();onExit();
+  });}
   function chooseCoverFrame(sourceTime){const output=outputTimeForSource(m.segments,selected,sourceTime);replaceCover({time:fix(Math.max(0,Math.min(Math.max(0,length-.002),output)))});}
   const coverMapping=sourceAtOutputTime(m.segments,m.cover.time);
   const visibleSegment=tab==='cover'?m.segments[coverMapping?.index]:segment;
   const showSource=visibleSegment&&draft.sources[visibleSegment.source];
   if(!ready)return <View style={s.screen}><ActivityIndicator color="#77e6d0"/></View>;
-  if(publishedId)return <View style={[s.screen,s.content,{justifyContent:'center'}]}><Text accessibilityLiveRegion="polite" style={s.heading}>{ui('تم نشر الفيديو')} ✓ 100%</Text><View style={s.track}><View style={[s.bar,{width:'100%'}]}/></View><Btn text="تم" selected onPress={()=>onPublished(publishedId)}/></View>;
+  if(publishedId)return <View style={[s.screen,s.content,{justifyContent:'center'}]}><Text accessibilityLiveRegion="polite" style={s.heading}>{ui(existingClip?'تم تحديث الفيديو':'تم نشر الفيديو')} ✓ 100%</Text><View style={s.track}><View style={[s.bar,{width:'100%'}]}/></View><Btn text="تم" selected onPress={()=>onPublished(publishedId)}/></View>;
   return <View style={s.screen}>
-    <View style={s.header}><Btn text="حفظ المسودة والرجوع" disabled={busy} onPress={saveAndExit}/><Text style={s.heading}>{ui('محرر الفيديو المتقدم')}</Text></View>
+    <View style={s.header}><Btn text="حفظ المسودة والرجوع" disabled={busy} onPress={saveAndExit}/><Text style={s.heading}>{ui(existingClip?'تعديل الفيديو':'محرر الفيديو المتقدم')}</Text></View>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
+      {existingClip&&<><Text style={s.note}>{ui('تعديل المنشور الحالي؛ يبقى الفيديو الأصلي متاحًا حتى اعتماد التعديل. النصوص والصوت المدمجان في الملف لا يمكن فصلهما إلى طبقات أصلية.')}</Text><Btn text="إلغاء التعديل والإبقاء على الفيديو" disabled={busy} onPress={discardReplacement}/></>}
       <Text style={s.note}>{ui('مدة الفيديو النهائية')} · {fix(length)} s / 180 s</Text>
       {!!activeJob&&<>
         <Text accessibilityLiveRegion="polite" style={s.heading}>{ui(stateText[stage?.phase]||'جارٍ التحقق من حالة التحرير')}</Text>
         {Number.isFinite(stage?.percent)?<><Text accessibilityLabel={ui('نسبة التقدم')} style={s.label}>{stage.percent}%</Text><View style={s.track}><View style={[s.bar,{width:stage.percent+'%'}]}/></View></>:stage?.state==='processing'||busy?<ActivityIndicator color="#77e6d0"/>:null}
         {Number.isInteger(stage?.queuePosition)&&<Text style={s.label}>{ui('ترتيب الانتظار')} · {stage.queuePosition}</Text>}
-        {!!preview&&<><PlayerPreview key={preview.video} uri={preview.video}/><Text style={s.label}>{ui('الغلاف النهائي')}</Text><Image source={{uri:preview.poster}} style={s.cover} resizeMode="contain"/></>}
+        {!!preview&&<><PlayerPreview key={preview.video} uri={preview.video} legacy={recovery?.legacy||draft.replace?.legacy}/><Text style={s.label}>{ui('الغلاف النهائي')}</Text><Image source={{uri:preview.poster}} style={s.cover} resizeMode="contain"/></>}
         {recovery&&<><Text style={s.note}>{ui('مهمة تحرير محفوظة على الخادم')}</Text><Btn text="العودة إلى المسودة المحلية" disabled={busy} onPress={closeRecovery}/></>}
         {stage?.state==='preview_ready'&&!!preview&&recovery&&<View style={s.row}><Btn text="شروط الخدمة" onPress={()=>setPolicy('terms')}/><Btn text="سياسة الخصوصية" onPress={()=>setPolicy('privacy')}/></View>}
         {stage?.state==='preview_ready'&&!!preview&&recovery&&<Pressable accessibilityRole="checkbox" accessibilityState={{checked:recoveryAccepted}} onPress={()=>setRecoveryAccepted(v=>!v)} style={s.button}><Text style={s.buttonText}>{recoveryAccepted?'☑ ':'☐ '}{ui('أوافق على نشر المنشور ومشاركته')}</Text></Pressable>}
-        {stage?.state==='preview_ready'&&!!preview&&<Btn text="نشر الفيديو النهائي" disabled={busy||!(recovery?recoveryAccepted:accepted)} selected onPress={publish}/>}
+        {stage?.state==='preview_ready'&&!!preview&&<Btn text={existingClip?"اعتماد التعديل":"نشر الفيديو النهائي"} disabled={busy||!(recovery?recoveryAccepted:accepted)} selected onPress={publish}/>}
         {stage?.state==='uploading'&&!busy&&!recovery&&<Btn text="استئناف رفع ملفات التحرير" onPress={render}/>}
         {stage?.state==='uploading'&&recovery&&<Text style={s.note}>{ui('ملفات المصدر المحلية غير متاحة لهذه المهمة؛ يمكنك إلغاؤها وإعادة اختيار الملفات.')}</Text>}
         {stage?.state==='failed'&&stage.canRetry&&<Btn text="إعادة معالجة الفيديو" disabled={busy} onPress={retry}/>}
@@ -201,7 +217,7 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
       {!activeJob&&<>
       <Btn text="استعادة مهام التحرير السابقة" disabled={busy} onPress={loadRecoveryJobs}/>
       {recoveryJobs&&<View style={s.card}>{recoveryJobs.length===0?<Text style={s.note}>{ui('لا توجد مهام تحرير سابقة')}</Text>:recoveryJobs.map(item=><Btn key={item.id} text={(item.title||ui('فيديو'))+' · '+ui(stateText[item.phase]||'جارٍ التحقق من حالة التحرير')} disabled={busy} onPress={()=>openRecovery(item)}/>)}</View>}
-      <View style={s.row}><Btn text="إضافة مقاطع فيديو" disabled={locked} onPress={addVideos}/><Btn text="حفظ المسودة" disabled={locked} onPress={()=>work(()=>persist({...current.current,accepted,audioRights}))}/></View>
+      <View style={s.row}><Btn text="إضافة مقاطع فيديو" disabled={locked||!!existingClip&&!draft.replace} onPress={addVideos}/><Btn text="حفظ المسودة" disabled={locked} onPress={()=>work(()=>persist({...current.current,accepted,audioRights}))}/></View>
       <View style={s.row}>{[['clips','المقاطع'],['text','النصوص والملصقات'],['audio','الصوت'],['cover','الغلاف']].map(([id,name])=><Btn key={id} text={name} selected={tab===id} disabled={locked} onPress={()=>setTab(id)}/>)}</View>
       {showSource&&<PlayerPreview key={showSource.uri+':'+tab+':'+(tab==='cover'?coverMapping?.index:selected)} uri={showSource.uri} sourceOnly initialTime={tab==='cover'?(coverMapping?.sourceTime||0):visibleSegment.in}
         readFrame={tab==='cover'?time=>replaceCover({time:fix(Math.max(0,Math.min(Math.max(0,length-.002),outputTimeForSource(m.segments,coverMapping.index,time))))}):chooseCoverFrame}/>}
@@ -252,11 +268,11 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
         <Choice title="لون النص" options={colorOptions} value={m.cover.color} onChange={color=>replaceCover({color})}/>
         <Position value={m.cover} onChange={replaceCover}/>
       </View>}
-      <Field title="وصف المنشور" value={draft.title} maxLength={100} onChange={title=>edit(d=>({...d,title}))}/>
-      <Pressable accessibilityRole="switch" accessibilityState={{checked:draft.allowDownload}} onPress={()=>edit(d=>({...d,allowDownload:!d.allowDownload}))} style={s.button}><Text style={s.buttonText}>{ui('السماح بتنزيل الفيديو')} · {ui(draft.allowDownload?'مفعّل':'معطّل')}</Text></Pressable>
+      <Field title="وصف المنشور" disabled={!!existingClip} value={draft.title} maxLength={100} onChange={title=>edit(d=>({...d,title}))}/>
+      <Pressable disabled={!!existingClip} accessibilityRole="switch" accessibilityState={{checked:draft.allowDownload,disabled:!!existingClip}} onPress={()=>edit(d=>({...d,allowDownload:!d.allowDownload}))} style={s.button}><Text style={s.buttonText}>{ui('السماح بتنزيل الفيديو')} · {ui(draft.allowDownload?'مفعّل':'معطّل')}</Text></Pressable>
       <View style={s.row}><Btn text="شروط الخدمة" onPress={()=>setPolicy('terms')}/><Btn text="سياسة الخصوصية" onPress={()=>setPolicy('privacy')}/></View>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted}} onPress={()=>setAccepted(v=>!v)} style={s.button}><Text style={s.buttonText}>{accepted?'☑ ':'☐ '}{ui('أوافق على نشر المنشور ومشاركته')}</Text></Pressable>
-      <Btn text="معالجة المعاينة النهائية" disabled={busy||!m.segments.length||!accepted} selected onPress={render}/>
+      <Btn text="معالجة المعاينة النهائية" disabled={busy||!m.segments.length||!accepted||!!existingClip&&!draft.replace} selected onPress={render}/>
       <Text style={s.note}>{ui('المعاينة النهائية تُنتج من نفس الملف الذي سيُنشر؛ لا يُنشر شيء قبل موافقتك.')}</Text>
       </>}
       {!!notice&&<Text accessibilityRole="alert" style={s.error}>{notice}</Text>}
