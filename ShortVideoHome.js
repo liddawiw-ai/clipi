@@ -5,11 +5,13 @@ import {PublishedAlbum,Overlay} from './Album';
 import {SearchButton,VideoInsights} from './DiscoveryScreens';
 import {useWatchVisit} from './useWatchVisit';
 import {useShortPlayback} from './useShortPlayback';
+import {useProtectedShortPlayback} from './ProtectedShortPlayback';
 import {shortPreloadWindow} from './short-playback.mjs';
 import {uiError,ui as appText,interfaceLocale,isRTL} from './interface-language.mjs';
 import {feedPage,mergeFeedPage,feedQuery,loadFeedPreference,saveFeedPreference} from './short-feed-scope.mjs';
 import * as FileSystem from 'expo-file-system';
 import {useClipReaction} from './useClipReaction';
+import {downloadAllowed,canChangeDownloadPolicy,downloadPolicyPayload,confirmDownloadPolicy,shortDownloadUrl} from './short-download-policy.mjs';
 import auth from '@react-native-firebase/auth';
 import {shortProfile} from './photo';
 import ShortReactionPeople from './ShortReactionPeople';
@@ -48,8 +50,8 @@ function VideoSettings({actions,onClose,closeLabel}){
       <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={onClose}/>
       <ScrollView style={s.settingsSheet} contentContainerStyle={s.settingsContent} accessibilityViewIsModal>
         {[{label:closeLabel,onPress:onClose},...actions].map(action=>
-          <Pressable accessibilityRole="button" key={action.label} onPress={action.onPress} style={s.settingsRow}>
-            <Text style={[s.settingsLabel,action.destructive&&s.destructiveLabel]}>{action.label}</Text>
+          <Pressable accessibilityRole={action.checked===undefined?"button":"switch"} accessibilityState={action.checked===undefined?undefined:{checked:action.checked,disabled:!!action.disabled}} disabled={action.disabled} key={action.label} onPress={action.onPress} style={s.settingsRow}>
+            <Text style={[s.settingsLabel,action.destructive&&s.destructiveLabel]}>{action.checked===undefined?'':action.checked?'● ':'○ '}{action.label}</Text>
           </Pressable>)}
       </ScrollView>
     </View>
@@ -123,6 +125,12 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   const isAuthor=stats?.canDelete ?? item.canDelete ?? (!!viewer?.uid && ownerUid===viewer.uid);
   const canDelete=isAuthor||canDeleteAsAppOwner;
   const isPhotoPost=!!item.photoCount;
+  const policyRevision=useRef(0),policyLock=useRef(false);
+  const [policyBusy,setPolicyBusy]=useState(false);
+  const allowDownload=downloadAllowed(item,stats);
+  const canEditDownloadPolicy=canChangeDownloadPolicy(item,ownerUid,viewer?.uid);
+  const protection=useProtectedShortPlayback(item.id,!allowDownload&&isCurrent&&playable);
+  const allowPlayer=allowDownload||(isCurrent&&playable&&protection.ready);
   const deleteLabel=translate(isPhotoPost?'حذف منشور الصور':'حذف الفيديو');
   function openDelete(){
     if(!canDelete)return;
@@ -151,7 +159,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   const [streamFailed,setStreamFailed]=useState(false);
   const useStream=Platform.OS==='android'&&!!item.streamReady&&!streamFailed&&!preferOriginal;
   const playbackSource=useStream?shortStreamUrl(endpoint,item.id):source;
-  const shouldPlay=isCurrent&&playable&&!paused&&!playbackUnavailable&&dialog!=='insights';
+  const shouldPlay=allowPlayer&&isCurrent&&playable&&!paused&&!playbackUnavailable&&dialog!=='insights';
   function onPlaybackError(){
     setPlaying(false);
     if(useStream)setStreamFailed(true);
@@ -167,13 +175,28 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   }
 
   const [slide,setSlide]=useState(0);
-  const shareUrl=item.photoCount||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
+  const shareUrl=item.photoCount||!allowDownload||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
   const sameReactionAccount=()=>!!viewer?.uid&&auth().currentUser?.uid===viewer.uid;
   const requireReactionAccount=()=>{if(!sameReactionAccount())throw Object.assign(Error('Account changed'),{name:'AbortError'});};
   const api=(op,body={})=>{
     if(['shortReaction','shortProfileFollow','shortReactions'].includes(op))requireReactionAccount();
     return request('/account-number',{op,clip:item.id,...body});
   };
+  async function toggleDownloadPolicy(){
+    if(!canEditDownloadPolicy||!sameReactionAccount()||policyLock.current)return;
+    policyLock.current=true;setPolicyBusy(true);
+    const wanted=!allowDownload;
+    try{
+      const result=await api('shortDownloadPolicy',downloadPolicyPayload(wanted));
+      confirmDownloadPolicy(result,wanted);
+      if(alive.current&&sameReactionAccount()){policyRevision.current++;setStats(old=>({...old,allowDownload:wanted}));setDialog('');}
+    }catch(e){if(alive.current&&sameReactionAccount()){setMessage(uiError(e,'تعذّر تعديل خيار التنزيل'));setDialog('');}}
+    finally{policyLock.current=false;if(alive.current)setPolicyBusy(false);}
+  }
+  async function downloadCurrent(){
+    if(!allowDownload)return;
+    await saveShort(item.id,isPhotoPost?source+'?photo='+slide:shortDownloadUrl(endpoint,item.id),isPhotoPost);
+  }
   const reactionPreference=useRef(null);
   useEffect(()=>{if(typeof stats?.reactionPreference==='boolean'&&!sessionReactionPreferences.has(viewer?.uid)){reactionPreference.current=stats.reactionPreference;sessionReactionPreferences.set(viewer?.uid,stats.reactionPreference)}},[stats?.reactionPreference]);
   const {reaction,total:reactionTotal,counts:reactionCounts,react,like,initialize}=useClipReaction(
@@ -206,9 +229,10 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
     let current=true;
     alive.current=true;
     if(!isCurrent)return ()=>{alive.current=false;};
+    const observedPolicyRevision=policyRevision.current;
     api('shortState').then(v=>{
       if(!current)return;
-      initialize(v);setStats(v);
+      initialize(v);setStats(old=>policyRevision.current===observedPolicyRevision?v:{...v,allowDownload:old?.allowDownload});
       if(v.commentCount!=null)setCommentCount(previous=>previous??v.commentCount);
     }).catch(()=>{});
     return ()=>{current=false;alive.current=false;};
@@ -264,14 +288,15 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
     return ()=>{current=false;};
   },[dialog,item.id]);
   return <View style={s.fill}>
-    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<><Player key={playbackAttempt} playback={playback} clipId={item.id} source={playbackSource} onPlaybackError={onPlaybackError} onPlayingChange={onPlayingChange} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/><Overlay text={stats?.overlay}/></>}</View>
+    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<>{allowPlayer&&<Player key={playbackAttempt} playback={playback} clipId={item.id} source={playbackSource} onPlaybackError={onPlaybackError} onPlayingChange={onPlayingChange} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted}/>}<Overlay text={stats?.overlay}/></>}</View>
     {isCurrent&&!showing&&dialog!=='delete'&&<>
     <MusicPlayback source={musicSource(endpoint,stats?.music)} video={item.photoCount?null:playerRef}
-      active={isCurrent&&playable&&!paused&&!muted&&dialog!=='insights'&&(!!item.photoCount||playing)}/>
+      active={allowPlayer&&isCurrent&&playable&&!paused&&!muted&&dialog!=='insights'&&(!!item.photoCount||playing)}/>
     {!item.photoCount&&<VideoTapSurface clipId={item.id} buffering={shouldPlay&&!playing&&!playbackUnavailable}
       loadingLabel={translate('جارٍ تحميل الفيديو…')} paused={paused} playing={playing} onPlaybackPress={()=>setPaused(previous=>!previous)}
       playbackLabel={translate(paused?'استئناف الفيديو':'إيقاف الفيديو مؤقتًا')}
       onDoubleTap={confirm=>like(true,confirm)}/>}
+    {!isPhotoPost&&protection.failed&&<View style={s.playbackFallback}><Text style={s.label}>{translate('تعذّر تشغيل الفيديو المحمي')}</Text></View>}
     {!isPhotoPost&&playbackUnavailable&&<View pointerEvents="box-none" style={s.playbackFallback}>
       <Button label={translate('إعادة المحاولة')} onPress={retryPlayback}/>
     </View>}
@@ -291,7 +316,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
       </Button>
       <Button label={appText("التعليقات")} onPress={openComments}><Image source={commentIcon} style={s.commentIcon}/>{commentCount!=null&&<Text style={s.count}>{commentCount}</Text>}</Button>
       <Button label={appText(isPhotoPost?"مشاركة الصور":"مشاركة الفيديو")} onPress={()=>run(()=>shareShort(shareUrl))}><Image source={require('./assets/actions/share-left.png')} style={s.soundIcon}/><Text style={s.count}>{appText("مشاركة")}</Text></Button>
-      <Button label={appText(isPhotoPost?"تنزيل الصورة":"تنزيل الفيديو")} onPress={()=>run(()=>saveShort(item.id,item.photoCount?source+'?photo='+slide:source,!!item.photoCount))}><Image source={require('./assets/actions/download.png')} style={s.soundIcon}/></Button>
+      {allowDownload&&<Button label={appText(isPhotoPost?"تنزيل الصورة":"تنزيل الفيديو")} onPress={()=>run(downloadCurrent)}><Image source={require('./assets/actions/download.png')} style={s.soundIcon}/></Button>}
       <Button label={appText("المزيد")} onPress={()=>setDialog('more')}><Text style={s.label}>•••</Text></Button>
     </View>
     <View testID="short-video-caption" pointerEvents="box-none" style={s.caption}>{!!caption&&<Text selectable style={{alignSelf:"flex-start",backgroundColor:"rgba(0,0,0,.7)",color:"white",paddingHorizontal:6}}>{caption}</Text>}<Text selectable style={s.label}>{authorName}</Text>{isPhotoPost&&<Text style={s.photoBadge}>{translate('منشور صور')}</Text>}{!!item.title&&<Text selectable style={s.count}>{item.title}</Text>}
@@ -305,6 +330,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
       playerRef={playerRef} label={translate('التنقل داخل الفيديو')}/>}
     {dialog==='more'&&<VideoSettings closeLabel={translate('إغلاق')} onClose={()=>setDialog('')} actions={[
       ...(canDelete?[{label:deleteLabel,onPress:openDelete,destructive:true}]:[]),
+      ...(canEditDownloadPolicy?[{label:translate('السماح بتنزيل الفيديو'),checked:allowDownload,disabled:policyBusy,onPress:toggleDownloadPolicy}]:[]),
       {label:translate(isPhotoPost?'نسخ رابط الصور':'نسخ رابط الفيديو'),onPress:copyLink},
       {label:translate('إهداء الفيديو'),onPress:openGifts},
       ...(isAuthor?[{label:translate('إحصاءات الفيديو'),onPress:()=>setDialog('insights')}]:onHide?[{label:translate('غير مهتم'),onPress:hide}]:[]),
