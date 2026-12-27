@@ -1,0 +1,28 @@
+name: Pi text raster Docker smoke only
+on:
+  push:
+    branches: [fix/pi-text-raster-docker-smoke-only]
+permissions:
+  contents: read
+jobs:
+  build-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Reproduce old Pillow crash in exact Debian image
+        run: |
+          mkdir /tmp/clipi-base
+          git archive HEAD~2 deploy/pi-video-processor | tar -x -C /tmp/clipi-base
+          docker build --tag clipi-pi-text-base /tmp/clipi-base/deploy/pi-video-processor
+          docker run --rm --network none --entrypoint python3 clipi-pi-text-base -c "from PIL import __version__; print('Pillow',__version__); from editor_render import text_image; from pathlib import Path; text_image('الحلقة الأولى — هذا نص طويل\nمشاهدة جديدة مع Clipi 🎬 2026',{'font':'bold','size':.12,'color':'#FFFFFF'},Path('/scratch/old.png'))" > /tmp/clipi-old.log 2>&1 && { cat /tmp/clipi-old.log; exit 1; } || true
+          grep "TypeError: 'float' object cannot be interpreted as an integer" /tmp/clipi-old.log
+      - name: Build fixed candidate image
+        run: docker build --tag clipi-pi-text-fix ./deploy/pi-video-processor
+      - name: Test production Pillow, RAQM, actual FFmpeg, and bounded exception handling
+        run: |
+          docker run --rm --network none --entrypoint python3 clipi-pi-text-fix -c "from PIL import __version__,features; print('Pillow',__version__); assert features.check('raqm')"
+          docker run --rm --network none --env PYTHONDONTWRITEBYTECODE=1 --env TMPDIR=/scratch -v "$PWD/deploy/pi-video-processor/test_text_raster.py:/app/test_text_raster.py:ro" --entrypoint python3 clipi-pi-text-fix -m unittest -v test_text_raster.py
