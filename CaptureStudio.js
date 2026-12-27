@@ -106,8 +106,11 @@ export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRes
       onState={patch=>setDevice(d=>({...d,...patch}))} onReady={deliver} onError={setError}/>
     {!!text&&!writing&&<Overlay text={text} unshaded={photo}/>}
     <View style={s.top} pointerEvents="box-none">
-      <CameraTool icon="×" label="رجوع" onPress={onClose} disabled={unavailable}/>
-      {!photo&&<Text style={s.clock}>{device.recording?'●  ':''}{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')} / 3:00</Text>}
+      <View style={s.headerSide}><CameraTool icon="×" label="رجوع" onPress={onClose} disabled={unavailable}/></View>
+      {!!onAdvancedEditor&&<Pressable accessibilityRole="button" accessibilityLabel={ui('محرر الفيديو المتقدم')} accessibilityState={{disabled:unavailable}} disabled={unavailable} onPress={onAdvancedEditor} style={[s.editorEntry,unavailable&&s.disabled]}>
+        <Text accessible={false} style={s.editorIcon}>✂︎</Text><Text style={s.editorLabel}>{ui('محرر الفيديو المتقدم')}</Text>
+      </Pressable>}
+      <View style={[s.headerSide,s.timerSide]}>{!photo&&<Text style={s.clock}>{device.recording?'●  ':''}{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')} / 3:00</Text>}</View>
     </View>
     <View style={s.rail}>
       <CameraTool icon="flip" label="تبديل الكاميرا" disabled={unavailable} onPress={()=>{setTorch(false);setZoom(0);setFacing(f=>f==='user'?'environment':'user');}}/>
@@ -115,7 +118,7 @@ export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRes
       {!photo&&<CameraTool icon={muted||!device.audio?'silent':'mic'} label={muted?'تشغيل الميكروفون':'كتم الميكروفون'} selected={muted} disabled={unavailable||!device.audio} onPress={()=>setMuted(v=>!v)}/>}
       <CameraTool icon="T" label="الكتابة على الشاشة" disabled={unavailable} selected={!!text} onPress={()=>setWriting(true)}/>
       {!!onEffects&&<CameraTool icon="✦" label="فلاتر الكاميرا" disabled={unavailable} onPress={()=>onEffects(text)}/> }
-      {onAdvancedEditor&&<CameraTool icon="✂" label="محرر الفيديو المتقدم" disabled={unavailable} onPress={onAdvancedEditor}/>}
+
       {hasDraft&&<CameraTool icon="↩" label="متابعة المسودة" disabled={unavailable} onPress={onRestore}/>}
     </View>
     <View style={s.dock} pointerEvents="box-none">
@@ -144,7 +147,10 @@ export default function CaptureStudio({backAction,onMedia,onClose,hasDraft,onRes
 }
 const s=StyleSheet.create({
   screen:{flex:1,backgroundColor:'#101415',...(Platform.OS==='web'?{touchAction:'pan-y'}:{})},
-  top:{position:'absolute',top:Platform.OS==='web'?'max(8px,env(safe-area-inset-top))':12,left:8,right:8,flexDirection:'row',direction:'ltr',alignItems:'center',justifyContent:'space-between'},
+  top:{position:'absolute',top:Platform.OS==='web'?'max(8px,env(safe-area-inset-top))':12,left:8,right:8,flexDirection:'row',direction:'ltr',alignItems:'center',justifyContent:'space-between',gap:4},
+  headerSide:{width:80,minHeight:44,justifyContent:'center',alignItems:'flex-start'},timerSide:{alignItems:'flex-end'},
+  editorEntry:{flexShrink:1,maxWidth:172,minWidth:44,minHeight:44,paddingHorizontal:8,paddingVertical:4,borderWidth:1,borderColor:'rgba(255,255,255,.38)',borderRadius:22,backgroundColor:'rgba(16,24,39,.21)',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5},
+  editorIcon:{color:'#fff',fontSize:18,lineHeight:22,textShadowColor:'#000',textShadowRadius:3,textShadowOffset:{width:0,height:1}},editorLabel:{flexShrink:1,color:'#fff',fontSize:12,lineHeight:15,fontWeight:'600',textAlign:'center',textShadowColor:'#000',textShadowRadius:4,textShadowOffset:{width:0,height:1}},
   rail:{position:'absolute',top:Platform.OS==='web'?'max(60px,calc(env(safe-area-inset-top) + 48px))':62,right:6,alignItems:'center'},
   dock:{position:'absolute',bottom:Platform.OS==='web'?'max(20px,calc(env(safe-area-inset-bottom) + 12px))':24,left:4,right:4,alignItems:'center',gap:5},
   zoom:{width:'67%',maxWidth:260,height:44,justifyContent:'center',direction:'ltr'},
