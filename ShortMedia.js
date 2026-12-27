@@ -106,6 +106,7 @@ export async function saveShort(id,source,photo=false) {
     }else{
       temp=FS.cacheDirectory+'clipi-'+nonce()+ext;
       const res=await FS.downloadAsync(source,temp);
+      if(!photo&&res.status===403)throw Error('تنزيل هذا الفيديو غير مسموح');
       if(res.status!==200)throw Error('تعذّر تنزيل الفيديو');
       local=res.uri;
     }
