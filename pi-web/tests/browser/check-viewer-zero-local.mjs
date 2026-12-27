@@ -25,9 +25,9 @@ async function request(path,input){window.calls.push(input);
  if(input.op==='shortEditPublish'){window.published=input.id;return {id:input.id,clip:{id:input.id},seriesSlot:window.begin.seriesSlot,state:'ready'};}
  return {};
 }
-createRoot(document.getElementById('app')).render(<ViewerZero owner={owner} viewer={{uid,displayName:'Fixture'}} request={request} endpoint={location.origin} getToken={async()=> 'fixture'} locale="en"/>);
+createRoot(document.getElementById('app')).render(<ViewerZero owner={owner} viewer={{uid,displayName:'Fixture'}} request={request} endpoint={location.origin} getToken={async()=> 'fixture'} locale={params.has('ar')?'ar':'en'}/>);
 `;
-const source=await build({absWorkingDir:root,stdin:{resolveDir:root,loader:'jsx',contents:fixture},bundle:true,minify:true,write:false,outfile:'series.js',alias:{'react-native':'react-native-web'},loader:{'.js':'jsx','.mp3':'dataurl','.jpg':'dataurl','.gif':'dataurl','.png':'dataurl','.webp':'dataurl'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'},plugins:[{name:'mock-pi-sdk-only',setup(b){b.onResolve({filter:/^\.\/services$/},()=>({path:'services-fixture',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({loader:'js',contents:'export const auth=()=>({currentUser:{uid:window.currentUid,getIdToken:async()=> "fixture"}});export const piSdk=()=>({authenticate:async()=>({user:{uid:window.currentUid.slice(3)},accessToken:"fixture"}),createPayment:async(data,callbacks)=>{window.payments.push(data);await callbacks.onReadyForServerApproval("test-payment");await callbacks.onReadyForServerCompletion("test-payment","fake-tx");}});'}))}}]});
+const source=await build({absWorkingDir:root,stdin:{resolveDir:root,loader:'jsx',contents:fixture},bundle:true,minify:true,write:false,outfile:'series.js',alias:{'react-native':'react-native-web'},loader:{'.js':'jsx','.mp3':'dataurl','.jpg':'dataurl','.gif':'dataurl','.png':'dataurl','.webp':'dataurl'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'},plugins:[{name:'mock-pi-sdk-only',setup(b){b.onResolve({filter:/^\.\/services$/},()=>({path:'services-fixture',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({loader:'js',contents:'export const auth=()=>({currentUser:{uid:window.currentUid,getIdToken:async()=> "fixture"}});export const piSdk=()=>({authenticate:async()=>({user:{uid:window.currentUid.slice(3)},accessToken:"fixture"}),createPayment:async(data,callbacks)=>{window.payments.push(data);await callbacks.onReadyForServerApproval("test-payment");window.unlocked=true;await callbacks.onReadyForServerCompletion("test-payment","fake-tx");}});'}))}}]});
 const files=new Map(source.outputFiles.map(f=>['/'+f.path.split('/').pop(),f.contents]));
 const browser=await chromium.launch({headless:true,executablePath:process.env.CLIPI_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
 try{
@@ -48,6 +48,8 @@ try{
  await page.getByRole('button',{name:/VIEWER ZERO/}).click();
  assert.equal(await page.locator('.viewer-zero-grid article').count(),20);
  assert.equal(await page.getByText('Free',{exact:true}).count(),2);
+ assert.equal(await page.getByText('Locked',{exact:true}).count(),18);
+ assert.ok(await page.getByText('5 Pi one-time unlock for this part',{exact:true}).isVisible());
  assert.ok(await page.getByText('2 / 20 episodes published',{exact:true}).isVisible());
  assert.equal(await page.getByRole('button',{name:'Add episode'}).count(),0);
  assert.equal(await page.getByRole('button',{name:'Not published yet'}).count(),18);
@@ -58,12 +60,22 @@ try{
  await page.getByRole('button',{name:'Pay 5 Pi',exact:true}).click();
  await page.waitForFunction(()=>window.payments.length===1);
  const pay=(await page.evaluate(()=>window.payments))[0];assert.equal(pay.amount,5);assert.equal(pay.metadata.kind,'viewer_zero_part');assert.equal(pay.metadata.part,1);
+ await page.getByText('Part unlocked',{exact:true}).waitFor();
+ assert.equal(await page.getByText('Unlocked',{exact:true}).count(),18);
  await page.getByRole('tab',{name:/Part 2/}).click();assert.equal(await page.getByText('Free',{exact:true}).count(),0);
  await page.getByRole('tab',{name:/Part 3/}).click();assert.equal(await page.getByText('Free',{exact:true}).count(),0);
  await page.getByRole('tab',{name:/Part 1/}).click();await page.getByRole('button',{name:'▶ Watch'}).first().click();await page.locator('video').waitFor();
  assert.match(await page.locator('video').getAttribute('src'),/viewer-zero\/media\/1/);
  await page.getByRole('button',{name:'Close player'}).click();
  await page.goto('https://clipi.fixture/?founder');await page.getByRole('button',{name:/VIEWER ZERO/}).click();
+ for(let i=1;i<=3;i++){
+  await page.getByRole('tab',{name:new RegExp('Part '+i)}).click();
+  assert.equal(await page.getByText('Free',{exact:true}).count(),i===1?2:0);
+  assert.equal(await page.getByText('Paid for viewers · Available to founder',{exact:true}).count(),i===1?18:20);
+  assert.ok(await page.getByText('5 Pi for viewers · Available to founder',{exact:true}).isVisible());
+  assert.equal(await page.getByText('Unlocked',{exact:true}).count(),0);
+ }
+ await page.getByRole('tab',{name:/Part 1/}).click();
  await page.getByRole('button',{name:'Add episode'}).first().click();await page.getByRole('heading',{name:'Advanced video editor'}).waitFor();
  await page.locator('input[type=file][accept="video/*"]').setInputFiles([{name:'episode.mp4',mimeType:'video/mp4',buffer:input}]);
  await page.getByText('1 · episode.mp4',{exact:true}).waitFor({timeout:15000});
@@ -76,6 +88,17 @@ try{
  assert.equal(await page.evaluate(()=>window.published),undefined);
  await page.getByRole('button',{name:'Publish this preview',exact:true}).click();
  await page.waitForFunction(()=>!!window.published);
+ for(const founder of [true,false]){
+  await page.goto('https://clipi.fixture/?ar'+(founder?'&founder':''));
+  await page.getByRole('button',{name:/VIEWER ZERO/}).click();
+  for(let i=1;i<=3;i++){
+   await page.getByRole('tab',{name:new RegExp('الجزء '+i)}).click();
+   assert.equal(await page.getByText('مجانية',{exact:true}).count(),i===1?2:0);
+   assert.equal(await page.getByText(founder?'مدفوعة للمستخدمين • متاحة للمؤسس':'مقفلة',{exact:true}).count(),i===1?18:20);
+   assert.ok(await page.getByText(founder?'5 Pi للمستخدمين • متاح للمؤسس':'٥ Pi مرة واحدة لفتح الجزء',{exact:true}).isVisible());
+   assert.equal(await page.getByRole('button',{name:'لم تُنشر بعد'}).count(),i===1?18:i===2?19:20);
+  }
+ }
  assert.deepEqual(errors,[]);
  console.log('PASS real mobile series component, founder profile only, two free slots, locked modal/5 Pi SDK synthetic, protected playback, owner upload/preview/series-only publish');
 } finally {await browser.close();}

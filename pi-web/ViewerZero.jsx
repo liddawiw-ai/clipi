@@ -68,7 +68,7 @@ export default function ViewerZero({owner,viewer,request,endpoint,getToken,local
    <div className="viewer-zero-parts" role="tablist">{catalog.parts.map(p=><button key={p.part} role="tab" aria-selected={selectedPart===p.part} onClick={()=>{setSelectedPart(p.part);setPlay(null);setLocked(null)}}>{tr('الجزء','Part')} {p.part} · {ar?p.titleAr:p.titleEn}</button>)}</div>
    <h3>{tr('الجزء','Part')} {part.part}: {ar?part.titleAr:part.titleEn}</h3>
    <p>{part.episodes.filter(ep=>ep.published).length} / 20 {tr('حلقة منشورة','episodes published')}</p>
-   <p>{part.unlocked?tr('الجزء مفتوح','Part unlocked'):tr('٥ Pi مرة واحدة لفتح الجزء','5 Pi one-time unlock for this part')}</p>
+   <p>{catalog.founder?tr('5 Pi للمستخدمين • متاح للمؤسس','5 Pi for viewers · Available to founder'):part.unlocked?tr('الجزء مفتوح','Part unlocked'):tr('٥ Pi مرة واحدة لفتح الجزء','5 Pi one-time unlock for this part')}</p>
    {part.pending&&!part.unlocked&&<button disabled={busy} onClick={()=>setLocked(part)}>{tr('استعادة الدفعة','Recover payment')}</button>}
    {play&&<div><button onClick={()=>setPlay(null)}>{tr('إغلاق المشاهدة','Close player')}</button><h4>{tr('الحلقة','Episode')} {play.episode} · {play.title}</h4>
    <video key={play.url} controls autoPlay playsInline controlsList="nodownload noremoteplayback" disablePictureInPicture onContextMenu={e=>e.preventDefault()}
@@ -78,7 +78,7 @@ export default function ViewerZero({owner,viewer,request,endpoint,getToken,local
    {!!notice&&<p role="status">{notice}</p>}
    <div className="viewer-zero-grid">{part.episodes.map(ep=><article key={ep.slot}>
      <strong>{tr('الحلقة','Episode')} {ep.episode}</strong>
-     <small>{ep.free?tr('مجانية','Free'):ep.locked?tr('مقفلة','Locked'):tr('مفتوحة','Unlocked')}</small>
+     <small>{ep.free?tr('مجانية','Free'):catalog.founder?tr('مدفوعة للمستخدمين • متاحة للمؤسس','Paid for viewers · Available to founder'):ep.locked?tr('مقفلة','Locked'):tr('مفتوحة','Unlocked')}</small>
      {!!ep.title&&<span>{ep.title}</span>}
      <button type="button" disabled={!ep.published||busy} onClick={()=>openEpisode(ep)}>{!ep.published?tr('لم تُنشر بعد','Not published yet'):ep.locked?tr('🔒 فتح الجزء','🔒 Unlock part'):tr('▶ مشاهدة','▶ Watch')}</button>
      {catalog.founder&&ep.published&&<button type="button" disabled={busy} onClick={()=>unpublish(ep)}>{tr('إخفاء الحلقة','Unpublish episode')}</button>}
