@@ -3,7 +3,7 @@ export const EDIT_SPEEDS=[.5,.75,1,1.25,1.5,2], EDIT_FILTERS=['normal','cinemati
 export const editorLength=segments=>segments.reduce((n,s)=>n+(s.out-s.in)/s.speed,0);
 export const defaultSegment=(source,duration)=>({source,in:0,out:Math.min(180,duration),speed:1,volume:1,filter:'normal',effect:'none'});
 export const defaultCover={time:0,title:'',font:'sans',color:'#FFFFFF',x:.5,y:.5,size:.075};
-export function initialEditor(){return{sources:[],manifest:{version:1,segments:[],overlays:[],audio:[],cover:{...defaultCover}},title:'',allowDownload:true,job:null};}
+export function initialEditor(){return{sources:[],manifest:{version:1,segments:[],overlays:[],audio:[],cover:{...defaultCover}},title:'',allowDownload:false,job:null};}
 export function addEditorSource(draft,source){
   if(draft.sources.length>=8||draft.sources.reduce((n,s)=>n+s.size,0)+source.size>MAX_EDIT_BYTES)throw Error('Video editor source limit reached');
   const index=draft.sources.length,segments=draft.manifest.segments.slice();

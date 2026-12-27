@@ -23,7 +23,7 @@ test('replacement upload immutable revision and final receipt same original id',
   const request=async(path,p)=>{calls.push(p);
     if(p.op==='shortEditBegin'){assert.equal(p.replaceClip,clip);assert.equal(p.replaceRevision,revision);assert.equal(p.title,'Episode');assert.equal(p.allowDownload,false);return{id:job,state:'uploading',partSize:EDIT_PART_SIZE};}
     if(p.op==='shortEditFinish')return{id:job,state:'processing'};
-    if(p.op==='shortEditPublish')return{id:job,clip:{id:clip},state:'ready'};
+    if(p.op==='shortEditPublish'){if(calls.length===3)assert.equal(Object.hasOwn(p,'allowDownload'),false);return{id:job,clip:{id:clip},state:'ready'};}
   };
   const preview=await uploadEditorDraft({draft:d,request,id:job,profile:{},makePart:async()=>null,uploadPart:async()=>({partNumber:1,etag:'etag'}),removePart:async()=>{},saveReceipt:async()=>{}});
   assert.equal(preview.state,'processing');assert.equal(calls.some(p=>p.op==='shortEditPublish'),false);
