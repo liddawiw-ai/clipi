@@ -27,9 +27,9 @@ function Position({item,onChange,sticker=false,disabled}){return <div className=
  </div>}
 const localFilters={normal:'none',cinematic:'contrast(1.1) saturate(.86)',warm:'sepia(.18)',cool:'hue-rotate(12deg)',mono:'grayscale(1)',vivid:'saturate(1.35)'};
 const statusText={uploading:'جارٍ رفع الفيديو…',queued:'بانتظار دور التحويل',preparing:'جارٍ تجهيز الملف على الخادم…',encoding:'جارٍ تحويل الفيديو…',publishing:'جارٍ تجهيز المعاينة النهائية…',preview:'المعاينة النهائية جاهزة',failed:'تعذّر تحويل الفيديو',ready:'الفيديو جاهز للعرض'};
-export default function AdvancedShortEditor({endpoint,request,getToken,viewer,onBack,onDone,initialFile=null,replaceClip=null}){
- const uid=viewer?.uid,draftKey=uid&&(replaceClip?uid+'|replace|'+replaceClip:uid);
- const [project,setProject]=useState(empty),[job,setJob]=useState(null),[status,setStatus]=useState(null),[busy,setBusy]=useState(false),
+export default function AdvancedShortEditor({endpoint,request,getToken,viewer,onBack,onDone,initialFile=null,replaceClip=null,seriesSlot=null,seriesRevision=null}){
+ const uid=viewer?.uid,draftKey=uid&&(seriesSlot?uid+'|viewer-zero|'+seriesSlot:replaceClip?uid+'|replace|'+replaceClip:uid);
+ const [project,setProject]=useState(()=>seriesSlot?{...empty(),seriesSlot,seriesRevision,title:'Viewer Zero · '+Math.ceil(seriesSlot/20)+' / '+(((seriesSlot-1)%20)+1),allowDownload:false}:empty()),[job,setJob]=useState(null),[status,setStatus]=useState(null),[busy,setBusy]=useState(false),
  [recovery,setRecovery]=useState([]),[restoring,setRestoring]=useState(true),[notice,setNotice]=useState(''),[accepted,setAccepted]=useState(false),[policy,setPolicy]=useState(null),
  [selected,setSelected]=useState(0),[preview,setPreview]=useState(null),[cover,setCover]=useState(null),[uploadPercent,setUploadPercent]=useState(null);
  const alive=useRef(true),control=useRef(null),player=useRef(null),locked=!!job||busy||restoring,posting=useRef(false);
@@ -87,10 +87,10 @@ export default function AdvancedShortEditor({endpoint,request,getToken,viewer,on
  useEffect(()=>{if(!player.current||!segment)return;const v=player.current;v.playbackRate=segment.speed;v.volume=segment.volume;if(v.readyState)v.currentTime=segment.in;},[segment?.source,segment?.in,segment?.speed,segment?.volume]);
  async function persist(nextJob=job){if(uid)await saveAdvancedDraft(draftKey,{project,job:nextJob,accepted});}
  async function keep(){try{await persist();setNotice(ui('تم حفظ المسودة على هذا الجهاز'));}catch(e){setNotice(ui('تعذّر حفظ المسودة'));}}
- async function refreshRecovery(){if(!uid)return;try{const r=await request('/account-number',{op:'shortEditList'});if(alive.current)setRecovery(Array.isArray(r.items)?r.items.filter(item=>(item.replaceClip??null)===(replaceClip??null)):[]);}catch{}}
+ async function refreshRecovery(){if(!uid)return;try{const r=await request('/account-number',{op:'shortEditList'});if(alive.current)setRecovery(Array.isArray(r.items)?r.items.filter(item=>(item.replaceClip??null)===(replaceClip??null)&&(item.seriesSlot??null)===(seriesSlot??null)):[]);}catch{}}
  useEffect(()=>{if(!restoring&&!job)void refreshRecovery();},[uid,job?.id,restoring]);
  async function recoverCancel(item){if(busy||!window.confirm(ui('حذف المعاينة الخاصة من الخادم؟')))return;setBusy(true);try{await request('/account-number',{op:'shortEditCancel',id:item.id});await refreshRecovery();}catch(e){setNotice(ui(e.message||'انتظر اكتمال المعالجة أولاً'));}finally{setBusy(false);}}
- function recover(item){if(project.files.length&&(!replaceClip||!window.confirm(ui('استرجاع مهمة التحرير'))))return;const next={id:item.id,parts:[],recovered:true,replaceClip:item.replaceClip};setProject(empty());setJob(next);setStatus(item);setAccepted(true);saveAdvancedDraft(draftKey,{project:empty(),job:next,accepted:true}).catch(()=>{});}
+ function recover(item){if(project.files.length&&(!replaceClip||!window.confirm(ui('استرجاع مهمة التحرير'))))return;const next={id:item.id,parts:[],recovered:true,replaceClip:item.replaceClip,seriesSlot:item.seriesSlot};setProject(empty());setJob(next);setStatus(item);setAccepted(true);saveAdvancedDraft(draftKey,{project:empty(),job:next,accepted:true}).catch(()=>{});}
  const requestStatus=async(id,signal)=>request('/account-number',{op:'shortEditStatus',id},signal);
  useEffect(()=>{
    if(!job?.id)return;let active=true,timer;const abort=new AbortController();
@@ -129,7 +129,7 @@ export default function AdvancedShortEditor({endpoint,request,getToken,viewer,on
    patchCover({time:seconds(before+(Math.min(segment.out,Math.max(segment.in,player.current.currentTime))-segment.in)/segment.speed)});
  }
  async function render(){
-   if(posting.current||busy||!valid||!accepted||!uid||(replaceClip&&project.replaceClip!==replaceClip))return;
+   if(posting.current||busy||!valid||!accepted||!uid||(seriesSlot&&project.seriesSlot!==seriesSlot)||(replaceClip&&project.replaceClip!==replaceClip))return;
    posting.current=true;setBusy(true);setNotice('');const next=job||{id:crypto.randomUUID(),parts:[],replaceClip:project.replaceClip};
    setJob(next);const abort=new AbortController();control.current=abort;
    try{await persist(next);const result=await uploadEditor({request,getToken,endpoint,project,job:next,
@@ -145,14 +145,15 @@ export default function AdvancedShortEditor({endpoint,request,getToken,viewer,on
    catch(e){if(replaceClip&&e.status===404){setJob(null);setStatus(null);await persist(null);}else setNotice(ui(e.message||'انتظر اكتمال المعالجة أولاً'));}finally{setBusy(false);}
  }
  async function retry(){if(!job||busy)return;setBusy(true);try{await request('/account-number',{op:'shortEditRetry',id:job.id});setStatus(await requestStatus(job.id));}catch(e){setNotice(ui(e.message));}finally{setBusy(false);}}
- async function publish(){if(!job||!status?.previewReady||!preview||!cover||busy)return;setBusy(true);try{const result=await request('/account-number',{op:'shortEditPublish',id:job.id});if(result?.id!==job.id||result.state!=='ready')throw Error(ui('تعذّر نشر المعاينة'));
-   await clearAdvancedDraft(draftKey).catch(()=>{});if(result.clip?.id!==(replaceClip||job.id))throw Error(ui('تعذّر نشر المعاينة'));onDone?.(result.clip.id);
+ async function publish(){if(!job||!status?.previewReady||!preview||!cover||busy)return;if(seriesSlot&&!window.confirm(ui('انشر هذه الحلقة الخاصة فقط في السلسلة؟ الفيديوهات العامة السابقة لن تتغير.')))return;setBusy(true);try{const result=await request('/account-number',{op:'shortEditPublish',id:job.id});if(result?.id!==job.id||result.state!=='ready')throw Error(ui('تعذّر نشر المعاينة'));
+   await clearAdvancedDraft(draftKey).catch(()=>{});if(result.clip?.id!==(replaceClip||job.id))throw Error(ui('تعذّر نشر المعاينة'));if(seriesSlot&&result.seriesSlot!==seriesSlot)throw Error(ui('تعذّر نشر المعاينة'));onDone?.(result.clip.id);
  }catch(e){setNotice(ui(e.message||'تعذّر نشر المعاينة'));}finally{setBusy(false);}}
- async function discard(){if(job||busy)return;await clearAdvancedDraft(draftKey);if(replaceClip){onBack?.();return;}setProject(empty());setAccepted(false);setNotice('');}
+ async function discard(){if(job||busy)return;await clearAdvancedDraft(draftKey);if(replaceClip||seriesSlot){onBack?.();return;}setProject(empty());setAccepted(false);setNotice('');}
  const timeRange=(item,patch)=> <div className="clipi-editor-fields"><Num label="من ثانية" value={item.start} max={Math.max(0,duration-.01)} disabled={locked} onChange={start=>patch({start})}/>
   <Num label="إلى ثانية" value={item.end} max={Math.max(0,duration)} disabled={locked} onChange={end=>patch({end})}/></div>;
  return <main className="clipi-advanced-editor" dir="auto">
  <header><button type="button" onClick={()=>{control.current?.abort();onBack?.();}} aria-label={ui('رجوع')}>×</button><h2>{ui('محرر الفيديو المتقدم')}</h2><button onClick={keep} disabled={busy||restoring}>{ui('حفظ المسودة')}</button></header>
+ {seriesSlot&&<aside><p>Viewer Zero · {ui('الحلقة')} {((seriesSlot-1)%20)+1} · {ui('الجزء')} {Math.ceil(seriesSlot/20)}</p><p>{ui('هذه نسخة خاصة بالسلسلة. أي فيديو سابق منشور للعامة سيبقى متاحًا ولا ينتقل إلى السلسلة تلقائيًا.')}</p></aside>}
  {replaceClip&&<p>{ui('سيبقى الفيديو منشورًا حتى تعتمد المعاينة الجديدة.')}</p>}
  {restoring&&<p>{ui('جارٍ تجهيز المسودة…')}</p>}
  {preview?<section><h3>{ui('المعاينة النهائية قبل النشر')}</h3><div style={{position:'relative'}}><video controls playsInline src={preview} poster={cover||undefined} onTimeUpdate={e=>setLegacyTime(e.currentTarget.currentTime)}/>{replaceClip&&project.legacyOverlay&&<span className="clipi-existing-preview-overlay">{project.legacyOverlay}</span>}{replaceClip&&legacyCaption&&<span className="clipi-existing-preview-caption">{legacyCaption}</span>}</div>{cover&&<><h4>{ui('غلاف الفيديو النهائي')}</h4><img className="clipi-editor-cover" src={cover} alt={ui('غلاف الفيديو النهائي')}/></>}</section>:
@@ -208,7 +209,7 @@ export default function AdvancedShortEditor({endpoint,request,getToken,viewer,on
  <button disabled={!segment} onClick={coverAt}>{ui('اختيار اللقطة الحالية للغلاف')}</button>
  <Select label="الخط" value={project.manifest.cover.font} values={options.font} onChange={font=>patchCover({font})}/><Color value={project.manifest.cover.color} onChange={color=>patchCover({color})}/><Position item={project.manifest.cover} onChange={patchCover}/></section>
  <section><h3>{ui('تفاصيل النشر')}</h3><label>{ui('عنوان الفيديو')}<input aria-label={ui('عنوان الفيديو')} maxLength={100} disabled={!!replaceClip} value={project.title} onChange={e=>setProject(p=>({...p,title:e.target.value}))}/></label>
- <label><input type="checkbox" role="switch" disabled={!!replaceClip} checked={project.allowDownload} onChange={e=>setProject(p=>({...p,allowDownload:e.target.checked}))}/>{ui('السماح بتنزيل الفيديو')}</label>
+ <label><input type="checkbox" role="switch" disabled={!!replaceClip||!!seriesSlot} checked={seriesSlot?false:project.allowDownload} onChange={e=>setProject(p=>({...p,allowDownload:e.target.checked}))}/>{ui('السماح بتنزيل الفيديو')}</label>
  <div className="clipi-editor-buttons"><button onClick={()=>setPolicy('terms')}>{ui('شروط الخدمة')}</button><button onClick={()=>setPolicy('privacy')}>{ui('سياسة الخصوصية')}</button></div>
  <label><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>{ui('أوافق على الشروط وأملك حقوق جميع الوسائط المرفوعة')}</label>
  {!valid&&project.files.length>0&&<p>{ui('تحقّق من أزمنة المقاطع والنصوص والغلاف. الحد الأقصى ثلاث دقائق.')}</p>}

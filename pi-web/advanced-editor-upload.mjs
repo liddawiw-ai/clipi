@@ -2,7 +2,7 @@ import {admitPiVideo} from './PiShortUpload.js';
 export async function uploadEditor({request,getToken,endpoint,project,job,profile,signal,onProgress,onWaiting,onReceipt}){
   const bundle=new Blob(project.files,{type:'application/octet-stream'});
   const begin=await admitPiVideo({request,input:{op:'shortEditBegin',id:job.id,size:bundle.size,
-    sources:project.sources,manifest:project.manifest,...(project.replaceClip?{replaceClip:project.replaceClip,replaceRevision:project.replaceRevision}:{}),title:project.title,allowDownload:project.allowDownload,profile},signal,onWaiting});
+    sources:project.sources,manifest:project.manifest,...(project.seriesSlot?{seriesSlot:project.seriesSlot,seriesRevision:project.seriesRevision??null}:{}),...(project.replaceClip?{replaceClip:project.replaceClip,replaceRevision:project.replaceRevision}:{}),title:project.title,allowDownload:project.allowDownload,profile},signal,onWaiting});
   if(begin.state!=='uploading')return begin;
   if(begin.partSize!==8*1024*1024)throw Error('Unexpected upload part size');
   const size=begin.partSize;

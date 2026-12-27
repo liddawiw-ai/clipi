@@ -33,7 +33,7 @@ function setup(t,storeBytes=false){
     catch(error){sql.exec('ROLLBACK TO fixture_batch; RELEASE fixture_batch');return Promise.reject(error);}
   }};
   const created=[],aborted=[],objects=new Map(),uploads=new Map();
-  let hold=null;
+  let hold=null,piApi=null;
   function multipart(key,uploadId){
     return {uploadId,
       async abort(){aborted.push(uploadId);uploads.delete(uploadId);},
@@ -48,13 +48,14 @@ function setup(t,storeBytes=false){
     },
     resumeMultipartUpload:multipart,
     async head(key){return objects.get(key)||null},
-    async get(key){return objects.get(key)||null},
+    async get(key,options){const object=objects.get(key);if(!object)return null;const range=options?.range;if(!range||!object.body)return object;const offset=range.suffix?Math.max(0,object.size-range.suffix):range.offset||0;const length=Math.min(object.size-offset,range.length??range.suffix??object.size-offset);return {...object,body:object.body.subarray(offset,offset+length),range:{offset,length}}},
     async delete(key){for(const k of(Array.isArray(key)?key:[key]))objects.delete(k);},
     async put(key,body){objects.set(key,{size:body.byteLength,...(storeBytes?{body:Buffer.from(body)}:{})});}
   };
   const env={PI_GIFTS_DB:db,PI_GIFTS_NETWORK:'mainnet',PI_SHORTS_PRIVATE:bucket,SHORT_VIDEOS:bucket,PI_SHORTS_MAX_BYTES:String(8*GiB),
     PI_SHORTS_PROCESSOR_TOKEN:'test_processor_token_1234567890123456789',FIREBASE_PROJECT_ID:'fixture',CLIPI_OWNER_UID:'pi:founder'};
   t.mock.method(globalThis,'fetch',async(url,opt)=>{
+    if(String(url).startsWith('https://api.minepi.com/v2')&&piApi)return piApi(url,opt);
     assert.match(String(url),/accounts:lookup/);
     const auth=JSON.parse(opt.body).idToken;
     const {sub}=JSON.parse(Buffer.from(auth.split('.')[1],'base64url'));
@@ -77,7 +78,7 @@ function setup(t,storeBytes=false){
   const row=id=>sql.prepare('SELECT * FROM pi_short_job WHERE id=?').get(id);
   const openHold=()=>{hold=deferred();return hold};
   const release=()=>{const old=hold;hold=null;old.resolve();};
-  return {sql,db,env,created,aborted,objects,uploads,call,begin,part,process,ledger,row,advance,openHold,release};
+  return {sql,db,env,created,aborted,objects,uploads,call,begin,part,process,ledger,row,advance,openHold,release,setPi:fn=>piApi=fn};
 }
 
 test('three atomic slots at low load, exact replay and account isolation',async t=>{
@@ -664,4 +665,167 @@ test('existing replacement CAS rejects stale or foreign source and cancel leaves
  assert.equal((await stale.call('shortEditPublish')).code,'SHORT_EDIT_STALE');
  assert.equal((await stale.call('shortEditCancel')).cancelled,true);
  assert.ok(f.objects.has(competing));assert.equal(f.sql.prepare('SELECT object_key FROM short_clip WHERE id=?').get(clip).object_key,competing);
+});
+
+
+test('Viewer Zero is fail closed, founder-only, 60 exact slots, private preview and range playback',async t=>{
+ const f=setup(t,true),founder='pi:founder',viewer='pi:viewer',other='pi:other',id=jobId(),owner=editorApi(f,founder,id),p=editorProject(5);
+ assert.equal((await f.call(viewer,'viewerZeroCatalog',{owner:founder})).status,404);
+ f.env.VIEWER_ZERO_FOUNDER_UID=founder;
+ const catalog=await f.call(viewer,'viewerZeroCatalog',{owner:founder});assert.equal(catalog.visible,true);
+ assert.deepEqual(catalog.parts.map(p=>p.episodes.length),[20,20,20]);
+ assert.deepEqual(catalog.parts.flatMap(p=>p.episodes.filter(e=>e.free).map(e=>e.slot)),[1,2]);
+ assert.ok(catalog.parts.flatMap(p=>p.episodes).every(e=>!e.published));
+ assert.equal((await f.call(viewer,'viewerZeroCatalog',{owner:other})).visible,false);
+ assert.notEqual((await f.call('native-user','viewerZeroCatalog',{owner:founder},'google.com','/mobile-community/account-number')).status,200);
+ assert.equal((await editorApi(f,viewer,id).call('shortEditBegin',{...p,seriesSlot:1,seriesRevision:null})).status,404);
+ f.sql.prepare('INSERT OR IGNORE INTO clipi_app_owner(uid) VALUES(?)').run(other);
+ assert.equal((await editorApi(f,other,id).call('shortEditBegin',{...p,seriesSlot:1,seriesRevision:null})).status,404,'delegate cannot upload');
+ assert.equal((await owner.call('shortEditBegin',{...p,seriesSlot:61,seriesRevision:null})).status,404);
+ assert.equal((await owner.call('shortEditBegin',{...p,seriesSlot:1,seriesRevision:null})).state,'uploading');
+ assert.equal((await owner.call('shortEditBegin',p)).status,400,'cannot resume a series upload as an ordinary post');
+ const part=await owner.part(new Uint8Array(10));await owner.call('shortEditFinish',{parts:[{partNumber:1,etag:part.etag}]});
+ const {job}=await f.process('claim');assert.equal(job.id,id);const lease=job.lease;
+ await f.process(id+'/output',lease);const media=new Uint8Array([0,0,0,8,102,116,121,112]);
+ const out=await f.process(id+'/part/1',lease,'PUT',media,{'X-Clipi-Output-Size':'8'});
+ await f.process(id+'/poster',lease,'PUT',new Uint8Array([255,216,255,217]));
+ assert.equal((await f.process(id+'/publish',lease,'POST',JSON.stringify({size:8,parts:[{partNumber:1,etag:out.etag}]}))).state,'preview_ready');
+ assert.equal((await owner.call('shortEditStatus')).seriesSlot,1);
+ assert.equal((await f.call(viewer,'viewerZeroPlay',{slot:1})).status,404);
+ assert.equal((await editorApi(f,viewer,id).fetch('/shorts/editor-preview/'+id)).status,404);
+ assert.equal((await owner.call('shortEditPublish')).seriesSlot,1);
+ assert.equal((await owner.call('shortEditPublish')).seriesSlot,1);
+ assert.equal(f.sql.prepare('SELECT count(*) n FROM short_clip').get().n,0);
+ const episode=f.sql.prepare('SELECT * FROM viewer_zero_episode WHERE slot=1').get();assert.ok(episode.object_key.startsWith('viewer-zero-private/'));
+ assert.equal((await f.call(viewer,'shortLookup',{clip:id})).clip,null);
+ assert.equal((await owner.fetch('/shorts/media/'+id)).status,404);
+ const r=await worker.fetch(new Request('https://clipi.test/account-number',{method:'POST',headers:{Authorization:'Bearer '+token(viewer),'Content-Type':'application/json'},body:JSON.stringify({op:'viewerZeroPlay',slot:1})}),f.env);
+ assert.equal(r.status,200);const cookie=r.headers.get('Set-Cookie').split(';')[0],play=await r.json();assert.ok(cookie.startsWith('clipi_viewer_zero='));
+ const get=(path,headers={})=>worker.fetch(new Request('https://clipi.test'+path,{headers}),f.env);
+ assert.equal((await get(play.url)).status,404);assert.equal((await get(play.poster)).status,404);
+ assert.equal((await get(play.url,{Cookie:cookie})).status,200);
+ assert.equal((await get(play.poster,{Cookie:cookie})).status,200);
+ assert.equal((await get(play.url+'?download=1',{Cookie:cookie})).status,404);
+ const ranged=await get(play.url,{Cookie:cookie,Range:'bytes=1-3'});assert.equal(ranged.status,206);assert.deepEqual(new Uint8Array(await ranged.arrayBuffer()),media.slice(1,4));
+ assert.equal((await get(play.url,{Cookie:'clipi_viewer_zero='+'0'.repeat(64)})).status,404);
+ const end='/viewer-zero/media/end/'+play.url.split('/').at(-1);
+ const close=await worker.fetch(new Request('https://clipi.test'+end,{method:'POST',headers:{Cookie:cookie}}),f.env);
+ assert.equal(close.status,200);assert.equal((await get(play.url,{Cookie:cookie})).status,404);
+ const r2=await worker.fetch(new Request('https://clipi.test/account-number',{method:'POST',headers:{Authorization:'Bearer '+token(viewer),'Content-Type':'application/json'},body:JSON.stringify({op:'viewerZeroPlay',slot:1})}),f.env);
+ const cookie2=r2.headers.get('Set-Cookie').split(';')[0],play2=await r2.json();
+ f.advance(601);assert.equal((await get(play2.url,{Cookie:cookie2})).status,404);
+ assert.equal((await f.call(viewer,'viewerZeroUnpublish',{slot:1,revision:id})).status,404);
+ assert.equal((await f.call(founder,'viewerZeroUnpublish',{slot:1,revision:id})).unpublished,true);
+ assert.ok(f.objects.has(episode.object_key),'retired episode retained during grace');
+ f.advance(86401);await cleanPiShorts(f.env);assert.ok(!f.objects.has(episode.object_key));
+});
+
+test('Viewer Zero payment is exact part, price, identity, verified receipt, race safe and permanent',async t=>{
+ const f=setup(t,true),founder='pi:founder',uid='pi:buyer',other='pi:other';
+ f.env.VIEWER_ZERO_FOUNDER_UID=founder;f.env.PI_NETWORK_API_KEY='fixture_key';
+ await f.call(founder,'shortEditList');
+ await f.call(uid,'viewerZeroCatalog',{owner:founder});
+ // Even a published free episode cannot enable sale of an empty paid part.
+ const freeJob=jobId();f.sql.prepare('INSERT INTO viewer_zero_episode VALUES(?,?,?,?,?,?)').run(1,freeJob,founder,'Free episode','viewer-zero-private/'+freeJob+'.mp4','viewer-zero-private/'+freeJob+'.jpg');
+ for(const part of [1,2,3])assert.equal((await f.call(uid,'viewerZeroQuote',{part})).status,404);
+ assert.equal(f.sql.prepare('SELECT count(*) n FROM viewer_zero_order').get().n,0);
+ for(const slot of [3,21,41]){
+  const job=jobId(),key='viewer-zero-private/'+job+'/fixture.mp4';
+  await f.env.PI_SHORTS_PRIVATE.put(key,new Uint8Array(8));await f.env.PI_SHORTS_PRIVATE.put(key.replace('.mp4','.jpg'),new Uint8Array([255,216,255,217]));
+  f.sql.prepare('INSERT INTO viewer_zero_episode VALUES(?,?,?,?,?,?)').run(slot,job,founder,'Episode '+slot,key,key.replace('.mp4','.jpg'));
+ }
+ const payments=new Map(),calls=[];
+ f.setPi(async(url,opt)=>{
+   const path=new URL(url).pathname.replace('/v2','');calls.push(path);
+   if(path==='/me')return Response.json({uid:opt.headers.Authorization.slice(7)});
+   const [, ,id,action]=path.split('/'),p=payments.get(id);if(!p)return new Response(null,{status:404});
+   if(action==='approve')p.status.developer_approved=true;
+   if(action==='cancel')p.status.cancelled=true;
+   if(action==='complete'){const txid=JSON.parse(opt.body).txid;if(p.transaction?.txid!==txid)return new Response(null,{status:400});p.status.developer_completed=true;p.status.transaction_verified=true;p.transaction.verified=true;}
+   return Response.json(p);
+ });
+ const call=(op,extra={},actor=uid)=>f.call(actor,op,extra);
+ const payment=(id,order,part,extras={})=>{const p={identifier:id,user_uid:'buyer',direction:'user_to_app',network:'Pi Network',amount:5,metadata:{kind:'viewer_zero_part',order,part},status:{developer_approved:false,developer_completed:false,transaction_verified:false,cancelled:false,user_cancelled:false},transaction:null,...extras};payments.set(id,p);return p;};
+ const accessToken='buyer',txid='1'.repeat(64);
+ assert.equal((await call('viewerZeroPlay',{slot:3})).status,404);
+ assert.equal((await call('viewerZeroPlay',{slot:21})).status,404);
+ const quote=await call('viewerZeroQuote',{part:1});assert.equal(quote.price,5000000);
+ assert.equal((await call('viewerZeroQuote',{part:1})).id,quote.id);
+ payment('wrong-price',quote.id,1,{amount:4});assert.equal((await call('viewerZeroApprove',{paymentId:'wrong-price',accessToken})).status,403);
+ payment('wrong-part',quote.id,2);assert.equal((await call('viewerZeroApprove',{paymentId:'wrong-part',accessToken})).status,403);
+ payment('wrong-network',quote.id,1,{network:'Pi Testnet'});assert.equal((await call('viewerZeroApprove',{paymentId:'wrong-network',accessToken})).status,403);
+ const p=payment('paid-one',quote.id,1);payment('duplicate-one',quote.id,1);
+ assert.equal((await call('viewerZeroApprove',{paymentId:'paid-one',accessToken},other)).status,403);
+ const race=await Promise.all([call('viewerZeroApprove',{paymentId:'paid-one',accessToken}),call('viewerZeroApprove',{paymentId:'duplicate-one',accessToken})]);
+ assert.equal(race.filter(r=>r.approved).length,1);
+ const chosen=(await call('viewerZeroQuote',{part:1})).payment, selected=payments.get(chosen);
+ assert.equal((await call('viewerZeroComplete',{paymentId:chosen,accessToken,txid})).status,409,'no submitted tx');
+ selected.transaction={txid,verified:false};
+ selected.status.developer_completed=true;selected.status.transaction_verified=true;assert.equal((await call('viewerZeroRestore',{paymentId:chosen,accessToken})).status,409);selected.status.developer_completed=false;selected.status.transaction_verified=false;
+ assert.equal((await call('viewerZeroComplete',{paymentId:chosen,accessToken,txid:'2'.repeat(64)})).status,409);
+ assert.equal((await call('viewerZeroRestore',{paymentId:chosen,accessToken})).completed,true);
+ assert.equal((await call('viewerZeroComplete',{paymentId:chosen,accessToken,txid})).completed,true);
+ assert.equal((await call('viewerZeroQuote',{part:1})).completed,true);
+ assert.equal((await call('viewerZeroPlay',{slot:3})).status,200);
+ assert.equal((await call('viewerZeroPlay',{slot:21})).status,404);
+ assert.equal((await call('viewerZeroPlay',{slot:3},other)).status,404);
+ f.advance(365*86400);assert.equal((await call('viewerZeroPlay',{slot:3})).status,200);
+ const q2=await call('viewerZeroQuote',{part:2}),p2=payment('cancel-two',q2.id,2);
+ const paidEpisode=f.sql.prepare('SELECT * FROM viewer_zero_episode WHERE slot=21').get();
+ // Simulate a slot unpublish after quote but before wallet approval:
+ assert.equal((await call('viewerZeroUnpublish',{slot:21,revision:paidEpisode.job},founder)).unpublished,true);
+ assert.equal((await call('viewerZeroApprove',{paymentId:'cancel-two',accessToken})).status,409);
+ assert.equal(p2.status.developer_approved,false);
+ f.sql.prepare('INSERT INTO viewer_zero_episode VALUES(?,?,?,?,?,?)').run(paidEpisode.slot,paidEpisode.job,paidEpisode.owner,paidEpisode.title,paidEpisode.object_key,paidEpisode.poster_key);
+ assert.equal((await call('viewerZeroApprove',{paymentId:'cancel-two',accessToken})).approved,true);
+ assert.equal((await call('viewerZeroUnpublish',{slot:21,revision:paidEpisode.job},founder)).status,409);
+ assert.equal(f.sql.prepare('SELECT count(*) n FROM viewer_zero_episode WHERE slot=21').get().n,1);
+ assert.equal((await call('viewerZeroRestore',{paymentId:'cancel-two',accessToken,closeUnpaid:true})).cancelled,true);
+ assert.equal((await call('viewerZeroPlay',{slot:21})).status,404);const q2b=await call('viewerZeroQuote',{part:2});assert.notEqual(q2b.id,q2.id);
+ const q3=await call('viewerZeroQuote',{part:3});assert.equal(q3.price,5000000);
+ for(const [part,order,id,tx] of [[2,q2b,'paid-two','2'.repeat(64)],[3,q3,'paid-three','3'.repeat(64)]]){
+  const pay=payment(id,order.id,part);
+  assert.equal((await call('viewerZeroApprove',{paymentId:id,accessToken})).approved,true);
+  pay.transaction={txid:tx,verified:false};
+  assert.equal((await call('viewerZeroRestore',{paymentId:id,accessToken})).completed,true);
+  assert.equal((await call('viewerZeroQuote',{part})).completed,true);
+ }
+ assert.equal((await call('viewerZeroPlay',{slot:21})).status,200);
+ assert.equal((await call('viewerZeroPlay',{slot:41})).status,200);
+ assert.equal(f.sql.prepare('SELECT sum(price)/1000000 AS total,count(*) n FROM viewer_zero_order WHERE granted IS NOT NULL').get().total,15);
+});
+
+test('actual FFmpeg Viewer Zero founder episode stays private through preview and exact slot publication',{skip:!process.env.CLIPI_REAL_ENCODER_FIXTURE},async t=>{
+ const f=setup(t,true),id=jobId(),uid='pi:founder',api=editorApi(f,uid,id);f.env.VIEWER_ZERO_FOUNDER_UID=uid;
+ const file=readFileSync(process.env.CLIPI_REAL_ENCODER_FIXTURE),p={...editorProject(file.length),seriesSlot:3,seriesRevision:null};
+ assert.equal((await api.call('shortEditBegin',p)).status,200);
+ const part=await api.part(Buffer.concat([file,file]));
+ assert.equal(part.status,200);
+ assert.equal((await api.call('shortEditFinish',{parts:[{partNumber:1,etag:part.etag}]})).state,'processing');
+ const gateway=new PiShortProcessorGateway({},f.env),events=[];
+ const server=createServer(async(req,res)=>{
+   try{
+    const chunks=[];for await(const chunk of req)chunks.push(chunk);
+    const body=Buffer.concat(chunks);
+    const r=await gateway.fetch(new Request('http://'+piEncoderHost+req.url,{method:req.method,headers:req.headers,...(req.method==='GET'?{}:{body})}));
+    events.push([req.url,r.status]);const data=Buffer.from(await r.arrayBuffer());res.writeHead(r.status,Object.fromEntries(r.headers));res.end(data);
+   }catch(e){res.writeHead(500);res.end();throw e;}
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>server.close());
+ const result=await new Promise((resolve,reject)=>{
+  const child=spawn('python3',['deploy/pi-video-processor/processor.py','--once'],{env:{PATH:process.env.PATH,CLIPI_PI_ORIGIN:'http://127.0.0.1:'+server.address().port,PI_SHORTS_PROCESSOR_TOKEN:f.env.PI_SHORTS_PROCESSOR_TOKEN,NO_PROXY:'127.0.0.1'},stdio:['ignore','pipe','pipe']});
+  let output='';child.stdout.on('data',c=>output+=String(c));child.stderr.on('data',c=>output+=String(c));child.on('error',reject);child.on('close',code=>resolve({code,output}));
+ });
+ assert.equal(result.code,0,result.output);
+ const status=await api.call('shortEditStatus');assert.equal(status.state,'preview_ready');assert.equal(status.percent,null);
+ const raw=await api.fetch(status.previewUrl);assert.equal(raw.status,200);const bytes=Buffer.from(await raw.arrayBuffer());assert.ok(bytes.includes(Buffer.from('ftyp')));
+ const poster=await api.fetch(status.posterUrl);assert.equal(poster.status,200);assert.ok(Buffer.from(await poster.arrayBuffer()).length>1000);
+ assert.equal((await f.call('pi:viewer','viewerZeroPlay',{slot:3})).status,404);
+ assert.equal((await api.call('shortEditPublish')).seriesSlot,3);
+ assert.equal((await api.fetch('/shorts/media/'+id+'?poster=1')).status,404);
+ const published=f.sql.prepare('SELECT * FROM viewer_zero_episode WHERE slot=3').get();
+ assert.ok(published.object_key.startsWith('viewer-zero-private/'));
+ assert.deepEqual(f.objects.get(published.object_key).body,bytes);
+ assert.equal((await f.call('pi:viewer','viewerZeroPlay',{slot:3})).status,404);
+ assert.ok(events.some(([path,status])=>path.endsWith('/publish')&&status===200));
 });

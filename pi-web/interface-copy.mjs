@@ -367,6 +367,8 @@ export const english = {
   "جارٍ قراءة الفيديو…": "Reading video…",
   "تفاصيل النشر": "Post details",
   "تعديل الفيديو": "Edit video",
+  "هذه نسخة خاصة بالسلسلة. أي فيديو سابق منشور للعامة سيبقى متاحًا ولا ينتقل إلى السلسلة تلقائيًا.": "This is a private series copy. Any previously public video remains public and is not automatically moved into the series.",
+  "انشر هذه الحلقة الخاصة فقط في السلسلة؟ الفيديوهات العامة السابقة لن تتغير.": "Publish this private episode only in the series? Previously public videos will remain unchanged.",
   "سيبقى الفيديو منشورًا حتى تعتمد المعاينة الجديدة.": "Your current video stays published until you approve the new preview.",
   "تغير الفيديو. افتح النسخة الحالية.": "This video has changed. Open the current version.",
   "ملف الفيديو غير متاح": "The video file is unavailable.",
