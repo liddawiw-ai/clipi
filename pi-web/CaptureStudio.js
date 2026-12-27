@@ -56,7 +56,14 @@ export default function CaptureStudio({onMedia,onGallery,onGalleryBatch,onPhotos
    {enabled&&<LookPreview key={facing} source={preview} value={look} fit="cover"
       onHairScaleChange={!recording&&ready?hairScale=>setLook(current=>({...current,hairScale})):undefined}/>}
  </div>
- <div style={{position:'absolute',top:'max(12px,env(safe-area-inset-top))',left:12,right:12,display:'flex',justifyContent:'space-between',alignItems:'center'}}>{button('×','رجوع',onClose,recording)}<span>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')} / 3:00</span></div>
+ <div className="clipi-camera-header">
+   <div className="clipi-camera-back">{button('×','رجوع',onClose,recording)}</div>
+   {onEditor&&<button className="clipi-camera-editor-entry" type="button" disabled={recording||reading} onClick={onEditor}>
+     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.2 8.2 21 21M8.2 15.8 21 3"/></svg>
+     <span>{ui('محرر الفيديو المتقدم')}</span>
+   </button>}
+   <span className="clipi-camera-timer">{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')} / 3:00</span>
+ </div>
  <div style={{position:'absolute',right:12,top:'20%',display:'grid',gap:10}}>{button('↻','تبديل الكاميرا',()=>setFacing(v=>v==='user'?'environment':'user'),recording)}{button(mic?'♫':'×♫',mic?'كتم الميكروفون':'تشغيل الميكروفون',()=>{setMic(v=>!v);stream.current?.getAudioTracks().forEach(t=>t.enabled=!mic)})}</div>
  <div style={{position:'absolute',bottom:'max(20px,env(safe-area-inset-bottom))',left:10,right:10,textAlign:'center'}}>
  {enabled&&<LookStrip value={look} onChange={setLook} disabled={recording}/>}
@@ -65,7 +72,7 @@ export default function CaptureStudio({onMedia,onGallery,onGalleryBatch,onPhotos
    <button type="button" disabled={recording} aria-pressed={mode==='video'} onClick={()=>setMode('video')}>{ui('فيديو')}</button>
  </div>
  {(notice||error)&&<p role="status" style={{background:'#101827cc',padding:8}}>{notice||error}</p>}
- {onEditor&&<button type="button" disabled={recording||reading} onClick={onEditor} style={{minHeight:40,margin:'5px auto',padding:'8px 16px',borderRadius:12,background:'#f59a33',color:'#151515',fontWeight:700}}>{ui('محرر الفيديو المتقدم')}</button>}
+
  <div style={{display:'flex',direction:'ltr',justifyContent:'space-around',alignItems:'center',gap:8}}>
  <PhotoPicker disabled={recording||reading} onPick={files=>onPhotos(files)} style={{background:'#172437dd',border:0,color:'white',padding:10,borderRadius:12}}/>
  <button type="button" aria-label={ui(mode==='photo'?'التقاط صورة':recording?'إيقاف التسجيل':'بدء التسجيل')} disabled={reading||(!ready&&!recording)} onClick={mode==='photo'?takePhoto:record} style={{width:76,height:76,border:'4px solid white',borderRadius:'50%',background:'transparent',display:'grid',placeItems:'center'}}><span style={{width:recording?30:57,height:recording?30:57,borderRadius:recording?6:'50%',background:mode==='photo'?'#fff':'#ef394e'}}/></button>

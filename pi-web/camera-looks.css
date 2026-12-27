@@ -17,3 +17,14 @@
 .clipi-camera-modes button{background:#17162899;color:white;border:0;border-radius:18px;padding:6px 12px}
 .clipi-camera-modes button[aria-pressed="true"]{background:#f2d0e8;color:#362338}
 .clipi-short-file-picker:focus-within{outline:2px solid #fff;outline-offset:2px}
+
+/* Capture-only entry: keep the record rail unobstructed and the timer/back symmetric. */
+.clipi-camera-header{position:absolute;top:max(12px,env(safe-area-inset-top));inset-inline:12px;display:grid;grid-template-columns:minmax(70px,1fr) minmax(0,auto) minmax(70px,1fr);align-items:center;gap:4px}
+.clipi-camera-back{grid-column:1;justify-self:start}
+.clipi-camera-timer{grid-column:3;justify-self:end;white-space:nowrap;font-size:12px;direction:ltr;text-shadow:0 1px 3px #000}
+.clipi-camera-editor-entry{grid-column:2;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;max-width:172px;padding:5px 9px;border:1px solid #ffffff60;border-radius:22px;background:#10182736;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#fff;text-shadow:0 1px 4px #000;font:inherit;font-size:12px;font-weight:650;line-height:1.15;text-align:center;cursor:pointer;box-sizing:border-box}
+.clipi-camera-editor-entry svg{flex:0 0 18px;width:18px;height:18px;filter:drop-shadow(0 1px 2px #000)}
+.clipi-camera-editor-entry span{white-space:normal;overflow-wrap:anywhere;min-width:0}
+.clipi-camera-editor-entry:focus-visible{outline:2px solid white;outline-offset:2px}
+.clipi-camera-editor-entry:active{background:#10182765}
+.clipi-camera-editor-entry:disabled{opacity:.5;cursor:default}
