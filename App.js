@@ -8,7 +8,7 @@ import {retryOpening,createReservedRoom,transientOpeningError} from './android-r
 import {canRetryAdmission,definitivelyInvalidAccount,observePlayAuthSession,recoverableAdmission,verifyWithRecovery} from './android-admission-retry.mjs';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
-import {repeatSeconds,repeatMatches,repeatCatalogueGift,repeatPollBalance,confirmLargeGift,repeatEffectOverlaps,activateRepeat} from './gift-repeat.mjs';
+import {repeatSeconds,repeatMatches,repeatCatalogueGift,repeatPollBalance,confirmLargeGift,startRepeat,pendingRepeat,resumeRepeat} from './gift-repeat.mjs';
 import {roomChatRows,roomGiftLabel,giftQuantityCost,verifiedTrialGiftOutcome} from './room-gift-presentation.mjs';
 import LanguageDropdown from './LanguageDropdown';
 import SecretInput from './SecretInput';
@@ -1524,8 +1524,6 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   const recipientUid=selectedPerson?.uid;
   const recipientReady=giftOpen&&!minimized&&!!selectedPerson&&(recipientUid!==userId||allowSelfGift);
 
-  const activeRepeatOverlap=repeatEffectOverlaps(fx?.gift,Dimensions.get('window').width,roomHeight);
-  const repeatQueueOverlap=activeRepeatOverlap||effects.some(effect=>effect.key===repeatGift?.effectKey&&repeatEffectOverlaps(effect.gift,Dimensions.get('window').width,roomHeight));
   const repeatScope=JSON.stringify([room.id,membership.session,userId,giftSource,self?.seat??null,!!self?.waiting,!!self?.muted,!!membership.state?.locked,pk?.id??null]);
   const repeatBlocked=!membership.state||!self||!!self.waiting||!!membership.state?.locked||!!self.videoCommentsLocked||!!roomClosedRef.current||minimized||keyboardOn||!!roomMenu||!!seatMenu||!!pkOpen||roomMusicOpen||gameVisible||pickerVisible||!!messageMenu||!!report;
   repeatContext.current={scope:repeatScope,blocked:repeatBlocked,pickerOpen:giftOpen,people:giftPeople,userId,allowSelf:allowSelfGift};
@@ -1533,20 +1531,9 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
     if(repeatRef.current&&!repeatMatches(repeatRef.current,repeatContext.current))dismissRepeat();
   },[repeatScope,repeatBlocked,giftOpen,recipientUid,blocked,people]);
   useEffect(()=>{
-    if(!repeatGift?.pending||repeatRef.current!==repeatGift||repeatQueueOverlap)return;
-    if(!repeatMatches(repeatGift,repeatContext.current)){dismissRepeat();return}
-    const next=activateRepeat(repeatGift,false);
-    repeatRef.current=next;setRepeatCountdown(8);setRepeatGift(next);
-  },[repeatGift,repeatQueueOverlap]);
-  useEffect(()=>{
-    if(!repeatGift?.pending)return;
-    const timeout=setTimeout(()=>{if(repeatRef.current===repeatGift)dismissRepeat()},Math.max(0,repeatGift.pendingUntil-Date.now()));
-    return()=>clearTimeout(timeout);
-  },[repeatGift]);
-  useEffect(()=>{
     if(!repeatGift||repeatGift.pending)return;
     const tick=()=>{if(repeatRef.current!==repeatGift)return;const seconds=repeatSeconds(repeatGift);if(!seconds)dismissRepeat();else setRepeatCountdown(seconds)};
-    tick();const timer=setInterval(tick,200);return()=>clearInterval(timer);
+    tick();const timer=setInterval(tick,200);const expiry=setTimeout(tick,Math.max(0,repeatGift.expires-Date.now()));return()=>{clearInterval(timer);clearTimeout(expiry)};
   },[repeatGift]);
   useEffect(()=>{
     const listener=AppState.addEventListener('change',state=>{if(state!=='active')dismissRepeat()});
@@ -1554,12 +1541,12 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   },[room.id,userId,membership.session]);
   function repeatIsCurrent(record,allowPicker=false){
     const current=auth().currentUser;
-    return !!current&&(allowPicker||!record?.pending)&&!current.isAnonymous&&current.uid===userId&&AppState.currentState==='active'&&!roomClosedRef.current&&repeatMatches(record,repeatContext.current,Date.now(),allowPicker);
+    return !!current&&(allowPicker||!record?.pending||repeatLock.current&&repeatRef.current===record)&&!current.isAnonymous&&current.uid===userId&&AppState.currentState==='active'&&!roomClosedRef.current&&repeatMatches(record,repeatContext.current,Date.now(),allowPicker);
   }
   function armRepeat(record){
-    const next={...record,pending:true,pendingUntil:Date.now()+60000,expires:0};
+    const next=startRepeat(record);
     if(!repeatIsCurrent(next,true))return;
-    repeatRef.current=next;setRepeatCountdown(0);setRepeatGift(next);
+    repeatRef.current=next;setRepeatCountdown(3);setRepeatGift(next);
   }
   function approveLargeNormalGift(gift,quantity,cost,recipient){
     if(!confirmLargeGift(quantity,cost))return Promise.resolve(true);
@@ -1647,9 +1634,14 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   async function repeatLastGift(){
     const record=repeatRef.current;
     if(repeatLock.current||giftSending.current||!repeatIsCurrent(record)){if(!repeatLock.current&&!giftSending.current)dismissRepeat();return;}
-    repeatLock.current=true;setRepeatPending(true);
-    try{await sendRoomGift(record.gift,record.quantity,record)}
-    finally{repeatLock.current=false;setRepeatPending(false)}
+    const pending=pendingRepeat(record);
+    if(!pending){dismissRepeat();return;}
+    repeatLock.current=true;repeatRef.current=pending;setRepeatGift(pending);setRepeatPending(true);
+    try{await sendRoomGift(pending.gift,pending.quantity,pending)}
+    finally{
+      repeatLock.current=false;setRepeatPending(false);
+      if(repeatRef.current===pending){const next=resumeRepeat(pending);if(next&&repeatMatches(next,repeatContext.current)){repeatRef.current=next;setRepeatGift(next);setRepeatCountdown(repeatSeconds(next));}else dismissRepeat();}
+    }
   }
   async function moveToMic(slot){
     if(seatMovePending.current)return;
@@ -2214,7 +2206,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onHost
   </KeyboardAvoidingView>;
   return <View style={S.room}>
     {roomContent}
-    {repeatGift&&!repeatGift.pending&&repeatCountdown>0&&!activeRepeatOverlap&&!repeatBlocked&&!giftOpen&&<RepeatRoomGift record={repeatGift} seconds={repeatCountdown} busy={repeatPending} translate={appText} onRepeat={repeatLastGift} onDismiss={dismissRepeat} onReopen={()=>openGifts(repeatGift.recipientUid)}/>}
+    {repeatGift&&(repeatGift.pending||repeatCountdown>0)&&!repeatBlocked&&!giftOpen&&<RepeatRoomGift record={repeatGift} seconds={repeatCountdown} busy={repeatGift.pending||repeatPending} translate={appText} onRepeat={repeatLastGift}/>}
     {trialGiftOutcome&&trialGiftOutcome.userId===userId&&trialGiftOutcome.roomId===room.id&&membership.state?.luckTest&&!minimized&&!giftOpen&&
       <OwnerTrialGiftResult key={trialGiftOutcome.nonce} outcome={trialGiftOutcome} translate={appText} onDismiss={()=>setTrialGiftOutcome(null)}/>}
     <RoomGiftSheet inRoom funding={ANDROID_TRIAL_DIAMONDS?{value:giftSource,onChange:value=>{
