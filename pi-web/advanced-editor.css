@@ -1,0 +1,16 @@
+.clipi-advanced-editor{flex:1;min-height:0;overflow:auto;background:#121419;color:#f5f5f5;padding:12px 12px 84px;box-sizing:border-box;max-width:700px;width:100%;margin:auto;font-family:system-ui,sans-serif}
+.clipi-advanced-editor header{position:sticky;top:0;background:#121419;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 0}
+.clipi-advanced-editor h2{font-size:17px}.clipi-advanced-editor h3{font-size:16px;margin:4px 0 12px}
+.clipi-advanced-editor section{padding:12px;border:1px solid #343844;border-radius:13px;margin:10px 0;background:#1c2028}
+.clipi-advanced-editor article{background:#252a32;border-radius:10px;padding:10px;margin:9px 0;overflow-wrap:anywhere}
+.clipi-advanced-editor article.clipi-editor-selected{outline:2px solid #f59a33}
+.clipi-advanced-editor label{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14px;margin:8px 0}
+.clipi-advanced-editor input:not([type=checkbox]),.clipi-advanced-editor select,.clipi-advanced-editor textarea{min-width:0;max-width:100%;background:#11151c;border:1px solid #586171;color:#fff;border-radius:8px;padding:7px;box-sizing:border-box}
+.clipi-advanced-editor input[type=number]{width:90px}.clipi-advanced-editor input[type=range]{width:100%}
+.clipi-advanced-editor textarea,.clipi-advanced-editor input:not([type=checkbox]):not([type=number]):not([type=color]){flex:1}
+.clipi-advanced-editor button{border:1px solid #606b7a;border-radius:10px;background:#343e4e;color:#fff;padding:9px 13px;min-height:40px;font-size:14px;margin:3px}
+.clipi-advanced-editor button:disabled{opacity:.48}
+.clipi-advanced-editor .clipi-editor-primary{background:#f59a33;color:#1c1410;font-weight:700;width:100%}
+.clipi-editor-fields,.clipi-editor-buttons{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.clipi-advanced-editor video{display:block;max-height:42vh;width:100%;background:#000;object-fit:contain}
+.clipi-editor-cover{display:block;max-height:35vh;max-width:100%;margin:auto}.clipi-advanced-editor progress{width:100%;accent-color:#f59a33}

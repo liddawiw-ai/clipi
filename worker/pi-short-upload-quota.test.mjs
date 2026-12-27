@@ -456,3 +456,115 @@ test('Android progress operation requires its mobile route and exact creator ide
   f.env.CLIPI_STREAM={};
   assert.equal((await call(owner)).phase,'queued');assert.equal((await call(owner)).percent,null);
 });
+
+const editorProject=(size)=>({
+  sources:[{kind:'video',size,duration:2},{kind:'video',size,duration:2}],
+  manifest:{version:1,segments:[
+    {source:1,in:.2,out:1.7,speed:1.5,volume:0,filter:'warm',effect:'fade'},
+    {source:0,in:0,out:1.5,speed:1,volume:0,filter:'mono',effect:'vignette'}
+  ],overlays:[
+    {kind:'text',text:'مرحبا Clipi',font:'bold',color:'#FFFFFF',start:0,end:1.3,x:.5,y:.3,size:.08},
+    {kind:'sticker',sticker:'heart',start:.8,end:2.4,x:.75,y:.75,size:.15}
+  ],audio:[{kind:'sfx',effect:'whoosh',at:.5,volume:.65}],
+  cover:{time:1.3,title:'جوهرة التنين',font:'bold',color:'#FFFF00',x:.5,y:.8,size:.09}},
+  title:'Editor fixture',allowDownload:false,size:size*2
+});
+function editorApi(f,uid,id,provider=uid.startsWith('pi:')?'custom':'google.com'){
+ const route=uid.startsWith('pi:')?'/account-number':'/mobile-community/account-number';
+ return {
+   call:(op,extra={})=>f.call(uid,op,{id,...extra},provider,route),
+   fetch:(path,method='GET',body,headers={})=>worker.fetch(new Request('https://clipi.test'+path,{method,body,
+     headers:{Authorization:'Bearer '+token(uid,provider),...headers}}),f.env),
+   part:async body=>{const r=await worker.fetch(new Request('https://clipi.test/shorts/editor-upload/'+id+'/1',{method:'PUT',body,
+     headers:{Authorization:'Bearer '+token(uid,provider),'Content-Type':'application/octet-stream'}}),f.env);return {status:r.status,...await r.json()};}
+ };
+}
+test('editor is owner and edition scoped, quota reserved, unpublished preview and explicit cover publication',async t=>{
+ const f=setup(t,true),id=jobId(),uid='pi:editor',other='native-editor',p=editorProject(5);
+ const owner=editorApi(f,uid,id),outsider=editorApi(f,other,id);
+ assert.equal((await owner.call('shortEditBegin',{...p,manifest:{...p.manifest,unknown:'unsafe'}})).status,400);
+ assert.equal((await owner.call('shortEditBegin',p)).state,'uploading');
+ assert.equal((await owner.call('shortEditBegin',p)).state,'uploading');
+ assert.equal((await owner.call('shortEditBegin',{...p,title:'changed'})).status,400);
+ assert.equal((await owner.call('shortEditBegin',{...p,allowDownload:true})).status,400);
+ assert.equal((await outsider.call('shortEditStatus')).status,404);
+ assert.equal((await outsider.part(new Uint8Array(10))).status,404);
+ assert.equal((await f.part(uid,id,new Uint8Array(10))).status,404,'legacy upload path cannot write an edit');
+ const uploaded=await owner.part(new Uint8Array(10));
+ assert.equal(uploaded.status,200);
+ assert.equal((await owner.call('shortEditFinish',{parts:[{partNumber:1,etag:uploaded.etag}]})).state,'processing');
+ assert.equal((await owner.call('shortEditStatus')).phase,'queued');
+ const {job}=await f.process('claim');assert.equal(job.id,id);assert.equal(job.edit.manifest.segments.length,2);assert.equal(job.edit.sources.length,2);
+ assert.equal((await owner.call('shortEditCancel')).status,409,'active render cannot be deleted');
+ assert.equal((await owner.call('shortEditPublish')).status,409);
+ const {lease}=job;
+ await f.process(id+'/output',lease);
+ const out=await f.process(id+'/part/1',lease,'PUT',new Uint8Array([0,0,0,8,102,116,121,112]),{'X-Clipi-Output-Size':'8'});
+ await f.process(id+'/poster',lease,'PUT',new Uint8Array([255,216,255,217]));
+ assert.equal((await f.process(id+'/publish',lease,'POST',JSON.stringify({size:8,parts:[{partNumber:1,etag:out.etag}]}))).state,'preview_ready');
+ assert.equal((await owner.call('shortEditStatus')).previewReady,true);
+ assert.equal((await owner.call('shortEditList')).items[0].id,id);
+ assert.equal((await outsider.call('shortEditList')).items.length,0);
+ assert.equal((await owner.call('shortEditStatus')).percent,null,'private preview is not public completion');
+ const previewPath='/shorts/editor-preview/'+id;
+ assert.equal((await worker.fetch(new Request('https://clipi.test'+previewPath),f.env)).status,401);
+ assert.equal((await outsider.fetch(previewPath)).status,404);
+ assert.equal((await owner.fetch(previewPath)).status,200);
+ assert.equal((await owner.fetch(previewPath+'?poster=1')).headers.get('Content-Type'),'image/jpeg');
+ assert.equal((await owner.fetch('/shorts/media/'+id)).status,404);
+ assert.equal((await f.call(uid,'shortLookup',{clip:id})).clip,null);
+ assert.equal((await owner.call('shortEditPublish')).state,'ready');
+ assert.equal((await owner.call('shortEditPublish')).state,'ready');
+ assert.equal((await owner.call('shortEditStatus')).percent,100);
+ assert.equal((await outsider.fetch('/shorts/media/'+id+'?poster=1')).status,200);
+ assert.equal((await outsider.fetch('/shorts/media/'+id+'?download=1')).status,403);
+ const piLookup=await f.call(uid,'shortLookup',{clip:id});
+ const androidLookup=await f.call(other,'shortLookup',{clip:id},'google.com','/mobile-community/account-number');
+ assert.equal(piLookup.clip.poster,'/shorts/media/'+id+'?poster=1');
+ assert.equal(androidLookup.clip.poster,piLookup.clip.poster);
+ assert.equal(androidLookup.clip.allowDownload,false);
+ assert.equal(f.row(id).original_deleted,1);
+ assert.equal(f.sql.prepare('SELECT sources FROM pi_short_edit WHERE id=?').get(id).sources,'[]');
+ assert.equal((await owner.fetch(previewPath)).status,404);
+});
+test('Android editor route supports bounded raw multipart, rejects Pi owner impersonation, and cancels without publication',async t=>{
+ const f=setup(t),id=jobId(),uid='native-editor-owner',api=editorApi(f,uid,id),p=editorProject(5);
+ assert.equal((await api.call('shortEditBegin',p)).status,200);
+ assert.equal((await api.part(new Uint8Array(10))).status,200);
+ assert.equal((await f.call(uid,'shortEditStatus',{id},'google.com','/account-number')).status,403);
+ assert.equal((await api.call('shortEditCancel')).cancelled,true);
+ assert.equal((await api.call('shortEditCancel')).cancelled,true);
+ assert.equal((await api.call('shortEditList')).items.length,0);
+ assert.equal((await api.call('shortEditBegin',p)).code,'PI_SHORT_UPLOAD_EXPIRED');
+ assert.equal(f.row(id).state,'discarded');
+ assert.equal(f.sql.prepare('SELECT count(*) n FROM short_clip WHERE id=?').get(id).n,0);
+});
+test('actual Python editor renders a private multi-source preview through the Worker gateway, then creator publishes it',{skip:!process.env.CLIPI_REAL_ENCODER_FIXTURE},async t=>{
+ const f=setup(t,true),id=jobId(),uid='native-editor-real',api=editorApi(f,uid,id);
+ const file=readFileSync(process.env.CLIPI_REAL_ENCODER_FIXTURE),p=editorProject(file.length);
+ assert.equal((await api.call('shortEditBegin',p)).status,200);
+ const part=await api.part(Buffer.concat([file,file]));
+ assert.equal(part.status,200);
+ assert.equal((await api.call('shortEditFinish',{parts:[{partNumber:1,etag:part.etag}]})).state,'processing');
+ const gateway=new PiShortProcessorGateway({},f.env),events=[];
+ const server=createServer(async(req,res)=>{
+   try{
+    const chunks=[];for await(const chunk of req)chunks.push(chunk);
+    const body=Buffer.concat(chunks);
+    const r=await gateway.fetch(new Request('http://'+piEncoderHost+req.url,{method:req.method,headers:req.headers,...(req.method==='GET'?{}:{body})}));
+    events.push([req.url,r.status]);const data=Buffer.from(await r.arrayBuffer());res.writeHead(r.status,Object.fromEntries(r.headers));res.end(data);
+   }catch(e){res.writeHead(500);res.end();throw e;}
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>server.close());
+ const result=await new Promise((resolve,reject)=>{
+  const child=spawn('python3',['deploy/pi-video-processor/processor.py','--once'],{env:{PATH:process.env.PATH,CLIPI_PI_ORIGIN:'http://127.0.0.1:'+server.address().port,PI_SHORTS_PROCESSOR_TOKEN:f.env.PI_SHORTS_PROCESSOR_TOKEN,NO_PROXY:'127.0.0.1'},stdio:['ignore','pipe','pipe']});
+  let output='';child.stdout.on('data',c=>output+=String(c));child.stderr.on('data',c=>output+=String(c));child.on('error',reject);child.on('close',code=>resolve({code,output}));
+ });
+ assert.equal(result.code,0,result.output);
+ const status=await api.call('shortEditStatus');assert.equal(status.state,'preview_ready');assert.equal(status.percent,null);
+ const raw=await api.fetch(status.previewUrl);assert.equal(raw.status,200);const bytes=Buffer.from(await raw.arrayBuffer());assert.ok(bytes.includes(Buffer.from('ftyp')));
+ const poster=await api.fetch(status.posterUrl);assert.equal(poster.status,200);assert.ok(Buffer.from(await poster.arrayBuffer()).length>1000);
+ assert.equal((await api.call('shortEditPublish')).state,'ready');
+ assert.equal((await api.fetch('/shorts/media/'+id+'?poster=1')).status,200);
+ assert.ok(events.some(([path,status])=>path.endsWith('/publish')&&status===200));
+});

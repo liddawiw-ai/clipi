@@ -118,7 +118,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
   const stream=mobile||adaptive
     ? "EXISTS(SELECT 1 FROM short_stream WHERE clip=visible_short_clips.id AND state='ready') AS streamReady,"
     : '';
-  const poster=piNumbers
+  const poster=piNumbers||mobile
     ? "CASE WHEN object_key LIKE 'pi-display/%' THEN '/shorts/media/' || id || '?poster=1' END AS poster,"
     : '';
   const progressive=piNumbers?

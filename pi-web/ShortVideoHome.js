@@ -1,3 +1,4 @@
+import AdvancedShortEditor from './AdvancedShortEditor';
 import {ui as localizeRaw} from './interface-language.mjs';
 import {queuePiVideo} from './PiShortUpload';
 import PiBatchUpload from './PiBatchUpload';
@@ -641,6 +642,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   }
   function acceptMedia(file,openTrim){if(!alive.current){releaseDraft(file);return;}setAllowDownload(true);cached.current=null;setRetryUpload(false);job.current=null;setOverlay('');setCues([]);setCueText('');setEditingCues(false);setAccepted(false);setTrimChanged(false);setPosting(false);setTool(null);setTrimOpen(openTrim);setDraft(file);setNotice('');setStudio(false);}
   const [batchFiles,setBatchFiles]=useState(null);
+  const [advanced,setAdvanced]=useState(false);
   function chooseBatch(files){if(!lock.current)setBatchFiles(files.filter(file=>file?.size));}
   function choose(file){
     if(lock.current)return;
@@ -771,9 +773,10 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     }
     if(alive.current)onDone(album.id);
   }
+  if(advanced)return <AdvancedShortEditor {...{endpoint,request,getToken,viewer,onDone}} initialFile={draft?.file||null} onBack={()=>setAdvanced(false)}/>;
   if(batchFiles?.length)return <PiBatchUpload files={batchFiles} {...{endpoint,request,getToken,viewer,onDone}} onCancel={()=>setBatchFiles(null)}/>;
   if(photos)return <PhotoSlideshow files={photos} initialLook={photoLook} onPick={choosePhotos} onBack={()=>setPhotos(null)} onPublish={publishPhotoAlbum}/>;
-  if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onGalleryBatch={chooseBatch} onPhotos={choosePhotos} onClose={onClose} notice={notice}/>;
+  if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onGalleryBatch={chooseBatch} onPhotos={choosePhotos} onEditor={()=>setAdvanced(true)} onClose={onClose} notice={notice}/>;
   function openTool(next){
     if(pendingTrim){
       setNotice(appText('طبّق القص لحفظ التحديد أو أغلق أدوات القص لنشر الفيديو كاملاً.'));
@@ -825,6 +828,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
     {(tool==='files'||!draft)&&<div className="clipi-video-options">
       <ShortFilePicker label={draft?appText('اختيار فيديو آخر'):appText('اختيار فيديو من الجهاز')} disabled={busy||restoring} onFile={choose} onFiles={chooseBatch}/>
       {draft?.file?.name==='clipi-photos.mp4'&&<PhotoPicker label={localizeRaw("اختيار صور أخرى")} disabled={busy} onPick={choosePhotos}/>}
+      <Button label={appText('محرر الفيديو المتقدم')} disabled={busy||!!job.current} onPress={()=>setAdvanced(true)}/>
       <Button label={appText('رجوع للكاميرا')} disabled={busy||restoring} onPress={()=>{setNotice('');setTool(null);setStudio(true);}}/>
       {draft&&<Button label={appText('حذف المسودة')} disabled={busy} onPress={discard}/>}
     </div>}

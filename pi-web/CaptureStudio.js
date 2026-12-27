@@ -6,7 +6,7 @@ import {LookPreview,LookStrip,useVideoLookSupport} from './CameraLooks';
 import {naturalLook,supportedLookCanvas} from './camera-look.mjs';
 import {isFrontCamera,openCaptureCamera} from './camera-facing.mjs';
 import {ShortCaptureInput,ShortFilePicker} from './ShortMedia';
-export default function CaptureStudio({onMedia,onGallery,onGalleryBatch,onPhotos,onClose,reading,notice}){
+export default function CaptureStudio({onMedia,onGallery,onGalleryBatch,onPhotos,onEditor,onClose,reading,notice}){
  const nativeCapture=useRef(null);
  const preview=useRef(null),stream=useRef(null),rec=useRef(null),timer=useRef(null),chunks=useRef([]),alive=useRef(true),discard=useRef(false);
  const [look,setLook]=useState(naturalLook),[mode,setMode]=useState('video');
@@ -65,6 +65,7 @@ export default function CaptureStudio({onMedia,onGallery,onGalleryBatch,onPhotos
    <button type="button" disabled={recording} aria-pressed={mode==='video'} onClick={()=>setMode('video')}>{ui('فيديو')}</button>
  </div>
  {(notice||error)&&<p role="status" style={{background:'#101827cc',padding:8}}>{notice||error}</p>}
+ {onEditor&&<button type="button" disabled={recording||reading} onClick={onEditor} style={{minHeight:40,margin:'5px auto',padding:'8px 16px',borderRadius:12,background:'#f59a33',color:'#151515',fontWeight:700}}>{ui('محرر الفيديو المتقدم')}</button>}
  <div style={{display:'flex',direction:'ltr',justifyContent:'space-around',alignItems:'center',gap:8}}>
  <PhotoPicker disabled={recording||reading} onPick={files=>onPhotos(files)} style={{background:'#172437dd',border:0,color:'white',padding:10,borderRadius:12}}/>
  <button type="button" aria-label={ui(mode==='photo'?'التقاط صورة':recording?'إيقاف التسجيل':'بدء التسجيل')} disabled={reading||(!ready&&!recording)} onClick={mode==='photo'?takePhoto:record} style={{width:76,height:76,border:'4px solid white',borderRadius:'50%',background:'transparent',display:'grid',placeItems:'center'}}><span style={{width:recording?30:57,height:recording?30:57,borderRadius:recording?6:'50%',background:mode==='photo'?'#fff':'#ef394e'}}/></button>

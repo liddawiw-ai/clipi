@@ -37,18 +37,20 @@ def probe_duration(source):
         return None
 
 
-def ffmpeg(args, cwd, progress=None, duration=None):
+def ffmpeg(args, cwd, progress=None, duration=None, timeout=PROCESS_TIMEOUT):
     # Keep service credentials out of the encoder's environment.
     command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
     env = {"PATH": os.defpath, "LANG": "C"}
+    timeout = min(PROCESS_TIMEOUT, timeout)
+    if timeout <= 0: raise subprocess.TimeoutExpired(command, timeout)
     if progress is None:
-        subprocess.run([*command, *args], cwd=cwd, env=env, check=True, timeout=PROCESS_TIMEOUT)
+        subprocess.run([*command, *args], cwd=cwd, env=env, check=True, timeout=timeout)
         return
     # Drain progress independently of outbound telemetry and preserve the
     # existing wall-clock timeout even when FFmpeg produces no output.
     progress(None)  # Encoding starts after probing, not during source preparation.
     command += ["-progress", "pipe:1", "-nostats", "-stats_period", "1", *args]
-    deadline = time.monotonic() + PROCESS_TIMEOUT
+    deadline = time.monotonic() + timeout
     pending = b""
     last = -1
     with subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE) as process:
@@ -57,7 +59,7 @@ def ffmpeg(args, cwd, progress=None, duration=None):
                 selector.register(process.stdout, selectors.EVENT_READ)
                 while True:
                     if time.monotonic() >= deadline:
-                        raise subprocess.TimeoutExpired(command, PROCESS_TIMEOUT)
+                        raise subprocess.TimeoutExpired(command, timeout)
                     if not selector.select(timeout=min(1, max(0, deadline-time.monotonic()))):
                         if process.poll() is not None:
                             break
@@ -218,7 +220,11 @@ class Processor:
             started = time.monotonic()
             reporter = ProgressReporter(self, base, lease)
             try:
-                encode(source, output, poster, progress=reporter.report)
+                if job.get("edit"):
+                    from editor_render import render_edit
+                    render_edit(source,job["edit"]["sources"],job["edit"]["manifest"],output,poster,ffmpeg,reporter.report)
+                else:
+                    encode(source, output, poster, progress=reporter.report)
             finally:
                 reporter.close()
             elapsed = time.monotonic() - started
