@@ -1,3 +1,4 @@
+import {seriesPlaybackPath,viewerZeroPlayback,viewerZeroAccount,seriesStopPath,viewerZeroStop} from './viewer-zero.mjs';
 import {arenaSocketRoute as androidArenaSocketRoute,arenaEnabled as androidArenaEnabled,arenaLeaderboard as androidArenaLeaderboard,androidArenaRoomOps} from './clipi-android-arena.mjs';
 import {androidArenaAccountOps,standaloneArenaAccount as androidArenaAccount} from './android-arena-public.mjs';
 import {arenaSelection as androidArenaSelection,arenaProfileOperation as androidArenaProfile,arenaInvitationInbox as androidArenaInvitationInbox,dismissArenaInvitation as androidArenaDismissInvite} from './android-arena-profile.mjs';
@@ -261,6 +262,10 @@ export default {
       try{return await shortStreamPlayback(q,env.CLIPI_STREAM,adaptive[1])??json({error:'الفيديو غير متاح'},404);}
       catch{return json({error:'الفيديو غير متاح مؤقتًا'},503);}
     }
+    const seriesStop=request.method==='POST'&&seriesStopPath.exec(path);
+    if(seriesStop)return viewerZeroStop(env,request,seriesStop[1]);
+    const seriesMedia=['GET','HEAD'].includes(request.method)&&seriesPlaybackPath.exec(path);
+    if(seriesMedia)return viewerZeroPlayback(env,request,Number(seriesMedia[1]),seriesMedia[2]);
     const editPart=request.method==='PUT'&&editPartPath.exec(path);
     const editPreview=['GET','HEAD'].includes(request.method)&&editPreviewPath.exec(path);
     const editSource=['GET','HEAD'].includes(request.method)&&editSourcePath.exec(path);
@@ -464,6 +469,7 @@ export default {
       if(['piNotificationStatus','piNotificationEnable','piNotificationDisable'].includes(input?.op))
         return piNumbers?piNotificationSettings(qAccount,uid,input,env,json):json({error:'سجّل الدخول بحساب Pi'},403);
       if(input?.op==='musicList'&&env.PI_GIFTS_NETWORK==='mainnet')return musicList(qAccount,uid,env,json);
+      if(typeof input?.op==='string'&&input.op.startsWith('viewerZero'))return piNumbers?viewerZeroAccount(env,uid,input,request):json({error:'غير متاح'},404);
       const editorEdition=piNumbers?'pi':nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)?'android':null;
       if(editPart)return editorEdition?receivePiShortPart(env,uid,request,editPart,editorEdition):json({error:'غير متاح'},404);
       if(editSource)return editorEdition?serveEditSource(env,uid,editorEdition,editSource[1],request):json({error:'غير متاح'},404);

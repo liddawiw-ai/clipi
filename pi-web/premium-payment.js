@@ -12,6 +12,7 @@ export async function premiumRequest(body,uid){
 }
 export async function recoverPiPayment(p,accessToken,uid){
   const kind=p.metadata?.kind, paymentId=p.identifier, txid=p.transaction?.txid;
+  if(kind==='viewer_zero_part')return premiumRequest({op:'viewerZeroRestore',paymentId,accessToken},uid);
   if(kind==='market_digital_file')return premiumRequest({op:'marketPayRestore',paymentId,accessToken},uid);
   if(kind==='premium_service')return premiumRequest({op:'premiumRestore',paymentId,accessToken},uid);
   const native=kind==='native_diamonds';

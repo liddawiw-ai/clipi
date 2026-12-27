@@ -49,6 +49,7 @@ import {RoomEntrance,useRoomEntrances} from './RoomEntrance';
 import {roomLuckGifts,roomVideoGifts,roomVideoGiftByName} from '../room-video-gifts.mjs';
 import {ShortVideoHome,ShortUpload} from './ShortVideoHome';
 import AdvancedShortEditor from './AdvancedShortEditor';
+import ViewerZero from './ViewerZero';
 import ProfileShorts from './ProfileShorts';
 import GiftMark from './GiftMark';
 import {theme} from './ClipiTheme';
@@ -2795,6 +2796,7 @@ export default function App(){
       ...(shortAuthor.uid.startsWith('pi:')&&user.uid.startsWith('pi:')?[{label:ui('بيع وشراء محلي ودولي'),onPress:()=>openMarket(shortAuthor.uid)}]:[]),
       ...((supervision?.manage||supervision?.supervise)&&shortAuthor.uid!=='clipi:official'?
         [{label:ui('إدارة الحساب'),onPress:()=>go('authorModeration')}]:[])]}/>
+    {user.uid.startsWith('pi:')&&<ViewerZero key={'viewer-zero|'+shortAuthor.uid} owner={shortAuthor.uid} viewer={shortPlayerProps.viewer} request={mediaRequest} endpoint={MEDIA_ENDPOINT} getToken={()=>auth().currentUser.getIdToken()} locale={locale}/>}
     <ProfileCommunity key={'showcase|'+shortAuthor.uid} page="profileShowcase" uid={user.uid} owner={shortAuthor.uid} request={mediaRequest}/>
     <HubRows items={[{label:ui('الفيديوهات'),onPress:()=>showPage('authorClips')}]}/>
   </HubScreen>;
@@ -2869,6 +2871,7 @@ export default function App(){
         setIdentity(current=>current?.uid===user.uid?{...current,number}:current);
         onFollowChange();
       }}/>}/>
+    {user.uid.startsWith('pi:')&&<ViewerZero key={'viewer-zero|'+user.uid} owner={user.uid} viewer={shortPlayerProps.viewer} request={mediaRequest} endpoint={MEDIA_ENDPOINT} getToken={()=>auth().currentUser.getIdToken()} locale={locale}/>}
     <ProfileCommunity key={'showcase|'+user.uid} page="profileShowcase" uid={user.uid} owner={user.uid} request={mediaRequest}/>
     <HubRows items={[
       ...(user.uid.startsWith('pi:')?[{label:ui('بيع وشراء محلي ودولي'),onPress:()=>openMarket()}]:[]),
