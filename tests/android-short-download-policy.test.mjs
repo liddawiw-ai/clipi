@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {downloadAllowed,canChangeDownloadPolicy,downloadPolicyPayload,confirmDownloadPolicy,shortDownloadUrl} from '../short-download-policy.mjs';
+import {downloadAllowed,canChangeDownloadPolicy,downloadPolicyPayload,confirmDownloadPolicy,shortDownloadUrl,applyDraftDownloadPolicy} from '../short-download-policy.mjs';
 
 test('legacy, enabled, locked and photo clips; authoritative fresh policy can unlock stale feed state',()=>{
   assert.equal(downloadAllowed({},null),true);
@@ -33,7 +33,17 @@ test('official protected video URL is server-enforced; source routes remain sepa
   assert.match(home,/if\(!canEditDownloadPolicy\|\|!sameReactionAccount\(\)\|\|policyLock.current\)return/);
   assert.match(home,/confirmDownloadPolicy\(result,wanted\);[\s\S]*?alive.current&&sameReactionAccount\(\)/);
   assert.match(media,/res.status===403/);
-  assert.match(composer,/setAllowDownload\(saved.allowDownload!==false\)/);
-  assert.match(composer,/!photos\?\{allowDownload\}:\{\}/);
+  assert.match(composer,/if\(saved\)[\s\S]*?setAllowDownload\(false\)/);
+  assert.match(composer,/!photos\?\{allowDownload:allowDownload===true\}:\{\}/);
   assert.match(composer,/accessibilityRole="switch"/);
+});
+
+test('draft policy requires literal fresh opt-in; published conflict is read-only reconciliation',async()=>{
+ const calls=[];const request=async(path,p)=>{calls.push(p);return {allowDownload:p.allowDownload};};
+ for(const value of [undefined,false,true,'true'])await applyDraftDownloadPolicy(request,'clip',value);
+ assert.deepEqual(calls.map(c=>c.allowDownload),[false,false,true,false]);
+ assert(calls.every(c=>c.op==='shortDraftDownloadPolicy'&&c.clip==='clip'));
+ const conflict=async(path,p)=>{if(p.op==='shortDraftDownloadPolicy')throw Object.assign(Error('already public'),{status:409});return {published:true};};
+ assert.deepEqual(await applyDraftDownloadPolicy(conflict,'clip',false),{alreadyPublished:true});
+ await assert.rejects(()=>applyDraftDownloadPolicy(async(path,p)=>{if(p.op==='shortDraftDownloadPolicy')throw Object.assign(Error('conflict'),{status:409});return {published:false};},'clip',false));
 });

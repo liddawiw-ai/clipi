@@ -4,7 +4,7 @@ export async function uploadEditorDraft({draft,request,id,profile,makePart,uploa
   if(!isCurrent())throw Error("Editor closed");
   validateEditorDraft(draft);
   const size=draft.sources.reduce((n,s)=>n+s.size,0),parts=Array.isArray(draft.job?.parts)?draft.job.parts.slice():[];
-  const begin=await request('/account-number',{op:'shortEditBegin',id,size,sources:draft.sources.map(descriptor),manifest:draft.manifest,title:draft.title,allowDownload:draft.allowDownload,profile,...(draft.replace?{replaceClip:draft.replace.clip,replaceRevision:draft.replace.revision}:{})});
+  const begin=await request('/account-number',{op:'shortEditBegin',id,size,sources:draft.sources.map(descriptor),manifest:draft.manifest,title:draft.title,allowDownload:draft.allowDownload===true,profile,...(draft.replace?{replaceClip:draft.replace.clip,replaceRevision:draft.replace.revision}:{})});
   if(begin?.id!==id||begin.partSize!==EDIT_PART_SIZE)throw Error('Invalid editor upload session');
   if(begin.state!=='uploading')return begin;
   const count=Math.ceil(size/EDIT_PART_SIZE);
@@ -24,7 +24,7 @@ export async function uploadEditorDraft({draft,request,id,profile,makePart,uploa
   return request('/account-number',{op:'shortEditFinish',id,parts:parts.slice().sort((a,b)=>a.partNumber-b.partNumber)});
 }
 export async function editorStatus(request,id){return validateEditorStatus(await request('/account-number',{op:'shortEditStatus',id}),id)}
-export async function publishEditor(request,id,replaceClip=null){const result=await request('/account-number',{op:'shortEditPublish',id});if(result?.id!==id||result?.clip?.id!==(replaceClip||id)||result.state!=='ready')throw Error('Could not confirm editor publication');return result;}
+export async function publishEditor(request,id,replaceClip=null,allowDownload=false){const result=await request('/account-number',{op:'shortEditPublish',id,...(!replaceClip?{allowDownload:allowDownload===true}:{})});if(result?.id!==id||result?.clip?.id!==(replaceClip||id)||result.state!=='ready')throw Error('Could not confirm editor publication');return result;}
 export async function editPublishedSource(request,clip){return validateEditSource(clip,await request('/account-number',{op:'shortEditSource',clip}));}
 
 export async function listEditorJobs(request){

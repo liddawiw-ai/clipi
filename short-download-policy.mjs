@@ -8,3 +8,15 @@ export const confirmDownloadPolicy=(result,expected)=>{
   return result.allowDownload;
 };
 export const shortDownloadUrl=(endpoint,id)=>endpoint.replace(/\/+$/,'')+'/shorts/media/'+encodeURIComponent(id)+'?download=1';
+
+// Explicit opt-in for an unpublished video, including an upload resumed from
+// a previously prepared job. Never alter a policy once the post is public.
+export async function applyDraftDownloadPolicy(request,clip,allowDownload){
+  const wanted=allowDownload===true;
+  try{const result=await request('/account-number',{op:'shortDraftDownloadPolicy',clip,allowDownload:wanted});confirmDownloadPolicy(result,wanted);return {alreadyPublished:false};}
+  catch(error){if(error?.status!==409)throw error;
+    const status=await request('/account-number',{op:'shortAndroidStatus',clip});
+    if(status?.published!==true)throw error;
+    return {alreadyPublished:true};
+  }
+}
