@@ -1,6 +1,15 @@
 import {androidCopy} from './interface-android-copy.mjs';
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "الكاميرا": "Camera",
+  "الألبوم": "Album",
+  "قصير": "Short",
+  "الحالة": "Status",
+  "البث المباشر": "Live",
+  "المؤقت": "Timer",
+  "تجميل": "Retouch",
+  "تأثير": "Effects",
+  "جارٍ التجهيز…": "Preparing\u2026",
   ...androidCopy,
   "التنقل داخل الفيديو": "Seek through video",
   "منشور صور": "Photo post",

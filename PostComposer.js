@@ -29,7 +29,7 @@ function Action({label,onPress,disabled,primary}){
   return <Pressable accessibilityRole="button" accessibilityLabel={ui(label)} disabled={disabled} onPress={onPress}
     style={[s.action,primary&&s.primary,disabled&&{opacity:.45}]}><Text style={[s.label,primary&&s.primaryLabel]}>{ui(label)}</Text></Pressable>;
 }
-export default function PostComposer({endpoint,request,getToken,onDone,onClose,viewer}){
+export default function PostComposer({endpoint,request,getToken,onDone,onClose,onLive,onMoment,viewer}){
   const [draft,setDraft]=useState(null),[studio,setStudio]=useState(true),[ready,setReady]=useState(false);
   const [title,setTitle]=useState(''),[overlay,setOverlay]=useState(''),[notes,setNotes]=useState([]),[index,setIndex]=useState(0);
   const [photoCaptions,setPhotoCaptions]=useState([]);
@@ -38,6 +38,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   const [posting,setPosting]=useState(false),[trimPreview,setTrimPreview]=useState(false);
   const [writing,setWriting]=useState(false),[crop,setCrop]=useState(false),[trim,setTrim]=useState(null);
   const [music,setMusic]=useState(null),[musicFile,setMusicFile]=useState(null),[musicOpen,setMusicOpen]=useState(false),[musicMuted,setMusicMuted]=useState(false);
+  const [captureMusic,setCaptureMusic]=useState(null);
   const [notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[policy,setPolicy]=useState(null);
   const uid=viewer?.uid,life=useRef(true),job=useRef(null),cached=useRef(null),lock=useRef(false),player=useRef(null);
   const studioBack=useRef(null),savedPhotoMode=useRef(null);
@@ -66,7 +67,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     setTrim(Platform.OS==='android'&&duration>=.2?{start:0,end:Math.min(180,duration),duration}:null);
     job.current=null;savedPhotoMode.current=null;cached.current=null;setDraft(media);setStudio(false);setTitle('');setOverlay(media.photos?'':initialText);setNotes(media.photos?.map((_,i)=>i===0?initialText:'')||[]);
     setPhotoCaptions(media.photos?.map(()=>defaultPhotoCaption)||[]);
-    setMusic(null);setMusicFile(null);setMusicMuted(false);setIndex(0);setCues([]);setCue(null);setAccepted(false);setNotice('');
+    setMusic(captureMusic?.id??null);setMusicFile(captureMusic?.file??null);setCaptureMusic(null);setMusicMuted(false);setIndex(0);setCues([]);setCue(null);setAccepted(false);setNotice('');
   }
   function changeText(value){
     if(photos)setNotes(prev=>prev.map((note,i)=>i===index?value:note));
@@ -230,7 +231,8 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   useEffect(()=>{
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!lock.current){
-        if(effects)setEffects(null);
+        if(musicOpen)setMusicOpen(false);
+        else if(effects)setEffects(null);
         else if(writing)setWriting(false);
         else if(trim){closeTrim();setNotice('');}
         else if(crop)setCrop(false);
@@ -242,7 +244,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       return true;
     });
     return ()=>back.remove();
-  },[writing,policy,studio,trim,crop,effects,posting]);
+  },[writing,policy,studio,trim,crop,effects,posting,musicOpen]);
   if(!ready)return <View style={s.screen}><ActivityIndicator color="#fff"/></View>;
   if(effects)return <AndroidCameraEffects media={effects.kind} uri={effects.uri} photo={effects.photo} soundtrack={effects.soundtrack}
     onClose={()=>setEffects(null)}
@@ -255,9 +257,18 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
         ? {photos:photos.map((photo,i)=>i===effects.index?result.photos[0]:photo)}
         : result);
     }}/>;
-  if(studio||!draft)return <CaptureStudio backAction={studioBack} onMedia={selectMedia} hasDraft={!!draft}
-    onRestore={()=>setStudio(false)} onClose={onClose}
-    onEffects={cameraEffectsAvailable?text=>setEffects({text}):undefined}/>;
+  if(studio||!draft)return <View style={s.screen}>
+    <CaptureStudio backAction={studioBack} onMedia={selectMedia} hasDraft={!!draft}
+      onRestore={()=>setStudio(false)} onClose={onClose} onLive={onLive} onMoment={onMoment}
+      onMusic={()=>setMusicOpen(true)} musicSelected={!!captureMusic} modalOpen={musicOpen}
+      onEffects={cameraEffectsAvailable?text=>setEffects({text}):undefined}/>
+    {musicOpen&&<MusicPicker editor request={request} endpoint={endpoint} getToken={getToken} selection={captureMusic?.id}
+      onClose={()=>setMusicOpen(false)} onSelect={async(id,uri,name)=>{
+        const file=uri?await keepShortDraftSoundtrack(uid,uri,name):null;
+        if(!life.current)return;
+        setCaptureMusic(id||file?{id,file}:null);setMusicOpen(false);
+      }}/>}
+  </View>;
   return <View style={s.screen}>
     <View style={s.header}>
       <Action label="رجوع" disabled={busy} onPress={()=>posting&&!job.current?setPosting(false):setStudio(true)}/>

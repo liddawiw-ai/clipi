@@ -11,7 +11,7 @@ export async function pickPhotos(){
   for(const asset of result.assets)photos.push(await preparePhoto(asset));
   return {photos};
 }
-export function CaptureDevice({control,mode='video',facing,muted,torch,zoom,onState,onReady,onError}){
+export function CaptureDevice({control,mode='video',maxDuration=180,facing,muted,torch,zoom,onState,onReady,onError}){
   const cam=useRef(null),alive=useRef(true),recording=useRef(false),takingPhoto=useRef(false),ready=useRef(null),latest=useRef({});
   const [permission,askCamera,getCamera]=useCameraPermissions({get:false});
   const [mic,askMic,getMic]=useMicrophonePermissions({get:false});
@@ -66,12 +66,12 @@ export function CaptureDevice({control,mode='video',facing,muted,torch,zoom,onSt
       }
       recording.current=true;latest.current.onState({recording:true});
       try{
-        const result=await cam.current.recordAsync({maxDuration:180,maxFileSize:50*1024*1024});
+        const result=await cam.current.recordAsync({maxDuration,maxFileSize:50*1024*1024});
         if(alive.current&&result?.uri)latest.current.onReady({uri:result.uri});
       }finally{recording.current=false;if(alive.current)latest.current.onState({recording:false});}
     };
     return ()=>{control.current=null;};
-  },[control,askCamera,cameraKey,mode,permissionsChecked]);
+  },[control,askCamera,cameraKey,mode,maxDuration,permissionsChecked]);
   return permissionsChecked&&permission?.granted&&active?<CameraView key={cameraKey} ref={setCamera} style={StyleSheet.absoluteFill} mode={mode==='photos'?'picture':'video'} facing={facing==='user'?'front':'back'}
     ratio={mode==='photos'?'4:3':'16:9'} zoom={zoom}
     enableTorch={torch&&facing==='environment'} mute={muted||!mic?.granted} videoQuality="720p" videoBitrate={1650000}

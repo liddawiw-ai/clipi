@@ -3337,7 +3337,7 @@ export default function App(){
     const items=[
       {id:'home',icon:'⌂',label:appText('الرئيسية')},
       {id:'rooms',icon:'◫',label:appText('الغرف')},
-      {id:'create',icon:'+',label:appText('رفع فيديو')},
+      {id:'create',icon:'+',label:appText('الكاميرا')},
       {id:'myVideos',icon:'▤',label:appText('فيديوهاتي')},
       {id:'profile',icon:'◎',label:appText('حسابي')}
     ];
@@ -3990,7 +3990,8 @@ export default function App(){
     {captureVisible&&<View style={[StyleSheet.absoluteFill,{backgroundColor:'#101415'}]} accessibilityViewIsModal>
       <ShortUpload key={user.uid} viewer={shortPlayerProps.viewer} endpoint={MEDIA_ENDPOINT}
         request={mediaRequest} getToken={()=>auth().currentUser.getIdToken()}
-        onClose={closeUpload} onDone={id=>{closeUpload();setInitialShort(id);go('home')}}/>
+        onClose={closeUpload} onMoment={()=>{closeUpload();go('profileMoments');}}
+        onLive={()=>{closeUpload();setRoomType('video');go('create');}} onDone={id=>{closeUpload();setInitialShort(id);go('home')}}/>
     </View>}
   </View>
   </GiftCatalogProvider>;
