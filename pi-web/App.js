@@ -8,7 +8,7 @@ import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
 import {roomChatRows,roomGiftLabel} from '../room-gift-presentation.mjs';
 import RepeatGiftShortcut from './RepeatGiftShortcut';
-import {repeatContextKey,makeRepeatGift,repeatMatchesContext,repeatNeedsConfirmation,nextGiftAttempt,repeatEffectBlocks,activateRepeatGift,preflightRepeatGift,giftReceiptMatches} from './repeat-gift.mjs';
+import {repeatContextKey,makeRepeatGift,repeatMatchesContext,repeatNeedsConfirmation,nextGiftAttempt,repeatContextUnchanged,preflightRepeatGift,giftReceiptMatches} from './repeat-gift.mjs';
 import {prepareRoomCamera} from './room-camera-preview.mjs';
 import {useCaptureRecovery} from './room-microphone';
 import {keepScreenAwake} from './screen-wake-lock.mjs';
@@ -877,7 +877,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       finally{giftSending.current=false;}
       return;
     }
-    if(repeat?!repeatMatchesContext(repeat,repeatLatest.current?.key)||repeatRef.current!==repeat||
+    if(repeat?!repeatLock.current||!repeatContextUnchanged(repeat,repeatLatest.current?.key)||repeatRef.current!==repeat||
       auth().currentUser?.uid!==userId||!repeatLatest.current?.canRepeat:!recipientReady){
       if(!repeat)setGiftIssue(ui("المستلم غير متاح"));
       return false;
@@ -901,8 +901,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       const effectKey=(moral?'moralGiftEvents':'giftEvents')+'|'+userId+'|'+nonce;
       showGift(effectKey,gift,moral,{sender:userId,senderName:username,recipient:targetUid,recipientName:targetName,quantity});
       if(generation===repeatGeneration.current&&context.key===repeatLatest.current?.key&&repeatLatest.current?.canArm){
-        const waitForEffect=repeatEffectBlocks(gift);
-        updateRepeat(makeRepeatGift(gift,quantity,moral,context,Date.now(),waitForEffect||repeatLatest.current.effectBlocked,waitForEffect?effectKey:null));setRepeatIssue('');
+        updateRepeat(makeRepeatGift(gift,quantity,moral,context,Date.now()));setRepeatIssue('');
       }
       return true;
     }catch(error){
@@ -1176,23 +1175,11 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
   const repeatKey=!blocked.includes(recipientUid)?repeatContextKey({...repeatContextInput,state:membership.state}):null;
   const repeatModal=!!(roomMenu||shareOpen||practiceWheelOpen||arenaOpen||seatMenu||messageMenu||report||callChooserOpen||stagePanelVisible);
   const canArmRepeat=!!repeatKey&&!minimized&&!visitingProfile&&!keyboardOn&&!repeatModal&&!roomGameStage&&!membership.pinRequired&&!membership.joining&&!roomClosedRef.current&&!closingRoom&&!document.hidden;
-    const repeatEffectBlocked=repeatEffectBlocks(fx?.gift)||!!entrance.current;
-  const repeatSafeUI=!!repeatDockHeight&&roomViewport-repeatDockHeight>=145&&!repeatEffectBlocked;
-  repeatLatest.current={key:repeatKey,canArm:canArmRepeat,canRepeat:canArmRepeat&&!giftOpen&&repeatSafeUI,contextInput:repeatContextInput,effectBlocked:repeatEffectBlocked||!repeatSafeUI};
+  const repeatSafeUI=!!repeatDockHeight&&roomViewport-repeatDockHeight>=120;
+  repeatLatest.current={key:repeatKey,canArm:canArmRepeat,canRepeat:canArmRepeat&&!giftOpen&&repeatSafeUI,contextInput:repeatContextInput};
   useEffect(()=>{
     if(!canArmRepeat||giftOpen||repeatRef.current&&repeatRef.current.contextKey!==repeatKey)dismissRepeat();
   },[canArmRepeat,giftOpen,repeatKey,dismissRepeat]);
-  useEffect(()=>{
-    if(!repeatOffer||repeatOffer.expiresAt!=null||repeatRef.current!==repeatOffer)return;
-    if(repeatOffer.contextKey!==repeatKey||!canArmRepeat||giftOpen){dismissRepeat();return;}
-    const remaining=repeatOffer.pendingUntil-Date.now();
-    if(remaining<=0){expireRepeat(repeatOffer);return;}
-    if(repeatSafeUI&&(!repeatOffer.waitEffect||!effects.some(effect=>effect.key===repeatOffer.waitEffect))){
-      updateRepeat(activateRepeatGift(repeatOffer,repeatKey));return;
-    }
-    const timeout=setTimeout(()=>expireRepeat(repeatOffer),remaining);
-    return()=>clearTimeout(timeout);
-  },[repeatOffer,repeatKey,canArmRepeat,giftOpen,repeatSafeUI,effects,expireRepeat,dismissRepeat]);
   useEffect(()=>{
     const hide=()=>{if(document.hidden)dismissRepeat()};
     document.addEventListener('visibilitychange',hide);
@@ -1205,7 +1192,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
     lastRepeatTap.current=Date.now();repeatLock.current=true;setRepeatBusy(true);setRepeatIssue('');
     const generation=repeatGeneration.current;
     const stillValid=()=>repeatAlive.current&&generation===repeatGeneration.current&&repeatRef.current===offer&&
-      auth().currentUser?.uid===userId&&repeatLatest.current?.canRepeat&&repeatMatchesContext(offer,repeatLatest.current.key);
+      auth().currentUser?.uid===userId&&repeatLatest.current?.canRepeat&&repeatContextUnchanged(offer,repeatLatest.current.key);
     try{
       const plan=await preflightRepeatGift(offer,{stillValid,readRoom:()=>membership.act('poll'),
         readCatalog:()=>mediaRequest('/account-number',{op:'customGiftList'},AbortSignal.timeout(7000)),
@@ -1588,7 +1575,7 @@ function Room({room,helpCoverImage,onHelpCoverChange,inviteFriends,locale,onPart
       </div>}
     {repeatNotice&&repeatLatest.current?.canRepeat&&<div className="clipi-repeat-notice" style={{bottom:repeatDockHeight+8}} role="status">{repeatNotice}</div>}
     <RepeatGiftShortcut offer={repeatOffer} busy={repeatBusy} bottom={repeatDockHeight+8} hidden={!repeatLatest.current?.canRepeat} issue={repeatIssue} translate={ui}
-      onRepeat={repeatNormalGift} onDismiss={dismissRepeat} onExpire={expireRepeat}/>
+      anchor={roomSurface} onRepeat={repeatNormalGift} onExpire={expireRepeat}/>
     {!minimized&&membership.state?.luckTest&&luckResult?.roomId===room.id&&<LuckGiftTrialResult receipt={luckResult} translate={ui}/>}
     <View ref={roomSurface} collapsable={false} pointerEvents={seatMenu?'auto':'none'}
       style={[StyleSheet.absoluteFillObject,{direction:'ltr',zIndex:100,elevation:16}]}

@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {repeatContextKey,makeRepeatGift,repeatSeconds,repeatNeedsConfirmation,repeatMatchesContext,repeatBalanceAllows,repeatCatalogGift,nextGiftAttempt} from '../repeat-gift.mjs';
+import {repeatContextKey,makeRepeatGift,repeatSeconds,repeatNeedsConfirmation,repeatMatchesContext,repeatBalanceAllows,repeatCatalogGift,nextGiftAttempt,repeatRing,repeatContextUnchanged} from '../repeat-gift.mjs';
 const sender={uid:'pi:sender',name:'Sender',seat:0},recipient={uid:'pi:host',name:'Host',seat:0};
 const state={people:[sender,recipient],locked:false,protected:false,lockedSlots:[]};
 const input={state,roomId:'room',ownerUid:'pi:host',userId:'pi:sender',session:'visit',recipientId:'pi:host',roomType:'audio'};
 const key=repeatContextKey(input),context={key,recipientId:'pi:host',recipientName:'Host'};
 const gift=['🌹','Rose',10,'rose','هدايا صغيرة'];
-test('repeat snapshot is exact, positive, expires in eight seconds and excludes chance/test gifts',()=>{
+test('repeat snapshot is exact, positive, expires in three seconds and excludes chance/test gifts',()=>{
  const offer=makeRepeatGift(gift,64,false,context,10000);
- assert.equal(offer.total,640);assert.equal(offer.expiresAt,18000);assert.equal(repeatSeconds(offer,10000),8);
- assert.equal(repeatSeconds(offer,17999),1);assert.equal(repeatSeconds(offer,18000),0);
- assert.equal(repeatMatchesContext(offer,key,17999),true);assert.equal(repeatMatchesContext(offer,key,18000),false);
+ assert.equal(offer.total,640);assert.equal(offer.expiresAt,13000);assert.equal(repeatSeconds(offer,10000),3);
+ assert.equal(repeatSeconds(offer,12999),1);assert.equal(repeatSeconds(offer,13000),0);
+ assert.equal(repeatMatchesContext(offer,key,12999),true);assert.equal(repeatMatchesContext(offer,key,13000),false);
  assert.ok(repeatNeedsConfirmation(offer));assert.ok(!repeatNeedsConfirmation(makeRepeatGift(gift,2,false,context,10000)));
  assert.ok(repeatNeedsConfirmation(makeRepeatGift(['🎁','Luxury',50000,'lux','فاخر'],2,false,context,10000)));
  for(const invalid of [0,3,128,NaN])assert.equal(makeRepeatGift(gift,invalid,false,context),null);
@@ -39,18 +39,15 @@ test('repeat verifies actual current price, identity, balance and retains nonce 
  assert.notEqual(nextGiftAttempt(first,'room','pi:host',gift,false,32,nonce).nonce,first.nonce);
 });
 
-test('long normal gift waits for safe reveal, then gets exactly one fresh eight-second window',async()=>{
- const {repeatEffectBlocks,activateRepeatGift}=await import('../repeat-gift.mjs');
+test('full-screen gift starts exactly three seconds at receipt; no deferred offer; pending context stays bound after expiry',()=>{
  const full=['🎁','Full movie',90,'movie','فاخر',null,null,{size:'full'}];
- assert.equal(repeatEffectBlocks(full),true);assert.equal(repeatEffectBlocks(gift),false);
- const deferred=makeRepeatGift(full,1,false,context,10000,true,'effect-key');
- assert.equal(deferred.expiresAt,null);assert.equal(repeatSeconds(deferred,35000),0);
- assert.equal(repeatMatchesContext(deferred,key,35000),false);
- const armed=activateRepeatGift(deferred,key,35000);
- assert.equal(armed.expiresAt,43000);assert.equal(repeatSeconds(armed,35000),8);
- assert.equal(activateRepeatGift(armed,key,36000),null);
- assert.equal(activateRepeatGift(deferred,'stale',35000),null);
- assert.equal(activateRepeatGift(deferred,key,70000),null);
+ const offer=makeRepeatGift(full,1,false,context,10000,true,'effect-key');
+ assert.equal(offer.expiresAt,13000);assert.equal(repeatSeconds(offer,10000),3);
+ assert.equal(repeatRing(offer,10000),1);assert.equal(repeatRing(offer,11500),.5);assert.equal(repeatRing(offer,13000),0);
+ assert.equal(repeatMatchesContext(offer,key,13000),false);
+ assert.equal(repeatContextUnchanged(offer,key),true);
+ assert.equal(repeatContextUnchanged(offer,'changed room'),false);
+ const next=makeRepeatGift(full,1,false,context,14250);assert.equal(next.expiresAt,17250);
 });
 test('preflight performs no debit and rejects fresh price, room or balance changes including during await',async()=>{
  const {preflightRepeatGift,giftReceiptMatches}=await import('../repeat-gift.mjs');

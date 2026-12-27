@@ -1,5 +1,5 @@
 import {giftQuantityPresets} from '../room-gift-presentation.mjs';
-export const repeatGiftDuration=8000;
+export const repeatGiftDuration=3000;
 
 // Freeze the context of the verified receipt. Changes in a room's admitted
 // participants, guest seats or restrictions must not change a repeat target.
@@ -13,12 +13,12 @@ export function repeatContextKey({roomId,ownerUid,userId,session,recipientId,sta
   return JSON.stringify([roomId,ownerUid,userId,session,roomType,resumeRevision,shape(sender),shape(recipient),
     !!state.locked,!!state.protected,state.micFree!==false,[...(state.lockedSlots??[])].sort(),state.pk?.id??null,state.audioTable?.kind??null,guests]);
 }
-export function makeRepeatGift(gift,quantity,moral,context,now=Date.now(),defer=false,waitEffect=null){
+export function makeRepeatGift(gift,quantity,moral,context,now=Date.now()){
   if(!Array.isArray(gift)||typeof gift[1]!=='string'||typeof gift[3]!=='string'||gift[4]==='هدايا الحظ'||
     !giftQuantityPresets.includes(quantity)||!Number.isSafeInteger(gift[2])||gift[2]<=0||
     !Number.isSafeInteger(gift[2]*quantity)||typeof moral!=='boolean'||!context?.key||!context.recipientId)return null;
   return {gift,id:gift[3],name:gift[1],unit:gift[2],quantity,total:gift[2]*quantity,moral,
-    contextKey:context.key,recipientId:context.recipientId,recipientName:context.recipientName,expiresAt:defer?null:now+repeatGiftDuration,pendingUntil:defer?now+60000:null,waitEffect:defer?waitEffect:null};
+    contextKey:context.key,recipientId:context.recipientId,recipientName:context.recipientName,expiresAt:now+repeatGiftDuration};
 }
 export const repeatSeconds=(offer,now=Date.now())=>offer?.expiresAt!=null?Math.max(0,Math.ceil((offer.expiresAt-now)/1000)):0;
 export const repeatNeedsConfirmation=offer=>!!offer&&offer.quantity>1&&(offer.quantity>=16||offer.total>=100000);
@@ -35,16 +35,10 @@ export function nextGiftAttempt(previous,roomId,recipientId,gift,moral,quantity,
   return previous?.key===key?previous:{key,nonce:makeNonce()};
 }
 
-// Full-screen/large media can occupy the lower corner. Small built-in and
-// mic-sized effects leave it free. A not-yet-visible offer starts once, at
-// safe reveal; an already-started countdown is never paused or restarted.
-export function repeatEffectBlocks(gift){
-  return !!gift&&(gift[7]?gift[7].size!=='mic':gift[4]==='فاخر');
-}
-export function activateRepeatGift(offer,key,now=Date.now()){
-  if(!offer||offer.expiresAt!=null||offer.contextKey!==key||offer.pendingUntil<=now)return null;
-  return {...offer,expiresAt:now+repeatGiftDuration,pendingUntil:null,waitEffect:null};
-}
+// A tap that was admitted before expiry stays bound to the same verified
+// context while its one request is pending, even if the countdown reaches zero.
+export const repeatContextUnchanged=(offer,key)=>!!offer&&!!key&&offer.contextKey===key;
+export const repeatRing=(offer,now=Date.now())=>Math.max(0,Math.min(1,((offer?.expiresAt??now)-now)/repeatGiftDuration));
 
 // Fresh server data is required even for an existing offer. The caller still
 // checks current UI/account context after this await and uses the existing
