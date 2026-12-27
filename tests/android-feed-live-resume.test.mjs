@@ -12,7 +12,7 @@ test('cold feed preloads a bounded adjacent window without waiting for current p
   assert.deepEqual(window(29,true),[28,29]);
   assert.deepEqual(window(15,false),[15]);
   const app=code('ShortVideoHome.js');
-  assert.match(app,/shortPreloadWindow\(index,active,playable\)/);
+  assert.match(app,/shortPreloadWindow\(index,active,playable&&!editorOpen\)/);
   assert.doesNotMatch(app,/const preloadNext=/);
   assert.match(app,/mountedSurface=\{isCurrent&&playable\}/);
 });
