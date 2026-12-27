@@ -1,3 +1,7 @@
+import {arenaEnabled as androidArenaEnabled,arenaSchema as androidArenaSchema,arenaSummary as androidArenaSummary,roomArenaOperation as androidRoomArenaOperation,androidArenaRoomOps} from './clipi-android-arena.mjs';
+import {arenaProfileDeletionSchema as androidArenaProfileDeletionSchema} from './android-arena-profile.mjs';
+import {publicArenaDeletionSchema as androidArenaQueueDeletionSchema} from './android-arena-public.mjs';
+import {androidUid} from './android-arena-identity.mjs';
 import {publicArenaDeletionSchema} from './arena-public.mjs';
 import {arcadeProgressSchema,arcadeProgressDeletionSchema} from './arcade-progress.mjs';
 import {arenaEnabled,arenaSchema,arenaSummary,roomArenaOperation} from './clipi-arena.mjs';
@@ -72,7 +76,7 @@ function giftEventWithQuantity(event,mobile){
 const audioOps=['audioMode','audioJoin','audioLeave','audioStart','audioMove','audioPerk','audioClassic'];
 const publicNumbersSchema='CREATE TABLE IF NOT EXISTS public_numbers(number TEXT PRIMARY KEY,uid TEXT NOT NULL,cost INTEGER NOT NULL)';
 const tables = [
-  ...arenaSchema,
+  ...arenaSchema,...androidArenaSchema,
   arcadeProgressSchema,
   customGiftSchema,
   ...customGiftVisibilitySchema,
@@ -162,7 +166,7 @@ const tables = [
   ...trialSchema,
   ...moralSupportSchema,
   ...shortSchema,
-  arcadeProgressDeletionSchema,
+  arcadeProgressDeletionSchema,androidArenaProfileDeletionSchema,androidArenaQueueDeletionSchema,
   arenaProfileDeletionSchema,
   publicArenaDeletionSchema,
   ...socialPushSchema,
@@ -270,7 +274,7 @@ async function pinHash(secret,room,pin){
   const key=await crypto.subtle.importKey('raw',bytes.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
   return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,bytes.encode(JSON.stringify([room,pin])))),n=>n.toString(16).padStart(2,'0')).join('');
 }
-export async function roomControls({env,input,room,user,host,ownerUid,type,path,json,disconnect,updateParticipant,mediaToken,sampleParticipant,waitUntil,notifyGift,roomTitle='',accountChecked=false,mobile=false}){
+export async function roomControls({env,input,room,user,host,ownerUid,type,path,json,disconnect,updateParticipant,mediaToken,sampleParticipant,waitUntil,notifyGift,roomTitle='',accountChecked=false,mobile=false,androidArenaAttested=false}){
   const q=await roomStore(env.PI_GIFTS_DB);
   const balanceSql=diamondBalance(mobile);
   const appOwner=env.CLIPI_OWNER_UID??null;
@@ -327,7 +331,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const op=input.op;
   const trialGifts=mobile&&input.trialGifts===true;
   const dualGifts=trialGifts&&input.dualGifts===true;
-  if(![...audioOps,'arenaTicket','arenaLeaderboard','arenaProfile','arenaEquip','arenaInviteChoices','arenaInvite','ludoSync','roomMusic','supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','videoGuestControl','videoGuestEnd','videoCommentMute','message','roomPhoto','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','moralGift','phoneTrialGift','luckGiftTest','giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
+  if(![...audioOps,...androidArenaRoomOps,'arenaTicket','arenaLeaderboard','arenaProfile','arenaEquip','arenaInviteChoices','arenaInvite','ludoSync','roomMusic','supervisorLive','join','poll','leave','move','stepDown','slot','settings','request','cancel','approve','reject','demote','ban','eject','kick','mute','unmute','videoGuestControl','videoGuestEnd','videoCommentMute','message','roomPhoto','pinMessage','deleteMessage','supportGift','catalogGift','paidGift','moralGift','phoneTrialGift','luckGiftTest','giftRecipient','micPortraits','hostCard','roomAdmins','setRoomAdmin','roomBans','liftRoomBan','inviteChoices','inviteFriends','inviteAtStart','pkList','pkAuto','pkInvite','pkAccept','pkReject','pkEnd'].includes(op))return json({error:'طلب غير صالح'},400);
   if(room!==helpRoomId&&!host&&['join','poll','hostCard','giftRecipient','micPortraits','roomPhoto'].includes(op)&&!await q('SELECT 1 FROM room_member WHERE room=? AND uid=? AND seen>=?',room,ownerUid,cutoff).first())return json({error:'انتهى البث'},404);
   const resumeVisit=!mobile&&op==='join'&&input.resumeVisit===true;
   if(op==='join'){
@@ -373,6 +377,7 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
     const expired=!mobile&&op==='poll'&&member?.visit===visit&&member.seen<cutoff;
     return json({error:'انتهت جلسة الغرفة',...(expired?{code:'ROOM_VISIT_EXPIRED'}:{})},403);
   }
+  if(androidArenaRoomOps.includes(op))return androidRoomArenaOperation({env,q,input,room,user,host,ownerUid,type,member,mobile,now,attested:androidArenaAttested});
   if(['arenaTicket','arenaLeaderboard','arenaProfile','arenaEquip','arenaInviteChoices','arenaInvite'].includes(op))return roomArenaOperation({env,q,input,room,user,host,ownerUid,type,member,mobile,now});
   if(op==='roomPhoto'){
     const scope=photoScope(mobile);
@@ -866,7 +871,8 @@ export async function roomControls({env,input,room,user,host,ownerUid,type,path,
   const audioTable=type==='audio'&&room!==helpRoomId?await audioSnapshot(q,room,user,ownerUid,now):null;
   const music=mobile&&['audio','video'].includes(type)?await q('SELECT id,started FROM room_music WHERE room=?',room).first():null;
   const arenaAvailable=!mobile&&room!==helpRoomId&&user.startsWith('pi:')&&ownerUid?.startsWith('pi:')&&arenaEnabled(env);
-  const arena=arenaAvailable?await arenaSummary(q,room,Date.now()).catch(()=>null):null;
-  return json({...(arenaAvailable?{arenaEnabled:true,arena}:{}),...(appOwnerAccess&&!official?{luckTest:await readLuckGiftTest(q,user,walletScope(mobile))}:{}),music:music??null,platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,...(trialGifts?{trialGifts:true}:{}),...(paidWallet?{paidSupportBalance:paidWallet.diamonds,paidGiftEvents:paidEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),...(moralBalance===null?{}:{moralBalance}),...(moralEvents?{moralGiftEvents:moralEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse().map(event=>giftEventWithQuantity(event,mobile)),chat:history.results.reverse()});
+  const androidArenaAvailable=mobile&&room!==helpRoomId&&androidUid(user)&&androidUid(ownerUid)&&androidArenaEnabled(env);
+  const arena=arenaAvailable?await arenaSummary(q,room,Date.now()).catch(()=>null):androidArenaAvailable?await androidArenaSummary(q,room,Date.now()).catch(()=>null):null;
+  return json({...(arenaAvailable||androidArenaAvailable?{arenaEnabled:true,arena}:{}),...(appOwnerAccess&&!official?{luckTest:await readLuckGiftTest(q,user,walletScope(mobile))}:{}),music:music??null,platformSupervisor:!!roles.supervisor,audioTable,pk:pending?null:challenge,pkInvitationId:pending?challenge.id:null,pkInvitationCount:pending?challenge.count:0,shield:!!settings.shield,micFree:!!settings.micFree,roomAdmin:!!roles.roomAdmin,appStaff,...(moderator?{words:JSON.parse(settings.words||'[]')} :{}),pinned:pinned||null,slow:settings.slow,chatRevision:settings.chatRevision,lockedSlots:locks.results.map(row=>row.slot),theme:theme?.theme||'default',supportBalance:wallet.diamonds,...(trialGifts?{trialGifts:true}:{}),...(paidWallet?{paidSupportBalance:paidWallet.diamonds,paidGiftEvents:paidEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),...(moralBalance===null?{}:{moralBalance}),...(moralEvents?{moralGiftEvents:moralEvents.results.reverse().map(event=>giftEventWithQuantity(event,mobile))}:{}),media,people:people.results,locked:Boolean(settings?.locked),protected:Boolean(settings?.protected),giftEvents:events.results.reverse().map(event=>giftEventWithQuantity(event,mobile)),chat:history.results.reverse()});
 }
 
