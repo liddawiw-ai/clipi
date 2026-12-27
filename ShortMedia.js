@@ -6,6 +6,7 @@ import {launchImageLibraryAsync} from 'expo-image-picker';
 import * as FS from 'expo-file-system';
 import * as Crypto from 'expo-crypto';
 import {Asset} from 'expo-asset';
+import {sendVideoUpload} from './short-upload-progress.mjs';
 
 export const nonce = () => Crypto.randomUUID();
 export function Player(props) {
@@ -81,9 +82,8 @@ export async function pickShort() {
   return {uri:file.uri,duration:file.duration>0?file.duration/1000:undefined,
     quickTime:file.mimeType==='video/quicktime'||/\.mov$/i.test(file.fileName||file.uri)};
 }
-export async function uploadFile(url,file,token) {
-  const res=await FS.uploadAsync(url,file.uri,{httpMethod:'PUT',uploadType:FS.FileSystemUploadType.BINARY_CONTENT,headers:{Authorization:'Bearer '+token,'Content-Type':'video/mp4'}});
-  if(res.status<200||res.status>=300){let msg;try{msg=JSON.parse(res.body).error}catch{}throw Error(msg||'تعذّر رفع الفيديو');}
+export async function uploadFile(url,file,token,onProgress) {
+  return sendVideoUpload(FS,url,file,token,onProgress);
 }
 export const releaseDraft=()=>{};
 export function shortStreamUrl(endpoint,id) {
