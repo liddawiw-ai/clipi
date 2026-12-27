@@ -45,6 +45,15 @@ function jobs(db) {
       db.prepare('CREATE TABLE IF NOT EXISTS short_download_policy(clip TEXT PRIMARY KEY,allow_download INTEGER NOT NULL CHECK(allow_download IN (0,1)))'),
       db.prepare('CREATE TABLE IF NOT EXISTS pi_short_download_pending(id TEXT PRIMARY KEY,allow_download INTEGER NOT NULL CHECK(allow_download IN (0,1)))'),
       db.prepare('CREATE TRIGGER IF NOT EXISTS pi_short_download_pending_cleanup AFTER DELETE ON pi_short_job BEGIN DELETE FROM pi_short_download_pending WHERE id=OLD.id; END'),
+      db.prepare(`CREATE TABLE IF NOT EXISTS pi_short_progress (
+        id TEXT PRIMARY KEY, lease TEXT NOT NULL, percent INTEGER CHECK(percent BETWEEN 0 AND 99), at INTEGER NOT NULL
+      )`),
+      db.prepare(`CREATE TRIGGER IF NOT EXISTS pi_short_progress_job_cleanup AFTER DELETE ON pi_short_job
+        BEGIN DELETE FROM pi_short_progress WHERE id=OLD.id; END`),
+      db.prepare(`CREATE TRIGGER IF NOT EXISTS pi_short_progress_reset AFTER UPDATE OF state,lease ON pi_short_job
+        WHEN NEW.state<>'processing' OR NEW.lease IS NOT OLD.lease
+        BEGIN DELETE FROM pi_short_progress WHERE id=NEW.id; END`),
+      db.prepare('CREATE INDEX IF NOT EXISTS pi_short_progress_queue ON pi_short_job(state,lease,changed,id)'),
       db.prepare('CREATE INDEX IF NOT EXISTS pi_short_pending ON pi_short_job(state, changed)'),
       db.prepare('CREATE INDEX IF NOT EXISTS pi_short_owner ON pi_short_job(owner, changed DESC)'),
       db.prepare('CREATE INDEX IF NOT EXISTS pi_short_active_owner ON pi_short_job(owner,state,expires)'),
@@ -135,13 +144,24 @@ export async function piShortAccount(q, env, uid, input) {
   const db = env.PI_GIFTS_DB, bucket = env.PI_SHORTS_PRIVATE, time = now();
   await jobs(db);
   if (input.op === 'shortPiStatus') {
-    const {results} = await query(db, `SELECT j.id,j.title,j.state,j.original_deleted
-      FROM pi_short_job j WHERE j.owner=? AND (
+    const {results} = await query(db, `SELECT j.id,j.title,j.state,j.original_deleted,j.lease,j.output,j.expires,
+      p.id AS tracked,p.percent,
+      CASE WHEN j.state='processing' AND j.lease IS NULL THEN 1+(
+        SELECT count(*) FROM pi_short_job ahead WHERE ahead.state='processing' AND ahead.lease IS NULL
+        AND (ahead.changed<j.changed OR (ahead.changed=j.changed AND ahead.rowid<j.rowid))
+      ) ELSE NULL END AS queuePosition
+      FROM pi_short_job j LEFT JOIN pi_short_progress p ON p.id=j.id AND p.lease=j.lease
+      WHERE j.owner=? AND (
         j.state IN ('processing','cleaning','failed') OR (j.state='ready' AND j.changed>=?
         AND EXISTS (SELECT 1 FROM visible_short_clips c WHERE c.id=j.id)))
       ORDER BY j.changed DESC LIMIT 30`, uid, time - 86400).all();
-    return reply({items: results.map(({id,title,state,original_deleted}) =>
-      ({id,title,state:state==='cleaning'?'processing':state,canRetry: state === 'failed' && !original_deleted}))});
+    return reply({items: results.map(({id,title,state,original_deleted,lease,output,tracked,percent,queuePosition,expires})=>{
+      const phase=state==='ready'?'ready':state==='failed'?'failed':state==='cleaning'||(lease&&expires<=time)?'recovering':
+        !lease?'queued':output?'publishing':tracked?'encoding':'preparing';
+      return {id,title,state:state==='cleaning'?'processing':state,phase,
+        percent:phase==='ready'?100:phase==='encoding'?percent:null,
+        queuePosition:phase==='queued'?queuePosition:null,canRetry:state==='failed'&&!original_deleted};
+    })});
   }
   const {id} = input;
   if (typeof id !== 'string' || !idPattern.test(id)) return invalid();
@@ -371,7 +391,7 @@ export async function piShortProcessor(request, env, path) {
   if (path === 'claim' && request.method === 'POST') {
     const lease = crypto.randomUUID();
     const claimed = await query(db, `UPDATE pi_short_job SET lease=?,expires=?
-      WHERE id=(SELECT id FROM pi_short_job WHERE state='processing' AND lease IS NULL ORDER BY changed LIMIT 1)
+      WHERE id=(SELECT id FROM pi_short_job WHERE state='processing' AND lease IS NULL ORDER BY changed,rowid LIMIT 1)
       RETURNING id,size`, lease, time + leaseDuration).first();
     return reply({job: claimed ? {...claimed, lease, partSize} : null});
   }
@@ -383,6 +403,20 @@ export async function piShortProcessor(request, env, path) {
     return reply({id,state:'ready'});
   if (!row || row.state !== 'processing' || row.lease !== lease || row.expires <= time)
     return fail('مهمة التحويل غير متاحة', 409);
+  if(action==='progress'&&part===undefined&&request.method==='POST'){
+    let data;try{data=JSON.parse(await boundedRequestText(request,256));}catch{return invalid();}
+    if(!data||!Object.hasOwn(data,'percent')||Object.keys(data).length!==1||
+      (data.percent!==null&&(!Number.isInteger(data.percent)||data.percent<0||data.percent>99)))return invalid();
+    // Current authorized lease only. Retrying the same/older measurement
+    // never regresses or refreshes the rate-limit clock; publishing is final.
+    await query(db,`INSERT INTO pi_short_progress(id,lease,percent,at)
+      SELECT id,lease,?,? FROM pi_short_job WHERE id=? AND lease=? AND state='processing' AND expires>? AND output IS NULL
+      ON CONFLICT(id) DO UPDATE SET percent=excluded.percent,at=excluded.at
+      WHERE pi_short_progress.lease=excluded.lease AND excluded.percent IS NOT NULL
+      AND (pi_short_progress.percent IS NULL OR (pi_short_progress.at<=? AND excluded.percent>pi_short_progress.percent))`,
+      data.percent,time,id,lease,time,time-10).run();
+    return reply({received:true});
+  }
   const key = displayKey(id, lease), poster = piPosterKey(key);
   if (action === 'source' && request.method === 'GET') {
     const object = await bucket.get(sourceKey(id));

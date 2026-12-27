@@ -17,7 +17,7 @@ import {marketplace} from './marketplace.mjs';
 import {marketFilePath,marketFileRequest} from './market-files.mjs';
 import {serveEntranceFilm} from './entrance-film.mjs';
 import {piShortAccount,piShortPartPath,receivePiShortPart} from './pi-short-transcoding.mjs';
-import {shortStreamPlayback} from './short-stream.mjs';
+import {shortStreamPlayback,shortAndroidStatus} from './short-stream.mjs';
 import {recordedEntrances,recordedEntrancePath} from './android-entrance-catalog.mjs';
 import {recordedRoomGiftIds} from '../room-video-gifts.mjs';
 import {animatedShopFrameAsset} from '../pi-web/shop-catalog.mjs';
@@ -616,6 +616,7 @@ export default {
       if(input?.op==='shortDelete')return deleteShort(qAccount,uid,input.clip,json,env.SHORT_VIDEOS,env.CLIP_MEDIA,{
         mobile,allowAppOwner:mobile||env.PI_GIFTS_NETWORK==='mainnet',configuredOwnerUid:env.CLIPI_OWNER_UID,piBucket:env.PI_SHORTS_PRIVATE,
       });
+      if(input?.op==='shortAndroidStatus')return mobile?shortAndroidStatus(qAccount,uid,input.clip,json,Boolean(env.CLIPI_STREAM)):json({error:'غير متاح'},404);
       if(typeof input?.op==='string'&&input.op.startsWith('short')){
         // New Pi videos must use authenticated raw-upload reservations. The
         // legacy direct-media route may still finish previously prepared IDs;

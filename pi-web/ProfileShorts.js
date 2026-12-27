@@ -3,6 +3,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Modal} from 'react-native';
 import {ShortVideoHome} from './ShortVideoHome';
 import {shortsLookahead, startProfileVideo} from './ShortMedia';
+import {conversionLabel, conversionPercent} from './short-conversion-status.mjs';
 
 
 function ClipTile({source, poster, label, onOpen, previews, suspended, warm}) {
@@ -121,7 +122,7 @@ export default function ProfileShorts({playerProps,request, endpoint, authorUid,
     setRetrying(id);setUploadError('');
     try {
       await request('/account-number',{op:'shortPiRetry',id});
-      setUploads(current=>current.map(item=>item.id===id?{...item,state:'processing'}:item));
+      setUploads(current=>current.map(item=>item.id===id?{...item,state:'processing',phase:'queued',percent:null,queuePosition:null}:item));
     } catch (error) {setUploadError(error.message || translate('تعذّرت إعادة محاولة التحويل'));}
     finally {setRetrying('');}
   }
@@ -161,11 +162,16 @@ export default function ProfileShorts({playerProps,request, endpoint, authorUid,
   return <section className="clipi-profile-gallery">
     <h2>{translate(authorUid?'الفيديوهات':'فيديوهاتي')}</h2>
     {!authorUid && uploads.length>0 && <ul aria-label={translate('حالة رفع الفيديو')} aria-live="polite">
-      {uploads.map(({id,title,state,canRetry})=><li key={id}>
-        <bdi>{title || translate('فيديو')}</bdi>{' · '}
-        {translate({processing:'جارٍ تحويل الفيديو…',ready:'الفيديو جاهز للعرض',failed:'تعذّر تحويل الفيديو'}[state])}
-        {state==='failed' && canRetry && <button type="button" disabled={!!retrying} onClick={()=>retry(id)}>{translate('إعادة محاولة التحويل')}</button>}
-      </li>)}
+      {uploads.map(item=>{
+        const {id,title,state,canRetry}=item,percent=conversionPercent(item);
+        const label=conversionLabel(item,appText);
+        return <li key={id}>
+          <bdi>{title || translate('فيديو')}</bdi>{' · '}{label}
+          {percent!==null&&<><span> · {percent}%</span><progress max="100" value={percent} aria-label={label}/></>}
+          {state==='failed' && canRetry && <button type="button" disabled={!!retrying} onClick={()=>retry(id)}>{translate('إعادة محاولة التحويل')}</button>}
+        </li>;
+      })}
+
     </ul>}
     {!authorUid && uploadError && <p role="alert">{uploadError}</p>}
     <div className={'clipi-profile-grid'+(!authorUid?' clipi-profile-grid-own':'')}>{clips.map((clip,index)=><ClipTile key={clip.id}

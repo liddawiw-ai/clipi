@@ -1,6 +1,10 @@
 """Clipi Pi background encoder. Run with Python 3 and FFmpeg on a server."""
 import argparse
 import json
+import math
+import queue
+import selectors
+import threading
 import os
 from pathlib import Path
 import shutil
@@ -19,19 +23,135 @@ FILTER = SCALE + ",fps='if(gt(source_fps,0),min(source_fps,30),30)'"
 PROCESS_TIMEOUT = 3600
 
 
-def ffmpeg(args, cwd):
+def probe_duration(source):
+    try:
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist",
+             INPUT_FORMATS, "-show_entries", "format=duration", "-of", "json", str(source)],
+            cwd=source.parent, env={"PATH": os.defpath, "LANG": "C"},
+            capture_output=True, check=True, timeout=30,
+        )
+        duration = float(json.loads(result.stdout)["format"]["duration"])
+        return duration if math.isfinite(duration) and duration > 0 else None
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return None
+
+
+def ffmpeg(args, cwd, progress=None, duration=None):
     # Keep service credentials out of the encoder's environment.
-    subprocess.run(
-        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y", *args],
-        cwd=cwd,
-        env={"PATH": os.defpath, "LANG": "C"},
-        check=True,
-        timeout=PROCESS_TIMEOUT,
-    )
+    command = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
+    env = {"PATH": os.defpath, "LANG": "C"}
+    if progress is None:
+        subprocess.run([*command, *args], cwd=cwd, env=env, check=True, timeout=PROCESS_TIMEOUT)
+        return
+    # Drain progress independently of outbound telemetry and preserve the
+    # existing wall-clock timeout even when FFmpeg produces no output.
+    progress(None)  # Encoding starts after probing, not during source preparation.
+    command += ["-progress", "pipe:1", "-nostats", "-stats_period", "1", *args]
+    deadline = time.monotonic() + PROCESS_TIMEOUT
+    pending = b""
+    last = -1
+    with subprocess.Popen(command, cwd=cwd, env=env, stdout=subprocess.PIPE) as process:
+        try:
+            with selectors.DefaultSelector() as selector:
+                selector.register(process.stdout, selectors.EVENT_READ)
+                while True:
+                    if time.monotonic() >= deadline:
+                        raise subprocess.TimeoutExpired(command, PROCESS_TIMEOUT)
+                    if not selector.select(timeout=min(1, max(0, deadline-time.monotonic()))):
+                        if process.poll() is not None:
+                            break
+                        continue
+                    data = os.read(process.stdout.fileno(), 8192)
+                    if not data:
+                        break
+                    pending += data
+                    *lines, pending = pending.split(b"\n")
+                    for line in lines:
+                        if duration is None or not line.startswith(b"out_time_us="):
+                            continue
+                        try:
+                            micros = int(line.split(b"=", 1)[1])
+                            percent = max(0, min(99, int(micros / (duration * 1000000) * 100)))
+                        except (ValueError, OverflowError):
+                            continue
+                        if percent > last:
+                            last = percent
+                            progress(percent)
+                    if len(pending) > 16384:
+                        pending = b""
+            code = process.wait(timeout=max(0.001, deadline-time.monotonic()))
+            if code:
+                raise subprocess.CalledProcessError(code, command)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
 
 
-def encode(source, output, poster):
+class ProgressReporter:
+    """Latest-only nonblocking transport; conversion never waits on telemetry."""
+    def __init__(self, processor, base, lease, interval=10):
+        self.processor, self.base, self.lease = processor, base, lease
+        self.events = queue.Queue(maxsize=1)
+        self.last = -math.inf
+        self.numeric = False
+        self.interval = interval
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def report(self, percent):
+        now = time.monotonic()
+        if now-self.last < self.interval and (percent is None or self.numeric):
+            return
+        self.last = now
+        if percent is not None:
+            self.numeric = True
+        try:
+            self.events.put_nowait(percent)
+        except queue.Full:
+            try:
+                self.events.get_nowait()
+            except queue.Empty:
+                pass
+            try:
+                self.events.put_nowait(percent)
+            except queue.Full:
+                pass
+
+    def run(self):
+        while True:
+            percent = self.events.get()
+            if percent is False:
+                return
+            try:
+                body = json.dumps({"percent": percent}).encode()
+                request = Request(self.processor.url+self.base+"progress", data=body, method="POST", headers={
+                    "Authorization": "Bearer "+self.processor.token, "X-Clipi-Job-Lease": self.lease,
+                    "Content-Type": "application/json"
+                })
+                with urlopen(request, timeout=2) as response:
+                    response.read(128)
+            except Exception:
+                pass
+
+    def close(self):
+        try:
+            self.events.put_nowait(False)
+        except queue.Full:
+            try:
+                self.events.get_nowait()
+            except queue.Empty:
+                pass
+            try:
+                self.events.put_nowait(False)
+            except queue.Full:
+                pass
+
+
+def encode(source, output, poster, progress=None):
     sandbox = ["-protocol_whitelist", "file"]
+    duration = probe_duration(source) if progress is not None else None
     ffmpeg([
         *sandbox, "-format_whitelist", INPUT_FORMATS, "-i", str(source),
         "-map", "0:V:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1",
@@ -40,7 +160,7 @@ def encode(source, output, poster):
         "-maxrate", "1200k", "-bufsize", "2400k",
         "-c:a", "aac", "-b:a", "96k", "-ac", "2", "-movflags", "+faststart",
         str(output),
-    ], output.parent)
+    ], output.parent, progress=progress, duration=duration)
     ffmpeg([
         *sandbox, "-i", str(output), "-map", "0:V:0", "-frames:v", "1",
         "-vf", "scale=w='min(360,iw)':h='min(640,ih)':force_original_aspect_ratio=decrease",
@@ -96,7 +216,11 @@ class Processor:
             if source.stat().st_size != job["size"]:
                 raise ValueError("Incomplete original")
             started = time.monotonic()
-            encode(source, output, poster)
+            reporter = ProgressReporter(self, base, lease)
+            try:
+                encode(source, output, poster, progress=reporter.report)
+            finally:
+                reporter.close()
             elapsed = time.monotonic() - started
             size = output.stat().st_size
             self.json(base + "output", lease=lease)

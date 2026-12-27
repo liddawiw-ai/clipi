@@ -336,7 +336,7 @@ test('real FFmpeg processor exercises mock private gateway and D1/R2 publish',{s
       const chunks=[];for await(const chunk of req)chunks.push(chunk);
       const body=Buffer.concat(chunks),url='http://'+piEncoderHost+req.url;
       const r=await gateway.fetch(new Request(url,{method:req.method,headers:req.headers,...(req.method==='GET'?{}:{body})}));
-      events.push([req.url,r.status]);
+      events.push([req.url,r.status,req.url.endsWith('/progress')?JSON.parse(body.toString()).percent:undefined]);
       const data=Buffer.from(await r.arrayBuffer());res.writeHead(r.status,Object.fromEntries(r.headers));res.end(data);
     }catch(e){res.writeHead(500);res.end();throw e;}
   });
@@ -352,6 +352,8 @@ test('real FFmpeg processor exercises mock private gateway and D1/R2 publish',{s
   assert.ok(display?.[1].body?.includes(Buffer.from('ftyp')));
   assert.ok(events.some(([path,status])=>path.endsWith('/source')&&status===200));
   assert.ok(events.some(([path,status])=>path.endsWith('/publish')&&status===200));
+  assert.ok(events.some(([path,status])=>path.endsWith('/progress')&&status===200),'actual telemetry callback reached the gateway');
+  assert.ok(events.filter(([path])=>path.endsWith('/progress')).every(([,status,percent])=>status===200&&(percent===null||Number.isInteger(percent)&&percent>=0&&percent<=99)));
   assert.ok(!f.objects.has('pi-original/'+id));
 });
 
@@ -396,4 +398,61 @@ test('encoder diagnostics retain precise independent bounded phases, never raw m
   const headers={Authorization:'Bearer '+f.env.PI_SHORTS_PROCESSOR_TOKEN};
   const claim=await healthy.fetch(new Request('http://'+piEncoderHost+'/internal/pi-short-processing/claim',{method:'POST',headers}));
   assert.equal(claim.status,200);assert.equal((await claim.json()).job.id,id);
+});
+
+
+test('real Pi queue positions and measured progress belong to current lease and owner only',async t=>{
+  const f=setup(t),a=jobId(),b=jobId(),uid='pi:episode',other='pi:other';
+  for(const [id,user] of [[a,uid],[b,other]]){
+    assert.equal((await f.begin(user,id,10)).status,200);
+    const part=await f.part(user,id,new Uint8Array(10));
+    assert.equal((await f.call(user,'shortPiFinish',{id,parts:[{partNumber:1,etag:part.etag}]})).status,202);
+  }
+  const status=async user=>(await f.call(user,'shortPiStatus')).items[0];
+  assert.equal((await status(uid)).queuePosition,1);assert.equal((await status(other)).queuePosition,2);
+  assert.equal((await f.call('pi:outsider','shortPiStatus')).items.length,0);
+  const {job}=await f.process('claim');
+  assert.equal(job.id,a);assert.equal((await status(uid)).phase,'preparing');
+  assert.equal((await status(other)).queuePosition,1);
+  assert.equal((await f.process(a+'/progress',job.lease,'POST','{"percent":null}')).status,200);
+  assert.equal((await status(uid)).phase,'encoding');assert.equal((await status(uid)).percent,null);
+  assert.equal((await f.process(a+'/progress',crypto.randomUUID(),'POST','{"percent":80}')).status,409);
+  assert.equal((await f.process(a+'/progress',job.lease,'POST','{"percent":100}')).status,400);
+  assert.equal((await f.process(a+'/progress',job.lease,'POST','{"percent":20}')).status,200);
+  assert.equal((await status(uid)).percent,20);
+  assert.equal((await f.process(a+'/progress',job.lease,'POST','{"percent":40}')).status,200);
+  assert.equal((await status(uid)).percent,20);
+  f.advance(10);await f.process(a+'/progress',job.lease,'POST','{"percent":40}');
+  assert.equal((await status(uid)).percent,40);
+  f.advance(10);await f.process(a+'/progress',job.lease,'POST','{"percent":30}');
+  assert.equal((await status(uid)).percent,40);
+  assert.equal((await f.process(a+'/failed',job.lease)).status,200);
+  assert.equal((await status(uid)).phase,'failed');assert.equal((await status(uid)).percent,null);
+  assert.equal((await f.call(uid,'shortPiRetry',{id:a})).status,202);
+  assert.equal((await status(uid)).phase,'queued');assert.equal((await status(uid)).percent,null);
+  assert.equal((await f.process(a+'/progress',job.lease,'POST','{"percent":99}')).status,409);
+  const {job:next}=await f.process('claim');assert.equal(next.id,b);
+  const {job:retry}=await f.process('claim');assert.equal(retry.id,a);assert.notEqual(retry.lease,job.lease);
+  await f.process(a+'/progress',retry.lease,'POST','{"percent":99}');
+  await f.process(a+'/output',retry.lease);
+  assert.equal((await status(uid)).phase,'publishing');assert.equal((await status(uid)).percent,null);
+  const out=await f.process(a+'/part/1',retry.lease,'PUT',new Uint8Array(5),{'X-Clipi-Output-Size':'5'});
+  await f.process(a+'/poster',retry.lease,'PUT',new Uint8Array([255,216,255,217]));
+  assert.equal((await f.process(a+'/publish',retry.lease,'POST',JSON.stringify({size:5,parts:[{partNumber:1,etag:out.etag}]}))).state,'ready');
+  assert.equal((await status(uid)).phase,'ready');assert.equal((await status(uid)).percent,100);
+  assert.equal(f.sql.prepare('SELECT count(*) n FROM pi_short_progress WHERE id=?').get(a).n,0);
+});
+
+
+test('Android progress operation requires its mobile route and exact creator identity',async t=>{
+  const f=setup(t),owner='native-progress-owner',other='native-progress-visitor',route='/mobile-community/account-number';
+  const made=await f.call(owner,'shortPrepare',{title:'Android episode'},'google.com',route);
+  assert.equal(made.status,200);const clip=made.id;
+  const call=(uid,provider='google.com',path=route)=>f.call(uid,'shortAndroidStatus',{clip},provider,path);
+  assert.equal((await call(owner)).phase,'uploading');assert.equal((await call(other)).status,404);
+  assert.equal((await call('pi:owner','custom','/account-number')).status,404);
+  f.sql.prepare("UPDATE short_clip SET object_key='cloud/fixture' WHERE id=?").run(clip);
+  assert.equal((await call(owner)).phase,'unavailable');assert.equal((await call(owner)).published,true);
+  f.env.CLIPI_STREAM={};
+  assert.equal((await call(owner)).phase,'queued');assert.equal((await call(owner)).percent,null);
 });
