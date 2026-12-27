@@ -6,6 +6,7 @@ import worker from './worker.mjs';
 import mainnet,{PiShortProcessorGateway} from './test-mainnet.mjs';
 import {ClipiPiShortEncoder,piEncoderHost} from './pi-short-container.mjs';
 import {createServer} from 'node:http';
+import {noteEncoder,noteGateway,noteScheduler} from './pi-encoder-diagnostic.mjs';
 import {spawn} from 'node:child_process';
 import {cleanPiShorts,piShortProcessor} from './pi-short-transcoding.mjs';
 
@@ -287,6 +288,9 @@ test('private encoder intercept is registered before boot, refuses wrong hosts a
   for(const invalid of ['http://evil.internal/internal/pi-short-processing/claim','https://'+piEncoderHost+'/internal/pi-short-processing/claim','http://'+piEncoderHost+'/account-number','http://'+piEncoderHost+'/internal/pi-short-processing/claim?x=1']){
     assert.equal((await gateway.fetch(new Request(invalid,{method:'POST',headers}))).status,404);
   }
+  const unauthorizedPublic=await mainnet.fetch(new Request('https://clipi.test/internal/pi-short-processing/claim',{method:'POST'}),f.env);
+  assert.equal(unauthorizedPublic.status,404);
+  assert.equal(f.sql.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='pi_short_encoder_health'").get(),undefined);
   assert.equal((await api('claim')).status,404);
   assert.equal(f.row(id).lease,null);
   const order=[],gate=deferred(),running={value:false};
@@ -295,7 +299,7 @@ test('private encoder intercept is registered before boot, refuses wrong hosts a
     start(opts){assert.equal(opts.enableInternet,false);assert.equal(opts.env.CLIPI_PI_ORIGIN,'http://'+piEncoderHost);assert.equal(opts.env.PI_SHORTS_PROCESSOR_TOKEN,f.env.PI_SHORTS_PROCESSOR_TOKEN);order.push('start');running.value=true;},
     async setInactivityTimeout(){order.push('timeout');},async monitor(){order.push('monitor');}
   };
-  const encoder=new ClipiPiShortEncoder({container,exports:{PiShortProcessorGateway:()=>gateway},waitUntil(){}},f.env);
+  const encoder=new ClipiPiShortEncoder({container,exports:{PiShortProcessorGateway:gateway},waitUntil(){}},f.env);
   const start=()=>encoder.fetch(new Request('https://container.internal/start',{method:'POST'}));
   const one=start(),two=start();await until(()=>order.length===1);gate.resolve();
   assert.deepEqual((await Promise.all([one,two])).map(r=>r.status),[202,202]);assert.deepEqual(order,['intercept','start','timeout','monitor']);
@@ -309,6 +313,9 @@ test('private encoder intercept is registered before boot, refuses wrong hosts a
   assert.equal((await api(id+'/poster',leaseHeaders,'PUT',new Uint8Array([255,216,255,217]))).status,200);
   assert.equal((await api(id+'/publish',{...leaseHeaders,'Content-Type':'application/json'},'POST',JSON.stringify({size:5,parts:[uploaded]}))).status,200);
   assert.equal(f.row(id).state,'ready');assert.equal(f.row(id).original_deleted,1);
+  const diagnostic=f.sql.prepare('SELECT * FROM pi_short_encoder_health WHERE id=1').get();
+  assert.equal(diagnostic.encoder_phase,'start');assert.equal(diagnostic.encoder_code,'ok');
+  assert.equal(diagnostic.gateway_phase,'publish');assert.equal(diagnostic.gateway_status,200);
   assert.equal((await (await api('claim',headers)).json()).job,null);
   running.value=false;await start();assert.equal(order.filter(x=>x==='intercept').length,2,'reinstall intercept on reboot');
 });
@@ -346,4 +353,47 @@ test('real FFmpeg processor exercises mock private gateway and D1/R2 publish',{s
   assert.ok(events.some(([path,status])=>path.endsWith('/source')&&status===200));
   assert.ok(events.some(([path,status])=>path.endsWith('/publish')&&status===200));
   assert.ok(!f.objects.has('pi-original/'+id));
+});
+
+
+test('encoder diagnostics retain precise independent bounded phases, never raw messages and tolerate D1 failure',async t=>{
+  const f=setup(t),saved=[];
+  const gateway=new PiShortProcessorGateway({},f.env);
+  const req=new Request('https://container.internal/start',{method:'POST'});
+  const base={images:{base:'fixture'},running:false,async interceptOutboundHttp(){},start(){},async setInactivityTimeout(){},async monitor(){}};
+  const phase=()=>f.sql.prepare('SELECT * FROM pi_short_encoder_health WHERE id=1').get();
+  const start=(container,exports,env=f.env)=>new ClipiPiShortEncoder({container,exports,waitUntil(p){saved.push(p)}},env).fetch(req);
+  assert.equal((await start(base,undefined)).status,503);
+  assert.equal(phase().encoder_code,'missing_exports');assert.equal(phase().encoder_phase,'gateway');
+  assert.equal((await start(base,{})).status,503);
+  assert.equal(phase().encoder_code,'missing_gateway');
+  const sentinel='SECRET raw private error body https://private.example/data';
+  for(const [stage,overrides] of [['intercept',{async interceptOutboundHttp(){throw new TypeError(sentinel);}}],
+      ['start',{start(){throw new TypeError(sentinel);}}],['timeout',{async setInactivityTimeout(){throw new TypeError(sentinel);}}],
+      ['monitor',{monitor(){throw new TypeError(sentinel);}}]]){
+    await assert.rejects(start({...base,...overrides},{PiShortProcessorGateway:gateway}),TypeError);
+    assert.equal(phase().encoder_phase,stage);assert.equal(phase().encoder_code,'TypeError');
+  }
+  await start({...base,async monitor(){throw Object.assign(new Error(sentinel),{exitCode:15})}},{PiShortProcessorGateway:gateway});
+  await Promise.all(saved);
+  assert.equal(phase().encoder_phase,'monitor');assert.equal(phase().encoder_code,'exit_15');
+  await noteScheduler(f.env,'Error');await noteGateway(f.env,'claim',503);
+  assert.equal(phase().scheduler_code,'Error');assert.equal(phase().gateway_phase,'claim');
+  assert.equal(phase().gateway_status,503);assert.equal(phase().encoder_code,'exit_15');
+  const before=JSON.stringify(phase());
+  await noteEncoder(f.env,'SECRET',sentinel);await noteEncoder(f.env,'start',sentinel);
+  await noteGateway(f.env,'https://private.example',200);await noteScheduler(f.env,sentinel);
+  assert.equal(JSON.stringify(phase()),before);
+  assert.ok(!before.includes('SECRET'));assert.ok(!before.includes('https://'));
+  assert.equal(f.sql.prepare('SELECT count(*) n FROM pi_short_encoder_health').get().n,1);
+  const realPrepare=f.env.PI_GIFTS_DB.prepare.bind(f.env.PI_GIFTS_DB);
+  f.env.PI_GIFTS_DB.prepare=(sql)=>{if(sql.includes('pi_short_encoder_health'))throw Error(sentinel);return realPrepare(sql)};
+  const healthy=new PiShortProcessorGateway({},f.env),id=jobId();
+  assert.equal((await f.begin('pi:diagnostic-unavailable',id,10)).status,200);
+  const part=await f.part('pi:diagnostic-unavailable',id,new Uint8Array(10));
+  assert.equal((await f.call('pi:diagnostic-unavailable','shortPiFinish',{id,parts:[{partNumber:1,etag:part.etag}]})).status,202);
+  assert.equal((await start(base,{PiShortProcessorGateway:healthy})).status,202);
+  const headers={Authorization:'Bearer '+f.env.PI_SHORTS_PROCESSOR_TOKEN};
+  const claim=await healthy.fetch(new Request('http://'+piEncoderHost+'/internal/pi-short-processing/claim',{method:'POST',headers}));
+  assert.equal(claim.status,200);assert.equal((await claim.json()).job.id,id);
 });

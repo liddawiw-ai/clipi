@@ -1,4 +1,5 @@
 import {WorkerEntrypoint} from 'cloudflare:workers';
+import {encoderErrorCode,noteScheduler,noteGateway} from './pi-encoder-diagnostic.mjs';
 import {piEncoderHost} from './pi-short-container.mjs';
 export {ClipiAndroidArena} from './clipi-android-arena.mjs';
 export {ClipiArena} from './clipi-arena.mjs';
@@ -24,7 +25,16 @@ export class PiShortProcessorGateway extends WorkerEntrypoint {
     if(url.protocol!=='http:'||url.host!==piEncoderHost||url.username||url.password||url.search||
       !url.pathname.startsWith(piProcessingPath))
       return Response.json({error:'غير متاح'},{status:404,headers:{'Cache-Control':'no-store'}});
-    return piShortProcessor(request,this.env,url.pathname.slice(piProcessingPath.length));
+    const path=url.pathname.slice(piProcessingPath.length);
+    const phase=request.method==='POST'&&(path==='claim'?'claim':/^[0-9a-f-]{36}\/publish$/.test(path)?'publish':null);
+    try {
+      const response=await piShortProcessor(request,this.env,path);
+      if(phase)await noteGateway(this.env,phase,response.status);
+      return response;
+    } catch(error) {
+      if(phase)await noteGateway(this.env,phase,500);
+      throw error;
+    }
   }
 }
 
@@ -36,8 +46,9 @@ export default {
       .then(()=>Promise.all([deliverSocialPush(q,env),deliverPiPhoneNotifications(q,env).catch(()=>console.warn('Clipi Pi phone notification relay failed'))]));
     await Promise.all([settlePhoneWheel(q,controller.scheduledTime),releaseExpiredAndroidNumbers(q),syncShortStream(q,env.CLIPI_STREAM),cleanPiShorts(env).catch(error=>{
       console.error('Clipi Pi video cleanup failed', error?.name);
-    }),startPiShortEncoder(env).catch(error=>{
-      console.error('Clipi Pi video encoder scheduling failed', error?.name);
+    }),startPiShortEncoder(env).catch(async error=>{
+      const code=encoderErrorCode(error);await noteScheduler(env,code);
+      console.error('Clipi Pi video encoder scheduling failed',code);
     }),notifications]);
   },
   async fetch(request, env, context) {
