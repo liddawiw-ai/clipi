@@ -2356,7 +2356,7 @@ export default function App(){
       showPage('games');
       return;
     }
-    if(open==='liveOptions'||open==='rooms'){
+    if(open==='liveOptions'||open==='rooms'||open==='create'){
       target.searchParams.delete('open');
       window.history.replaceState(window.history.state,'',target);
       go(open);
@@ -2478,7 +2478,7 @@ export default function App(){
     const items=[
       {id:'home',icon:'⌂',label:ui('الرئيسية')},
       {id:'rooms',icon:'◫',label:ui('الغرف')},
-      {id:'create',icon:'+',label:ui('رفع فيديو')},
+      {id:'create',icon:'+',label:ui('الكاميرا')},
       {id:'myVideos',icon:'▤',label:ui('فيديوهاتي')},
       {id:'profile',icon:'◎',label:ui('حسابي')}
     ];
@@ -2634,7 +2634,8 @@ export default function App(){
   }
   if(page==='reportShort')return <HelpCenter key={user.uid+'report'+initialShort} request={supportRequest} newId={()=>crypto.randomUUID()} initialKind={reportComment?'comment':'video'} reportedComment={reportComment} initialSubject={reportComment?initialShort:MEDIA_ENDPOINT+'/#short='+initialShort} onBack={()=>go('home')}/>;
   if(page==='uploadShort')return <ShortUpload viewer={{uid:user?.uid,name:name||user?.displayName||'مستخدم كليبي',avatar}} key={user?.uid} endpoint={MEDIA_ENDPOINT} request={mediaRequest} getToken={()=>auth().currentUser.getIdToken()}
-    onClose={()=>go('home')} onDone={id=>{if(id){setInitialShort(id);go('home');}else go('myVideos');}}/>;
+    onClose={()=>go('home')} onMoment={()=>go('profileMoments')}
+    onLive={()=>{setRoomType('video');openBroadcastPage('create');}} onDone={id=>{if(id){setInitialShort(id);go('home');}else go('myVideos');}}/>;
   const hostField=<View>
     {(page==='create'?roomType:discoveryFilter)==='video'&&page!=='previousRooms'&&
       <Text style={{color:theme.ink,fontWeight:'700'}}>{locale==='ar'?liveCameraRule.ar:liveCameraRule.en}</Text>}

@@ -564,7 +564,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   </View><div style={viewMode?{visibility:'hidden'}:undefined}>{dock}</div></div></div>;
 }
 
-export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
+export function ShortUpload({endpoint,request,getToken,onDone,onClose,onLive,onMoment,viewer}){
   const [cues,setCues]=useState([]),[cueText,setCueText]=useState(''),[editingCues,setEditingCues]=useState(false),[cueAt,setCueAt]=useState(0);
   const [draft,setDraft]=useState(null),[title,setTitle]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
   const [trimOpen,setTrimOpen]=useState(false),[mediaInfo,setMediaInfo]=useState(null);
@@ -597,7 +597,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
       if(value){
         cached.current=value.draft;setDraft(value.draft);setPosting(!!value.job);setTrimOpen(!value.job);setTitle(value.title||'');setCues(value.cues||[]);setOverlay(value.overlay||'');
         setLook(cameraFilterPresets.some(({id})=>id===value.look?.id)?value.look:{...naturalLook,light:value.look?.light||0});job.current=value.job?.id&&Array.isArray(value.job.parts)?value.job:null;setAccepted(!!value.accepted);setRetryUpload(!!value.attempted);
-        setNotice(appText('تم استرجاع مسودتك'));setStudio(false);
+        setNotice(appText('تم استرجاع مسودتك'));
       }
     }).catch(()=>{if(current)setNotice(appText('تعذّرت قراءة المسودة المحلية'))}).finally(()=>{if(current)setRestoring(false)});
     return ()=>{current=false};
@@ -628,15 +628,44 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   function choose(file){
     if(lock.current)return;
     if(!file?.size){setNotice(appText('اختر فيديو صالحًا'));return;}
-    photoOrVideo({file,uri:URL.createObjectURL(file)},naturalLook,false);
-    setPosting(true);
+    void photoOrVideo({file,uri:URL.createObjectURL(file)},naturalLook,false);
   }
   const [photos,setPhotos]=useState(null),[musicOpen,setMusicOpen]=useState(false),[music,setMusic]=useState(null);
   const sourceFile=useRef(null);
+  const [captureMusic,setCaptureMusic]=useState(null);
+  const [captureMusicOpen,setCaptureMusicOpen]=useState(false);
   const [photoLook,setPhotoLook]=useState(naturalLook);
   function choosePhotos(files,filter=naturalLook){setPhotos(files);setPhotoLook(filter);}
-  function photoOrVideo(media,filter=naturalLook,openTrim=true){
-    sourceFile.current=null;setMusic(null);setLook(filter);acceptMedia(media,openTrim);
+  async function photoOrVideo(media,filter=naturalLook,openTrim=true){
+    const choice=captureMusic;
+    sourceFile.current=null;setMusic(null);setLook(filter);
+    let prepared=media,failure='';
+    if(choice){
+      lock.current=true;setBusy(true);
+      try{
+        const mixed=await mixMusic(media.file,choice);
+        if(alive.current){
+          sourceFile.current=media.file;
+          prepared={file:mixed,uri:URL.createObjectURL(mixed)};
+          releaseDraft(media);
+          setMusic(choice);setMuted(false);
+        }
+      }catch(error){failure=uiError(error,'تعذّر تجهيز الصوت');}
+      finally{lock.current=false;if(alive.current)setBusy(false);}
+      if(!alive.current){releaseDraft(prepared);return;}
+      setCaptureMusic(null);
+    }
+    acceptMedia(prepared,openTrim);
+    if(!openTrim)setPosting(true);
+    if(failure)setNotice(failure);
+  }
+  async function mixMusic(original,choice){
+    const endpoint='/clipi-music-mix.js';
+    const {mixShortMusic}=await import(endpoint);
+    const file=await mixShortMusic(original,choice);
+    const problem=await checkShortVideo(file);
+    if(problem)throw Error(problem.error);
+    return file;
   }
   function setMixedDraft(file){
     cached.current=null;
@@ -644,11 +673,7 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   }
   async function applyMusic(choice){
     const original=sourceFile.current||draft.file;
-    const endpoint='/clipi-music-mix.js';
-    const {mixShortMusic}=await import(endpoint);
-    const file=await mixShortMusic(original,choice);
-    const problem=await checkShortVideo(file);
-    if(problem)throw Error(problem.error);
+    const file=await mixMusic(original,choice);
     if(!alive.current)return;
     sourceFile.current=original;
     setMixedDraft(file);setMusic(choice);setMuted(false);
@@ -756,7 +781,14 @@ export function ShortUpload({endpoint,request,getToken,onDone,onClose,viewer}){
   }
   if(batchFiles?.length)return <PiBatchUpload files={batchFiles} {...{endpoint,request,getToken,viewer,onDone}} onCancel={()=>setBatchFiles(null)}/>;
   if(photos)return <PhotoSlideshow files={photos} initialLook={photoLook} onPick={choosePhotos} onBack={()=>setPhotos(null)} onPublish={publishPhotoAlbum}/>;
-  if(!restoring&&studio)return <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onGalleryBatch={chooseBatch} onPhotos={choosePhotos} onClose={onClose} notice={notice}/>;
+  if(!restoring&&studio)return <View style={s.screen}>
+    <CaptureStudio onMedia={photoOrVideo} onGallery={choose} onGalleryBatch={chooseBatch} onPhotos={choosePhotos}
+      onClose={onClose} onLive={onLive} onMoment={onMoment} onMusic={()=>setCaptureMusicOpen(true)}
+      musicSelected={!!captureMusic} modalOpen={captureMusicOpen} reading={busy} notice={notice}
+      onRestore={draft?()=>setStudio(false):undefined}/>
+    {captureMusicOpen&&<MusicLibrary request={request} getToken={getToken} initial={captureMusic}
+      onClose={()=>setCaptureMusicOpen(false)} onChoose={setCaptureMusic} onStop={()=>setCaptureMusic(null)}/>}
+  </View>;
   function openTool(next){
     if(pendingTrim){
       setNotice(appText('طبّق القص لحفظ التحديد أو أغلق أدوات القص لنشر الفيديو كاملاً.'));
