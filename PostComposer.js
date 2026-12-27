@@ -3,6 +3,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,BackHandler,Platform,ScrollView,StyleSheet,TextInput,View} from 'react-native';
 import {Pressable,Text} from './ControlSurface';
 import CaptureStudio from './CaptureStudio';
+import AdvancedShortEditor from './AdvancedShortEditor';
 import AndroidTrimTimeline from './AndroidTrimTimeline';
 import AndroidCameraEffects,{cameraEffectsAvailable} from './AndroidCameraEffects';
 import {CameraTool,CameraTextEditor} from './CaptureTools';
@@ -42,7 +43,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   const [title,setTitle]=useState(''),[overlay,setOverlay]=useState(''),[notes,setNotes]=useState([]),[index,setIndex]=useState(0);
   const [photoCaptions,setPhotoCaptions]=useState([]);
   const [cues,setCues]=useState([]),[cue,setCue]=useState(null),[accepted,setAccepted]=useState(false),[muted,setMuted]=useState(true);
-  const [effects,setEffects]=useState(null);
+  const [effects,setEffects]=useState(null),[advanced,setAdvanced]=useState(null);
   const [allowDownload,setAllowDownload]=useState(true);
   const [posting,setPosting]=useState(false),[trimPreview,setTrimPreview]=useState(false);
   const [writing,setWriting]=useState(false),[crop,setCrop]=useState(false),[trim,setTrim]=useState(null);
@@ -54,7 +55,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   const studioBack=useRef(null),savedPhotoMode=useRef(null);
   const publishedMusic=musicSource(endpoint,music);
   const musicPreview=musicFile||publishedMusic;
-  const photos=draft?.photos,editable=!busy&&!job.current,playback=useShortPlayback(draft?.uri,!!draft?.uri&&!studio&&!cue&&!policy&&!writing&&(!trim||trimPreview)&&!musicOpen&&!effects);
+  const photos=draft?.photos,editable=!busy&&!job.current,playback=useShortPlayback(draft?.uri,!!draft?.uri&&!advanced&&!studio&&!cue&&!policy&&!writing&&(!trim||trimPreview)&&!musicOpen&&!effects);
   const photoCaption=photos&&styledAlbumAvailable?(photoCaptions[index]||defaultPhotoCaption):null;
   const timedText=useShortCaption(player,cues,!!draft?.uri&&!studio);
   useEffect(()=>()=>{if(draft?.uri){releaseDraft(draft);releaseEditedVideo(draft.uri);}},[draft]);
@@ -265,6 +266,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     return ()=>{alive=false;clearTimeout(timer);};
   },[publishedClip,uid,request]);
   useEffect(()=>{
+    if(advanced)return;
     const back=BackHandler.addEventListener('hardwareBackPress',()=>{
       if(!lock.current){
         if(publishedClip?.uid===uid&&publishedClip?.id){onDone(publishedClip.id);return true;}
@@ -280,8 +282,9 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       return true;
     });
     return ()=>back.remove();
-  },[writing,policy,studio,trim,crop,effects,posting,publishedClip,uid,onDone]);
+  },[writing,policy,studio,trim,crop,effects,posting,publishedClip,uid,onDone,advanced]);
   if(!ready)return <View style={s.screen}><ActivityIndicator color="#fff"/></View>;
+  if(advanced)return <AdvancedShortEditor uid={uid} endpoint={endpoint} request={request} getToken={getToken} viewer={viewer} initialMedia={advanced.media} initialTitle={title} initialAllow={allowDownload} initialOverlay={advanced.media?overlay:""} initialCues={advanced.media?cues:[]} onExit={()=>setAdvanced(null)} onPublished={onDone}/>;
   if(publishedClip?.uid===uid&&publishedClip?.id)return <View style={[s.screen,s.content,{justifyContent:'center'}]}>
     <Text accessibilityLiveRegion="polite" style={s.heading}>{ui('تم نشر الفيديو')} ✓</Text>
     <Progress label={ui('اكتمل النشر')} percent={100}/>
@@ -301,7 +304,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
         : result);
     }}/>;
   if(studio||!draft)return <CaptureStudio backAction={studioBack} onMedia={selectMedia} hasDraft={!!draft}
-    onRestore={()=>setStudio(false)} onClose={onClose}
+    onRestore={()=>setStudio(false)} onClose={onClose} onAdvancedEditor={()=>setAdvanced({})}
     onEffects={cameraEffectsAvailable?text=>setEffects({text}):undefined}/>;
   return <View style={s.screen}>
     <View style={s.header}>
@@ -317,6 +320,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
         closeTrim();setPosting(true);setNotice('');
       }}/>}
     </View>
+      {!photos&&!posting&&!job.current&&<Action primary label="محرر الفيديو المتقدم" disabled={busy} onPress={()=>setAdvanced({media:draft})}/>}
     <View style={[s.preview,posting&&s.postPreview]}>{photos?<Album count={photos.length} uri={'data:image/jpeg;base64,'+photos[index]} notes={notes} index={index} setIndex={setIndex}
       photoCaption={photoCaption} onCaptionMove={editable&&photoCaption&&!posting&&!writing?changePhotoCaption:undefined}
       onDismiss={editable&&!crop?()=>setStudio(true):undefined}/>:
