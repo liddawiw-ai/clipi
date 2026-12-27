@@ -1,0 +1,20 @@
+name: Pi editor container smoke only
+on:
+  push:
+    branches: [fix/pi-editor-docker-smoke-only]
+permissions:
+  contents: read
+jobs:
+  build-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build candidate Dockerfile (local image only)
+        run: docker build --tag clipi-pi-editor-smoke ./deploy/pi-video-processor
+      - name: Verify non-root runtime with fonts and ffmpeg
+        run: |
+          docker run --rm --network none --entrypoint python3 clipi-pi-editor-smoke -c "import os, editor_render, processor; from PIL import ImageFont, features; assert os.getuid() == 65532; assert features.check('raqm'); print(ImageFont.truetype('/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf',32,layout_engine=ImageFont.Layout.RAQM).getbbox('مرحبا بالعالم',direction='rtl'))"
+          docker run --rm --network none --entrypoint ffmpeg clipi-pi-editor-smoke -version
