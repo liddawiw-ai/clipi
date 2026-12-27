@@ -51,11 +51,11 @@ function PlayerPreview({uri,initialTime=0,readFrame,sourceOnly=false,playing=tru
   </View>;
 }
 const stateText={uploading:'جارٍ رفع ملفات التحرير…',queued:'بانتظار المعالجة',preparing:'جارٍ تجهيز الفيديو للنشر…',encoding:'جارٍ معالجة الفيديو',publishing:'جارٍ تجهيز المعاينة النهائية',preview:'المعاينة النهائية جاهزة',failed:'تعذّرت معالجة الفيديو',ready:'تم نشر الفيديو'};
-export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewer,initialMedia,initialTitle='',initialAllow=true,initialOverlay='',initialCues=[],existingClip=null,onExit,onPublished}){
+export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewer,initialMedia,initialTitle='',initialOverlay='',initialCues=[],existingClip=null,onExit,onPublished}){
   const draftKey=replacementDraftKey(uid,existingClip);
   const [draft,setDraft]=useState(initialEditor),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
   const [stage,setStage]=useState(null),[preview,setPreview]=useState(null),[tab,setTab]=useState('clips'),[selected,setSelected]=useState(0),[overlayIndex,setOverlayIndex]=useState(0),[audioIndex,setAudioIndex]=useState(0);
-  const [recovery,setRecovery]=useState(null),[recoveryJobs,setRecoveryJobs]=useState(null),[recoveryAccepted,setRecoveryAccepted]=useState(false);
+  const [recovery,setRecovery]=useState(null),[recoveryJobs,setRecoveryJobs]=useState(null),[recoveryAccepted,setRecoveryAccepted]=useState(false),[recoveryAllow,setRecoveryAllow]=useState(false);
   const [publishedId,setPublishedId]=useState(null),[accepted,setAccepted]=useState(false),[audioRights,setAudioRights]=useState(false),[policy,setPolicy]=useState(null),[resumeFresh,setResumeFresh]=useState(false),[splitAt,setSplitAt]=useState(null);
   const current=useRef(draft),alive=useRef(true),lock=useRef(false),previewRef=useRef(null),latestRequest=useRef(request);current.current=draft;latestRequest.current=request;
   const m=draft.manifest,length=editorLength(m.segments),segment=m.segments[selected],overlay=m.overlays[overlayIndex],audio=m.audio[audioIndex];
@@ -73,7 +73,7 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
     alive.current=true;
     (async()=>{try{
       const restored=await readEditorDraft(draftKey);
-      if(restored&&(restored.replace?.clip||null)===(existingClip||null)){if(alive.current){current.current=restored;setDraft(restored);setAccepted(restored.accepted===true);setAudioRights(restored.audioRights===true);}}
+      if(restored&&(restored.replace?.clip||null)===(existingClip||null)){if(alive.current){const fresh=existingClip?restored:{...restored,allowDownload:false};current.current=fresh;setDraft(fresh);setAccepted(restored.accepted===true);setAudioRights(restored.audioRights===true);}}
       else if(existingClip){
         const info=await editPublishedSource(latestRequest.current,existingClip);
         const source=await keepPublishedEditorSource(draftKey,existingClip,info,endpoint,getToken);
@@ -83,7 +83,7 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
       }
       else if(initialMedia?.uri){
         const source=await keepEditorSource(uid,initialMedia.uri,'video',initialMedia.duration);
-        let next=addEditorSource({...initialEditor(),title:initialTitle,allowDownload:initialAllow},source);
+        let next=addEditorSource({...initialEditor(),title:initialTitle,allowDownload:false},source);
         const total=editorLength(next.manifest.segments),style={kind:'text',font:'sans',color:'#FFFFFF',x:.5,y:.5,size:.075};
         const previous=typeof initialOverlay==='string'&&initialOverlay.trim()?[{...style,text:initialOverlay,start:0,end:total}]:[];
         for(let i=0;i<initialCues.length&&previous.length<20;i++){const cue=initialCues[i],start=Math.max(0,cue.at),end=Math.min(total,initialCues[i+1]?.at??total);
@@ -170,7 +170,7 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
     await work(async()=>{
       const id=activeJob?.id;
       if(id&&!resumeFresh){const result=await request('/account-number',{op:'shortEditCancel',id});if(result?.cancelled!==true)throw Error('Could not cancel editor preview');}
-      await removePreview();setStage(null);setResumeFresh(false);if(recovery){setRecovery(null);setRecoveryJobs(null);setRecoveryAccepted(false);}else await persist({...current.current,job:null});
+      await removePreview();setStage(null);setResumeFresh(false);if(recovery){setRecovery(null);setRecoveryJobs(null);setRecoveryAccepted(false);setRecoveryAllow(false);}else await persist({...current.current,job:null,...(!existingClip?{allowDownload:false}:{})});
     });
   }
   async function retry(){
@@ -178,11 +178,11 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
   }
   async function publish(){
     if(!preview||stage?.state!=='preview_ready'||!(recovery?recoveryAccepted:accepted))return;
-    await work(async()=>{const result=await publishEditor(request,activeJob.id,recovery?.replaceClip||draft.replace?.clip||null);if(!recovery)await clearEditorDraft(draftKey);await removePreview();if(alive.current){setPublishedId(result.clip.id);setStage({state:'ready',phase:'ready',percent:100});}});
+    await work(async()=>{const result=await publishEditor(request,activeJob.id,recovery?.replaceClip||draft.replace?.clip||null,recovery?recoveryAllow:draft.allowDownload);if(!recovery)await clearEditorDraft(draftKey);await removePreview();if(alive.current){setPublishedId(result.clip.id);setStage({state:'ready',phase:'ready',percent:100});}});
   }
   async function loadRecoveryJobs(){await work(async()=>setRecoveryJobs((await listEditorJobs(request)).filter(item=>(item.replaceClip||null)===(existingClip||null))));}
-  async function openRecovery(item){if(lock.current||current.current.job)return;let legacy=current.current.replace?.legacy;if(existingClip&&!legacy){try{const info=await editPublishedSource(latestRequest.current,existingClip);legacy={overlay:info.overlay||'',cues:Array.isArray(info.cues)?info.cues:[]};}catch{legacy=null;}}if(!alive.current)return;setRecovery({id:item.id,replaceClip:item.replaceClip||null,legacy});setRecoveryAccepted(false);setStage(item);setPreview(null);setNotice('');}
-  async function closeRecovery(){await work(async()=>{await removePreview();setRecovery(null);setRecoveryAccepted(false);setStage(null);setResumeFresh(false);});}
+  async function openRecovery(item){if(lock.current||current.current.job)return;let legacy=current.current.replace?.legacy;if(existingClip&&!legacy){try{const info=await editPublishedSource(latestRequest.current,existingClip);legacy={overlay:info.overlay||'',cues:Array.isArray(info.cues)?info.cues:[]};}catch{legacy=null;}}if(!alive.current)return;setRecovery({id:item.id,replaceClip:item.replaceClip||null,legacy});setRecoveryAccepted(false);setRecoveryAllow(false);setStage(item);setPreview(null);setNotice('');}
+  async function closeRecovery(){await work(async()=>{await removePreview();setRecovery(null);setRecoveryAccepted(false);setRecoveryAllow(false);setStage(null);setResumeFresh(false);});}
   async function saveAndExit(){await work(async()=>{if(!existingClip||current.current.replace?.clip===existingClip)await persist({...current.current,accepted,audioRights});onExit();});}
   async function discardReplacement(){await work(async()=>{
     if(activeJob){try{const result=await request('/account-number',{op:'shortEditCancel',id:activeJob.id});if(result?.cancelled!==true)throw Error('Could not cancel editor preview');}catch(error){if(error?.status!==404&&error?.code!=='PI_SHORT_UPLOAD_EXPIRED')throw error;}}
@@ -207,6 +207,7 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
         {recovery&&<><Text style={s.note}>{ui('مهمة تحرير محفوظة على الخادم')}</Text><Btn text="العودة إلى المسودة المحلية" disabled={busy} onPress={closeRecovery}/></>}
         {stage?.state==='preview_ready'&&!!preview&&recovery&&<View style={s.row}><Btn text="شروط الخدمة" onPress={()=>setPolicy('terms')}/><Btn text="سياسة الخصوصية" onPress={()=>setPolicy('privacy')}/></View>}
         {stage?.state==='preview_ready'&&!!preview&&recovery&&<Pressable accessibilityRole="checkbox" accessibilityState={{checked:recoveryAccepted}} onPress={()=>setRecoveryAccepted(v=>!v)} style={s.button}><Text style={s.buttonText}>{recoveryAccepted?'☑ ':'☐ '}{ui('أوافق على نشر المنشور ومشاركته')}</Text></Pressable>}
+        {stage?.state==='preview_ready'&&!!preview&&!existingClip&&<Pressable accessibilityRole="switch" accessibilityLabel={ui('السماح بتنزيل الفيديو')} accessibilityState={{checked:recovery?recoveryAllow:draft.allowDownload,disabled:busy}} disabled={busy} onPress={()=>{if(recovery)setRecoveryAllow(v=>!v);else{const next={...current.current,allowDownload:!current.current.allowDownload};current.current=next;setDraft(next);}}} style={s.button}><Text style={s.buttonText}>{ui('السماح بتنزيل الفيديو')} · {ui((recovery?recoveryAllow:draft.allowDownload)?'مفعّل':'معطّل')}</Text></Pressable>}
         {stage?.state==='preview_ready'&&!!preview&&<Btn text={existingClip?"اعتماد التعديل":"نشر الفيديو النهائي"} disabled={busy||!(recovery?recoveryAccepted:accepted)} selected onPress={publish}/>}
         {stage?.state==='uploading'&&!busy&&!recovery&&<Btn text="استئناف رفع ملفات التحرير" onPress={render}/>}
         {stage?.state==='uploading'&&recovery&&<Text style={s.note}>{ui('ملفات المصدر المحلية غير متاحة لهذه المهمة؛ يمكنك إلغاؤها وإعادة اختيار الملفات.')}</Text>}
@@ -269,7 +270,7 @@ export default function AdvancedShortEditor({uid,endpoint,request,getToken,viewe
         <Position value={m.cover} onChange={replaceCover}/>
       </View>}
       <Field title="وصف المنشور" disabled={!!existingClip} value={draft.title} maxLength={100} onChange={title=>edit(d=>({...d,title}))}/>
-      <Pressable disabled={!!existingClip} accessibilityRole="switch" accessibilityState={{checked:draft.allowDownload,disabled:!!existingClip}} onPress={()=>edit(d=>({...d,allowDownload:!d.allowDownload}))} style={s.button}><Text style={s.buttonText}>{ui('السماح بتنزيل الفيديو')} · {ui(draft.allowDownload?'مفعّل':'معطّل')}</Text></Pressable>
+      <Pressable disabled={!!existingClip} accessibilityRole="switch" accessibilityLabel={ui('السماح بتنزيل الفيديو')} accessibilityState={{checked:draft.allowDownload,disabled:!!existingClip}} onPress={()=>edit(d=>({...d,allowDownload:!d.allowDownload}))} style={s.button}><Text style={s.buttonText}>{ui('السماح بتنزيل الفيديو')} · {ui(draft.allowDownload?'مفعّل':'معطّل')}</Text></Pressable>
       <View style={s.row}><Btn text="شروط الخدمة" onPress={()=>setPolicy('terms')}/><Btn text="سياسة الخصوصية" onPress={()=>setPolicy('privacy')}/></View>
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted}} onPress={()=>setAccepted(v=>!v)} style={s.button}><Text style={s.buttonText}>{accepted?'☑ ':'☐ '}{ui('أوافق على نشر المنشور ومشاركته')}</Text></Pressable>
       <Btn text="معالجة المعاينة النهائية" disabled={busy||!m.segments.length||!accepted||!!existingClip&&!draft.replace} selected onPress={render}/>

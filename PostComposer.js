@@ -10,6 +10,7 @@ import {CameraTool,CameraTextEditor} from './CaptureTools';
 import {Album,Overlay} from './Album';
 import {defaultPhotoCaption} from './PhotoCaption';
 import {Player,releaseDraft,uploadFile} from './ShortMedia';
+import {applyDraftDownloadPolicy} from './short-download-policy.mjs';
 import {readStreamProgress,streamTerminal} from './short-upload-progress.mjs';
 import {editPhoto,trimVideo,releaseEditedVideo} from './ShortEdits';
 import {prepareDraftPhoto} from './ShortPhotos';
@@ -44,7 +45,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
   const [photoCaptions,setPhotoCaptions]=useState([]);
   const [cues,setCues]=useState([]),[cue,setCue]=useState(null),[accepted,setAccepted]=useState(false),[muted,setMuted]=useState(true);
   const [effects,setEffects]=useState(null),[advanced,setAdvanced]=useState(null);
-  const [allowDownload,setAllowDownload]=useState(true);
+  const [allowDownload,setAllowDownload]=useState(false);
   const [posting,setPosting]=useState(false),[trimPreview,setTrimPreview]=useState(false);
   const [writing,setWriting]=useState(false),[crop,setCrop]=useState(false),[trim,setTrim]=useState(null);
   const [music,setMusic]=useState(null),[musicFile,setMusicFile]=useState(null),[musicOpen,setMusicOpen]=useState(false),[musicMuted,setMusicMuted]=useState(false);
@@ -65,7 +66,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       if(!current){if(saved?.draft?.uri)releaseDraft(saved.draft);return;}
       if(saved){setDraft(saved.draft);cached.current=saved.draft;job.current=saved.job||null;setPosting(!!saved.job);
         savedPhotoMode.current=saved.photoMode??null;
-        setAllowDownload(saved.allowDownload!==false);setTitle(saved.title||'');setOverlay(saved.overlay||'');setNotes(saved.draft.photos?.map((_,i)=>saved.notes?.[i]||'')||[]);
+        setAllowDownload(false);setTitle(saved.title||'');setOverlay(saved.overlay||'');setNotes(saved.draft.photos?.map((_,i)=>saved.notes?.[i]||'')||[]);
         setPhotoCaptions(saved.draft.photos?.map((_,i)=>saved.photoCaptions?.[i]||defaultPhotoCaption)||[]);
         setCues(saved.cues||[]);setCue(saved.cue||null);setAccepted(!!saved.accepted);setMusic(saved.music??null);setMusicFile(saved.musicFile);}
     }).catch(()=>{if(current)setNotice(ui('تعذّرت قراءة المسودة المحلية'));}).finally(()=>{if(current)setReady(true);});
@@ -78,7 +79,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     setTrim(Platform.OS==='android'&&duration>=.2?{start:0,end:Math.min(180,duration),duration}:null);
     job.current=null;savedPhotoMode.current=null;cached.current=null;setDraft(media);setStudio(false);setTitle('');setOverlay(media.photos?'':initialText);setNotes(media.photos?.map((_,i)=>i===0?initialText:'')||[]);
     setPhotoCaptions(media.photos?.map(()=>defaultPhotoCaption)||[]);
-    setAllowDownload(true);setMusic(null);setMusicFile(null);setMusicMuted(false);setIndex(0);setCues([]);setCue(null);setAccepted(false);setNotice('');
+    setAllowDownload(false);setMusic(null);setMusicFile(null);setMusicMuted(false);setIndex(0);setCues([]);setCue(null);setAccepted(false);setNotice('');
   }
   function changeText(value){
     if(photos)setNotes(prev=>prev.map((note,i)=>i===index?value:note));
@@ -221,11 +222,22 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
         if(!job.current){
           job.current=(await request('/account-number',{
             op:'shortPrepare',title,cues:finalCues,overlay,photos:photoMode==='styled-images'?captions.map(()=>''):photoMode==='images'?captions:null,
-            music:photoMode==='video'?null:music,...(!photos?{allowDownload}:{}),profile:await shortProfile(viewer)
+            music:photoMode==='video'?null:music,...(!photos?{allowDownload:allowDownload===true}:{}),profile:await shortProfile(viewer)
           })).id;
           savedPhotoMode.current=photoMode;
         }
         await save(true,finalCues).catch(()=>{});
+        if(!photos){
+          if(currentUid.current!==uid)throw Error('Account changed');
+          const policyResult=await applyDraftDownloadPolicy(request,job.current,allowDownload);
+          if(policyResult.alreadyPublished){
+            // A lost prior upload receipt may leave a local job. Do not
+            // update the policy of a post that is already public.
+            await clearShortDraft(uid).catch(()=>{});
+            if(life.current&&currentUid.current===uid){setAllowDownload(false);setTransfer(null);setStreamProgress(null);setPublishedClip({id:job.current,uid});}
+            return;
+          }
+        }
         if(life.current)setNotice(ui(photos?'جارٍ رفع الصور…':'جارٍ رفع الفيديو…'));
         if(currentUid.current!==uid)throw Error('Account changed');
         const token=await getToken();
@@ -247,6 +259,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       }
       await clearShortDraft(uid).catch(()=>{});
       if(life.current&&currentUid.current===uid){
+        setAllowDownload(false);
         if(photos)onDone(job.current);
         else{setTransfer(null);setStreamProgress(null);setPublishedClip({id:job.current,uid});}
       }
@@ -284,7 +297,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
     return ()=>back.remove();
   },[writing,policy,studio,trim,crop,effects,posting,publishedClip,uid,onDone,advanced]);
   if(!ready)return <View style={s.screen}><ActivityIndicator color="#fff"/></View>;
-  if(advanced)return <AdvancedShortEditor uid={uid} endpoint={endpoint} request={request} getToken={getToken} viewer={viewer} initialMedia={advanced.media} initialTitle={title} initialAllow={allowDownload} initialOverlay={advanced.media?overlay:""} initialCues={advanced.media?cues:[]} onExit={()=>setAdvanced(null)} onPublished={onDone}/>;
+  if(advanced)return <AdvancedShortEditor uid={uid} endpoint={endpoint} request={request} getToken={getToken} viewer={viewer} initialMedia={advanced.media} initialTitle={title} initialOverlay={advanced.media?overlay:""} initialCues={advanced.media?cues:[]} onExit={()=>setAdvanced(null)} onPublished={onDone}/>;
   if(publishedClip?.uid===uid&&publishedClip?.id)return <View style={[s.screen,s.content,{justifyContent:'center'}]}>
     <Text accessibilityLiveRegion="polite" style={s.heading}>{ui('تم نشر الفيديو')} ✓</Text>
     <Progress label={ui('اكتمل النشر')} percent={100}/>
@@ -304,7 +317,7 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
         : result);
     }}/>;
   if(studio||!draft)return <CaptureStudio backAction={studioBack} onMedia={selectMedia} hasDraft={!!draft}
-    onRestore={()=>setStudio(false)} onClose={onClose} onAdvancedEditor={()=>setAdvanced({})}
+    onRestore={()=>{setAllowDownload(false);setStudio(false);}} onClose={onClose} onAdvancedEditor={()=>setAdvanced({})}
     onEffects={cameraEffectsAvailable?text=>setEffects({text}):undefined}/>;
   return <View style={s.screen}>
     <View style={s.header}>
@@ -369,13 +382,13 @@ export default function PostComposer({endpoint,request,getToken,onDone,onClose,v
       {posting&&<>
       <TextInput accessibilityLabel={ui('وصف المنشور')} placeholder={ui('وصف المنشور')} maxLength={100} editable={editable} value={title} style={s.field} placeholderTextColor="#a4afa9" onChangeText={setTitle}/>
       <View style={s.row}><Action label="شروط الخدمة" onPress={()=>setPolicy('terms')}/><Action label="سياسة الخصوصية" onPress={()=>setPolicy('privacy')}/></View>
-      {!photos&&<Pressable accessibilityRole="switch" accessibilityLabel={ui('السماح بتنزيل الفيديو')} accessibilityState={{checked:allowDownload,disabled:!editable}} disabled={!editable} onPress={()=>setAllowDownload(v=>!v)} style={s.action}><Text style={s.label}>{allowDownload?'● ':'○ '}{ui('السماح بتنزيل الفيديو')} · {ui(allowDownload?'مفعّل':'معطّل')}</Text></Pressable>}
+      {!photos&&<Pressable accessibilityRole="switch" accessibilityLabel={ui('السماح بتنزيل الفيديو')} accessibilityState={{checked:allowDownload,disabled:busy}} disabled={busy} onPress={()=>setAllowDownload(v=>!v)} style={s.action}><Text style={s.label}>{allowDownload?'● ':'○ '}{ui('السماح بتنزيل الفيديو')} · {ui(allowDownload?'مفعّل':'معطّل')}</Text></Pressable>}
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted}} disabled={busy} onPress={()=>setAccepted(!accepted)} style={s.action}><Text style={s.label}>{accepted?'☑ ':'☐ '}{ui(photos?'أوافق على نشر المنشور ومشاركته وتنزيله':'أوافق على نشر المنشور ومشاركته')}</Text></Pressable>
       {!!notice&&<Text accessibilityLiveRegion="polite" style={s.label}>{notice}</Text>}
       {busy&&transfer&&<Progress label={ui(transfer.phase==='publishing'?'جارٍ تأكيد نشر الفيديو…':transfer.phase==='preparing'?'جارٍ تجهيز الفيديو للنشر…':'جارٍ رفع الفيديو…')} percent={transfer.percent}/>}
       <Action primary label={busy?'جارٍ الحفظ…':job.current?'إعادة المحاولة':photos?'نشر':'نشر الفيديو'} disabled={busy} onPress={publish}/>
       <View style={s.row}><Action label="حفظ المسودة" disabled={busy} onPress={()=>perform(async()=>{await save(false);if(life.current)setNotice(ui('تم حفظ المسودة على هذا الجهاز'));})}/>
-        <Action label="حذف المسودة" disabled={busy} onPress={()=>perform(async()=>{await clearShortDraft(uid);if(life.current){job.current=null;cached.current=null;setDraft(null);setStudio(true);}})}/>
+        <Action label="حذف المسودة" disabled={busy} onPress={()=>perform(async()=>{await clearShortDraft(uid);if(life.current){job.current=null;cached.current=null;setAllowDownload(false);setDraft(null);setStudio(true);}})}/>
         <Action label="رجوع للكاميرا" disabled={busy} onPress={()=>{setCrop(false);setStudio(true);}}/></View>
       </>}
       {!posting&&!!notice&&<Text accessibilityLiveRegion="polite" style={s.label}>{notice}</Text>}
