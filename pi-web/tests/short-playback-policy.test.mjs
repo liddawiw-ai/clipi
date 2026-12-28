@@ -32,3 +32,16 @@ test('only server-proven Pi fast-start display prefers progressive; legacy adapt
  assert.equal(shortPlaybackKind({progressiveReady:1,streamReady:1},{progressive:true}),'stream');
  assert.equal(shortPlaybackKind({progressiveReady:1,streamReady:1},{stream:true,progressive:true}),null);
 });
+
+test('one warm neighbor skips an intervening promotion but never touches paid media or distant tail',async()=>{
+ const {nextPlayableNeighbor}=await import('../short-playback-policy.mjs');
+ const ordinary={id:'1'},promo={kind:'viewer-zero-redirect',id:'2'},founder={kind:'viewer-zero-founder',ownerPlayback:true,id:'3'},photo={photoCount:1,id:'4'},next={id:'5'},legacyFree={kind:'viewer-zero',free:true,sourceClip:'free',id:'6'};
+ assert.equal(nextPlayableNeighbor([ordinary,promo,next],0,2),2);
+ assert.equal(nextPlayableNeighbor([ordinary,promo,next],0,1),-1);
+ assert.equal(nextPlayableNeighbor([ordinary,promo,founder,next],0,2),-1);
+ assert.equal(nextPlayableNeighbor([ordinary,photo,next],0,2),2);
+ assert.equal(nextPlayableNeighbor([ordinary,legacyFree,next],0,2),2);
+ assert.equal(nextPlayableNeighbor([ordinary,legacyFree,next],0,2,true),1);
+ assert.equal(mode(6,{warm:true,warmIndex:6}),'warm');
+ assert.equal(mode(5,{warm:true,warmIndex:6}),'idle');
+});

@@ -26,7 +26,7 @@ import ShortCommentsSheet,{ShortAvatar} from './ShortCommentsSheet';
 import VideoTapSurface from './VideoTapSurface';
 import ShortSeekBar from './ShortSeekBar';
 import DeleteVideoDialog from './DeleteVideoDialog';
-import {canWarmShortNeighbor,shortFeedMediaMode,shortFeedMediaOptions,shortPlaybackKind} from './short-playback-policy.mjs';
+import {canWarmShortNeighbor,shortFeedMediaMode,shortFeedMediaOptions,shortPlaybackKind,nextPlayableNeighbor} from './short-playback-policy.mjs';
 import {Player,shortsLookahead,shareShort,shortVideoUrl,shortStreamUrl,copyShortLink,saveShort,nonce,ShortFilePicker,releaseDraft} from './ShortMedia';
 import {RoomGiftSheet} from './RoomControls';
 
@@ -417,14 +417,15 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   }
   const topHeight=Math.round(openedHeight.current*(viewMode==='expanded'?.30:.5));
   const currentClip=items[active],currentId=currentClip?.id;
-  const currentDecoded=decodedId===currentId||!!currentClip?.photoCount;
+  const currentDecoded=decodedId===currentId||!!currentClip?.photoCount||currentClip?.kind==='viewer-zero-redirect'||currentClip?.kind==='viewer-zero';
+  const warmIndex=nextPlayableNeighbor(items,active,ahead);
   function firstFrame(id){if(itemsRef.current[activeRef.current]?.id===id)setDecodedId(previous=>previous===id?previous:id);}
   useEffect(()=>{
-    if(!currentId||!currentDecoded||!playable||!pageVisible||viewMode||!canWarmShortNeighbor()){setWarmFor(null);return;}
+    if(!currentId||!currentDecoded||!playable||!pageVisible||viewMode||warmIndex<0||!canWarmShortNeighbor()){setWarmFor(null);return;}
     // Rapid swipe visits should not initiate new prefetches. After the first
     // decoded frame and a brief dwell, grant one next clip metadata only.
     const timer=setTimeout(()=>setWarmFor(currentId),150);return()=>clearTimeout(timer);
-  },[currentId,currentDecoded,playable,pageVisible,viewMode]);
+  },[currentId,currentDecoded,playable,pageVisible,viewMode,warmIndex]);
 
   const seriesCards=useRef([]);
   const page=useRef(null),loading=useRef(false),mounted=useRef(true),paginationAbort=useRef(null);
@@ -472,9 +473,12 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     page.current=null;loading.current=false;failedRead.current=null;
     (async()=>{
       try{
-        let result=await request('/account-number',{op:'shortList',mode:feed.mode,personalize:feed.personalize,adaptive:true,includePhotos:true},controller.signal);
+        let [result,series]=await Promise.all([
+          request('/account-number',{op:'shortList',mode:feed.mode,personalize:feed.personalize,adaptive:true,includePhotos:true},controller.signal),
+          uid?.startsWith('pi:')&&onOpenSeries&&feed.mode==='forYou'?request('/account-number',{op:'viewerZeroHome'},controller.signal).catch(()=>null):Promise.resolve(null)
+        ]);
         if(!accepted())return;
-        if(uid?.startsWith('pi:')&&onOpenSeries&&feed.mode==='forYou'){try{const series=await request('/account-number',{op:'viewerZeroHome'},controller.signal);seriesCards.current=Array.isArray(series.cards)?series.cards:[]}catch{seriesCards.current=[]}}else seriesCards.current=[];
+        seriesCards.current=Array.isArray(series?.cards)?series.cards:[];
         if(!accepted())return;
         const seen=new Set();const ordinary=result.clips.filter(c=>!removed.current.has(c.id)&&!seen.has(c.id)&&seen.add(c.id));
         let all=mergeSeriesFeed(ordinary,seriesCards.current);
@@ -571,7 +575,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     if(isSeriesClip(item))return <SeriesClipCard key={JSON.stringify([viewer?.uid,item.id])} {...{item,endpoint,request,viewer,active:index===active&&playable&&pageVisible,muted}}/>;
     if(item.kind==='viewer-zero')return <ViewerZeroHome item={item} onOpen={onOpenSeries}/>;
     const initialVideo=profileFeed?.initialVideos?.get(item.id);
-    const mode=shortFeedMediaMode({index,active,playable,visible:pageVisible,locked:!!viewMode,warm:warmFor===currentId,prepared:!!initialVideo});
+    const mode=shortFeedMediaMode({index,active,playable,visible:pageVisible,locked:!!viewMode,warm:warmFor===currentId,warmIndex,prepared:!!initialVideo});
     return <Clip key={JSON.stringify([viewer?.uid,item.id])} isCurrent={index===active} {...shortFeedMediaOptions(mode)} onFirstFrame={firstFrame} initialVideo={initialVideo} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,getCurrentViewer,viewMode,setViewMode,topHeight,onDeleted,onEditVideo,initialComments,onInitialCommentsOpened}}/>;
   }
   // Feed pagination stays near the tail, including a first catalog shorter

@@ -14,10 +14,12 @@ import {ui,interfaceLocale} from './interface-language.mjs';
 import {guestText} from './guest-copy.mjs';
 import {languages} from './languages.mjs';
 import {preferPlayableLead,needsPlayableLead} from './series-promotion.mjs';
+import {shortFeedMediaMode,shortFeedMediaOptions,canWarmShortNeighbor,nextPlayableNeighbor} from './short-playback-policy.mjs';
+import {shortsLookahead} from './ShortMedia';
 
 const t=key=>guestText(interfaceLocale(),key)||ui(key);
 const route=endpoint=>endpoint+'/guest/shorts';
-function GuestClip({clip,endpoint,current,muted,setMuted,onSignIn}){
+function GuestClip({clip,endpoint,current,muted,setMuted,onSignIn,preload,prepare,retain,onFirstFrame}){
  const player=useRef(null),[paused,setPaused]=useState(false),[playing,setPlaying]=useState(false),[buffering,setBuffering]=useState(false),[hidden,setHidden]=useState(()=>document.hidden);
  useEffect(()=>{const fn=()=>setHidden(document.hidden);document.addEventListener('visibilitychange',fn);return()=>document.removeEventListener('visibilitychange',fn)},[]);
  useEffect(()=>{if(!current)setPaused(false)},[current]);
@@ -30,7 +32,7 @@ function GuestClip({clip,endpoint,current,muted,setMuted,onSignIn}){
 
  return <>
   <Player source={route(endpoint)+'/'+clip.id} active={current&&!paused&&!hidden} muted={muted} playerRef={player} fit="cover"
-    preload={current?'auto':'metadata'} onPlayingChange={setPlaying} onBufferingChange={setBuffering} onMuteRequired={setMuted} onPlaybackError={()=>setPaused(true)}/>
+    preload={preload} prepare={prepare} retain={retain} onFirstFrame={()=>{if(current)onFirstFrame()}} onPlayingChange={setPlaying} onBufferingChange={setBuffering} onMuteRequired={setMuted} onPlaybackError={()=>setPaused(true)}/>
   {current&&<>
    <VideoTapSurface clipId={clip.id} resumeOnTouch={!paused&&!playing} paused={paused||!playing} playing={playing} onPlaybackPress={toggle}
       playbackLabel={t(paused||!playing?'استئناف الفيديو':'إيقاف الفيديو مؤقتًا')} onDoubleTap={()=>onSignIn()}/>
@@ -55,14 +57,21 @@ function GuestClip({clip,endpoint,current,muted,setMuted,onSignIn}){
 export default function GuestShorts({endpoint,onSignIn,locale,onLocale,busy,authError,showPiLogin,onAcceptSignIn,words,policyLinks}){
  const [clips,setClips]=useState([]),[cursor,setCursor]=useState(null),[active,setActive]=useState(0),[error,setError]=useState(false),[loading,setLoading]=useState(true),[muted,setMuted]=useState(true);
  const seriesCards=useRef([]);
+ const [decodedId,setDecodedId]=useState(null),[warmFor,setWarmFor]=useState(null),[pageVisible,setPageVisible]=useState(()=>!document.hidden);
+ const activeClip=clips[active],activeId=activeClip?.id,ahead=shortsLookahead();
+ const decoded=decodedId===activeId||activeClip?.kind==='viewer-zero-redirect'||(activeClip?.kind==='viewer-zero'&&!activeClip.sourceClip);
+ const warmIndex=nextPlayableNeighbor(clips,active,ahead,true);
  const [confirm,setConfirm]=useState(false),[height,setHeight]=useState(0),scroller=useRef(null),stage=useRef(null),request=useRef(null),mounted=useRef(false),loadingRef=useRef(false);
  const ask=()=>{if(!busy){setConfirm(true);onSignIn?.()}};
  async function load(before=null){
   if(loadingRef.current)return;loadingRef.current=true;setLoading(true);setError(false);
   const controller=new AbortController();request.current=controller;
-  try{const response=await fetch(route(endpoint)+(before?'?before='+before:''),{signal:controller.signal,credentials:'omit',cache:'no-store'});
+  try{const options={signal:controller.signal,credentials:'omit',cache:'no-store'};
+   // Catalogs are independent: start both reads together, instead of making
+   // startup wait two successive network trips. Both are still live reads.
+   const [response,series]=await Promise.all([fetch(route(endpoint)+(before?'?before='+before:''),options),!before?fetch(endpoint+'/guest/viewer-zero',options).then(r=>r.ok?r.json():null).catch(()=>null):Promise.resolve(null)]);
    if(!response.ok)throw Error('feed');let data=await response.json();
-   if(!before){try{const r=await fetch(endpoint+'/guest/viewer-zero',{signal:controller.signal,credentials:'omit',cache:'no-store'});if(r.ok)seriesCards.current=(await r.json()).cards||[]}catch{}}
+   if(!before)seriesCards.current=Array.isArray(series?.cards)?series.cards:[];
    if(!mounted.current||controller.signal.aborted)return;
    const sourceIds=new Set(seriesCards.current.map(c=>c.sourceClip).filter(Boolean));
    if(before){setClips(old=>[...old,...data.clips.filter(c=>!sourceIds.has(c.id)&&!old.some(o=>o.id===c.id))]);setCursor(data.next)}
@@ -87,6 +96,12 @@ export default function GuestShorts({endpoint,onSignIn,locale,onLocale,busy,auth
  }
  useEffect(()=>{mounted.current=true;void load();return()=>{mounted.current=false;request.current?.abort();loadingRef.current=false}},[endpoint]);
  useEffect(()=>{if(cursor&&active>=clips.length-3&&!loading&&!error)void load(cursor)},[active,cursor,loading,error,clips.length]);
+ useEffect(()=>{const show=()=>setPageVisible(!document.hidden);document.addEventListener('visibilitychange',show);return()=>document.removeEventListener('visibilitychange',show)},[]);
+ useEffect(()=>{if(!activeId||!decoded||!pageVisible||confirm||warmIndex<0||!canWarmShortNeighbor()){setWarmFor(null);return}
+  // A single next real video gets metadata after the visible one has a frame.
+  // No speculative requests while the first video is buffering or data saver is on.
+  const timer=setTimeout(()=>setWarmFor(activeId),120);return()=>clearTimeout(timer);
+ },[activeId,decoded,pageVisible,confirm,warmIndex]);
  useLayoutEffect(()=>{const element=stage.current;if(!element)return;const refresh=()=>setHeight(Math.round(element.clientHeight));refresh();const observer=new ResizeObserver(refresh);observer.observe(element);return()=>observer.disconnect()},[]);
  useLayoutEffect(()=>{if(scroller.current&&height)scroller.current.scrollTop=active*height},[height]);
  function scroll(){const root=scroller.current;if(root?.clientHeight)setActive(Math.max(0,Math.min(clips.length-1,Math.round(root.scrollTop/root.clientHeight))))}
@@ -116,7 +131,7 @@ export default function GuestShorts({endpoint,onSignIn,locale,onLocale,busy,auth
   <div className="clipi-feed-stage"><div ref={stage} className="clipi-guest-stage-body">
    <div ref={scroller} className="clipi-feed-scroll" onScroll={scroll} data-feed-locked={confirm?'true':undefined}>
     {height>0&&clips.map((clip,index)=><div key={clip.id} className="clipi-feed-page" data-active={active===index?'true':undefined} style={{height}}>
-      {Math.abs(index-active)<=1&&(isSeriesClip(clip)?<SeriesClipCard item={clip} endpoint={endpoint} active={index===active} muted={muted}/>:clip.kind==='viewer-zero'&&!clip.sourceClip?<ViewerZeroHome item={clip} guest onOpen={ask}/>:<GuestClip clip={clip.sourceClip?{id:clip.sourceClip,title:(locale==='ar'?'المشاهد رقم صفر':'Viewer Zero')+' · '+clip.episode+' · '+clip.title}:clip} endpoint={endpoint} current={index===active&&!confirm} muted={muted} setMuted={setMuted} onSignIn={ask}/>)}</div>)}
+      {index>=active-1&&index<=active+ahead&&(isSeriesClip(clip)?<SeriesClipCard item={clip} endpoint={endpoint} active={index===active} muted={muted}/>:clip.kind==='viewer-zero'&&!clip.sourceClip?<ViewerZeroHome item={clip} guest onOpen={ask}/>:<GuestClip clip={clip.sourceClip?{id:clip.sourceClip,title:(locale==='ar'?'المشاهد رقم صفر':'Viewer Zero')+' · '+clip.episode+' · '+clip.title}:clip} endpoint={endpoint} current={index===active&&!confirm} muted={muted} setMuted={setMuted} onSignIn={ask} onFirstFrame={()=>setDecodedId(clip.id)} {...shortFeedMediaOptions(shortFeedMediaMode({index,active,playable:!confirm,visible:pageVisible,locked:confirm,warm:warmFor===activeId,warmIndex}))}/>)}</div>)}
    </div>
    {!clips.length&&<div className="clipi-discovery-empty" role="status">{loading?t('جارٍ تحميل الفيديوهات...'):error?<button onClick={()=>load()}>{t('إعادة المحاولة')}</button>:t('لا توجد فيديوهات بعد')}</div>}
    {!!error&&!!clips.length&&<div className="clipi-discovery-empty"><button onClick={()=>load(cursor)}>{t('إعادة المحاولة')}</button></div>}
