@@ -11,6 +11,7 @@ import PhotoSlideshow,{PhotoPicker} from './PhotoSlideshow';
 import OfficialFollow from './OfficialFollow';
 import MyApps from './MyApps';
 import ViewerZeroHome,{mergeSeriesFeed,isSeriesClip,SeriesClipCard} from './ViewerZeroHome';
+import {preferPlayableLead,needsPlayableLead} from './series-promotion.mjs';
 import CaptureStudio from './CaptureStudio';
 import {LookPreview,LookStrip,useVideoLookSupport} from './CameraLooks';
 import {changedLook,faceLook,getFaceDetector,naturalLook,supportedLookCanvas} from './camera-look.mjs';
@@ -471,13 +472,27 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     page.current=null;loading.current=false;failedRead.current=null;
     (async()=>{
       try{
-        const result=await request('/account-number',{op:'shortList',mode:feed.mode,personalize:feed.personalize,adaptive:true,includePhotos:true},controller.signal);
+        let result=await request('/account-number',{op:'shortList',mode:feed.mode,personalize:feed.personalize,adaptive:true,includePhotos:true},controller.signal);
         if(!accepted())return;
         if(uid?.startsWith('pi:')&&onOpenSeries&&feed.mode==='forYou'){try{const series=await request('/account-number',{op:'viewerZeroHome'},controller.signal);seriesCards.current=Array.isArray(series.cards)?series.cards:[]}catch{seriesCards.current=[]}}else seriesCards.current=[];
         if(!accepted())return;
         const seen=new Set();const ordinary=result.clips.filter(c=>!removed.current.has(c.id)&&!seen.has(c.id)&&seen.add(c.id));
-        const all=mergeSeriesFeed(ordinary,seriesCards.current);
+        let all=mergeSeriesFeed(ordinary,seriesCards.current);
         const target=feed.mode==='forYou'?initialId:null;
+        if(!target&&feed.mode==='forYou'){
+          let before=catalogCursor(result);
+          while(before&&needsPlayableLead(all)){
+            try{
+              const nextResult=await request('/account-number',{op:'shortList',mode:feed.mode,personalize:feed.personalize,before,adaptive:true,includePhotos:true},controller.signal);
+              if(!accepted())return;
+              ordinary.push(...nextResult.clips.filter(c=>!removed.current.has(c.id)&&!seen.has(c.id)&&seen.add(c.id)));
+              const next=catalogCursor(nextResult);result={...nextResult,nextCursor:next&&next<before?next:null};before=result.nextCursor;
+              all=mergeSeriesFeed(ordinary,seriesCards.current);
+            }catch{break;}
+          }
+          if(!accepted())return;
+          all=preferPlayableLead(all);
+        }
         const selected=all.find(c=>c.id===target||c.sourceClip===target);
         if(target&&!selected&&!removed.current.has(target)&&/^[0-9a-f-]{36}$/i.test(target)){
           const {clip}=await request('/account-number',{op:'shortLookup',mode:feed.mode,clip:target,adaptive:true,includePhotos:true},controller.signal);

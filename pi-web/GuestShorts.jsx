@@ -13,6 +13,7 @@ import ViewerZeroHome,{mergeSeriesFeed,isSeriesClip,SeriesClipCard} from './View
 import {ui,interfaceLocale} from './interface-language.mjs';
 import {guestText} from './guest-copy.mjs';
 import {languages} from './languages.mjs';
+import {preferPlayableLead,needsPlayableLead} from './series-promotion.mjs';
 
 const t=key=>guestText(interfaceLocale(),key)||ui(key);
 const route=endpoint=>endpoint+'/guest/shorts';
@@ -60,11 +61,27 @@ export default function GuestShorts({endpoint,onSignIn,locale,onLocale,busy,auth
   if(loadingRef.current)return;loadingRef.current=true;setLoading(true);setError(false);
   const controller=new AbortController();request.current=controller;
   try{const response=await fetch(route(endpoint)+(before?'?before='+before:''),{signal:controller.signal,credentials:'omit',cache:'no-store'});
-   if(!response.ok)throw Error('feed');const data=await response.json();
+   if(!response.ok)throw Error('feed');let data=await response.json();
    if(!before){try{const r=await fetch(endpoint+'/guest/viewer-zero',{signal:controller.signal,credentials:'omit',cache:'no-store'});if(r.ok)seriesCards.current=(await r.json()).cards||[]}catch{}}
    if(!mounted.current||controller.signal.aborted)return;
    const sourceIds=new Set(seriesCards.current.map(c=>c.sourceClip).filter(Boolean));
-   setClips(old=>before?[...old,...data.clips.filter(c=>!sourceIds.has(c.id)&&!old.some(o=>o.id===c.id))]:mergeSeriesFeed(data.clips,seriesCards.current));setCursor(data.next);
+   if(before){setClips(old=>[...old,...data.clips.filter(c=>!sourceIds.has(c.id)&&!old.some(o=>o.id===c.id))]);setCursor(data.next)}
+   else{
+    // Rare case: the newest whole page is promotional only. Look ahead
+    // using original server cursors, without dropping any cards.
+    const combined=[...data.clips],seen=new Set(combined.map(c=>c.id));
+    let lead=mergeSeriesFeed(combined,seriesCards.current);
+    while(data.next&&needsPlayableLead(lead)){
+      const cursor=data.next;
+      try{const r=await fetch(route(endpoint)+'?before='+cursor,{signal:controller.signal,credentials:'omit',cache:'no-store'});if(!r.ok)break;
+       const next=await r.json();if(!mounted.current||controller.signal.aborted)return;
+       combined.push(...next.clips.filter(c=>!seen.has(c.id)&&seen.add(c.id)));
+       data={...next,next:next.next<cursor?next.next:null};lead=mergeSeriesFeed(combined,seriesCards.current);
+      }catch{break}
+    }
+    if(!mounted.current||controller.signal.aborted)return;
+    setClips(preferPlayableLead(lead));setCursor(data.next)
+   }
   }catch(e){if(mounted.current&&!controller.signal.aborted)setError(true)}
   finally{if(request.current===controller){loadingRef.current=false;if(mounted.current)setLoading(false)}}
  }

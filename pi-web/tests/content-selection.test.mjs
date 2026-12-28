@@ -100,3 +100,31 @@ test('fallback removes invalid ranges when WebKit omits selectionchange without 
   doc.hidden=true;interval();assert.equal(removed,1);
   cleanup();assert.ok(stopped);
 });
+
+// Homepage opens on a playable clip, with every promotion preserved in order.
+test('promotion lead ordering preserves all cards, cursors, founder and locale',async()=>{
+ const {preferPlayableLead,needsPlayableLead,promotionCTA}=await import('../series-promotion.mjs');
+ const {languages}=await import('../languages.mjs');
+ const a={id:'p3',kind:'viewer-zero-redirect',cursor:42},b={id:'p4',kind:'viewer-zero-redirect',cursor:41},c={id:'free',cursor:40},d={id:'ordinary',cursor:39},owner={id:'owner',kind:'viewer-zero-founder'},photo={id:'photo',photoCount:2};
+ assert.deepEqual(preferPlayableLead([a,b,c,d]),[c,a,b,d]);
+ assert.deepEqual(preferPlayableLead([a,photo,c,b]),[c,a,photo,b]);
+ assert.deepEqual(preferPlayableLead([a,b]),[a,b]);assert.equal(needsPlayableLead([a,b]),true);
+ assert.deepEqual(preferPlayableLead([c,a,b]),[c,a,b]);assert.equal(needsPlayableLead([a,c]),false);
+ assert.deepEqual(preferPlayableLead([owner,c,a]),[owner,c,a]);assert.equal(needsPlayableLead([owner]),false);
+ assert.equal(promotionCTA('ar'),'تابع القصة على DramaZivo');
+ for(const locale of Object.keys(languages))assert.match(promotionCTA(locale),/DramaZivo/);
+});
+
+test('owner playback fallback only uses exact private grant and authenticated bounded response',async()=>{
+ const {validateSeriesGrant,ownerSeriesBlob}=await import('../protected-series-playback.mjs');
+ const clip='1d3282d2-e8eb-417a-bb1c-6588fdb5b28a',path='/shorts/series-private/'+clip+'/'+('a'.repeat(64));
+ const inputs={endpoint:'https://clipi.test',clip,path,getToken:async()=> 'fixture-token',signal:new AbortController().signal};
+ assert.equal(validateSeriesGrant(clip,path),true);
+ for(const bad of ['https://evil.test'+path,path+'?download=1','/shorts/media/'+clip,path.slice(0,-1)])assert.equal(validateSeriesGrant(clip,bad),false);
+ let called=0;
+ const blob=await ownerSeriesBlob({...inputs,fetcher:async(url,options)=>{called++;assert.equal(url,'https://clipi.test'+path);assert.equal(options.credentials,'omit');assert.equal(options.headers.Authorization,'Bearer fixture-token');assert.equal(options.redirect,'error');return new Response(new Uint8Array(17),{headers:{'Content-Type':'video/mp4','Content-Length':'17'}})}});
+ assert.equal(called,1);assert.equal(blob.size,17);
+ await assert.rejects(ownerSeriesBlob({...inputs,path:'https://evil.test'+path,fetcher:async()=>{throw Error('must never fetch')}}),/Invalid playback grant/);
+ await assert.rejects(ownerSeriesBlob({...inputs,fetcher:async()=>new Response('{}',{status:404})}),/Protected media unavailable/);
+ await assert.rejects(ownerSeriesBlob({...inputs,fetcher:async()=>new Response(new Uint8Array(17),{headers:{'Content-Type':'video/mp4','Content-Length':'20'}})}),/Incomplete/);
+});

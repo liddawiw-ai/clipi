@@ -3,6 +3,10 @@ import {ShortViewCount} from './FeedControls';
 import {useShortView} from './useShortView';
 import {interfaceLocale,ui} from './interface-language.mjs';
 import './viewer-zero.css';
+import promotionCover from './assets/viewer-zero-promotion.jpg';
+import {promotionCTA} from './series-promotion.mjs';
+import {validateSeriesGrant,ownerSeriesBlob} from './protected-series-playback.mjs';
+import {auth} from './services';
 const title=()=>interfaceLocale()==='ar'?'المشاهد رقم صفر':'VIEWER ZERO';
 const tr=(ar,en)=>interfaceLocale()==='ar'?ar:en;
 export function mergeSeriesFeed(clips,cards=[]){
@@ -12,24 +16,62 @@ export function mergeSeriesFeed(clips,cards=[]){
 }
 export const isSeriesClip=item=>item?.kind==='viewer-zero-redirect'||item?.kind==='viewer-zero-founder';
 export function SeriesClipCard({item,endpoint,request,viewer,active,muted}){
- const [source,setSource]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(false),player=useRef(null);
+ const [source,setSource]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(false),player=useRef(null),session=useRef(null);
  const owner=item.kind==='viewer-zero-founder'&&item.ownerPlayback===true;
  const viewCount=useShortView({clip:item.id,viewer:viewer?.uid,player,active:active&&!!source,views:item.views,record:visit=>request('/account-number',{op:'shortWatch',clip:item.id,visit,finished:false})});
- useEffect(()=>{setSource(null);setError(false)},[item.id,viewer?.uid,active]);
- async function open(){
-  if(!owner||busy||!active)return;
-  setBusy(true);setError(false);
-  try{const r=await request('/account-number',{op:'shortSeriesOpen',clip:item.id,seriesSlot:item.seriesSlot});
-   if(!new RegExp('^/shorts/series-private/'+item.id+'/[a-f0-9]{64}$').test(r.playbackUrl))throw Error('Invalid playback');
-   setSource(endpoint+r.playbackUrl);
-  }catch{setError(true)}finally{setBusy(false)}
+ useEffect(()=>{
+  const s={controller:new AbortController(),blob:null,path:null,fetching:false};session.current=s;
+  setSource(null);setError(false);setBusy(false);
+  return ()=>{s.controller.abort();if(s.blob)URL.revokeObjectURL(s.blob);if(session.current===s)session.current=null}
+ },[item.id,viewer?.uid,active,owner]);
+ const alive=s=>session.current===s&&!s.controller.signal.aborted&&auth().currentUser?.uid===viewer?.uid;
+ async function authorizedFallback(s){
+  if(!owner||!s||!alive(s)||s.fetching||!s.path)return;
+  s.fetching=true;setSource(null);setBusy(true);setError(false);
+  try{
+    const blob=await ownerSeriesBlob({endpoint,clip:item.id,path:s.path,signal:s.controller.signal,getToken:async()=>{
+     const current=auth().currentUser;if(!current||current.uid!==viewer?.uid)throw Error('Owner session inactive');return current.getIdToken();
+    }});
+    if(!alive(s))return;
+    s.blob=URL.createObjectURL(blob);setSource(s.blob);
+  }catch{if(alive(s))setError(true)}finally{if(alive(s))setBusy(false)}
  }
- if(owner&&active&&source)return <div className="viewer-zero-feed-cover"><video ref={player} className="clipi-protected-series-player" src={source} autoPlay controls playsInline muted={muted} preload="auto" onError={()=>{setSource(null);setError(true)}}/><div className="clipi-protected-series-counter"><ShortViewCount count={viewCount} label={tr('المشاهدات','Views')}/></div></div>;
+ async function open(){
+  const s=session.current;if(!owner||busy||!active||!s||!alive(s))return;
+  setBusy(true);setError(false);if(s.blob){URL.revokeObjectURL(s.blob);s.blob=null}
+  try{const r=await request('/account-number',{op:'shortSeriesOpen',clip:item.id,seriesSlot:item.seriesSlot},s.controller.signal);
+   if(!validateSeriesGrant(item.id,r.playbackUrl))throw Error('Invalid playback');
+   if(!alive(s))return;s.path=r.playbackUrl;s.fetching=false;
+   // Cookie-based streaming first on a normal top-level browser; inside PiNet
+   // go directly through the already-authorized bearer path.
+   if(window.top!==window.self){await authorizedFallback(s);return}
+   setSource(endpoint+r.playbackUrl);
+  }catch{if(alive(s))setError(true)}finally{if(alive(s))setBusy(false)}
+ }
+ function mediaFailed(){
+  const s=session.current;if(!s||!alive(s))return;
+  if(!s.fetching&&s.path){void authorizedFallback(s);return}
+  if(s.blob){URL.revokeObjectURL(s.blob);s.blob=null}setSource(null);setError(true)
+ }
+ if(owner&&active&&source)return <div className="viewer-zero-feed-cover"><video ref={player} className="clipi-protected-series-player" src={source} autoPlay controls playsInline muted={muted} preload="auto" onError={mediaFailed}/><div className="clipi-protected-series-counter"><ShortViewCount count={viewCount} label={tr('المشاهدات','Views')}/></div></div>;
  return <ViewerZeroHome item={{...item,part:item.seriesPart,episode:item.seriesEpisode,slot:item.seriesSlot,free:false,locked:!owner,redirectUrl:owner?null:item.redirectUrl,ownerPlayback:owner}} onOpen={open} busy={busy} playbackError={error}/>;
 }
 export default function ViewerZeroHome({item,guest=false,onOpen,busy=false,playbackError=false}){
  const paid=item.free!==true,locked=item.locked===true;
  const redirect=locked&&item.redirectUrl;
+ // The art is the existing public promotional cover from DramaZivo's free
+ // episode. Never ask the protected clip for poster, stream or video bytes.
+ if(redirect)return <div className="viewer-zero-feed-cover clipi-series-promotion" data-testid="viewer-zero-home-card">
+   <img className="clipi-series-promotion-art" src={promotionCover} alt="" draggable="false"/>
+   <div className="clipi-series-promotion-shade" aria-hidden="true"/>
+   <div className="clipi-series-promotion-copy">
+    <span className="clipi-series-promotion-brand">DramaZivo · ORIGINAL</span>
+    <strong>{title()}</strong>
+    <p>{tr('الجزء','Part')} {item.part} · {tr('الحلقة','Episode')} {item.episode}</p>
+    <ShortViewCount count={item.views} label={ui('المشاهدات')}/>
+    <a className="clipi-drama-redirect" href={redirect} target="_top" rel="noreferrer">{promotionCTA(interfaceLocale())}<span aria-hidden="true"> ↗</span></a>
+   </div>
+ </div>;
  return <div className="viewer-zero-feed-cover" data-testid="viewer-zero-home-card">
    <div className="viewer-zero-feed-art" aria-hidden="true"><span>0</span><div/></div>
    <div className="viewer-zero-feed-copy">
