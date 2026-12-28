@@ -30,6 +30,7 @@ import LiveRoomMusic from './LiveRoomMusic';
 import {uiError,ui as appText,interfaceLocale,isRTL,subscribeInterface,interfaceRevision,configureInterface} from './interface-language.mjs';
 import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,RoomBans,FriendPicker,InviteInbox,MicFreedom} from './BroadcastFriends';
 import WelcomeScreen from './WelcomeScreen';
+import MyApps from './MyApps';
 import {gameInvitation} from './game-invitations.mjs';
 import VideoHostCall from './VideoHostCall';
 import {createPortal} from 'react-dom';
@@ -2547,7 +2548,8 @@ export default function App(){
         {children}
         {!!authError&&<Text accessibilityLiveRegion="polite" style={S.white}>{uiError(authError,words.error)}</Text>}
         <LanguageDropdown selected={locale} onPick={pickLocale} label={appText(words.change)}/>
-        {policyLinks(words.privacy,words.terms)}</div></View>
+        {policyLinks(words.privacy,words.terms)}
+        {location.pathname==='/'&&<MyApps variant="landing"/>}</div></View>
       </View>
     </div>;
   }
