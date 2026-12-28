@@ -5,6 +5,7 @@ import {PublishedAlbum,Overlay} from './Album';
 import {SearchButton,VideoInsights} from './DiscoveryScreens';
 import {useWatchVisit} from './useWatchVisit';
 import {knownViews, latestViews, viewLabel} from './short-view-count.mjs';
+import {seriesKind, dramaEpisodeUrl, protectedSeriesSource} from './short-series-dispatch.mjs';
 import {useShortPlayback} from './useShortPlayback';
 import {shortPreloadWindow} from './short-playback.mjs';
 import AdvancedShortEditor from './AdvancedShortEditor';
@@ -92,8 +93,52 @@ class ShortClipBoundary extends React.Component {
   }
 }
 
+// Separate card: a locked row never mounts the video player, seeks, music or watch tracking.
+function SeriesRedirectCard({item,isCurrent,playable,onSettled,translate}){
+  const [error,setError]=useState('');
+  const url=dramaEpisodeUrl(item);
+  useEffect(()=>{if(isCurrent&&playable)onSettled(item.id)},[item.id,isCurrent,playable,onSettled]);
+  return <View testID="series-redirect-card" style={s.seriesCard}>
+    {isCurrent&&<><Text style={s.seriesTitle}>{item.title||translate('فيديو')}</Text>
+    <Text style={s.seriesHint}>{translate('الحلقة')} {item.seriesSlot} · DramaZivo</Text>
+    {knownViews(item.views)&&<Text testID="short-view-count" style={s.views}>{viewLabel(item.views,translate('مرات المشاهدة'),interfaceLocale())}</Text>}
+    <Pressable testID="series-watch-external" accessibilityRole="button" disabled={!url} style={[s.seriesButton,!url&&{opacity:.45}]} onPress={async()=>{
+      if(!url)return;setError('');
+      try{await Linking.openURL(url)}catch{setError(translate('تعذّر فتح الرابط'))}
+    }}><Text style={s.seriesButtonText}>{translate('شاهد الحلقة على DramaZivo')}</Text></Pressable>
+    {!!error&&<Text accessibilityLiveRegion="polite" style={s.seriesHint}>{error}</Text>}</>}
+  </View>;
+}
+function SeriesFounderCard(props){
+  const {item,viewer,isCurrent,playable,request,endpoint,translate,onSettled}=props;
+  const [source,setSource]=useState(null),[retry,setRetry]=useState(0),[failed,setFailed]=useState(false);
+  useEffect(()=>{
+    let live=true;setSource(null);setFailed(false);
+    if(!isCurrent||!playable||!viewer?.uid||seriesKind(item)!=='founder')return;
+    request('/account-number',{op:'shortSeriesOpen',clip:item.id,seriesSlot:item.seriesSlot}).then(async result=>{
+      if(!live||auth().currentUser?.uid!==viewer.uid)return;
+      const token=await auth().currentUser.getIdToken();
+      if(!live||auth().currentUser?.uid!==viewer.uid)return;
+      const granted=protectedSeriesSource(endpoint,result,item.id,token);
+      if(granted)setSource(granted);else setFailed(true);
+    }).catch(()=>{if(live)setFailed(true)});
+    return ()=>{live=false;};
+  },[item.id,item.seriesSlot,viewer?.uid,isCurrent,playable,request,endpoint,retry]);
+  useEffect(()=>{if(isCurrent&&playable&&failed)onSettled(item.id)},[isCurrent,playable,failed,item.id,onSettled]);
+  if(!isCurrent||!playable)return <View style={s.seriesCard}/>;
+  if(!source)return <View testID="series-founder-preparing" style={s.seriesCard}><Text style={s.seriesTitle}>{item.title}</Text>
+    {failed?<Button label={translate('إعادة المحاولة')} onPress={()=>setRetry(n=>n+1)}/>:<ActivityIndicator color="white"/>}
+  </View>;
+  return <Clip {...props} seriesPlayback={source} onSeriesError={()=>{setSource(null);setFailed(true)}}/>;
+}
+function SeriesAwareClip(props){
+  const kind=seriesKind(props.item);
+  if(kind==='redirect')return <SeriesRedirectCard {...props}/>;
+  if(kind==='founder')return <SeriesFounderCard {...props}/>;
+  return <Clip {...props}/>;
+}
 const sessionReactionPreferences=new Map();
-function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,onEditPublished,onViewCount,translate}){
+function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,onEditPublished,onViewCount,translate,seriesPlayback,onSeriesError}){
   const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState('');
   const playerRef=useRef(null);
   const [reportedViews,setReportedViews]=useState(null);
@@ -131,9 +176,9 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   const isPhotoPost=!!item.photoCount;
   const policyRevision=useRef(0),policyLock=useRef(false);
   const [policyBusy,setPolicyBusy]=useState(false);
-  const allowDownload=downloadAllowed(item,stats);
-  const canEditDownloadPolicy=canChangeDownloadPolicy(item,ownerUid,viewer?.uid);
-  const canEditVideo=canEditPublishedVideo(item,ownerUid,viewer?.uid);
+  const allowDownload=!seriesPlayback&&downloadAllowed(item,stats);
+  const canEditDownloadPolicy=!seriesPlayback&&canChangeDownloadPolicy(item,ownerUid,viewer?.uid);
+  const canEditVideo=!seriesPlayback&&canEditPublishedVideo(item,ownerUid,viewer?.uid);
   const deleteLabel=translate(isPhotoPost?'حذف منشور الصور':'حذف الفيديو');
   function openDelete(){
     if(!canDelete)return;
@@ -158,15 +203,16 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
       if(alive.current)setBusyDelete(false);
     }
   }
-  const source=shortVideoUrl(endpoint,item.id,item.mediaRevision);
+  const source=seriesPlayback||shortVideoUrl(endpoint,item.id,item.mediaRevision);
   const [streamFailed,setStreamFailed]=useState(false);
-  const useStream=Platform.OS==='android'&&!!item.streamReady&&!streamFailed&&!preferOriginal;
+  const useStream=!seriesPlayback&&Platform.OS==='android'&&!!item.streamReady&&!streamFailed&&!preferOriginal;
   const playbackSource=useStream?shortStreamUrl(endpoint,item.id,item.mediaRevision):source;
-  const coverUri=editorPosterUri(endpoint,item),coverKey=playbackSource+':'+playbackAttempt;
+  const coverUri=seriesPlayback?null:editorPosterUri(endpoint,item),coverKey=(seriesPlayback?seriesPlayback.uri:playbackSource)+':'+playbackAttempt;
   const [renderedCoverKey,setRenderedCoverKey]=useState(null);
   const shouldPlay=isCurrent&&playable&&!paused&&!playbackUnavailable&&dialog!=='insights';
   function onPlaybackError(){
     setPlaying(false);
+    if(seriesPlayback){onSeriesError?.();return;}
     if(useStream)setStreamFailed(true);
     else setPlaybackUnavailable(true);
   }
@@ -180,7 +226,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   }
 
   const [slide,setSlide]=useState(0);
-  const shareUrl=item.photoCount||!!safeMediaRevision(item.mediaRevision)||!allowDownload||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
+  const shareUrl=seriesPlayback?(dramaEpisodeUrl(item)||endpoint+'/#short='+encodeURIComponent(item.id)):item.photoCount||!!safeMediaRevision(item.mediaRevision)||!allowDownload||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
   const sameReactionAccount=()=>!!viewer?.uid&&auth().currentUser?.uid===viewer.uid;
   const requireReactionAccount=()=>{if(!sameReactionAccount())throw Object.assign(Error('Account changed'),{name:'AbortError'});};
   const api=(op,body={})=>{
@@ -608,7 +654,7 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
       renderItem={({item,index})=><View style={[{height},Platform.OS==='web'&&{scrollSnapAlign:'start'}]}>
         {shortPreloadWindow(index,active,playable&&!editorOpen)&&
           <ShortClipBoundary key={viewer?.uid+':'+item.id+':'+safeMediaRevision(item.mediaRevision)} clip={item} translate={translate}>
-            {(preferOriginal,attempt)=><Clip key={attempt} preferOriginal={preferOriginal}
+            {(preferOriginal,attempt)=><SeriesAwareClip key={attempt} preferOriginal={preferOriginal}
               showDeleteButton={!fromProfile} canDeleteAsAppOwner={canDeleteAsAppOwner} onSettled={setSettledClip}
               onHide={hideFromFeed} isCurrent={index===active} playback={playback}
               {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,onCommentAuthor,
@@ -657,6 +703,7 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
 export {default as ShortUpload} from './PostComposer';
 
 const s=StyleSheet.create({
+  seriesCard:{flex:1,backgroundColor:'#171520',justifyContent:'center',alignItems:'center',padding:28,gap:12},seriesTitle:{color:'white',fontWeight:'800',fontSize:21,textAlign:'center'},seriesHint:{color:'#d8c7ec',fontSize:15,textAlign:'center'},seriesButton:{backgroundColor:'#ad672e',borderRadius:14,minHeight:48,paddingHorizontal:22,paddingVertical:14,justifyContent:'center'},seriesButtonText:{color:'white',fontWeight:'700',fontSize:16,textAlign:'center'},
   clipFallback:{justifyContent:'center',alignItems:'center',gap:12},
   playbackFallback:{...StyleSheet.absoluteFillObject,justifyContent:'center',alignItems:'center'},
   photoBadge:{alignSelf:"flex-start",backgroundColor:"rgba(0,0,0,.72)",color:"#fff",paddingHorizontal:8,paddingVertical:4,borderRadius:5,fontWeight:"700"},
