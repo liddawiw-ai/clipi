@@ -1,8 +1,9 @@
 import {useEffect,useRef} from 'react';
 import {nonce} from './ShortMedia';
 
-export function useWatchVisit({clip,viewer,active,playing,playerRef,playback,request}){
+export function useWatchVisit({clip,viewer,active,playing,playerRef,playback,request,onRecorded}){
   const visit=useRef(null);
+  const onRecordedRef=useRef(onRecorded);onRecordedRef.current=onRecorded;
   useEffect(()=>{
     visit.current=active&&viewer?{id:nonce(),watched:0,started:false,finished:false,sending:false,retry:0}:null;
     return ()=>{visit.current=null;};
@@ -26,7 +27,7 @@ export function useWatchVisit({clip,viewer,active,playing,playerRef,playback,req
       const complete=session.finished;
       session.sending=true;
       request('/account-number',{op:'shortWatch',clip,visit:session.id,finished:complete})
-        .then(()=>{session.started=true;if(complete){session.recordedEnd=true;clearInterval(timer);}})
+        .then(result=>{if(visit.current===session)onRecordedRef.current?.(result?.views);session.started=true;if(complete){session.recordedEnd=true;clearInterval(timer);}})
         .catch(()=>{session.retry=Date.now()+4000;}).finally(()=>{session.sending=false;});
     },200);
     return ()=>clearInterval(timer);

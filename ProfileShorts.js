@@ -1,4 +1,5 @@
-import {ui as appText} from './interface-language.mjs';
+import {knownViews, latestViews, viewLabel} from './short-view-count.mjs';
+import {interfaceLocale,ui as appText} from './interface-language.mjs';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {FlatList,Image,Modal,StyleSheet,useWindowDimensions,View} from 'react-native';
 import {Pressable,Text} from './ControlSurface';
@@ -25,6 +26,7 @@ function Tile({clip,index,endpoint,onOpen,translate}){
   return <Pressable accessibilityRole="button" accessibilityLabel={translate('تشغيل الفيديو')+' '+(clip.title||index+1)}
     style={s.tile} onPress={()=>onOpen(clip)}>
     {uri?<Image accessible={false} source={{uri}} resizeMode="cover" onError={()=>{setUri(null);setFailed(true);}} style={StyleSheet.absoluteFill}/>:failed&&<Text numberOfLines={2} style={s.tileLabel}>{clip.title||'▶'}</Text>}
+      {!clip.photoCount&&knownViews(clip.views)&&<Text testID="short-tile-view-count" accessibilityLabel={viewLabel(clip.views,translate('مرات المشاهدة'),interfaceLocale())} style={s.views} numberOfLines={1}>{viewLabel(clip.views,'',interfaceLocale())}</Text>}
   </Pressable>;
 }
 
@@ -77,7 +79,7 @@ export default function ProfileShorts({playerProps,request,endpoint,authorUid,he
         initialId={selected.id} onAuthor={()=>setSelected(null)} onCommentAuthor={playerProps?.onAuthor?(...args)=>{
           setSelected(null);playerProps.onAuthor(...args);
         }:undefined}
-        profileFeed={{clips,canDelete,onClose:()=>setSelected(null),onDeleted:removed,onUpdated:clip=>setClips(old=>old.map(item=>item.id===clip.id?{...item,...clip}:item)),onRefresh:()=>{setSelected(null);load(null);},
+        profileFeed={{clips,canDelete,onClose:()=>setSelected(null),onDeleted:removed,onViewCount:(id,views)=>setClips(old=>old.map(item=>item.id===id&&latestViews(item.views,views)!==item.views?{...item,views:latestViews(item.views,views)}:item)),onUpdated:clip=>setClips(old=>old.map(item=>item.id===clip.id?{...item,...clip}:item)),onRefresh:()=>{setSelected(null);load(null);},
           onMore:()=>{if(cursor!=null&&!loading&&!error)load(cursor);}}}/>
     </Modal>}
   </>;
@@ -87,7 +89,7 @@ const s=StyleSheet.create({
   heading:{fontSize:20,fontWeight:'700',textAlign:'right',color:'#192625',marginTop:14,marginBottom:10},
   afterShortcuts:{marginTop:0},
   row:{flexDirection:'row-reverse',gap:GRID_GAP},tile:{width:TILE_WIDTH,maxWidth:'100%',aspectRatio:2/3,backgroundColor:'#263334',borderRadius:6,overflow:'hidden',marginBottom:GRID_GAP,justifyContent:'center'},
-  tileLabel:{fontSize:11,textAlign:'center',color:'white'},note:{textAlign:'right',color:'#53625b',padding:8},
+  views:{position:'absolute',bottom:0,start:0,end:0,padding:3,color:'white',backgroundColor:'rgba(0,0,0,.72)',fontSize:10,textAlign:'center'},tileLabel:{fontSize:11,textAlign:'center',color:'white'},note:{textAlign:'right',color:'#53625b',padding:8},
   control:{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center',borderRadius:10,backgroundColor:'#172322',paddingHorizontal:12},
   controlText:{color:'white',fontWeight:'600'}
 });
