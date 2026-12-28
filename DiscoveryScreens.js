@@ -2,7 +2,8 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Modal,StyleSheet,TextInput,View} from 'react-native';
 import {Pressable,Text} from './ControlSurface';
 import {theme} from './ClipiTheme';
-import {ui,uiError} from './interface-language.mjs';
+import {knownViews,viewLabel} from './short-view-count.mjs';
+import {interfaceLocale,ui,uiError} from './interface-language.mjs';
 
 function Action({label,onPress,selected=false}){
   return <Pressable accessibilityRole="button" accessibilityState={{selected}} onPress={onPress}
@@ -64,7 +65,7 @@ export function ClipiSearch({request,rooms,blocked,openRoom,openPerson,openVideo
       maxLength={100} value={raw} onChangeText={v=>{memory.current.raw=v;setRaw(v);}} style={s.input} returnKeyType="search"/>
     <View style={s.tabs}>{Object.entries(tabs).map(([key,label])=><Action key={key} label={ui(label)} selected={key===kind} onPress={()=>{setKind(key);memory.current.kind=key;}}/>)}</View>
     {!!query&&<>{items.map(x=>kind==='accounts'?<Row key={x.uid} title={x.name||String(x.number||ui('مستخدم كليبي'))} detail={x.number?'ID · '+x.number:''} onPress={()=>openPerson({...x,name:x.name||String(x.number||ui('مستخدم كليبي'))})}/>:
-      <Row key={x.id} title={kind==='rooms'?x.name||x.host||ui('غرفة'):x.title||ui('فيديو')} onPress={()=>kind==='rooms'?openRoom(x):openVideo(x.id)}/>)}
+      <Row key={x.id} title={kind==='rooms'?x.name||x.host||ui('غرفة'):x.title||ui('فيديو')} detail={kind==='videos'&&knownViews(x.views)?viewLabel(x.views,ui('مرات المشاهدة'),interfaceLocale()):''} onPress={()=>kind==='rooms'?openRoom(x):openVideo(x.id)}/>)}
       <Footer data={kind==='rooms'?{...roomResult,more:()=>setRetry(n=>n+1)}:data} hasRows={items.length>0} emptyLabel="لا توجد نتائج"/></>}
   </View>;
 }
