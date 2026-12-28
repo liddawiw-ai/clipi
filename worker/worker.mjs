@@ -1,3 +1,4 @@
+import {countryLocaleHint} from '../pi-web/guest-locale.mjs';
 import {guestShorts} from './guest-shorts.mjs';
 import {seriesPlaybackPath,viewerZeroPlayback,viewerZeroAccount,seriesStopPath,viewerZeroStop} from './viewer-zero.mjs';
 import {arenaSocketRoute as androidArenaSocketRoute,arenaEnabled as androidArenaEnabled,arenaLeaderboard as androidArenaLeaderboard,androidArenaRoomOps} from './clipi-android-arena.mjs';
@@ -148,6 +149,10 @@ export default {
     const mobileGiftUpload=giftUpload&&requestedPath.startsWith('/mobile-community/');
     const mobile=request.method==='POST'&&['/mobile-community/account-number','/mobile-community/token','/mobile-community/room-control'].includes(requestedPath);
     const path=mobile||mobileMusicUpload?requestedPath.slice('/mobile-community'.length):requestedPath;
+    if(path==='/guest/locale'&&env.PI_GIFTS_NETWORK==='mainnet'){
+      if(request.method!=='GET'||new URL(request.url).search)return json({error:'Invalid request'},400);
+      return json({country:countryLocaleHint(request)});
+    }
     if(path==='/guest/shorts'||path.startsWith('/guest/shorts/'))return guestShorts(request,env,json);
     if((mobile||mobileMusicUpload)&&env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);
     if(env.PI_GIFTS_NETWORK==='mainnet'){

@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {chooseGuestLocale,countryLocaleHint,supportedBrowserLocales} from '../pi-web/guest-locale.mjs';
+import worker from './worker.mjs';
+test('Pi guest first-visit language uses supported country, preferred language for multilingual countries, explicit saved override',()=>{
+ for(const [country,preferred] of [['JO','ar'],['CN','zh-Hans'],['TW','zh-Hant'],['VN','vi'],['JP','ja'],['BR','pt'],['ES','es'],['DE','de'],['US','en']])assert.equal(chooseGuestLocale({country,browser:['en-US']}),preferred);
+ assert.equal(chooseGuestLocale({country:'CA',browser:['fr-CA','en-US']}),'fr');
+ assert.equal(chooseGuestLocale({country:'IN',browser:['ta-IN']}),'ta');
+ assert.equal(chooseGuestLocale({country:'JO',browser:['en-US'],saved:'ja'}),'ja');
+ assert.equal(chooseGuestLocale({country:'XX',browser:['zh-HK']}),'zh-Hant');
+ assert.equal(chooseGuestLocale({browser:['zz','fil-PH']}),'fil');
+ assert.equal(chooseGuestLocale({browser:['zz']}),'en');
+ assert.deepEqual(supportedBrowserLocales(['zh-Hant-HK','tl','iw']),['zh-Hant','fil','he']);
+});
+test('country hint is only valid Cloudflare country, no user data or DB access',async()=>{
+ assert.equal(countryLocaleHint({cf:{country:'JO'}}),'JO');
+ assert.equal(countryLocaleHint({cf:{country:'XX'}}),null);
+ assert.equal(countryLocaleHint({cf:{country:'bad'}}),null);
+ const env={PI_GIFTS_NETWORK:'mainnet'};
+ const request=new Request('https://test.local/guest/locale');Object.defineProperty(request,'cf',{value:{country:'JO',city:'Amman'}});
+ const result=await worker.fetch(request,env);assert.equal(result.status,200);assert.deepEqual(await result.json(),{country:'JO'});assert.equal(result.headers.get('cache-control'),'no-store');
+ assert.equal((await worker.fetch(new Request('https://test.local/guest/locale?country=CN'),env)).status,400);
+ assert.equal((await worker.fetch(new Request('https://test.local/guest/locale',{method:'POST'}),env)).status,400);
+});

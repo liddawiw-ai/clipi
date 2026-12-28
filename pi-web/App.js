@@ -77,6 +77,7 @@ import {normalizeRoomNumber,AccountPhoto, AccountHub, ClipiDock, HubRows, HubScr
 import {ui, setInterfaceLanguage} from './interface-language.mjs';
 import {LanguageDropdown} from './LanguagePicker';
 import {languages, readLocale, saveLocale} from './languages.mjs';
+import {chooseGuestLocale} from './guest-locale.mjs';
 import {choosePhoto} from './photo';
 import {Image} from 'react-native';
 import {useRoomSession} from './useRoomSession';
@@ -97,7 +98,8 @@ const GOOGLE_WEB_CLIENT_ID='',FACEBOOK_CONFIGURED=false;
 function loadRoomMediaRuntime(){return runtime}
 const helpRoom=Object.freeze({id:'clipi-admin-help',type:'audio',status:'open',ownerUid:'',name:'غرفة أدمن كليبي',ownerName:'غرفة المساعدة الرسمية'});
 const MEDIA_ENDPOINT=location.origin, MEDIA_CONFIGURED=true;
-configureInterface(MEDIA_ENDPOINT,readLocale(()=>window.localStorage)||'en',null,accountLabels);
+const initialLocale=()=>chooseGuestLocale({saved:readLocale(()=>window.localStorage),browser:navigator.languages||[navigator.language]});
+configureInterface(MEDIA_ENDPOINT,initialLocale(),null,accountLabels);
 const PINK=theme.peach,GOLD=theme.gold;
 const WELCOME=0;
 // Purchases and payouts remain disabled in this build.
@@ -1697,7 +1699,7 @@ function PiNotificationSettings({locale}){
 
 export default function App(){
   useEffect(()=>keepScreenAwake(document,navigator.wakeLock),[]);
-  const [locale,setLocale]=useState(()=>readLocale(()=>window.localStorage)||'en');
+  const [locale,setLocale]=useState(initialLocale);
   const words=languages[locale]||languages.en;
   const menu=accountLabels[locale]||accountLabels.en;
   useSyncExternalStore(subscribeInterface,interfaceRevision,interfaceRevision);
@@ -1707,10 +1709,19 @@ export default function App(){
     setLocale(code);setAuthError('');
   }
 
+  useEffect(()=>{
+    if(readLocale(()=>window.localStorage))return;
+    const ctrl=new AbortController();
+    fetch(MEDIA_ENDPOINT+'/guest/locale',{credentials:'omit',cache:'no-store',signal:ctrl.signal}).then(r=>r.ok?r.json():null).then(hint=>{
+      if(ctrl.signal.aborted||!hint||readLocale(()=>window.localStorage))return;
+      const code=chooseGuestLocale({country:hint.country,browser:navigator.languages||[navigator.language]});
+      setInterfaceLanguage(code);setLocale(code);
+    }).catch(()=>{});return()=>ctrl.abort();
+  },[]);
   const previousPage=useRef('home');
   const [mini,setMini]=useState(false);
   const [page,setPage]=useState('loading');
-  const [guestSignIn,setGuestSignIn]=useState(false);
+
   const registrationAge=useRegistrationAge(MEDIA_ENDPOINT);
   const [premiumView,setPremiumView]=useState({origin:'profile',service:'',viaCatalog:false});
   const [shortAuthor,setShortAuthor]=useState(null);
@@ -2276,7 +2287,6 @@ export default function App(){
     finally{setBusy(false)}
   }
   async function logout(){
-    setGuestSignIn(false);
     try{await auth().signOut();if(FACEBOOK_CONFIGURED){try{({}).LoginManager.logOut()}catch(_e){}}setBalance({welcome:WELCOME,purchased:0,owner:0});setPayoutDrafts([]);setSupportLog([]);setReceived(0);setSpent(0);go('login')}
     catch(e){Alert.alert(ui("تعذر الخروج"),uiError(e))}
   }
@@ -2578,9 +2588,8 @@ export default function App(){
   if(registrationAge.form)return registrationAge.form;
   if(page==='earningsWallet')return <EarningsWalletScreen key={user.uid} request={supportRequest} onBack={()=>go('wallet')}/>;
   if(page==='loading'||restoringPi)return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>clipi · {appText(words.wait)}</Text>{restoreRetry&&restoringPi&&<Text style={S.muted}>{appText('تعذر الاتصال')}</Text>}</View>;
-  if(!user&&!guestSignIn&&location.pathname==='/')return <GuestShorts endpoint={MEDIA_ENDPOINT} locale={locale} onSignIn={()=>setGuestSignIn(true)}/>;
+  if(!user&&location.pathname==='/')return <GuestShorts endpoint={MEDIA_ENDPOINT} locale={locale} onLocale={pickLocale} words={words} busy={busy} authError={authError} showPiLogin={showPiLogin} onSignIn={()=>setAuthError('')} onAcceptSignIn={()=>{setAccepted(true);return loginWithPi()}} policyLinks={policyLinks(words.privacy,words.terms)}/>;
   if(!user||page==='login')return signInFrame(<>
-    {location.pathname==='/'&&<Btn title={ui('رجوع')} onPress={()=>setGuestSignIn(false)}/>}
     <Text style={S.title}>{appText(words.intro)}</Text>
     {showPiLogin?
       <Btn color="#11685b" title={busy?words.wait:words.pi} disabled={busy||(!accepted&&location.pathname!=='/delete-account')} onPress={loginWithPi}/>:
