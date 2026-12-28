@@ -9,6 +9,7 @@ import {checkShortVideo,shortVideoDuration} from './short-upload-limits.mjs';
 import ShortTrimEditor from './ShortTrimEditor';
 import PhotoSlideshow,{PhotoPicker} from './PhotoSlideshow';
 import OfficialFollow from './OfficialFollow';
+import MyApps from './MyApps';
 import CaptureStudio from './CaptureStudio';
 import {LookPreview,LookStrip,useVideoLookSupport} from './CameraLooks';
 import {changedLook,faceLook,getFaceDetector,naturalLook,supportedLookCanvas} from './camera-look.mjs';
@@ -574,6 +575,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     </div>
     )}
     {!fromProfile&&!viewMode&&uid&&<DiscoveryTabs key={uid} mode={feed.mode} personalize={feed.personalize} onMode={chooseFeed} onPersonalize={choosePersonalization} translate={translate}/>}
+    {!fromProfile&&!viewMode&&<MyApps/>}
     {!fromProfile&&!items.length&&!error&&<div className="clipi-discovery-empty" role="status">
       {catalogReady&&loadedIdentity===catalogIdentity?(feed.mode==='following'?<><b>{translate('لا توجد فيديوهات ممن تتابعهم بعد')}</b><button type="button" onClick={()=>chooseFeed('forYou')}>{translate('استكشف فيديوهات لك')}</button></>:translate('لا توجد فيديوهات بعد')):translate('جارٍ تحميل الفيديوهات...')}
     </div>}
