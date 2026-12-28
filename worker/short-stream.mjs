@@ -5,6 +5,7 @@ const testedClip='840715e8-739e-401c-824d-059ca0b8e210';
 const testedStream='45f6d6c58bde0277353e1e3f9cec7882';
 
 export const shortStreamSchema=[
+  `CREATE TABLE IF NOT EXISTS viewer_zero_retired_public(clip TEXT PRIMARY KEY,slot INTEGER NOT NULL CHECK(slot BETWEEN 3 AND 60),job TEXT UNIQUE NOT NULL,source_key TEXT NOT NULL,owner TEXT NOT NULL,retired INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS short_stream(
     clip TEXT PRIMARY KEY, video TEXT UNIQUE, host TEXT,
     state TEXT NOT NULL DEFAULT 'waiting', due INTEGER NOT NULL DEFAULT 0,
@@ -34,7 +35,7 @@ export async function shortAndroidStatus(q,uid,id,json,configured){
     FROM short_clip c LEFT JOIN short_stream s ON s.clip=c.id
     LEFT JOIN short_stream_progress p ON p.clip=c.id AND p.video=s.video
     WHERE c.id=? AND c.owner=?`,id,uid).first();
-  if(!row||row.object_key?.startsWith('photos/')||row.object_key?.startsWith('pi-display/')||
+  if(!row||await q('SELECT 1 FROM viewer_zero_retired_public WHERE clip=?',id).first()||row.object_key?.startsWith('photos/')||row.object_key?.startsWith('pi-display/')||
     (row.object_key&&!row.visible))return json({error:'الفيديو غير متاح'},404);
   const published=Boolean(row.object_key&&row.visible);
   let phase='uploading',percent=null;

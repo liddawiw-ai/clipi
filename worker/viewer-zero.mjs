@@ -18,6 +18,20 @@ export const seriesFounder=(env,uid)=>env.PI_GIFTS_NETWORK==='mainnet'&&typeof e
 const enabled=env=>seriesFounder(env,env.VIEWER_ZERO_FOUNDER_UID)&&env.PI_SHORTS_PRIVATE;
 const schema=[
   `CREATE TABLE IF NOT EXISTS viewer_zero_episode(slot INTEGER PRIMARY KEY CHECK(slot BETWEEN 1 AND 60),job TEXT UNIQUE NOT NULL,owner TEXT NOT NULL,title TEXT NOT NULL,object_key TEXT UNIQUE NOT NULL,poster_key TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS viewer_zero_retired_public(clip TEXT PRIMARY KEY,slot INTEGER NOT NULL CHECK(slot BETWEEN 3 AND 60),job TEXT UNIQUE NOT NULL,source_key TEXT NOT NULL,owner TEXT NOT NULL,retired INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS viewer_zero_source_link(slot INTEGER PRIMARY KEY CHECK(slot BETWEEN 1 AND 60),job TEXT UNIQUE NOT NULL,clip TEXT UNIQUE NOT NULL,source_key TEXT NOT NULL)`,
+  `CREATE TRIGGER IF NOT EXISTS viewer_zero_lock_source AFTER INSERT ON viewer_zero_source_link WHEN NEW.slot>2 BEGIN
+    INSERT INTO viewer_zero_retired_public(clip,slot,job,source_key,owner,retired)
+      SELECT NEW.clip,NEW.slot,NEW.job,NEW.source_key,e.owner,unixepoch() FROM viewer_zero_episode e
+      JOIN short_clip c ON c.id=NEW.clip AND c.owner=e.owner AND c.object_key=NEW.source_key
+      WHERE e.slot=NEW.slot AND e.job=NEW.job AND NOT EXISTS(SELECT 1 FROM short_stream WHERE clip=NEW.clip);
+    SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'Series source changed') END;
+    UPDATE short_clip SET object_key=NULL WHERE id=NEW.clip AND object_key=NEW.source_key
+      AND owner=(SELECT owner FROM viewer_zero_episode WHERE slot=NEW.slot AND job=NEW.job);
+    SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'Series source retirement failed') END;
+  END`,
+  `CREATE TRIGGER IF NOT EXISTS viewer_zero_source_unpublish AFTER DELETE ON viewer_zero_episode BEGIN DELETE FROM viewer_zero_source_link WHERE slot=OLD.slot AND job=OLD.job; END`,
+  `CREATE TRIGGER IF NOT EXISTS viewer_zero_source_replace AFTER UPDATE OF job ON viewer_zero_episode WHEN OLD.job<>NEW.job BEGIN DELETE FROM viewer_zero_source_link WHERE slot=OLD.slot AND job=OLD.job; END`,
   `CREATE TABLE IF NOT EXISTS viewer_zero_job(id TEXT PRIMARY KEY,slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 60),base_job TEXT)`,
   `CREATE TABLE IF NOT EXISTS viewer_zero_order(id TEXT PRIMARY KEY,uid TEXT NOT NULL,part INTEGER NOT NULL CHECK(part BETWEEN 1 AND 3),price INTEGER NOT NULL CHECK(price=5000000),payment TEXT UNIQUE,txid TEXT UNIQUE,granted INTEGER,closed INTEGER NOT NULL DEFAULT 0)`,
   'CREATE UNIQUE INDEX IF NOT EXISTS viewer_zero_open ON viewer_zero_order(uid,part) WHERE closed=0',
@@ -34,12 +48,81 @@ const secretHash=async value=>Array.from(new Uint8Array(await crypto.subtle.dige
 const unlocked=async(db,uid,slot)=>free(slot)||!!await q(db,'SELECT 1 FROM viewer_zero_order WHERE uid=? AND part=? AND granted IS NOT NULL',uid,partFor(slot)).first();
 const cancelled=p=>p.status?.cancelled===true||p.status?.user_cancelled===true;
 const unsigned=p=>p.transaction===null&&p.status?.transaction_verified===false&&p.status?.developer_completed===false;
+// The public Home catalogue intentionally projects no object keys, UID, or grants.
+export async function viewerZeroHomeCards(env,uid=null){
+ if(!enabled(env))return {cards:[]};
+ const db=env.PI_GIFTS_DB;await seriesStore(db);
+ const {results}=await q(db,`SELECT e.slot,e.title,CASE WHEN e.slot<=2 THEN l.clip END AS sourceClip
+ FROM viewer_zero_episode e LEFT JOIN viewer_zero_source_link l ON l.slot=e.slot AND l.job=e.job
+ WHERE e.owner=? AND e.object_key LIKE ? ORDER BY e.slot`,env.VIEWER_ZERO_FOUNDER_UID,seriesPrefix+'%').all();
+ const owner=seriesFounder(env,uid);
+ return {cards:await Promise.all(results.map(async row=>({id:'viewer-zero:'+row.slot,kind:'viewer-zero',slot:row.slot,part:partFor(row.slot),episode:(row.slot-1)%20+1,title:row.title,free:free(row.slot),locked:!owner&&!free(row.slot)&&!(uid&&await unlocked(db,uid,row.slot)),...(row.sourceClip?{sourceClip:row.sourceClip}:{})})))};
+}
+export async function viewerZeroGuestHome(env){return response(await viewerZeroHomeCards(env));}
+async function linkPublicPost(env,uid,input){
+ const db=env.PI_GIFTS_DB,slot=input.slot,clip=input.clip;
+ if(!seriesSlotOK(slot)||!UUID.test(clip||''))return denied();
+ const paid=!free(slot);
+ if(paid&&input.retireSharedPublic!==true)return response({error:'يلزم تأكيد قفل نسخة الفيديو العامة في Pi والهاتف.',code:'SERIES_RETIRE_CONFIRM'},409);
+ const current=await q(db,'SELECT e.job,l.clip FROM viewer_zero_episode e LEFT JOIN viewer_zero_source_link l ON l.slot=e.slot AND l.job=e.job WHERE e.slot=?',slot).first();
+ if(current)return current.clip===clip?response({linked:true,slot,revision:current.job,retiredPublic:paid}):response({error:'الحلقة محجوزة بالفعل'},409);
+ const source=await q(db,`SELECT id,title,object_key FROM visible_short_clips WHERE id=? AND owner=? AND object_key LIKE 'pi-display/%' AND NOT EXISTS(SELECT 1 FROM viewer_zero_source_link WHERE clip=?)`,clip,uid,clip).first();
+ if(!source||!/^pi-display\/[a-f0-9-]{36}\/[a-f0-9-]{36}\.mp4$/.test(source.object_key))return denied();
+ const safePaid=clip!=='840715e8-739e-401c-824d-059ca0b8e210'&&source.object_key.startsWith('pi-display/'+clip+'/')&&!(await q(db,'SELECT 1 FROM short_stream WHERE clip=?',clip).first());
+ if(paid&&!safePaid)return response({error:'لا يمكن تأمين نسخة سابقة خارج تخزين Pi. ارفع الحلقة مباشرة للقسم الخاص.',code:'SERIES_UNREVOCABLE_SOURCE'},409);
+ const bucket=env.PI_SHORTS_PRIVATE,job=crypto.randomUUID(),key=seriesPrefix+job+'/'+crypto.randomUUID()+'.mp4',poster=key.replace(/\.mp4$/,'.jpg');
+ const sourcePoster=source.object_key.replace(/\.mp4$/,'.jpg');
+ const [video,cover]=await Promise.all([bucket.get(source.object_key),bucket.get(sourcePoster)]);
+ if(!video?.body||!cover?.body)return denied();
+ try{
+   await bucket.put(key,video.body,{httpMetadata:{contentType:'video/mp4'}});
+   await bucket.put(poster,cover.body,{httpMetadata:{contentType:'image/jpeg'}});
+   const [head,coverHead]=await Promise.all([bucket.head(key),bucket.head(poster)]);
+   if(!head||!coverHead||head.size!==video.size||coverHead.size!==cover.size)throw Error('Incomplete copy');
+   const statements=[
+     q(db,`INSERT OR IGNORE INTO viewer_zero_episode(slot,job,owner,title,object_key,poster_key)
+     SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM visible_short_clips WHERE id=? AND owner=? AND object_key=?)
+     AND NOT EXISTS(SELECT 1 FROM viewer_zero_source_link WHERE clip=?)
+     AND NOT EXISTS(SELECT 1 FROM viewer_zero_retired_public WHERE clip=?)
+     AND (?=0 OR NOT EXISTS(SELECT 1 FROM short_stream WHERE clip=?))`,slot,job,uid,source.title,key,poster,clip,uid,source.object_key,clip,clip,Number(paid),clip),
+     q(db,`INSERT OR IGNORE INTO viewer_zero_source_link(slot,job,clip,source_key)
+     SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM viewer_zero_episode WHERE slot=? AND job=? AND owner=?)`,slot,job,clip,source.object_key,slot,job,uid)
+   ];
+   await db.batch(statements);
+   const linked=await q(db,'SELECT 1 FROM viewer_zero_episode e JOIN viewer_zero_source_link l ON l.slot=e.slot AND l.job=e.job WHERE e.slot=? AND e.job=? AND l.clip=?',slot,job,clip).first();
+   if(linked&&(!paid||await q(db,'SELECT 1 FROM viewer_zero_retired_public r JOIN short_clip c ON c.id=r.clip WHERE r.clip=? AND r.job=? AND c.object_key IS NULL',clip,job).first()))return response({linked:true,slot,revision:job,retiredPublic:paid});
+   // No successful link is deleted on an uncertain response; a concurrent link
+   // cannot satisfy this new random job identity.
+   const existing=await q(db,'SELECT job FROM viewer_zero_episode WHERE slot=? AND job=?',slot,job).first();
+   if(existing)return response({error:'تحقق من حالة الحلقة قبل إعادة المحاولة.'},503);
+ }catch(error){
+   let committed;
+   try{committed=await q(db,'SELECT e.job FROM viewer_zero_episode e JOIN viewer_zero_source_link l ON l.slot=e.slot AND l.job=e.job WHERE e.slot=? AND e.job=? AND l.clip=?',slot,job,clip).first();}
+   catch{return response({error:'تعذّر تأكيد الربط. حدّث القائمة قبل إعادة المحاولة.'},503);}
+   if(committed&&(!paid||await q(db,'SELECT 1 FROM viewer_zero_retired_public r JOIN short_clip c ON c.id=r.clip WHERE r.clip=? AND r.job=? AND c.object_key IS NULL',clip,job).first()))return response({linked:true,slot,revision:job,retiredPublic:paid});
+   const remaining=await q(db,'SELECT 1 FROM viewer_zero_episode WHERE job=?',job).first().catch(()=>true);
+   if(!remaining)await bucket.delete([key,poster]).catch(()=>{});return response({error:'تعذّر ربط الفيديو. حاول مجدداً.'},503);
+ }
+ await bucket.delete([key,poster]).catch(()=>{});
+ return response({error:'تغيّر الفيديو أو الحلقة. حدّث القائمة.'},409);
+}
 export async function viewerZeroAccount(env,uid,input,request){
  if(!enabled(env)||typeof uid!=='string'||!uid.startsWith('pi:'))return denied();
  const {op,part,slot}=input,db=env.PI_GIFTS_DB,owner=seriesFounder(env,uid);
  await seriesStore(db);
+ if(op==='viewerZeroHome')return response(await viewerZeroHomeCards(env,uid));
+ if(op==='viewerZeroCandidates'){
+   if(!owner||!seriesSlotOK(slot))return denied();
+   const {results}=await q(db,`SELECT id,title,CASE WHEN id<>'840715e8-739e-401c-824d-059ca0b8e210' AND object_key LIKE 'pi-display/'||id||'/%'
+     AND NOT EXISTS(SELECT 1 FROM short_stream WHERE clip=visible_short_clips.id) THEN 1 ELSE 0 END AS safePaid
+     FROM visible_short_clips WHERE owner=? AND object_key LIKE 'pi-display/%'
+     AND NOT EXISTS(SELECT 1 FROM viewer_zero_source_link WHERE clip=visible_short_clips.id)
+     AND NOT EXISTS(SELECT 1 FROM viewer_zero_retired_public WHERE clip=visible_short_clips.id) ORDER BY rowid DESC LIMIT 100`,uid).all();
+   return response({items:results.filter(r=>free(slot)||r.safePaid).map(({id,title})=>({id,title})),blocked:!free(slot)&&results.some(r=>!r.safePaid)});
+ }
+ if(op==='viewerZeroLink')return owner?linkPublicPost(env,uid,input):denied();
  if(op==='viewerZeroCatalog'){
-   if(input.owner!==env.VIEWER_ZERO_FOUNDER_UID)return response({visible:false});
+   if(input.owner!==env.VIEWER_ZERO_FOUNDER_UID&&input.fromHome!==true)return response({visible:false});
    const [{results},orders]=await Promise.all([q(db,'SELECT slot,job,title FROM viewer_zero_episode WHERE owner=?',env.VIEWER_ZERO_FOUNDER_UID).all(),q(db,'SELECT part,granted,payment FROM viewer_zero_order WHERE uid=? AND closed=0',uid).all()]);
    const episodes=new Map(results.map(r=>[r.slot,r])),parts=new Map(orders.results.map(r=>[r.part,r]));
    return response({visible:true,founder:owner,parts:titles.map(([ar,en],i)=>({part:i+1,titleAr:ar,titleEn:en,price:5,unlocked:owner||!!parts.get(i+1)?.granted,pending:!!parts.get(i+1)?.payment&&!parts.get(i+1)?.granted,episodes:Array.from({length:20},(_,j)=>{

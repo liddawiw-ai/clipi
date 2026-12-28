@@ -229,10 +229,11 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
   // never a published post, photo album, or another account's draft.
   if(op==='shortDraftDownloadPolicy'){
     if(typeof input.allowDownload!=='boolean')return json({error:'اختيار غير صالح'},400);
-    if(!publishedId.test(clip))return json({error:'الفيديو غير متاح'},404);
+    if(!publishedId.test(clip)||await q('SELECT 1 FROM viewer_zero_retired_public WHERE clip=?',clip).first())return json({error:'الفيديو غير متاح'},404);
     const saved=await q(`INSERT INTO short_download_policy(clip,allow_download)
       SELECT id,? FROM short_clip WHERE id=? AND owner=? AND object_key IS NULL
       AND NOT EXISTS(SELECT 1 FROM short_album WHERE clip=short_clip.id)
+      AND NOT EXISTS(SELECT 1 FROM viewer_zero_retired_public WHERE clip=short_clip.id)
       ON CONFLICT(clip) DO UPDATE SET allow_download=excluded.allow_download`,Number(input.allowDownload),clip,uid).run();
     if(!saved.meta.changes){
       const existing=await q('SELECT object_key FROM short_clip WHERE id=? AND owner=?',clip,uid).first();
@@ -393,6 +394,7 @@ export async function deleteShort(q, uid, id, json, bucket, videos, {mobile=fals
 }
 
 export async function receiveShort(request, bucket, q, uid, id, json, videos) {
+  if(await q('SELECT 1 FROM viewer_zero_retired_public WHERE clip=?',id).first())return json({error:'الفيديو غير متاح'},404);
   if (!bucket && !videos) return json({error:'تخزين الفيديوهات غير مفعّل بعد'},503);
   const row=await q('SELECT object_key FROM short_clip WHERE owner=? AND id=?',uid,id).first();
   if (!row) return json({error:'الفيديو غير موجود'},404);
@@ -431,7 +433,7 @@ export async function receiveShort(request, bucket, q, uid, id, json, videos) {
     key = 'shorts/' + crypto.randomUUID() + '.mp4';
     await bucket.put(key, bytes, {httpMetadata: {contentType: 'video/mp4'}});
   }
-  const outcome=await q('UPDATE short_clip SET object_key=? WHERE id=? AND owner=? AND object_key IS NULL',key,id,uid).run();
+  const outcome=await q('UPDATE short_clip SET object_key=? WHERE id=? AND owner=? AND object_key IS NULL AND NOT EXISTS(SELECT 1 FROM viewer_zero_retired_public WHERE clip=short_clip.id)',key,id,uid).run();
   if(album&&!outcome.meta.changes)await removeAlbum(videos,bucket,key,album.count);
   if (!album && !videos && !outcome.meta.changes) await bucket.delete(key);
   return json({id});

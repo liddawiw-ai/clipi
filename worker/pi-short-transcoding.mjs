@@ -420,7 +420,7 @@ export async function cleanPiShorts(env) {
   // Old published bytes remain available to in-flight requests for a full day.
   // Immutable keys are never reused; only delete keys no longer referenced.
   const retired=await query(db,`SELECT object_key FROM pi_short_retired r WHERE due<=?
-    AND NOT EXISTS(SELECT 1 FROM short_clip c WHERE c.object_key=r.object_key) AND NOT EXISTS(SELECT 1 FROM viewer_zero_episode e WHERE e.object_key=r.object_key) LIMIT 10`,time).all();
+    AND NOT EXISTS(SELECT 1 FROM short_clip c WHERE c.object_key=r.object_key) AND NOT EXISTS(SELECT 1 FROM viewer_zero_episode e WHERE e.object_key=r.object_key) AND NOT EXISTS(SELECT 1 FROM viewer_zero_retired_public v WHERE v.source_key=r.object_key) LIMIT 10`,time).all();
   for(const {object_key:key} of retired.results)try{
     if(key.startsWith(piDisplayPrefix)||key.startsWith(seriesPrefix))await bucket.delete([key,piPosterKey(key)]);
     else if(key.startsWith('cloud/')){const result=await removeVideo(env.CLIP_MEDIA,key);if(!result.ok&&result.status!==404)continue;}

@@ -8,6 +8,7 @@ import {ClipiDock} from './ClipiHub';
 import {MarketShortcut} from './Marketplace';
 import {LanguageDropdown} from './LanguagePicker';
 import MyApps from './MyApps';
+import ViewerZeroHome,{mergeSeriesFeed} from './ViewerZeroHome';
 import {ui,interfaceLocale} from './interface-language.mjs';
 import {guestText} from './guest-copy.mjs';
 import {languages} from './languages.mjs';
@@ -47,14 +48,18 @@ function GuestClip({clip,endpoint,current,muted,setMuted,onSignIn}){
 
 export default function GuestShorts({endpoint,onSignIn,locale,onLocale,busy,authError,showPiLogin,onAcceptSignIn,words,policyLinks}){
  const [clips,setClips]=useState([]),[cursor,setCursor]=useState(null),[active,setActive]=useState(0),[error,setError]=useState(false),[loading,setLoading]=useState(true),[muted,setMuted]=useState(true);
+ const seriesCards=useRef([]);
  const [confirm,setConfirm]=useState(false),[height,setHeight]=useState(0),scroller=useRef(null),stage=useRef(null),request=useRef(null),mounted=useRef(false),loadingRef=useRef(false);
  const ask=()=>{if(!busy){setConfirm(true);onSignIn?.()}};
  async function load(before=null){
   if(loadingRef.current)return;loadingRef.current=true;setLoading(true);setError(false);
   const controller=new AbortController();request.current=controller;
   try{const response=await fetch(route(endpoint)+(before?'?before='+before:''),{signal:controller.signal,credentials:'omit',cache:'no-store'});
-   if(!response.ok)throw Error('feed');const data=await response.json();if(!mounted.current||controller.signal.aborted)return;
-   setClips(old=>before?[...old,...data.clips.filter(c=>!old.some(o=>o.id===c.id))]:data.clips);setCursor(data.next);
+   if(!response.ok)throw Error('feed');const data=await response.json();
+   if(!before){try{const r=await fetch(endpoint+'/guest/viewer-zero',{signal:controller.signal,credentials:'omit',cache:'no-store'});if(r.ok)seriesCards.current=(await r.json()).cards||[]}catch{}}
+   if(!mounted.current||controller.signal.aborted)return;
+   const sourceIds=new Set(seriesCards.current.map(c=>c.sourceClip).filter(Boolean));
+   setClips(old=>before?[...old,...data.clips.filter(c=>!sourceIds.has(c.id)&&!old.some(o=>o.id===c.id))]:mergeSeriesFeed(data.clips,seriesCards.current));setCursor(data.next);
   }catch(e){if(mounted.current&&!controller.signal.aborted)setError(true)}
   finally{if(request.current===controller){loadingRef.current=false;if(mounted.current)setLoading(false)}}
  }
@@ -89,7 +94,7 @@ export default function GuestShorts({endpoint,onSignIn,locale,onLocale,busy,auth
   <div className="clipi-feed-stage"><div ref={stage} className="clipi-guest-stage-body">
    <div ref={scroller} className="clipi-feed-scroll" onScroll={scroll} data-feed-locked={confirm?'true':undefined}>
     {height>0&&clips.map((clip,index)=><div key={clip.id} className="clipi-feed-page" data-active={active===index?'true':undefined} style={{height}}>
-      {Math.abs(index-active)<=1&&<GuestClip clip={clip} endpoint={endpoint} current={index===active&&!confirm} muted={muted} setMuted={setMuted} onSignIn={ask}/>}</div>)}
+      {Math.abs(index-active)<=1&&(clip.kind==='viewer-zero'&&!clip.sourceClip?<ViewerZeroHome item={clip} guest onOpen={ask}/>:<GuestClip clip={clip.sourceClip?{id:clip.sourceClip,title:(locale==='ar'?'المشاهد رقم صفر':'Viewer Zero')+' · '+clip.episode+' · '+clip.title}:clip} endpoint={endpoint} current={index===active&&!confirm} muted={muted} setMuted={setMuted} onSignIn={ask}/>)}</div>)}
    </div>
    {!clips.length&&<div className="clipi-discovery-empty" role="status">{loading?t('جارٍ تحميل الفيديوهات...'):error?<button onClick={()=>load()}>{t('إعادة المحاولة')}</button>:t('لا توجد فيديوهات بعد')}</div>}
    {!!error&&!!clips.length&&<div className="clipi-discovery-empty"><button onClick={()=>load(cursor)}>{t('إعادة المحاولة')}</button></div>}

@@ -1,6 +1,6 @@
 import {countryLocaleHint} from '../pi-web/guest-locale.mjs';
 import {guestShorts} from './guest-shorts.mjs';
-import {seriesPlaybackPath,viewerZeroPlayback,viewerZeroAccount,seriesStopPath,viewerZeroStop} from './viewer-zero.mjs';
+import {seriesPlaybackPath,viewerZeroPlayback,viewerZeroAccount,viewerZeroGuestHome,seriesStopPath,viewerZeroStop} from './viewer-zero.mjs';
 import {arenaSocketRoute as androidArenaSocketRoute,arenaEnabled as androidArenaEnabled,arenaLeaderboard as androidArenaLeaderboard,androidArenaRoomOps} from './clipi-android-arena.mjs';
 import {androidArenaAccountOps,standaloneArenaAccount as androidArenaAccount} from './android-arena-public.mjs';
 import {arenaSelection as androidArenaSelection,arenaProfileOperation as androidArenaProfile,arenaInvitationInbox as androidArenaInvitationInbox,dismissArenaInvitation as androidArenaDismissInvite} from './android-arena-profile.mjs';
@@ -153,6 +153,7 @@ export default {
       if(request.method!=='GET'||new URL(request.url).search)return json({error:'Invalid request'},400);
       return json({country:countryLocaleHint(request)});
     }
+    if(path==='/guest/viewer-zero'&&env.PI_GIFTS_NETWORK==='mainnet'&&request.method==='GET'&&!new URL(request.url).search)return viewerZeroGuestHome(env);
     if(path==='/guest/shorts'||path.startsWith('/guest/shorts/'))return guestShorts(request,env,json);
     if((mobile||mobileMusicUpload)&&env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);
     if(env.PI_GIFTS_NETWORK==='mainnet'){

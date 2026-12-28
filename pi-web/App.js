@@ -1736,6 +1736,7 @@ export default function App(){
   const [broadcastName,setBroadcastName]=useState('');
   const [followRevision,setFollowRevision]=useState(0);
   const [reportComment,setReportComment]=useState(null);
+  const [seriesHomeSlot,setSeriesHomeSlot]=useState(null);
   const [initialShort,setInitialShort]=useState(()=>new URLSearchParams(location.hash.slice(1)).get('short'));
   const [user,setUser]=useState(null),[stoppedUid,setStoppedUid]=useState(null);
   const [restoringPi,setRestoringPi]=useState(false),[restoreRetry,setRestoreRetry]=useState(false);
@@ -2607,7 +2608,8 @@ export default function App(){
     {nav()}
   </View>;
   if(page==='home'&&welcomeSeen!==user.uid)return <WelcomeScreen onDone={finishWelcome}/>;
-  if(page==='home')return <><ShortVideoHome roomLabels={menu} onOpenGames={openGames} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{
+  if(page==='viewerZeroHome'&&user?.uid?.startsWith('pi:'))return <HubScreen title={ui('المشاهد رقم صفر')} action={{label:menu.back,onPress:()=>go('home')}} dock={nav()}><ViewerZero key={'home-series-'+seriesHomeSlot} viewer={shortPlayerProps.viewer} request={mediaRequest} endpoint={MEDIA_ENDPOINT} getToken={()=>auth().currentUser.getIdToken()} locale={locale} initialSlot={seriesHomeSlot} fromHome/></HubScreen>;
+  if(page==='home')return <><ShortVideoHome onOpenSeries={slot=>{setSeriesHomeSlot(slot);go('viewerZeroHome')}} roomLabels={menu} onOpenGames={openGames} onAuthor={(uid,authorName,clip,own,authorAvatar)=>{
     setInitialShort(clip);
     if(own || uid===user.uid){go('profile');return;}
     setRoomProfileUid(null);setShortAuthor({uid,name:authorName,avatar:authorAvatar});go('shortAuthor');

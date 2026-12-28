@@ -10,6 +10,7 @@ import ShortTrimEditor from './ShortTrimEditor';
 import PhotoSlideshow,{PhotoPicker} from './PhotoSlideshow';
 import OfficialFollow from './OfficialFollow';
 import MyApps from './MyApps';
+import ViewerZeroHome,{mergeSeriesFeed} from './ViewerZeroHome';
 import CaptureStudio from './CaptureStudio';
 import {LookPreview,LookStrip,useVideoLookSupport} from './CameraLooks';
 import {changedLook,faceLook,getFaceDetector,naturalLook,supportedLookCanvas} from './camera-look.mjs';
@@ -366,7 +367,7 @@ function DiscoveryTabs({mode,personalize,onMode,onPersonalize,translate}){
     </div>}
   </div>
 }
-export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onOpenLive,onOpenMarket,onOpenGames,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,getCurrentViewer,profileFeed,onEditVideo,initialComments,onInitialCommentsOpened}){
+export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,playable=true,dock,onOpenLive,onOpenMarket,onOpenGames,translate=appText,endpoint,request,gifts,onWallet,onShop,initialId,onReport,viewer,getCurrentViewer,profileFeed,onEditVideo,initialComments,onInitialCommentsOpened,onOpenSeries}){
   const goLiveLabel=['ar','en'].includes(interfaceLocale())?'Go Live':roomLabels?.startBroadcast||translate('ابدأ البث');
   const fromProfile=!!profileFeed;
   const ahead=shortsLookahead();
@@ -421,6 +422,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
     const timer=setTimeout(()=>setWarmFor(currentId),150);return()=>clearTimeout(timer);
   },[currentId,currentDecoded,playable,pageVisible,viewMode]);
 
+  const seriesCards=useRef([]);
   const page=useRef(null),loading=useRef(false),mounted=useRef(true),paginationAbort=useRef(null);
   const currentCatalog=(identity=catalogIdentity)=>identityRef.current===identity&&(!getCurrentViewer||getCurrentViewer()===uid);
   function chooseFeed(mode){
@@ -468,9 +470,12 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
       try{
         const result=await request('/account-number',{op:'shortList',mode:feed.mode,personalize:feed.personalize,adaptive:true,includePhotos:true},controller.signal);
         if(!accepted())return;
-        const seen=new Set();const all=result.clips.filter(c=>!removed.current.has(c.id)&&!seen.has(c.id)&&seen.add(c.id));
+        if(uid?.startsWith('pi:')&&onOpenSeries&&feed.mode==='forYou'){try{const series=await request('/account-number',{op:'viewerZeroHome'},controller.signal);seriesCards.current=Array.isArray(series.cards)?series.cards:[]}catch{seriesCards.current=[]}}else seriesCards.current=[];
+        if(!accepted())return;
+        const seen=new Set();const ordinary=result.clips.filter(c=>!removed.current.has(c.id)&&!seen.has(c.id)&&seen.add(c.id));
+        const all=mergeSeriesFeed(ordinary,seriesCards.current);
         const target=feed.mode==='forYou'?initialId:null;
-        const selected=all.find(c=>c.id===target);
+        const selected=all.find(c=>c.id===target||c.sourceClip===target);
         if(target&&!selected&&!removed.current.has(target)&&/^[0-9a-f-]{36}$/i.test(target)){
           const {clip}=await request('/account-number',{op:'shortLookup',mode:feed.mode,clip:target,adaptive:true,includePhotos:true},controller.signal);
           if(!accepted())return;
@@ -499,7 +504,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
       if(!accepted())return;
       failedRead.current=null;setError('');
       const next=catalogCursor(result);page.current=next!=null&&next<before?next:null;
-      setItems(old=>{const seen=new Set(old.map(c=>c.id));return old.concat(result.clips.filter(c=>!removed.current.has(c.id)&&!seen.has(c.id)&&seen.add(c.id)));});
+      setItems(old=>{const seen=new Set(old.map(c=>c.id));const sources=new Set(seriesCards.current.map(c=>c.sourceClip).filter(Boolean));return old.concat(result.clips.filter(c=>!sources.has(c.id)&&!removed.current.has(c.id)&&!seen.has(c.id)&&seen.add(c.id)));});
     }catch{
       if(accepted()){failedRead.current='page';setError(appText('تعذّر تحميل المقاطع الجديدة'));}
     }finally{if(accepted())loading.current=false;}
@@ -545,6 +550,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   }
   function renderClip(item,index){
     if(index<active-1||index>active+ahead)return null;
+    if(item.kind==='viewer-zero')return <ViewerZeroHome item={item} onOpen={onOpenSeries}/>;
     const initialVideo=profileFeed?.initialVideos?.get(item.id);
     const mode=shortFeedMediaMode({index,active,playable,visible:pageVisible,locked:!!viewMode,warm:warmFor===currentId,prepared:!!initialVideo});
     return <Clip key={JSON.stringify([viewer?.uid,item.id])} isCurrent={index===active} {...shortFeedMediaOptions(mode)} onFirstFrame={firstFrame} initialVideo={initialVideo} {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,translate,muted,setMuted,viewer,getCurrentViewer,viewMode,setViewMode,topHeight,onDeleted,onEditVideo,initialComments,onInitialCommentsOpened}}/>;
