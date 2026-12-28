@@ -11,7 +11,7 @@ import {sendVideoUpload} from './short-upload-progress.mjs';
 
 export const nonce = () => Crypto.randomUUID();
 export function Player(props) {
-  return <ShortVideoPlayer key={props.source} {...props}/>;
+  return <ShortVideoPlayer key={typeof props.source==='string'?props.source:props.source?.uri} {...props}/>;
 }
 
 function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurface = true, muted = true, playerRef, onPlayingChange, onPlaybackError, onFrame, fit = 'cover'}) {

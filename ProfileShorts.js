@@ -1,3 +1,4 @@
+import {seriesKind} from './short-series-dispatch.mjs';
 import {knownViews, latestViews, viewLabel} from './short-view-count.mjs';
 import {interfaceLocale,ui as appText} from './interface-language.mjs';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -15,17 +16,19 @@ const LIST_MAX_WIDTH = 680;
 function Tile({clip,index,endpoint,onOpen,translate}){
   const [uri,setUri]=useState(null);
   const [failed,setFailed]=useState(false);
+  const series=seriesKind(clip)!=='ordinary';
   useEffect(()=>{
     let current=true;setUri(null);setFailed(false);
+    if(series)return;
     if(clip.photoCount){setUri(endpoint+'/shorts/media/'+clip.id);return;}
     const poster=editorPosterUri(endpoint,clip);if(poster){setUri(poster);return;}
     shortThumbnail(clip.id,endpoint+'/shorts/media/'+clip.id,()=>current)
       .then(value=>{if(current)setUri(value);}).catch(()=>{if(current)setFailed(true);});
     return ()=>{current=false;};
-  },[clip.id,clip.photoCount,clip.poster,clip.mediaRevision,endpoint]);
+  },[clip.id,clip.photoCount,clip.poster,clip.mediaRevision,endpoint,series]);
   return <Pressable accessibilityRole="button" accessibilityLabel={translate('تشغيل الفيديو')+' '+(clip.title||index+1)}
     style={s.tile} onPress={()=>onOpen(clip)}>
-    {uri?<Image accessible={false} source={{uri}} resizeMode="cover" onError={()=>{setUri(null);setFailed(true);}} style={StyleSheet.absoluteFill}/>:failed&&<Text numberOfLines={2} style={s.tileLabel}>{clip.title||'▶'}</Text>}
+    {series?<Text numberOfLines={3} style={s.tileLabel}>{seriesKind(clip)==='redirect'?'🔒 ':'▶ '}{clip.title||translate('الحلقة')}</Text>:uri?<Image accessible={false} source={{uri}} resizeMode="cover" onError={()=>{setUri(null);setFailed(true);}} style={StyleSheet.absoluteFill}/>:failed&&<Text numberOfLines={2} style={s.tileLabel}>{clip.title||'▶'}</Text>}
       {!clip.photoCount&&knownViews(clip.views)&&<Text testID="short-tile-view-count" accessibilityLabel={viewLabel(clip.views,translate('مرات المشاهدة'),interfaceLocale())} style={s.views} numberOfLines={1}>{viewLabel(clip.views,'',interfaceLocale())}</Text>}
   </Pressable>;
 }

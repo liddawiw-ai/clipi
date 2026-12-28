@@ -16,7 +16,7 @@ test('public count in feed, profile tiles and video search is independent of own
  const telemetry=readFileSync(new URL('../useWatchVisit.js',import.meta.url),'utf8');
  assert.match(home,/!isPhotoPost&&knownViews\(latestViews\(item.views,stats\?\.views,reportedViews\)\)/);
  assert.match(grid,/!clip.photoCount&&knownViews\(clip.views\)/);
- assert.match(search,/kind==='videos'&&knownViews\(x.views\)/);
+ assert.match(search,/kind==='videos'\?\[seriesKind\(x\)==='redirect'/);
  assert.match(telemetry,/if\(visit.current===session\)onRecordedRef.current\?\.\(result\?\.views\)/);
  assert.match(telemetry,/op:'shortWatch',clip,visit:session.id,finished:complete/);
 });
