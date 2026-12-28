@@ -5,7 +5,7 @@ import {PublishedAlbum,Overlay} from './Album';
 import {SearchButton,VideoInsights} from './DiscoveryScreens';
 import {useWatchVisit} from './useWatchVisit';
 import {knownViews, latestViews, viewLabel} from './short-view-count.mjs';
-import {seriesKind, dramaEpisodeUrl, protectedSeriesSource} from './short-series-dispatch.mjs';
+import {seriesKind, dramaEpisodeUrl, protectedSeriesSource, isPlayableLanding, prioritizeSeriesLanding, seriesContinueLabel} from './short-series-dispatch.mjs';
 import {useShortPlayback} from './useShortPlayback';
 import {useProtectedShortPlayback} from './ProtectedShortPlayback';
 import {shortPreloadWindow} from './short-playback.mjs';
@@ -29,6 +29,7 @@ import DeleteVideoDialog from './DeleteVideoDialog';
 import {Player,shareShort,shortStreamUrl,shortVideoUrl,copyShortLink,saveShort,nonce} from './ShortMedia';
 import {RoomGiftSheet} from './RoomControls';
 
+const seriesCover=require('./assets/series-viewer-zero-cover.jpg');
 const redHeart=require('./assets/actions/like-on.png');
 const commentIcon=require('./assets/actions/comment-bubble.png');
 const soundOn=require('./assets/actions/sound-on.png');
@@ -99,15 +100,17 @@ function SeriesRedirectCard({item,isCurrent,playable,onSettled,translate}){
   const [error,setError]=useState('');
   const url=dramaEpisodeUrl(item);
   useEffect(()=>{if(isCurrent&&playable)onSettled(item.id)},[item.id,isCurrent,playable,onSettled]);
-  return <View testID="series-redirect-card" style={s.seriesCard}>
-    {isCurrent&&<><Text style={s.seriesTitle}>{item.title||translate('فيديو')}</Text>
-    <Text style={s.seriesHint}>{translate('الحلقة')} {item.seriesSlot} · DramaZivo</Text>
+  return <View testID="series-redirect-card" style={s.seriesPromo}>
+    <Image accessible={false} source={seriesCover} resizeMode="cover" style={s.seriesCover}/>
+    <View pointerEvents="none" style={s.seriesShade}/>
+    {isCurrent&&<View style={s.seriesPromoPanel}><Text style={s.seriesBrand}>DramaZivo</Text><Text style={s.seriesTitle}>{item.title||translate('فيديو')}</Text>
+    <Text style={s.seriesHint}>{translate('الحلقة')} {item.seriesSlot}</Text>
     {knownViews(item.views)&&<Text testID="short-view-count" style={s.views}>{viewLabel(item.views,translate('مرات المشاهدة'),interfaceLocale())}</Text>}
-    <Pressable testID="series-watch-external" accessibilityRole="button" disabled={!url} style={[s.seriesButton,!url&&{opacity:.45}]} onPress={async()=>{
+    <Pressable testID="series-watch-external" accessibilityRole="link" accessibilityLabel={seriesContinueLabel(interfaceLocale())} disabled={!url} style={[s.seriesButton,!url&&{opacity:.45}]} onPress={async()=>{
       if(!url)return;setError('');
       try{await Linking.openURL(url)}catch{setError(translate('تعذّر فتح الرابط'))}
-    }}><Text style={s.seriesButtonText}>{translate('شاهد الحلقة على DramaZivo')}</Text></Pressable>
-    {!!error&&<Text accessibilityLiveRegion="polite" style={s.seriesHint}>{error}</Text>}</>}
+    }}><Text style={s.seriesButtonText}>{seriesContinueLabel(interfaceLocale())}</Text></Pressable>
+    {!!error&&<Text accessibilityLiveRegion="polite" style={s.seriesHint}>{error}</Text>}</View>}
   </View>;
 }
 function SeriesFounderCard(props){
@@ -571,7 +574,7 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
         const data=feedPage(await request('/account-number',feedQuery(mode,null,personalize)));
         if(!valid())return;
         page.current=data.nextCursor;
-        const all=data.clips.filter(c=>!removed.current.has(c.id));
+        let all=data.clips.filter(c=>!removed.current.has(c.id));
         const selected=mode==='forYou'&&all.find(c=>c.id===initialId);
         if(mode==='forYou'&&initialId&&!selected&&!removed.current.has(initialId)&&/^[0-9a-f-]{36}$/i.test(initialId)){
           const {clip}=await request('/account-number',{op:'shortLookup',clip:initialId});
@@ -580,6 +583,20 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
           else setNotice(translate('هذا الفيديو لم يعد متاحًا'));
         }else if(selected)all.unshift(...all.splice(all.indexOf(selected),1));
         if(!valid())return;
+        if(mode==='forYou'&&!initialId&&all.length&&seriesKind(all[0])==='redirect'){
+          const seenCursors=new Set();
+          // A page consisting solely of promotions is not a reason to hide real clips on later pages.
+          while(!all.some(isPlayableLanding)&&page.current!=null&&!seenCursors.has(page.current)){
+            const before=page.current;seenCursors.add(before);
+            let next;
+            try{next=feedPage(await request('/account-number',feedQuery(mode,before,personalize)))}catch{break;}
+            if(!valid())return;
+            all=mergeFeedPage(all,next.clips,removed.current);
+            page.current=next.nextCursor===before?null:next.nextCursor;
+          }
+          if(!valid())return;
+          all=prioritizeSeriesLanding(all);
+        }
         playback.select(all[0]?.id);setActiveIndex(0);setItems(all);setLoadedScope(scope);setError('');
       }catch{if(valid()){setItems(null);setLoadedScope(scope);setError(appText('تعذّر تحميل المقاطع الجديدة'));}}
       finally{if(valid()){loading.current=false;setRefreshing(false)}}
@@ -707,7 +724,8 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
 export {default as ShortUpload} from './PostComposer';
 
 const s=StyleSheet.create({
-  seriesCard:{flex:1,backgroundColor:'#171520',justifyContent:'center',alignItems:'center',padding:28,gap:12},seriesTitle:{color:'white',fontWeight:'800',fontSize:21,textAlign:'center'},seriesHint:{color:'#d8c7ec',fontSize:15,textAlign:'center'},seriesButton:{backgroundColor:'#ad672e',borderRadius:14,minHeight:48,paddingHorizontal:22,paddingVertical:14,justifyContent:'center'},seriesButtonText:{color:'white',fontWeight:'700',fontSize:16,textAlign:'center'},
+  seriesPromo:{flex:1,backgroundColor:'#141520',overflow:'hidden',justifyContent:'flex-end',alignItems:'stretch',paddingHorizontal:24,paddingBottom:22},seriesCover:{...StyleSheet.absoluteFillObject,width:'100%',height:'100%'},seriesShade:{...StyleSheet.absoluteFillObject,backgroundColor:'rgba(10,12,19,.23)'},seriesPromoPanel:{alignItems:'center',backgroundColor:'rgba(9,12,20,.94)',borderRadius:18,paddingHorizontal:18,paddingVertical:18,gap:9,borderWidth:1,borderColor:'rgba(225,180,111,.42)'},seriesBrand:{color:'#e5bb76',fontSize:16,fontWeight:'800',letterSpacing:1.2},
+  seriesCard:{flex:1,backgroundColor:'#171520',justifyContent:'center',alignItems:'center',padding:28,gap:12},seriesTitle:{color:'white',fontWeight:'800',fontSize:21,textAlign:'center'},seriesHint:{color:'#d8c7ec',fontSize:15,textAlign:'center'},seriesButton:{width:'100%',backgroundColor:'#ad672e',borderRadius:14,minHeight:48,paddingHorizontal:22,paddingVertical:14,justifyContent:'center'},seriesButtonText:{color:'white',fontWeight:'700',fontSize:16,textAlign:'center'},
   clipFallback:{justifyContent:'center',alignItems:'center',gap:12},
   playbackFallback:{...StyleSheet.absoluteFillObject,justifyContent:'center',alignItems:'center'},
   photoBadge:{alignSelf:"flex-start",backgroundColor:"rgba(0,0,0,.72)",color:"#fff",paddingHorizontal:8,paddingVertical:4,borderRadius:5,fontWeight:"700"},
