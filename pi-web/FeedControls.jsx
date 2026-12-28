@@ -4,6 +4,7 @@ import {Modal} from 'react-native';
 import './short-feed.css';
 
 const paths = {
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z',
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',
   rooms: 'M3 5h13a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-5 4v-4H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M21 9v8a2 2 0 0 1-2 2h-2',
   create: 'M12 5v14 M5 12h14',
@@ -63,4 +64,9 @@ export function FeedSheet({title, closeLabel, onClose, choices, note, busy=false
       </section>
     </div>
   </Modal>;
+}
+
+export function ShortViewCount({count,label}) {
+  if(!Number.isSafeInteger(count)||count<0)return null;
+  return <span className="clipi-view-count" aria-label={label+' '+count} title={label}><FeedIcon name="eye" size={19}/><span>{count.toLocaleString(document.documentElement.lang||'ar')}</span></span>;
 }

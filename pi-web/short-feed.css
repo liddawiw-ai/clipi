@@ -135,3 +135,5 @@ button.clipi-profile-tile{position:relative;display:block;aspect-ratio:2 / 3;wid
 .clipi-discovery-empty button{pointer-events:auto;min-height:44px;border:0;border-radius:999px;padding:8px 20px;background:#e3f6ed;color:#123e35;font-weight:750}
 @media(max-width:340px){.clipi-feed-shell .clipi-discovery-tabs button{min-width:64px;max-width:110px;padding-inline:10px;font-size:13px}}
 [data-feed-official="true"]{top:calc(max(8px,env(safe-area-inset-top)) + 106px)!important}
+
+.clipi-view-count{display:inline-flex;align-items:center;gap:4px;color:white;text-shadow:0 1px 3px #000;white-space:nowrap;font-size:13px;font-weight:600}.clipi-tile-views{position:absolute;bottom:5px;left:6px;background:#0009;border-radius:5px;padding:2px 5px;pointer-events:none}.clipi-tile-views:empty{display:none}

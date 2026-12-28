@@ -21,10 +21,12 @@ function setup(){
     CREATE VIEW visible_short_clips AS SELECT rowid,* FROM short_clip WHERE hidden=0 AND object_key IS NOT NULL;
     CREATE TABLE short_stream(clip TEXT PRIMARY KEY,state TEXT);
     CREATE TABLE short_download_policy(clip TEXT PRIMARY KEY,allow_download INTEGER);
+    CREATE TABLE short_visit(clip TEXT,uid TEXT,visit TEXT,finished INTEGER,PRIMARY KEY(clip,uid,visit));
     CREATE TABLE short_hidden(viewer TEXT,clip TEXT)`);
   db.prepare('INSERT INTO short_clip(id,owner,title,object_key) VALUES(?,?,?,?)').run(piId,'pi:owner','Pi',key);
   db.prepare('INSERT INTO short_clip(id,owner,title,object_key) VALUES(?,?,?,?)').run(oldId,'pi:owner','Legacy',oldKey);
   db.prepare("INSERT INTO short_stream VALUES(?,'ready')").run(oldId);
+  db.prepare('INSERT INTO short_visit VALUES(?,?,?,?)').run(piId,'pi:old','historical-view',1);
   const queries=[];
   const q=(sql,...args)=>{
     queries.push(sql);
@@ -106,6 +108,8 @@ test('visibility still gates every Pi media request, posters stay separate, and 
     for(const op of ['shortList','shortProfileList']){
       const clips=(await api(op)).clips;
       assert.equal(byId(clips,piId).progressiveReady,1);
+      assert.equal(byId(clips,piId).views,1);assert.equal(byId(clips,oldId).views,0);
+      assert.equal(byId((await api(op,false)).clips,piId).views,1);
       assert.equal(byId(clips,oldId).progressiveReady,0);
       assert.equal(byId(clips,oldId).streamReady,1);
       assert.equal(byId((await api(op,false)).clips,piId).progressiveReady,undefined);

@@ -29,7 +29,8 @@ import {canWarmShortNeighbor,shortFeedMediaMode,shortFeedMediaOptions,shortPlayb
 import {Player,shortsLookahead,shareShort,shortVideoUrl,shortStreamUrl,copyShortLink,saveShort,nonce,ShortFilePicker,releaseDraft} from './ShortMedia';
 import {RoomGiftSheet} from './RoomControls';
 
-import {FeedAction,FeedIcon,FeedSheet} from './FeedControls';
+import {useShortView} from './useShortView';
+import {FeedAction,FeedIcon,FeedSheet,ShortViewCount} from './FeedControls';
 const copy={title:'صندوق الهدايا',close:'إغلاق',balance:'الماس المشترى',wallet:'المحفظة',shop:'شراء الماس',send:'إرسال'};
 const gamesButtonLabel=()=> '🎮 '+appText('العب');
 
@@ -219,6 +220,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
     document.addEventListener('visibilitychange',refresh);
     return ()=>{current=false;alive.current=false;document.removeEventListener('visibilitychange',refresh);};
   },[item.id,followRevision,isCurrent]);
+  const views=useShortView({clip:item.id,viewer:uid,player:playerRef,active:shouldPlay,views:stats?.views??item.views,record:visit=>api('shortWatch',{visit,finished:false})});
   const photoUrl=source+'?photo='+photoIndex;
   const videoLink=(isPhotoPost||!allowDownload)?endpoint+'/#short='+encodeURIComponent(item.id):source;
   function copyLink(){
@@ -311,6 +313,7 @@ function Clip({item,isCurrent,preload,prepare,retain,onFirstFrame,initialVideo,l
     <div className="clipi-caption">{!!caption&&<span data-clipi-selectable="true" dir="auto" style={{alignSelf:"flex-start",background:"#111b",color:"white",padding:"2px 6px",whiteSpace:"pre-wrap"}}>{caption}</span>}
       <h2 data-clipi-selectable={stats?.authorName?'true':undefined} dir="auto">{authorName}</h2>{!!item.title&&<p data-clipi-selectable="true" dir="auto">{item.title}</p>}
       <div className="clipi-caption-meta">
+        {!isPhotoPost&&<ShortViewCount count={views} label={translate('المشاهدات')}/>}
 
         {isPhotoPost?<span className="clipi-feed-photo-label">{translate('منشور صور')}</span>:<SoundControl {...{playerRef,muted,setMuted}}/>}
         

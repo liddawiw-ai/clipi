@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {shortAccount} from './short-videos.mjs';
 import {guestShorts} from './guest-shorts.mjs';
 import worker from './worker.mjs';
 import {roomStore} from './room-controls.mjs';
@@ -26,8 +27,33 @@ test('Pi guest catalog and playback expose only public eligible video, no mutati
  const env={PI_GIFTS_NETWORK:'mainnet',PI_GIFTS_DB:db,SHORT_VIDEOS:bucket};
  const json=(body,status=200)=>Response.json(body,{status});
  const call=(path,method='GET')=>guestShorts(new Request('https://test.local'+path,{method}),env,json);
+ sql.prepare('INSERT INTO short_visit VALUES(?,?,?,?)').run(id(1),'pi:old',id(19),0);
  const feed=await (await call('/guest/shorts')).json();
- assert.deepEqual(feed.clips,[{id:id(6),title:'clip 6'},{id:id(1),title:'clip 1'}]);
+ assert.deepEqual(feed.clips,[{id:id(6),title:'clip 6',views:0},{id:id(1),title:'clip 1',views:1}]);
+ const watch=(i,session=id(21))=>guestShorts(new Request('https://test.local/guest/shorts/'+id(i)+'/watch',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({session})}),env,json);
+ assert.deepEqual(await (await watch(1)).json(),{recorded:true,views:2});
+ assert.deepEqual(await (await watch(1)).json(),{recorded:true,views:2});
+ assert.equal((await watch(4)).status,404);
+ assert.equal((await watch(7)).status,404);
+ assert.equal((await watch(1,'invalid')).status,400);
+ assert.equal((await (await call('/guest/shorts')).json()).clips.find(c=>c.id===id(1)).views,2);
+ const q=(query,...args)=>db.prepare(query).bind(...args);
+ const api=(user,op,fields={})=>shortAccount(q,user,{op,clip:id(1),...fields},json,true);
+ for(const user of ['pi:public','pi:visitor']) {
+   assert.equal((await (await api(user,'shortState')).json()).views,2);
+   assert.equal((await (await api(user,'shortLookup')).json()).clip.views,2);
+   assert.equal((await (await api(user,'shortProfileList',{owner:'pi:public'})).json()).clips.find(c=>c.id===id(1)).views,2);
+ }
+ assert.equal((await api('pi:visitor','shortInsights')).status,403);
+ const visit=id(31);
+ assert.equal((await (await api('pi:visitor','shortWatch',{visit,finished:false})).json()).views,3);
+ assert.equal((await (await api('pi:visitor','shortWatch',{visit,finished:true})).json()).views,3);
+ // Retirement changes visibility, not the recorded historical view rows.
+ sql.prepare('UPDATE short_clip SET object_key=NULL WHERE id=?').run(id(1));
+ assert.equal((await watch(1)).status,404);
+ assert.equal((await api('pi:visitor','shortState')).status,404);
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM short_visit WHERE clip=?').get(id(1)).n,3);
+ sql.prepare('UPDATE short_clip SET object_key=? WHERE id=?').run('shorts/a.mp4',id(1));
  for(const i of [2,3,4,5,7,8])assert.equal((await call('/guest/shorts/'+id(i))).status,404);
  assert.equal((await call('/guest/shorts/'+id(1))).status,200);
  const ranged=await guestShorts(new Request('https://test.local/guest/shorts/'+id(1),{headers:{Range:'bytes=0-7'}}),env,json);

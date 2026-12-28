@@ -1,5 +1,6 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {FeedAction,FeedIcon} from './FeedControls';
+import {useShortView,guestViewSession} from './useShortView';
+import {FeedAction,FeedIcon,ShortViewCount} from './FeedControls';
 import {Player} from './ShortMedia';
 import {ShortAvatar} from './ShortCommentsSheet';
 import VideoTapSurface from './VideoTapSurface';
@@ -22,6 +23,10 @@ function GuestClip({clip,endpoint,current,muted,setMuted,onSignIn}){
  function toggle(){const v=player.current;if(!v)return;if(v.paused||paused){setPaused(false);v.play().catch(()=>setPaused(true))}else{v.pause();setPaused(true)}}
  function sound(){const next=!muted;setMuted(next);if(player.current)player.current.muted=next}
  const author=t('صاحب المقطع');
+ const views=useShortView({clip:clip.id,viewer:'guest',player,active:current&&!paused&&!hidden,views:clip.views,
+   record:()=>fetch(route(endpoint)+'/'+clip.id+'/watch',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',
+     body:JSON.stringify({session:guestViewSession()})}).then(r=>{if(!r.ok)throw Error('view');return r.json()})});
+
  return <>
   <Player source={route(endpoint)+'/'+clip.id} active={current&&!paused&&!hidden} muted={muted} playerRef={player} fit="cover"
     preload={current?'auto':'metadata'} onPlayingChange={setPlaying} onBufferingChange={setBuffering} onMuteRequired={setMuted} onPlaybackError={()=>setPaused(true)}/>
@@ -40,7 +45,7 @@ function GuestClip({clip,endpoint,current,muted,setMuted,onSignIn}){
     <FeedAction icon="more" label={t('المزيد')} onClick={onSignIn}/>
    </div>
    <div className="clipi-caption">{!!clip.title&&<p data-clipi-selectable="true" dir="auto">{clip.title}</p>}
-    <div className="clipi-caption-meta"><button type="button" className="clipi-audio" aria-label={t(muted?'تشغيل الصوت':'كتم الصوت')} onClick={sound}><FeedIcon name={muted?'muted':'sound'} size={18}/>{t(muted?'تشغيل الصوت':'كتم الصوت')}</button></div></div>
+    <div className="clipi-caption-meta"><ShortViewCount count={views} label={t('المشاهدات')}/><button type="button" className="clipi-audio" aria-label={t(muted?'تشغيل الصوت':'كتم الصوت')} onClick={sound}><FeedIcon name={muted?'muted':'sound'} size={18}/>{t(muted?'تشغيل الصوت':'كتم الصوت')}</button></div></div>
    <ShortSeekBar playerRef={player} label={t('التنقل داخل الفيديو')}/>
   </>}
  </>;

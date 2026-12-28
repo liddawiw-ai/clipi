@@ -123,7 +123,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     : '';
   const progressive=piNumbers?
     "CASE WHEN object_key LIKE 'pi-display/%' THEN 1 ELSE 0 END AS progressiveReady,":'';
-  const policy="CASE WHEN object_key LIKE 'pi-display/%' THEN substr(object_key,49,36) END AS mediaRevision,"+'COALESCE((SELECT allow_download FROM short_download_policy WHERE clip=visible_short_clips.id),1) AS allowDownload,';
+  const policy="(SELECT COUNT(*) FROM short_visit WHERE clip=visible_short_clips.id) AS views,CASE WHEN object_key LIKE 'pi-display/%' THEN substr(object_key,49,36) END AS mediaRevision,"+'COALESCE((SELECT allow_download FROM short_download_policy WHERE clip=visible_short_clips.id),1) AS allowDownload,';
   const wire=row=>({...row,allowDownload:row.allowDownload!==0});
   const photos=input.includePhotos===true
     ? '(SELECT count FROM short_album WHERE clip=visible_short_clips.id) AS photoCount,'
@@ -132,7 +132,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
   if(op==='shortHistory'){
     const before=input.before??Number.MAX_SAFE_INTEGER;
     if(!Number.isSafeInteger(before)||before<1)return json({error:'طلب غير صالح'},400);
-    const {results}=await q(`SELECT s.id,s.title,s.owner,v.cursor,COALESCE((SELECT allow_download FROM short_download_policy WHERE clip=s.id),1) AS allowDownload FROM visible_short_clips s
+    const {results}=await q(`SELECT s.id,s.title,s.owner,v.cursor,(SELECT COUNT(*) FROM short_visit WHERE clip=s.id) AS views,COALESCE((SELECT allow_download FROM short_download_policy WHERE clip=s.id),1) AS allowDownload FROM visible_short_clips s
       JOIN (SELECT clip,MAX(rowid) AS cursor FROM short_visit WHERE uid=? GROUP BY clip) v ON v.clip=s.id
       WHERE v.cursor<? ORDER BY v.cursor DESC LIMIT 21`,uid,before).all();
     return json({items:results.slice(0,20).map(wire),next:results.length>20?results[19].cursor:null});
@@ -261,7 +261,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
       return json({error:'طلب غير صالح'},400);
     await q(`INSERT INTO short_visit VALUES(?,?,?,?) ON CONFLICT(clip,uid,visit)
       DO UPDATE SET finished=MAX(short_visit.finished,excluded.finished)`,clip,uid,input.visit,Number(input.finished)).run();
-    return json({recorded:true});
+    return json({recorded:true,views:(await q('SELECT COUNT(*) views FROM short_visit WHERE clip=?',clip).first()).views});
   }
   if(op==='shortInsights'){
     if(owner!==uid)return json({error:'غير مصرح'},403);
@@ -340,7 +340,7 @@ export async function shortAccount(q, uid, input, json, hasStorage, mobile=false
     const album=op==='shortState'&&input.includePhotos?await q('SELECT notes FROM short_album WHERE clip=?',clip).first():null;
     const music=op==='shortState'&&input.includePhotos?await q('SELECT track FROM short_music WHERE clip=?',clip).first():null;
     const download=op==='shortState'?await q('SELECT allow_download FROM short_download_policy WHERE clip=?',clip).first():null;
-    return json({...state,...(op==='shortState'?{allowDownload:download?.allow_download!==0}:{}),...(album?{photos:JSON.parse(album.notes)}:{}),...(music?{music:music.track}:{}),...(overlay?{overlay:overlay.body}:{}),...(captions?{cues:JSON.parse(captions.cues)}:{}),canDelete:owner===uid,canViewReactions:true,liked:Boolean(state.liked),...await authorState(q,uid,clip,owner)});
+    return json({...state,...(op==='shortState'?{allowDownload:download?.allow_download!==0,views:(await q('SELECT COUNT(*) views FROM short_visit WHERE clip=?',clip).first()).views}:{}),...(album?{photos:JSON.parse(album.notes)}:{}),...(music?{music:music.track}:{}),...(overlay?{overlay:overlay.body}:{}),...(captions?{cues:JSON.parse(captions.cues)}:{}),canDelete:owner===uid,canViewReactions:true,liked:Boolean(state.liked),...await authorState(q,uid,clip,owner)});
   }
   if (['shortComment','shortComments','shortCommentLike','shortFollow'].includes(op))return socialComments(q,uid,input,json,owner);
   if (op === 'shortGift') {

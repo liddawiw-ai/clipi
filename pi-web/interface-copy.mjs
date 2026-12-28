@@ -3,6 +3,7 @@ import {serviceCatalog} from './premium-catalog.mjs';
 
 // Release-owned copy. Identifiers, account names, comments and video titles are never translation inputs.
 export const english = {
+  "المشاهدات": "Views",
   "حذف المعاينة الخاصة من الخادم؟": "Delete the private preview from the server?",
   "مسودات التحرير على الخادم": "Server editor drafts",
   "استرجاع مهمة التحرير": "Recover editing job",
