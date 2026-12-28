@@ -10,7 +10,7 @@ import ShortTrimEditor from './ShortTrimEditor';
 import PhotoSlideshow,{PhotoPicker} from './PhotoSlideshow';
 import OfficialFollow from './OfficialFollow';
 import MyApps from './MyApps';
-import ViewerZeroHome,{mergeSeriesFeed} from './ViewerZeroHome';
+import ViewerZeroHome,{mergeSeriesFeed,isSeriesClip,SeriesClipCard} from './ViewerZeroHome';
 import CaptureStudio from './CaptureStudio';
 import {LookPreview,LookStrip,useVideoLookSupport} from './CameraLooks';
 import {changedLook,faceLook,getFaceDetector,naturalLook,supportedLookCanvas} from './camera-look.mjs';
@@ -553,6 +553,7 @@ export function ShortVideoHome({roomLabels,liveRooms=[],onVisitLive,onAuthor,fol
   }
   function renderClip(item,index){
     if(index<active-1||index>active+ahead)return null;
+    if(isSeriesClip(item))return <SeriesClipCard key={JSON.stringify([viewer?.uid,item.id])} {...{item,endpoint,request,viewer,active:index===active&&playable&&pageVisible,muted}}/>;
     if(item.kind==='viewer-zero')return <ViewerZeroHome item={item} onOpen={onOpenSeries}/>;
     const initialVideo=profileFeed?.initialVideos?.get(item.id);
     const mode=shortFeedMediaMode({index,active,playable,visible:pageVisible,locked:!!viewMode,warm:warmFor===currentId,prepared:!!initialVideo});

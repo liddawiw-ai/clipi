@@ -3,11 +3,12 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Modal} from 'react-native';
 import {ShortVideoHome} from './ShortVideoHome';
 import {shortsLookahead, startProfileVideo} from './ShortMedia';
+import {isSeriesClip} from './ViewerZeroHome';
 import {ShortViewCount} from './FeedControls';
 import {conversionLabel, conversionPercent} from './short-conversion-status.mjs';
 
 
-function ClipTile({source, poster, label, onOpen, previews, suspended, warm, views, viewLabel}) {
+function ClipTile({source, poster, label, onOpen, previews, suspended, warm, views, viewLabel, seriesTitle}) {
   const tile = useRef(null), host = useRef(null);
   const [visible, setVisible] = useState(false);
   const [image, setImage] = useState('');
@@ -20,7 +21,7 @@ function ClipTile({source, poster, label, onOpen, previews, suspended, warm, vie
   }, []);
 
   useEffect(() => {
-    if (!visible || suspended || poster || (!warm && captured.current)) return;
+    if (!source || !visible || suspended || poster || (!warm && captured.current)) return;
     const video = document.createElement('video');
     video.defaultMuted = video.muted = true;
     video.playsInline = true;
@@ -65,6 +66,7 @@ function ClipTile({source, poster, label, onOpen, previews, suspended, warm, vie
   return <button ref={tile} type="button" className="clipi-profile-tile" aria-label={label} onClick={()=>onOpen(cover)}>
     <span ref={host} aria-hidden="true" style={cover?{display:'none'}:undefined}/>
     {cover && <img alt="" src={cover} loading="lazy" decoding="async"/>}
+    {seriesTitle&&<span className="clipi-profile-series-card">{seriesTitle}</span>}
     <span className="clipi-tile-views"><ShortViewCount count={views} label={viewLabel}/></span>
   </button>;
 }
@@ -147,18 +149,18 @@ export default function ProfileShorts({playerProps,request, endpoint, authorUid,
     setSelected(null);
   }
 
-  const source = clip => endpoint + '/shorts/media/' + clip.id+(clip.mediaRevision?'?v='+encodeURIComponent(clip.mediaRevision):'');
+  const source = clip => isSeriesClip(clip)?null:endpoint + '/shorts/media/' + clip.id+(clip.mediaRevision?'?v='+encodeURIComponent(clip.mediaRevision):'');
   function open(index,poster) {
     const chosen=clips[index], videos=new Map();
     for (const clip of clips.slice(Math.max(0,index-1),index+ahead+1)) {
-      const url=source(clip), video=previews.current.get(url);
+      const url=source(clip);if(!url)continue;const video=previews.current.get(url);
       if (!video) continue;
       previews.current.delete(url);
       video.remove();
       if (video.readyState>=1 && video.currentTime!==0) video.currentTime=0;
       videos.set(clip.id,video);
     }
-    videos.set(chosen.id,startProfileVideo(source(chosen),poster,playerProps?.playable!==false,videos.get(chosen.id)));
+    if(!isSeriesClip(chosen))videos.set(chosen.id,startProfileVideo(source(chosen),poster,playerProps?.playable!==false,videos.get(chosen.id)));
     setSelected({id:chosen.id,videos});
   }
   return <section className="clipi-profile-gallery">
@@ -177,7 +179,7 @@ export default function ProfileShorts({playerProps,request, endpoint, authorUid,
     </ul>}
     {!authorUid && uploadError && <p role="alert">{uploadError}</p>}
     <div className={'clipi-profile-grid'+(!authorUid?' clipi-profile-grid-own':'')}>{clips.map((clip,index)=><ClipTile key={clip.id}
-      views={clip.views} viewLabel={translate('المشاهدات')} poster={clip.poster&&clip.mediaRevision?clip.poster+'&v='+encodeURIComponent(clip.mediaRevision):clip.poster} previews={previews} warm={index===0} suspended={!!selected} source={source(clip)} label={translate('تشغيل الفيديو')+' '+(clip.title||index+1)} onOpen={poster=>open(index,poster)}/>)}</div>
+      seriesTitle={isSeriesClip(clip)?'VIEWER ZERO · '+clip.seriesEpisode:null} views={clip.views} viewLabel={translate('المشاهدات')} poster={clip.poster&&clip.mediaRevision?clip.poster+'&v='+encodeURIComponent(clip.mediaRevision):clip.poster} previews={previews} warm={index===0} suspended={!!selected} source={source(clip)} label={translate('تشغيل الفيديو')+' '+(clip.title||index+1)} onOpen={poster=>open(index,poster)}/>)}</div>
     {loading && <p role="status">{translate('جارٍ تحميل الفيديوهات…')}</p>}
     {!loading && !!error && <><p role="alert">{appText(error)}</p><button type="button" onClick={()=>load(cursor)}>{translate('إعادة المحاولة')}</button></>}
     {!loading && !error && !clips.length && <p>{translate('لا توجد فيديوهات منشورة بعد')}</p>}

@@ -753,6 +753,9 @@ test('Viewer Zero payment is exact part, price, identity, verified receipt, race
  const accessToken='buyer',txid='1'.repeat(64);
  assert.equal((await call('viewerZeroPlay',{slot:3})).status,404);
  assert.equal((await call('viewerZeroPlay',{slot:21})).status,404);
+ for(const part of [1,2,3])assert.equal((await call('viewerZeroQuote',{part})).status,404);
+ const historicalOrder=(part)=>f.sql.prepare('INSERT INTO viewer_zero_order(id,uid,part,price) VALUES(?,?,?,?)').run(jobId(),uid,part,5000000);
+ historicalOrder(1);historicalOrder(2);historicalOrder(3);
  const quote=await call('viewerZeroQuote',{part:1});assert.equal(quote.price,5000000);
  assert.equal((await call('viewerZeroQuote',{part:1})).id,quote.id);
  payment('wrong-price',quote.id,1,{amount:4});assert.equal((await call('viewerZeroApprove',{paymentId:'wrong-price',accessToken})).status,403);
@@ -770,10 +773,10 @@ test('Viewer Zero payment is exact part, price, identity, verified receipt, race
  assert.equal((await call('viewerZeroRestore',{paymentId:chosen,accessToken})).completed,true);
  assert.equal((await call('viewerZeroComplete',{paymentId:chosen,accessToken,txid})).completed,true);
  assert.equal((await call('viewerZeroQuote',{part:1})).completed,true);
- assert.equal((await call('viewerZeroPlay',{slot:3})).status,200);
+ assert.equal((await call('viewerZeroPlay',{slot:3})).status,404);
  assert.equal((await call('viewerZeroPlay',{slot:21})).status,404);
  assert.equal((await call('viewerZeroPlay',{slot:3},other)).status,404);
- f.advance(365*86400);assert.equal((await call('viewerZeroPlay',{slot:3})).status,200);
+ f.advance(365*86400);assert.equal((await call('viewerZeroPlay',{slot:3})).status,404);
  const q2=await call('viewerZeroQuote',{part:2}),p2=payment('cancel-two',q2.id,2);
  const paidEpisode=f.sql.prepare('SELECT * FROM viewer_zero_episode WHERE slot=21').get();
  // Simulate a slot unpublish after quote but before wallet approval:
@@ -785,7 +788,7 @@ test('Viewer Zero payment is exact part, price, identity, verified receipt, race
  assert.equal((await call('viewerZeroUnpublish',{slot:21,revision:paidEpisode.job},founder)).status,409);
  assert.equal(f.sql.prepare('SELECT count(*) n FROM viewer_zero_episode WHERE slot=21').get().n,1);
  assert.equal((await call('viewerZeroRestore',{paymentId:'cancel-two',accessToken,closeUnpaid:true})).cancelled,true);
- assert.equal((await call('viewerZeroPlay',{slot:21})).status,404);const q2b=await call('viewerZeroQuote',{part:2});assert.notEqual(q2b.id,q2.id);
+ assert.equal((await call('viewerZeroPlay',{slot:21})).status,404);assert.equal((await call('viewerZeroQuote',{part:2})).status,404);historicalOrder(2);const q2b=await call('viewerZeroQuote',{part:2});assert.notEqual(q2b.id,q2.id);
  const q3=await call('viewerZeroQuote',{part:3});assert.equal(q3.price,5000000);
  for(const [part,order,id,tx] of [[2,q2b,'paid-two','2'.repeat(64)],[3,q3,'paid-three','3'.repeat(64)]]){
   const pay=payment(id,order.id,part);
@@ -794,8 +797,8 @@ test('Viewer Zero payment is exact part, price, identity, verified receipt, race
   assert.equal((await call('viewerZeroRestore',{paymentId:id,accessToken})).completed,true);
   assert.equal((await call('viewerZeroQuote',{part})).completed,true);
  }
- assert.equal((await call('viewerZeroPlay',{slot:21})).status,200);
- assert.equal((await call('viewerZeroPlay',{slot:41})).status,200);
+ assert.equal((await call('viewerZeroPlay',{slot:21})).status,404);
+ assert.equal((await call('viewerZeroPlay',{slot:41})).status,404);
  assert.equal(f.sql.prepare('SELECT sum(price)/1000000 AS total,count(*) n FROM viewer_zero_order WHERE granted IS NOT NULL').get().total,15);
 });
 
@@ -930,8 +933,8 @@ test('Viewer Zero deliberately links owner videos; paid source retirement is ato
  assert.equal((await get('/shorts/media/'+ordinary.id)).status,200);
  assert.equal((await get('/guest/shorts/'+paid.id)).status,404);
  assert.equal((await get('/guest/shorts/'+free.id)).status,200);
- assert.equal((await f.call(viewer,'shortLookup',{clip:paid.id})).clip,null);
- assert.equal((await f.call('native-user','shortLookup',{clip:paid.id},'google.com','/mobile-community/account-number')).clip,null);
+ assert.equal((await f.call(viewer,'shortLookup',{clip:paid.id})).clip.kind,'viewer-zero-redirect');
+ assert.equal((await f.call('native-user','shortLookup',{clip:paid.id},'google.com','/mobile-community/account-number')).clip.kind,'viewer-zero-redirect');
  const publicCatalog=await (await get('/guest/viewer-zero')).json();
  const card=publicCatalog.cards.find(x=>x.slot===slot);
  assert.equal(card.locked,true);assert.equal(card.sourceClip,undefined);
@@ -940,11 +943,48 @@ test('Viewer Zero deliberately links owner videos; paid source retirement is ato
  assert.equal((await f.call(viewer,'viewerZeroPlay',{slot})).status,404);
  f.sql.prepare('INSERT INTO viewer_zero_order(id,uid,part,price,granted) VALUES(?,?,?,?,?)').run(jobId(),viewer,1,5000000,123);
  const res=await worker.fetch(new Request('https://clipi.test/account-number',{method:'POST',headers:{Authorization:'Bearer '+token(viewer),'Content-Type':'application/json'},body:JSON.stringify({op:'viewerZeroPlay',slot})}),f.env);
- assert.equal(res.status,200);const cookie=res.headers.get('Set-Cookie').split(';')[0],play=await res.json();
- assert.equal((await get(play.url)).status,404);
- const range=await get(play.url,{Cookie:cookie,Range:'bytes=1-3'});assert.equal(range.status,206);assert.deepEqual(new Uint8Array(await range.arrayBuffer()),bytes.slice(1,4));
- assert.equal((await f.call(viewer,'viewerZeroHome')).cards.find(x=>x.slot===slot).locked,false);
+ assert.equal(res.status,404);
+ assert.equal((await f.call(viewer,'viewerZeroHome')).cards.find(x=>x.slot===slot).locked,true);
+ assert.equal((await f.call(viewer,'shortSeriesOpen',{clip:paid.id,seriesSlot:slot})).status,404);
+ const founderResponse=await worker.fetch(new Request('https://clipi.test/account-number',{method:'POST',headers:{Authorization:'Bearer '+token(founder),'Content-Type':'application/json'},body:JSON.stringify({op:'shortSeriesOpen',clip:paid.id,seriesSlot:slot})}),f.env);
+ assert.equal(founderResponse.status,200);
+ const cookie=founderResponse.headers.get('Set-Cookie').split(';')[0],play=await founderResponse.json();
+ assert.equal((await get(play.playbackUrl)).status,404);
+ const range=await get(play.playbackUrl,{Cookie:cookie,Range:'bytes=1-3'});assert.equal(range.status,206);assert.deepEqual(new Uint8Array(await range.arrayBuffer()),bytes.slice(1,4));
  assert.equal((await f.call(founder,'shortDraftDownloadPolicy',{clip:paid.id,allowDownload:true})).status,404);
  const republish=await worker.fetch(new Request('https://clipi.test/shorts/upload/'+paid.id,{method:'PUT',headers:{Authorization:'Bearer '+token(founder)},body:bytes}),f.env);
  assert.equal(republish.status,404);
+});
+
+test('founder unlinked titled paid series is visible only as redirect, owner grant protected, unrelated clips and historical counts unchanged',async t=>{
+ const f=setup(t,true),founder='pi:founder',viewer='pi:viewer',id='1d3282d2-e8eb-417a-bb1c-6588fdb5b28a',other=jobId(),free=jobId();
+ f.env.VIEWER_ZERO_FOUNDER_UID=founder;
+ await f.call(founder,'shortEditList');
+ const bytes=new Uint8Array(17);
+ for(const [clip,uid,title] of [[id,founder,'الهدف التالي: إيفا! | أثر دانيال – الحلقة الرابعة'],[other,viewer,'أثر دانيال – الحلقة الرابعة'],[free,founder,'المشاهد رقم صفر | الحلقة الثانية']]){
+  const key='pi-display/'+clip+'/'+jobId()+'.mp4';await f.env.PI_SHORTS_PRIVATE.put(key,bytes);
+  f.sql.prepare('INSERT INTO short_clip VALUES(?,?,?,?)').run(clip,uid,title,key);
+  f.sql.prepare('INSERT INTO short_visit VALUES(?,?,?,?)').run(clip,viewer,jobId(),1);
+ }
+ const get=(path,headers={})=>worker.fetch(new Request('https://clipi.test'+path,{headers}),f.env);
+ const feed=await (await get('/guest/shorts')).json();
+ const e4=feed.clips.find(c=>c.id===id);assert.equal(e4.kind,'viewer-zero-redirect');assert.equal(e4.views,1);
+ assert.equal(e4.redirectUrl,'https://dramazivo6856.pinet.com/?series=viewer-zero&episode=viewer-zero-1-4');
+ assert.equal(feed.clips.find(c=>c.id===free).kind,undefined);
+ assert.equal(feed.clips.find(c=>c.id===other).kind,undefined);
+ for(const path of ['/guest/shorts/'+id,'/shorts/media/'+id,'/shorts/media/'+id+'?poster=1','/shorts/media/'+id+'?download=1','/shorts/stream/'+id+'.m3u8'])assert.equal((await get(path)).status,404);
+ assert.equal((await get('/shorts/media/'+other)).status,200);assert.equal((await get('/shorts/media/'+free)).status,200);
+ assert.equal((await f.call(viewer,'shortState',{clip:id})).kind,'viewer-zero-redirect');
+ assert.equal((await f.call(viewer,'shortLookup',{clip:id})).clip.kind,'viewer-zero-redirect');
+ assert.equal((await f.call(viewer,'shortList')).clips.find(c=>c.id===id).kind,'viewer-zero-redirect');
+ assert.equal((await f.call(founder,'shortList')).clips.find(c=>c.id===id).kind,'viewer-zero-founder');
+ assert.equal((await f.call(viewer,'shortSeriesOpen',{clip:id,seriesSlot:4})).status,404);
+ assert.equal((await f.call(founder,'shortSeriesOpen',{clip:id,seriesSlot:3})).status,404);
+ const res=await worker.fetch(new Request('https://clipi.test/account-number',{method:'POST',headers:{Authorization:'Bearer '+token(founder),'Content-Type':'application/json'},body:JSON.stringify({op:'shortSeriesOpen',clip:id,seriesSlot:4})}),f.env);
+ assert.equal(res.status,200);const {playbackUrl}=await res.json(),cookie=res.headers.get('Set-Cookie').split(';')[0];
+ assert.equal((await get(playbackUrl)).status,404);
+ assert.equal((await get(playbackUrl,{Authorization:'Bearer '+token(viewer)})).status,404);
+ assert.equal((await get(playbackUrl,{Cookie:cookie,Range:'bytes=0-3'})).status,206);
+ assert.equal((await get(playbackUrl,{Authorization:'Bearer '+token(founder),Range:'bytes=0-3'})).status,206);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM short_visit WHERE clip=?').get(id).n,1);
 });

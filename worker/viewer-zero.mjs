@@ -1,3 +1,4 @@
+import {dramaUrl} from './series-redirect.mjs';
 import {isSuspended} from './moderation.mjs';
 import {progressiveBucketPlayback} from './bucket-playback.mjs';
 export const seriesPrefix='viewer-zero-private/';
@@ -56,7 +57,7 @@ export async function viewerZeroHomeCards(env,uid=null){
  FROM viewer_zero_episode e LEFT JOIN viewer_zero_source_link l ON l.slot=e.slot AND l.job=e.job
  WHERE e.owner=? AND e.object_key LIKE ? ORDER BY e.slot`,env.VIEWER_ZERO_FOUNDER_UID,seriesPrefix+'%').all();
  const owner=seriesFounder(env,uid);
- return {cards:await Promise.all(results.map(async row=>({id:'viewer-zero:'+row.slot,kind:'viewer-zero',slot:row.slot,part:partFor(row.slot),episode:(row.slot-1)%20+1,title:row.title,free:free(row.slot),locked:!owner&&!free(row.slot)&&!(uid&&await unlocked(db,uid,row.slot)),...(row.sourceClip?{sourceClip:row.sourceClip}:{})})))};
+ return {cards:await Promise.all(results.map(async row=>({id:'viewer-zero:'+row.slot,kind:'viewer-zero',slot:row.slot,part:partFor(row.slot),episode:(row.slot-1)%20+1,title:row.title,free:free(row.slot),locked:!owner&&!free(row.slot),...(!owner&&!free(row.slot)?{redirectUrl:dramaUrl(row.slot)}:{}),...(row.sourceClip?{sourceClip:row.sourceClip}:{})})))};
 }
 export async function viewerZeroGuestHome(env){return response(await viewerZeroHomeCards(env));}
 async function linkPublicPost(env,uid,input){
@@ -126,7 +127,7 @@ export async function viewerZeroAccount(env,uid,input,request){
    const [{results},orders]=await Promise.all([q(db,'SELECT slot,job,title FROM viewer_zero_episode WHERE owner=?',env.VIEWER_ZERO_FOUNDER_UID).all(),q(db,'SELECT part,granted,payment FROM viewer_zero_order WHERE uid=? AND closed=0',uid).all()]);
    const episodes=new Map(results.map(r=>[r.slot,r])),parts=new Map(orders.results.map(r=>[r.part,r]));
    return response({visible:true,founder:owner,parts:titles.map(([ar,en],i)=>({part:i+1,titleAr:ar,titleEn:en,price:5,unlocked:owner||!!parts.get(i+1)?.granted,pending:!!parts.get(i+1)?.payment&&!parts.get(i+1)?.granted,episodes:Array.from({length:20},(_,j)=>{
-     const slot=i*20+j+1,ep=episodes.get(slot);return {slot,episode:j+1,free:free(slot),published:!!ep,locked:!(owner||free(slot)||parts.get(i+1)?.granted),title:ep?.title||'',...(owner?{revision:ep?.job||null}:{})};
+     const slot=i*20+j+1,ep=episodes.get(slot);return {slot,episode:j+1,free:free(slot),published:!!ep,locked:!(owner||free(slot)),...(!owner&&!free(slot)?{redirectUrl:dramaUrl(slot)}:{}),title:ep?.title||'',...(owner?{revision:ep?.job||null}:{})};
    })}))});
  }
  if(op==='viewerZeroUnpublish'){
@@ -145,7 +146,7 @@ export async function viewerZeroAccount(env,uid,input,request){
  if(op==='viewerZeroPlay'){
    if(!seriesSlotOK(slot))return denied();
    const ep=await q(db,'SELECT job FROM viewer_zero_episode WHERE slot=? AND owner=?',slot,env.VIEWER_ZERO_FOUNDER_UID).first();
-   if(!ep||!owner&&!await unlocked(db,uid,slot))return denied();
+   if(!ep||!owner&&!free(slot))return denied();
    const value=token(),grant=token(),expires=now()+600;
    await q(db,'DELETE FROM viewer_zero_play WHERE grant IN (SELECT grant FROM viewer_zero_play WHERE expires<=? LIMIT 100)',now()).run();
    // Separate random identity-bound browser session cookie, no bearer in URL.
@@ -157,6 +158,7 @@ export async function viewerZeroAccount(env,uid,input,request){
    if(!partOK(part)||owner||!env.PI_NETWORK_API_KEY)return denied();
    const prior=await q(db,'SELECT id,granted,payment FROM viewer_zero_order WHERE uid=? AND part=? AND closed=0',uid,part).first();
    if(prior?.granted)return response({completed:true});
+   if(!prior)return response({error:'شاهد الحلقات المدفوعة على DramaZivo',redirectUrl:dramaUrl(firstPaid(part))},404);
    const published=await q(db,'SELECT 1 FROM viewer_zero_episode WHERE owner=? AND slot BETWEEN ? AND ? LIMIT 1',env.VIEWER_ZERO_FOUNDER_UID,firstPaid(part),part*20).first();
    if(!published&&!prior?.payment)return denied();
    await q(db,'INSERT OR IGNORE INTO viewer_zero_order(id,uid,part,price) VALUES(?,?,?,?)',crypto.randomUUID(),uid,part,PRICE).run();
@@ -226,7 +228,7 @@ export async function viewerZeroPlayback(env,request,slot,grant){
  const db=env.PI_GIFTS_DB;await seriesStore(db);
  const row=await q(db,`SELECT p.uid,e.object_key,e.poster_key FROM viewer_zero_play p JOIN viewer_zero_episode e ON e.slot=p.slot AND e.job=p.job
   WHERE p.grant=? AND p.session=? AND p.slot=? AND p.expires>? AND e.owner=?`,grant,await secretHash(cookie),slot,now(),env.VIEWER_ZERO_FOUNDER_UID).first();
- if(!row||!seriesFounder(env,row.uid)&&!await unlocked(db,row.uid,slot)||!row.object_key.startsWith(seriesPrefix)||await isSuspended((sql,...args)=>q(db,sql,...args),row.uid,env.CLIPI_OWNER_UID))return denied();
+ if(!row||!seriesFounder(env,row.uid)&&!free(slot)||!row.object_key.startsWith(seriesPrefix)||await isSuspended((sql,...args)=>q(db,sql,...args),row.uid,env.CLIPI_OWNER_UID))return denied();
  const params=new URL(request.url).searchParams;
  if([...params.keys()].some(k=>k!=='poster'))return denied();
  if(params.get('poster')==='1'){

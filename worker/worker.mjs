@@ -1,3 +1,4 @@
+import {seriesClipInfo,seriesCard,seriesCardVisible,seriesCatalogResponse,openSeriesClip,privateSeriesPath,serveSeriesClip} from './series-redirect.mjs';
 import {countryLocaleHint} from '../pi-web/guest-locale.mjs';
 import {guestShorts} from './guest-shorts.mjs';
 import {seriesPlaybackPath,viewerZeroPlayback,viewerZeroAccount,viewerZeroGuestHome,seriesStopPath,viewerZeroStop} from './viewer-zero.mjs';
@@ -264,10 +265,21 @@ export default {
       if(request.headers.has('Range'))headers.set('Range',request.headers.get('Range'));
       return musicObject(env,music[1]).fetch('https://video.internal/music',{method:request.method,headers});
     }
+    const protectedClip=['GET','HEAD'].includes(request.method)&&privateSeriesPath.exec(path);
+    if(protectedClip){
+      let privateUid=null;
+      const bearer=(request.headers.get('Authorization')||'').match(/^Bearer ([^ ]{1,8192})$/)?.[1];
+      if(bearer){
+        try{const verify=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+firebaseWebApiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:bearer}),signal:AbortSignal.timeout(8000)});const id=verify.ok?(await verify.json()).users?.[0]:null;
+          if(id&&id.disabled!==true)privateUid=id.localId;
+        }catch{}
+      }
+      return serveSeriesClip(request,env,(sql,...args)=>env.PI_GIFTS_DB.prepare(sql).bind(...args),protectedClip[1],protectedClip[2],json,privateUid);
+    }
     const adaptive=/^\/shorts\/stream\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.m3u8$/.exec(path);
     if(adaptive&&['GET','HEAD'].includes(request.method)){
       const q=(sql,...args)=>env.PI_GIFTS_DB.prepare(sql).bind(...args);
-      try{return await shortStreamPlayback(q,env.CLIPI_STREAM,adaptive[1])??json({error:'الفيديو غير متاح'},404);}
+      try{if(await seriesClipInfo(q,env,adaptive[1]))return json({error:'Not found'},404);return await shortStreamPlayback(q,env.CLIPI_STREAM,adaptive[1])??json({error:'الفيديو غير متاح'},404);}
       catch{return json({error:'الفيديو غير متاح مؤقتًا'},503);}
     }
     const seriesStop=request.method==='POST'&&seriesStopPath.exec(path);
@@ -283,10 +295,14 @@ export default {
       // A published clip already has a catalog row. Cold playback does not need room migrations.
       const query = (sql,...args) => env.PI_GIFTS_DB.prepare(sql).bind(...args);
       try {
+        if(await seriesClipInfo(query,env,shortFile[1]))return json({error:'Not found'},404);
         return await serveShort(request,env.SHORT_VIDEOS,query,shortFile[1],json,env.CLIP_MEDIA,env.PI_SHORTS_PRIVATE);
       } catch (error) {
-        if (/no such table: (?:main\.)?(?:visible_short_clips|short_download_policy)\b/i.test(error.message))
-          return serveShort(request,env.SHORT_VIDEOS,await roomStore(env.PI_GIFTS_DB),shortFile[1],json,env.CLIP_MEDIA,env.PI_SHORTS_PRIVATE);
+        if (/no such table: (?:main\.)?(?:visible_short_clips|short_download_policy|viewer_zero_retired_public|short_visit)\b/i.test(error.message)){
+          const q=await roomStore(env.PI_GIFTS_DB);
+          if(await seriesClipInfo(q,env,shortFile[1]))return json({error:'Not found'},404);
+          return serveShort(request,env.SHORT_VIDEOS,q,shortFile[1],json,env.CLIP_MEDIA,env.PI_SHORTS_PRIVATE);
+        }
         if (/no such table: (?:main\.)?short_clip\b/i.test(error.message))
           return json({error:'الفيديو غير موجود'},404);
         throw error;
@@ -647,9 +663,23 @@ export default {
         if(piNumbers&&input.op==='shortPrepare'&&input.photos==null)
           return json({error:'حدّث كليبي لرفع الفيديو بالطريقة الآمنة الجديدة.',code:'PI_SHORT_UPLOAD_REQUIRED'},409);
         const adaptive=Boolean(piNumbers&&env.CLIPI_STREAM&&input.adaptive===true);
-        return shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile,piNumbers,adaptive,{
+        if(input.op==='shortSeriesOpen')return openSeriesClip(qAccount,env,uid,input);
+        if(input.op==='shortState'||input.op==='shortWatch'){
+          const info=await seriesClipInfo(qAccount,env,input.clip);
+          if(info){
+            if(!await seriesCardVisible(qAccount,info,uid))return json({error:'Not found'},404);
+            if(input.op==='shortState')return json(seriesCard(env,{id:info.id,owner:info.owner,title:info.title,views:info.views},uid,info.slot));
+            if(uid!==env.VIEWER_ZERO_FOUNDER_UID)return json({error:'Not found'},404);
+            if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(input.visit||'')||typeof input.finished!=='boolean')return json({error:'Invalid request'},400);
+            await qAccount(`INSERT INTO short_visit VALUES(?,?,?,?) ON CONFLICT(clip,uid,visit)
+              DO UPDATE SET finished=MAX(short_visit.finished,excluded.finished)`,info.id,uid,input.visit,Number(input.finished)).run();
+            return json({recorded:true,views:(await qAccount('SELECT COUNT(*) views FROM short_visit WHERE clip=?',info.id).first()).views});
+          }
+        }
+        const shortsResponse=await shortAccount(qAccount,uid,input,json,Boolean(env.CLIP_MEDIA || env.SHORT_VIDEOS),mobile,piNumbers,adaptive,{
           actorName:identity.displayName,resolveNames:uids=>publicReactionNames(env,uids)
         });
+        return seriesCatalogResponse(qAccount,env,uid,input,shortsResponse);
       }
       if(input?.op==='externalStoreAccount'&&input.store==='PLAY_STORE'&&!mobile)
         return json({error:'الشراء عبر Google Play متاح في تطبيق أندرويد'},403);

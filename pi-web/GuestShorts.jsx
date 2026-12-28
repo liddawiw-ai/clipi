@@ -9,7 +9,7 @@ import {ClipiDock} from './ClipiHub';
 import {MarketShortcut} from './Marketplace';
 import {LanguageDropdown} from './LanguagePicker';
 import MyApps from './MyApps';
-import ViewerZeroHome,{mergeSeriesFeed} from './ViewerZeroHome';
+import ViewerZeroHome,{mergeSeriesFeed,isSeriesClip,SeriesClipCard} from './ViewerZeroHome';
 import {ui,interfaceLocale} from './interface-language.mjs';
 import {guestText} from './guest-copy.mjs';
 import {languages} from './languages.mjs';
@@ -99,7 +99,7 @@ export default function GuestShorts({endpoint,onSignIn,locale,onLocale,busy,auth
   <div className="clipi-feed-stage"><div ref={stage} className="clipi-guest-stage-body">
    <div ref={scroller} className="clipi-feed-scroll" onScroll={scroll} data-feed-locked={confirm?'true':undefined}>
     {height>0&&clips.map((clip,index)=><div key={clip.id} className="clipi-feed-page" data-active={active===index?'true':undefined} style={{height}}>
-      {Math.abs(index-active)<=1&&(clip.kind==='viewer-zero'&&!clip.sourceClip?<ViewerZeroHome item={clip} guest onOpen={ask}/>:<GuestClip clip={clip.sourceClip?{id:clip.sourceClip,title:(locale==='ar'?'المشاهد رقم صفر':'Viewer Zero')+' · '+clip.episode+' · '+clip.title}:clip} endpoint={endpoint} current={index===active&&!confirm} muted={muted} setMuted={setMuted} onSignIn={ask}/>)}</div>)}
+      {Math.abs(index-active)<=1&&(isSeriesClip(clip)?<SeriesClipCard item={clip} endpoint={endpoint} active={index===active} muted={muted}/>:clip.kind==='viewer-zero'&&!clip.sourceClip?<ViewerZeroHome item={clip} guest onOpen={ask}/>:<GuestClip clip={clip.sourceClip?{id:clip.sourceClip,title:(locale==='ar'?'المشاهد رقم صفر':'Viewer Zero')+' · '+clip.episode+' · '+clip.title}:clip} endpoint={endpoint} current={index===active&&!confirm} muted={muted} setMuted={setMuted} onSignIn={ask}/>)}</div>)}
    </div>
    {!clips.length&&<div className="clipi-discovery-empty" role="status">{loading?t('جارٍ تحميل الفيديوهات...'):error?<button onClick={()=>load()}>{t('إعادة المحاولة')}</button>:t('لا توجد فيديوهات بعد')}</div>}
    {!!error&&!!clips.length&&<div className="clipi-discovery-empty"><button onClick={()=>load(cursor)}>{t('إعادة المحاولة')}</button></div>}

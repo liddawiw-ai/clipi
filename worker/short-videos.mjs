@@ -439,9 +439,9 @@ export async function receiveShort(request, bucket, q, uid, id, json, videos) {
   return json({id});
 }
 
-export async function serveShort(request, bucket, q, id, json, videos, piBucket) {
+export async function serveShort(request, bucket, q, id, json, videos, piBucket, authorizedRow=null) {
   if (!bucket && !videos && !piBucket) return json({error:'التخزين غير متاح'},503);
-  const row=await q('SELECT object_key FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL',id).first();
+  const row=authorizedRow??await q('SELECT object_key FROM visible_short_clips WHERE id=? AND object_key IS NOT NULL',id).first();
   if (!row) return json({error:'الفيديو غير موجود'},404);
   const officialDownload=new URL(request.url).searchParams.get('download')==='1'&&!row.object_key.startsWith('photos/');
   if(officialDownload&&(await q('SELECT allow_download FROM short_download_policy WHERE clip=?',id).first())?.allow_download===0)

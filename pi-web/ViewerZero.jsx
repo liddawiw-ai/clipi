@@ -39,14 +39,14 @@ export default function ViewerZero({owner,viewer,request,endpoint,getToken,local
  const ar=locale==='ar';const tr=(a,e)=>ar?a:e;
  async function refresh(){const data=await request('/account-number',{op:'viewerZeroCatalog',owner,...(fromHome?{fromHome:true}:{})});if(active.current)setCatalog(data);}
  useEffect(()=>{active.current=true;setCatalog(null);setOpened(false);setPlay(null);setEditing(null);setPicking(null);initialOpened.current=false;refresh().catch(()=>{});return()=>{active.current=false;}},[owner,viewer?.uid]);
- useEffect(()=>{if(!catalog?.visible||!Number.isInteger(initialSlot)||initialOpened.current)return;const p=catalog.parts.find(x=>x.episodes.some(e=>e.slot===initialSlot));const ep=p?.episodes.find(e=>e.slot===initialSlot);if(!ep?.published)return;initialOpened.current=true;setSelectedPart(p.part);setOpened(true);if(ep.locked)setLocked(p);else openEpisode(ep,p);},[catalog,initialSlot]);
+ useEffect(()=>{if(!catalog?.visible||!Number.isInteger(initialSlot)||initialOpened.current)return;const p=catalog.parts.find(x=>x.episodes.some(e=>e.slot===initialSlot));const ep=p?.episodes.find(e=>e.slot===initialSlot);if(!ep?.published)return;initialOpened.current=true;setSelectedPart(p.part);setOpened(true);if(ep.locked&&!ep.redirectUrl)setLocked(p);else openEpisode(ep,p);},[catalog,initialSlot]);
  if(!viewer?.uid?.startsWith('pi:')||!catalog?.visible)return null;
  if(editing)return <AdvancedShortEditor key={'series-'+editing.slot} {...{viewer,request,endpoint,getToken}} seriesSlot={editing.slot} seriesRevision={editing.revision??null}
    onBack={()=>{setEditing(null);refresh().catch(()=>{})}} onDone={()=>{setEditing(null);refresh().catch(()=>{})}}/>;
  const part=catalog.parts[selectedPart-1];
  async function openEpisode(ep,selected=part){
   if(!ep.published||guard.current)return;
-  if(ep.locked){setLocked(selected);return;}
+  if(ep.locked){if(ep.redirectUrl){window.top.location.href=ep.redirectUrl;return;}setLocked(selected);return;}
   guard.current=true;setBusy(true);setNotice('');setPlay(null);
   try{const r=await request('/account-number',{op:'viewerZeroPlay',slot:ep.slot});if(!/^\/viewer-zero\/media\/[1-9][0-9]?\/[a-f0-9]{64}$/.test(r.url)||r.poster!==r.url+'?poster=1')throw Error(tr('تعذّر فتح الحلقة','Episode unavailable'));
    if(active.current)setPlay({...r,episode:ep.episode,title:ep.title,slot:ep.slot});
@@ -92,7 +92,7 @@ export default function ViewerZero({owner,viewer,request,endpoint,getToken,local
      <strong>{tr('الحلقة','Episode')} {ep.episode}</strong>
      <small>{ep.free?tr('مجانية','Free'):catalog.founder?tr('مدفوعة للمستخدمين • متاحة للمؤسس','Paid for viewers · Available to founder'):ep.locked?tr('مقفلة','Locked'):tr('مفتوحة','Unlocked')}</small>
      {!!ep.title&&<span>{ep.title}</span>}
-     <button type="button" disabled={!ep.published||busy} onClick={()=>openEpisode(ep)}>{!ep.published?tr('لم تُنشر بعد','Not published yet'):ep.locked?tr('🔒 فتح الجزء','🔒 Unlock part'):tr('▶ مشاهدة','▶ Watch')}</button>
+     <button type="button" disabled={!ep.published||busy} onClick={()=>openEpisode(ep)}>{!ep.published?tr('لم تُنشر بعد','Not published yet'):ep.redirectUrl?tr('شاهد على DramaZivo','Watch on DramaZivo'):ep.locked?tr('🔒 فتح الجزء','🔒 Unlock part'):tr('▶ مشاهدة','▶ Watch')}</button>
      {catalog.founder&&ep.published&&<button type="button" disabled={busy} onClick={()=>unpublish(ep)}>{tr('إخفاء الحلقة','Unpublish episode')}</button>}
      {catalog.founder&&!ep.published&&<button type="button" disabled={busy} onClick={()=>chooseExisting(ep)}>{tr('اختيار من فيديوهاتي','Choose from My Videos')}</button>}
      {catalog.founder&&<button type="button" disabled={busy} onClick={()=>{if(ep.published&&!window.confirm(tr('استبدال الحلقة بعد اعتماد المعاينة؟','Replace this episode after approving a preview?')))return;setPlay(null);setEditing(ep);}}>{ep.published?tr('استبدال الحلقة','Replace episode'):tr('إضافة الحلقة','Add episode')}</button>}

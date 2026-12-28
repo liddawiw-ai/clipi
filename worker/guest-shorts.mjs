@@ -1,3 +1,4 @@
+import {seriesCard,seriesClipInfo} from './series-redirect.mjs';
 // Pi guest surface: public reads and qualified anonymous aggregate view counts; no account identity.
 import {serveShort} from './short-videos.mjs';
 const idPattern='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
@@ -23,6 +24,7 @@ export async function guestShorts(request,env,json){
       return json({error:'Invalid request'},400);
     // One anonymous qualified view per clip per guest browser session; no IP, identity or playback trace.
     const clip=watch[1],uid='guest:'+input.session;
+    if(await seriesClipInfo(q,env,clip))return json({error:'Not found'},404);
     if(!await q(`SELECT 1 FROM visible_short_clips WHERE id=? AND ${eligible}`,clip).first())return json({error:'Not found'},404);
     await q(`INSERT OR IGNORE INTO short_visit(clip,uid,visit,finished)
       SELECT id,?,?,0 FROM visible_short_clips WHERE id=? AND ${eligible}`,uid,input.session,clip).run();
@@ -33,12 +35,13 @@ export async function guestShorts(request,env,json){
     const before=url.searchParams.get('before')??String(Number.MAX_SAFE_INTEGER);
     if([...url.searchParams].some(([k])=>k!=='before')||url.searchParams.getAll('before').length>1||!/^\d+$/.test(before)||!Number.isSafeInteger(Number(before))||Number(before)<1)
       return json({error:'Invalid request'},400);
-    const {results}=await q(`SELECT id,title,(SELECT COUNT(*) FROM short_visit WHERE clip=visible_short_clips.id) AS views,rowid AS cursor FROM visible_short_clips WHERE ${eligible} AND length(id)=36 AND rowid<? ORDER BY rowid DESC LIMIT 21`,Number(before)).all();
-    const clips=results.slice(0,20).map(({id,title,views})=>({id,title,views}));
+    const {results}=await q(`SELECT id,title,owner,(SELECT COUNT(*) FROM short_visit WHERE clip=visible_short_clips.id) AS views,rowid AS cursor FROM visible_short_clips WHERE ${eligible} AND length(id)=36 AND rowid<? ORDER BY rowid DESC LIMIT 21`,Number(before)).all();
+    const clips=results.slice(0,20).map(({id,title,views,owner})=>{const {owner:_owner,...card}=seriesCard(env,{id,title,views,owner});return card});
     return json({clips,next:results.length>20?results[19].cursor:null});
   }
   if(!match)return json({error:'Not found'},404);
   if(url.search)return json({error:'Sign in to Clipi'},401);
+  if(await seriesClipInfo(q,env,match[1]))return json({error:'Not found'},404);
   if(!await q(`SELECT 1 FROM visible_short_clips WHERE id=? AND ${eligible}`,match[1]).first())return json({error:'Not found'},404);
   return serveShort(request,env.SHORT_VIDEOS,q,match[1],json,env.CLIP_MEDIA,env.PI_SHORTS_PRIVATE);
 }
