@@ -1,0 +1,33 @@
+name: Publish Clipi Android 74 series poster and playable home
+on:
+  workflow_dispatch: {}
+jobs:
+  update_android_series_poster:
+    type: update
+    environment: production
+    env:
+      CLIPI_DISTRIBUTION: store
+      EAS_BUILD_PROFILE: playAuth74
+    params:
+      platform: android
+      channel: production
+      message: "Android 74: series poster and playable home "
+      upload_sentry_sourcemaps: false
+    hooks:
+      before_update:
+        - name: Verify exact installed Android runtime
+          run: |
+            node <<'JS'
+            const assert = require('node:assert/strict');
+            const {expo} = require('./app.config.js');
+            assert.equal(expo.extra.eas.projectId, '8b7b92e2-ebd2-48a4-a617-16b83bc83449');
+            assert.equal(expo.updates.requestHeaders['expo-channel-name'], 'production');
+            assert.equal(expo.android.package, 'com.walid.clipi');
+            assert.equal(expo.android.runtimeVersion.policy, 'nativeVersion');
+            assert.equal(expo.android.versionCode, 74);
+            assert.equal(expo.version, '1.1.0');
+            assert.equal(expo.extra.playStore, true);
+            assert.equal(expo.extra.facebookConfigured, true);
+            JS
+        - name: Run Android release checks
+          run: npm run test:ci && node --test tests/android-short-download-policy.test.mjs tests/android-short-upload-progress.test.mjs tests/android-short-editor.test.mjs tests/android-edit-published-video.test.mjs tests/android-camera-editor-entry.test.mjs tests/android-repeat-gift.test.mjs tests/android-repeat-gift-flow.test.mjs tests/android-download-opt-in.test.mjs tests/android-short-view-count.test.mjs tests/android-series-redirect.test.mjs tests/android-series-poster.test.mjs

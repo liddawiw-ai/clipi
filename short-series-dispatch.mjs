@@ -24,3 +24,31 @@ export function protectedSeriesSource(endpoint,result,clip,token){
     return {uri:url.toString(),headers:{Authorization:'Bearer '+token}};
   }catch{return null;}
 }
+
+// Home opens on real content; a user who explicitly selected a redirect still sees it.
+// Stable move of just one playable row, without dropping any promotion or changing cursors.
+export const isPlayableLanding = row => !!row && seriesKind(row)!=='redirect' && !row.photoCount;
+export function prioritizeSeriesLanding(rows, explicit=false){
+  if(explicit||!rows?.length||seriesKind(rows[0])!=='redirect')return rows;
+  let i=rows.findIndex(isPlayableLanding);
+  if(i<0)i=rows.findIndex(row=>seriesKind(row)!=='redirect');
+  return i>0?[rows[i],...rows.slice(0,i),...rows.slice(i+1)]:rows;
+}
+const continueCopy={
+  ar:'تابع القصة على DramaZivo',en:'Continue the story on DramaZivo',
+  'zh-Hans':'在 DramaZivo 继续观看故事','zh-Hant':'在 DramaZivo 繼續觀看故事',
+  es:'Continúa la historia en DramaZivo',fr:'Continuez l’histoire sur DramaZivo',
+  de:'Verfolge die Geschichte auf DramaZivo weiter',pt:'Continue a história no DramaZivo',
+  it:'Continua la storia su DramaZivo',tr:'Hikâyeye DramaZivo’da devam et',
+  ru:'Продолжить историю на DramaZivo',uk:'Продовжити історію на DramaZivo',
+  pl:'Kontynuuj historię w DramaZivo',nl:'Volg het verhaal verder op DramaZivo',
+  fa:'داستان را در DramaZivo دنبال کنید',ur:'DramaZivo پر کہانی جاری رکھیں',
+  he:'המשך לצפות בסיפור ב-DramaZivo',hi:'DramaZivo पर कहानी जारी रखें',
+  bn:'DramaZivo-তে গল্পটি দেখুন',ta:'DramaZivo இல் கதையைத் தொடருங்கள்',
+  id:'Lanjutkan ceritanya di DramaZivo',ms:'Teruskan cerita di DramaZivo',
+  fil:'Ipagpatuloy ang kuwento sa DramaZivo',vi:'Tiếp tục câu chuyện trên DramaZivo',
+  th:'ติดตามเรื่องราวต่อบน DramaZivo',ja:'DramaZivoで物語の続きを見る',
+  ko:'DramaZivo에서 이야기를 계속 시청하세요',sw:'Endelea na hadithi kwenye DramaZivo',
+  el:'Συνέχισε την ιστορία στο DramaZivo',ro:'Continuă povestea pe DramaZivo'
+};
+export const seriesContinueLabel=locale=>continueCopy[locale]||continueCopy.en;

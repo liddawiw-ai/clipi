@@ -1,4 +1,4 @@
-import {seriesKind} from './short-series-dispatch.mjs';
+import {seriesKind,seriesContinueLabel} from './short-series-dispatch.mjs';
 import {knownViews, latestViews, viewLabel} from './short-view-count.mjs';
 import {interfaceLocale,ui as appText} from './interface-language.mjs';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -8,6 +8,7 @@ import {shortThumbnail} from './ShortThumbnail';
 import {editorPosterUri} from './short-editor-model.mjs';
 import {ShortVideoHome} from './ShortVideoHome';
 
+const seriesCover=require('./assets/series-viewer-zero-cover.jpg');
 const TILE_WIDTH = 76;
 const GRID_GAP = 6;
 const LIST_PADDING = 14;
@@ -26,9 +27,9 @@ function Tile({clip,index,endpoint,onOpen,translate}){
       .then(value=>{if(current)setUri(value);}).catch(()=>{if(current)setFailed(true);});
     return ()=>{current=false;};
   },[clip.id,clip.photoCount,clip.poster,clip.mediaRevision,endpoint,series]);
-  return <Pressable accessibilityRole="button" accessibilityLabel={translate('تشغيل الفيديو')+' '+(clip.title||index+1)}
+  return <Pressable accessibilityRole="button" accessibilityLabel={(seriesKind(clip)==='redirect'?seriesContinueLabel(interfaceLocale()):translate('تشغيل الفيديو'))+' '+(clip.title||index+1)}
     style={s.tile} onPress={()=>onOpen(clip)}>
-    {series?<Text numberOfLines={3} style={s.tileLabel}>{seriesKind(clip)==='redirect'?'🔒 ':'▶ '}{clip.title||translate('الحلقة')}</Text>:uri?<Image accessible={false} source={{uri}} resizeMode="cover" onError={()=>{setUri(null);setFailed(true);}} style={StyleSheet.absoluteFill}/>:failed&&<Text numberOfLines={2} style={s.tileLabel}>{clip.title||'▶'}</Text>}
+    {series?<><Image accessible={false} source={seriesCover} resizeMode="cover" style={[StyleSheet.absoluteFill,{width:'100%',height:'100%'}]}/><Text numberOfLines={2} style={s.seriesTileCaption}>{clip.title||translate('الحلقة')}</Text></>:uri?<Image accessible={false} source={{uri}} resizeMode="cover" onError={()=>{setUri(null);setFailed(true);}} style={StyleSheet.absoluteFill}/>:failed&&<Text numberOfLines={2} style={s.tileLabel}>{clip.title||'▶'}</Text>}
       {!clip.photoCount&&knownViews(clip.views)&&<Text testID="short-tile-view-count" accessibilityLabel={viewLabel(clip.views,translate('مرات المشاهدة'),interfaceLocale())} style={s.views} numberOfLines={1}>{viewLabel(clip.views,'',interfaceLocale())}</Text>}
   </Pressable>;
 }
@@ -92,6 +93,7 @@ const s=StyleSheet.create({
   heading:{fontSize:20,fontWeight:'700',textAlign:'right',color:'#192625',marginTop:14,marginBottom:10},
   afterShortcuts:{marginTop:0},
   row:{flexDirection:'row-reverse',gap:GRID_GAP},tile:{width:TILE_WIDTH,maxWidth:'100%',aspectRatio:2/3,backgroundColor:'#263334',borderRadius:6,overflow:'hidden',marginBottom:GRID_GAP,justifyContent:'center'},
+  seriesTileCaption:{position:'absolute',top:0,start:0,end:0,color:'white',backgroundColor:'rgba(0,0,0,.63)',fontSize:10,textAlign:'center',padding:3},
   views:{position:'absolute',bottom:0,start:0,end:0,padding:3,color:'white',backgroundColor:'rgba(0,0,0,.72)',fontSize:10,textAlign:'center'},tileLabel:{fontSize:11,textAlign:'center',color:'white'},note:{textAlign:'right',color:'#53625b',padding:8},
   control:{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center',borderRadius:10,backgroundColor:'#172322',paddingHorizontal:12},
   controlText:{color:'white',fontWeight:'600'}
