@@ -1,3 +1,4 @@
+import {guestShorts} from './guest-shorts.mjs';
 import {seriesPlaybackPath,viewerZeroPlayback,viewerZeroAccount,seriesStopPath,viewerZeroStop} from './viewer-zero.mjs';
 import {arenaSocketRoute as androidArenaSocketRoute,arenaEnabled as androidArenaEnabled,arenaLeaderboard as androidArenaLeaderboard,androidArenaRoomOps} from './clipi-android-arena.mjs';
 import {androidArenaAccountOps,standaloneArenaAccount as androidArenaAccount} from './android-arena-public.mjs';
@@ -147,6 +148,7 @@ export default {
     const mobileGiftUpload=giftUpload&&requestedPath.startsWith('/mobile-community/');
     const mobile=request.method==='POST'&&['/mobile-community/account-number','/mobile-community/token','/mobile-community/room-control'].includes(requestedPath);
     const path=mobile||mobileMusicUpload?requestedPath.slice('/mobile-community'.length):requestedPath;
+    if(path==='/guest/shorts'||path.startsWith('/guest/shorts/'))return guestShorts(request,env,json);
     if((mobile||mobileMusicUpload)&&env.PI_GIFTS_NETWORK!=='mainnet')return json({error:'غير متاح'},404);
     if(env.PI_GIFTS_NETWORK==='mainnet'){
       if(path.startsWith('/play-api/'))return json({error:'Sign in to Clipi'},401);

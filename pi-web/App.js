@@ -31,6 +31,7 @@ import {uiError,ui as appText,interfaceLocale,isRTL,subscribeInterface,interface
 import {useStartInvites,broadcastWords,CircleChoice,RoomAdmins,RoomBans,FriendPicker,InviteInbox,MicFreedom} from './BroadcastFriends';
 import WelcomeScreen from './WelcomeScreen';
 import MyApps from './MyApps';
+import GuestShorts from './GuestShorts';
 import {gameInvitation} from './game-invitations.mjs';
 import VideoHostCall from './VideoHostCall';
 import {createPortal} from 'react-dom';
@@ -1709,6 +1710,7 @@ export default function App(){
   const previousPage=useRef('home');
   const [mini,setMini]=useState(false);
   const [page,setPage]=useState('loading');
+  const [guestSignIn,setGuestSignIn]=useState(false);
   const registrationAge=useRegistrationAge(MEDIA_ENDPOINT);
   const [premiumView,setPremiumView]=useState({origin:'profile',service:'',viaCatalog:false});
   const [shortAuthor,setShortAuthor]=useState(null);
@@ -2274,6 +2276,7 @@ export default function App(){
     finally{setBusy(false)}
   }
   async function logout(){
+    setGuestSignIn(false);
     try{await auth().signOut();if(FACEBOOK_CONFIGURED){try{({}).LoginManager.logOut()}catch(_e){}}setBalance({welcome:WELCOME,purchased:0,owner:0});setPayoutDrafts([]);setSupportLog([]);setReceived(0);setSpent(0);go('login')}
     catch(e){Alert.alert(ui("تعذر الخروج"),uiError(e))}
   }
@@ -2575,7 +2578,9 @@ export default function App(){
   if(registrationAge.form)return registrationAge.form;
   if(page==='earningsWallet')return <EarningsWalletScreen key={user.uid} request={supportRequest} onBack={()=>go('wallet')}/>;
   if(page==='loading'||restoringPi)return <View style={[S.page,{justifyContent:'center',alignItems:'center'}]}><Text style={S.title}>clipi · {appText(words.wait)}</Text>{restoreRetry&&restoringPi&&<Text style={S.muted}>{appText('تعذر الاتصال')}</Text>}</View>;
+  if(!user&&!guestSignIn&&location.pathname==='/')return <GuestShorts endpoint={MEDIA_ENDPOINT} locale={locale} onSignIn={()=>setGuestSignIn(true)}/>;
   if(!user||page==='login')return signInFrame(<>
+    {location.pathname==='/'&&<Btn title={ui('رجوع')} onPress={()=>setGuestSignIn(false)}/>}
     <Text style={S.title}>{appText(words.intro)}</Text>
     {showPiLogin?
       <Btn color="#11685b" title={busy?words.wait:words.pi} disabled={busy||(!accepted&&location.pathname!=='/delete-account')} onPress={loginWithPi}/>:
