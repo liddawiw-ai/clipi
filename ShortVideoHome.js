@@ -4,6 +4,7 @@ import {useShortCaption} from './useShortCaption';
 import {PublishedAlbum,Overlay} from './Album';
 import {SearchButton,VideoInsights} from './DiscoveryScreens';
 import {useWatchVisit} from './useWatchVisit';
+import {knownViews, latestViews, viewLabel} from './short-view-count.mjs';
 import {useShortPlayback} from './useShortPlayback';
 import {useProtectedShortPlayback} from './ProtectedShortPlayback';
 import {shortPreloadWindow} from './short-playback.mjs';
@@ -93,9 +94,11 @@ class ShortClipBoundary extends React.Component {
 }
 
 const sessionReactionPreferences=new Map();
-function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,onEditPublished,translate}){
+function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,onEditPublished,onViewCount,translate}){
   const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState('');
   const playerRef=useRef(null);
+  const [reportedViews,setReportedViews]=useState(null);
+  const reportViews=value=>{if(knownViews(value)){setReportedViews(old=>latestViews(old,value));onViewCount?.(item.id,value);}};
   const [paused,setPaused]=useState(false);
   const [playing,setPlaying]=useState(false);
   const [playbackUnavailable,setPlaybackUnavailable]=useState(false);
@@ -106,7 +109,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
     const timer=setTimeout(()=>onSettled(item.id),450);
     return ()=>clearTimeout(timer);
   },[item.id,item.photoCount,isCurrent,playable,playing,onSettled]);
-  useWatchVisit({clip:item.id,viewer:viewer?.uid,active:!item.photoCount&&isCurrent&&playable,playing,playerRef,playback,request});
+  useWatchVisit({clip:item.id,viewer:viewer?.uid,active:!item.photoCount&&isCurrent&&playable,playing,playerRef,playback,request,onRecorded:reportViews});
   async function hide(){
     if(lock.current)return;
     lock.current=true;
@@ -237,7 +240,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
     const observedPolicyRevision=policyRevision.current;
     api('shortState').then(v=>{
       if(!current)return;
-      initialize(v);setStats(old=>policyRevision.current===observedPolicyRevision?v:{...v,allowDownload:old?.allowDownload});
+      reportViews(v.views);initialize(v);setStats(old=>policyRevision.current===observedPolicyRevision?v:{...v,allowDownload:old?.allowDownload});
       if(v.commentCount!=null)setCommentCount(previous=>previous??v.commentCount);
     }).catch(()=>{});
     return ()=>{current=false;alive.current=false;};
@@ -325,6 +328,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
       <Button label={appText("المزيد")} onPress={()=>setDialog('more')}><Text style={s.label}>•••</Text></Button>
     </View>
     <View testID="short-video-caption" pointerEvents="box-none" style={s.caption}>{!!caption&&<Text selectable style={{alignSelf:"flex-start",backgroundColor:"rgba(0,0,0,.7)",color:"white",paddingHorizontal:6}}>{caption}</Text>}<Text selectable style={s.label}>{authorName}</Text>{isPhotoPost&&<Text style={s.photoBadge}>{translate('منشور صور')}</Text>}{!!item.title&&<Text selectable style={s.count}>{item.title}</Text>}
+      {!isPhotoPost&&knownViews(latestViews(item.views,stats?.views,reportedViews))&&<Text testID="short-view-count" style={s.views}>{viewLabel(latestViews(item.views,stats?.views,reportedViews),translate('مرات المشاهدة'),interfaceLocale())}</Text>}
       {showDeleteButton&&canDelete&&!dialog&&<Pressable accessibilityRole="button" accessibilityLabel={deleteLabel} onPress={openDelete} style={s.deleteChip}>
         <Text style={s.deleteLabel}>{deleteLabel}</Text>
       </Pressable>}
@@ -575,6 +579,11 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
     setNotice(translate(hidden?'تم إخفاء الفيديو من الرئيسية':isPhotoPost?'تم حذف منشور الصور':'تم حذف الفيديو'));
     if(index!==active)requestAnimationFrame(()=>list.current?.scrollToOffset({offset:index*height,animated:false}));
   }
+  function receiveViewCount(id,views){
+    if(!accountCurrent()||!knownViews(views))return;
+    if(fromProfile)profileFeed.onViewCount?.(id,views);
+    else setItems(old=>old?.map(item=>item.id===id&&latestViews(item.views,views)!==item.views?{...item,views:latestViews(item.views,views)}:item)??old);
+  }
   function openPublishedEditor(id,owner){if(accountCurrent()&&canEditPublishedVideo(items.find(c=>c.id===id),owner,uid)){playback.select(null);setViewMode('edit');setEditing({uid,id});}}
   function closePublishedEditor(){setEditing(null);setViewMode('');playback.select(latestItems.current[active]?.id);}
   async function editorPublished(id){
@@ -608,7 +617,7 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
               onHide={hideFromFeed} isCurrent={index===active} playback={playback}
               {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,onCommentAuthor,
                 followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable:playable&&!editorOpen,onReport,muted,
-                setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,onEditPublished:openPublishedEditor,translate}}/>}
+                setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,onEditPublished:openPublishedEditor,onViewCount:receiveViewCount,translate}}/>}
           </ShortClipBoundary>}
       </View>}/>}
     {!fromProfile&&!viewMode&&!homePending&&viewer?.uid&&<OfficialFollow key={viewer.uid} {...{viewer,request,translate,onFollowChange}} onError={setNotice}/>}
@@ -673,7 +682,7 @@ const s=StyleSheet.create({
   actionLayout:{...StyleSheet.absoluteFillObject,direction:'ltr'},
   rail:{position:'absolute',start:6,bottom:12,alignItems:'center'},button:{alignItems:'center',justifyContent:'center',minWidth:48,minHeight:46,paddingHorizontal:5},
   label:{fontSize:16,color:'white',fontWeight:'700',textShadowColor:'#202020',textShadowRadius:4},icon:{fontSize:31,color:'white',textShadowColor:'#222',textShadowRadius:4},
-  count:{fontSize:13,color:'white',textShadowColor:'#111',textShadowRadius:4},heart:{width:29,height:29},caption:{position:'absolute',start:76,end:15,bottom:22,alignItems:'flex-end'},
+  views:{fontSize:12,fontWeight:'600',color:'white',backgroundColor:'rgba(0,0,0,.55)',paddingHorizontal:6,paddingVertical:2,borderRadius:5,marginTop:3},count:{fontSize:13,color:'white',textShadowColor:'#111',textShadowRadius:4},heart:{width:29,height:29},caption:{position:'absolute',start:76,end:15,bottom:22,alignItems:'flex-end'},
   deleteChip:{minHeight:44,marginTop:6,paddingHorizontal:12,justifyContent:'center',backgroundColor:'#982e33',borderRadius:18,borderWidth:1,borderColor:'#ffd6d5'},
   deleteLabel:{color:'white',fontSize:14,fontWeight:'700'},
   settingsOverlay:{flex:1,justifyContent:'flex-end'},
