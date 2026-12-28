@@ -8,7 +8,7 @@ import {knownViews, latestViews, viewLabel} from './short-view-count.mjs';
 import {seriesKind, dramaEpisodeUrl, protectedSeriesSource, isPlayableLanding, prioritizeSeriesLanding, seriesContinueLabel} from './short-series-dispatch.mjs';
 import {useShortPlayback} from './useShortPlayback';
 import {useProtectedShortPlayback} from './ProtectedShortPlayback';
-import {shortPreloadWindow} from './short-playback.mjs';
+import {shortPreloadWindow,warmShortIds,shortSourceKinds,shortSourceKind,failShortSource,coalescePending} from './short-playback.mjs';
 import AdvancedShortEditor from './AdvancedShortEditor';
 import {editorPosterUri,canEditPublishedVideo,safeMediaRevision} from './short-editor-model.mjs';
 import {uiError,ui as appText,interfaceLocale,isRTL} from './interface-language.mjs';
@@ -142,7 +142,7 @@ function SeriesAwareClip(props){
   return <Clip {...props}/>;
 }
 const sessionReactionPreferences=new Map();
-function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,onEditPublished,onViewCount,translate,seriesPlayback,onSeriesError}){
+function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwner,onSettled,preloadReady,playback,onHide,liveRooms,onVisitLive,onAuthor,onCommentAuthor,followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable,onReport,muted,setMuted,viewer,viewMode,setViewMode,topHeight,onDeleted,onEditPublished,onViewCount,translate,seriesPlayback,onSeriesError}){
   const [stats,setStats]=useState(null),[dialog,setDialog]=useState(''),[message,setMessage]=useState('');
   const playerRef=useRef(null);
   const [reportedViews,setReportedViews]=useState(null);
@@ -151,6 +151,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
   const [playing,setPlaying]=useState(false);
   const [playbackUnavailable,setPlaybackUnavailable]=useState(false);
   const [playbackAttempt,setPlaybackAttempt]=useState(0);
+  const [preloadFailed,setPreloadFailed]=useState(false);
 
   useEffect(()=>{
     if(!isCurrent||!playable||(!item.photoCount&&!playing))return;
@@ -210,26 +211,35 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
     }
   }
   const source=seriesPlayback||shortVideoUrl(endpoint,item.id,item.mediaRevision);
-  const [streamFailed,setStreamFailed]=useState(false);
-  const useStream=!seriesPlayback&&Platform.OS==='android'&&!!item.streamReady&&!streamFailed&&!preferOriginal;
+  const [failedSources,setFailedSources]=useState([]);
+  const sourceKinds=shortSourceKinds(item,{android:Platform.OS==='android',preferOriginal,protectedGrant:!!seriesPlayback});
+  const sourceKind=shortSourceKind(sourceKinds,failedSources);
+  const useStream=sourceKind==='stream';
   const playbackSource=useStream?shortStreamUrl(endpoint,item.id,item.mediaRevision):source;
   const coverUri=seriesPlayback?null:editorPosterUri(endpoint,item),coverKey=(seriesPlayback?seriesPlayback.uri:playbackSource)+':'+playbackAttempt;
   const [renderedCoverKey,setRenderedCoverKey]=useState(null);
-  const shouldPlay=allowPlayer&&isCurrent&&playable&&!paused&&!playbackUnavailable&&dialog!=='insights';
+  const shouldPlay=allowPlayer&&isCurrent&&playable&&!paused&&!preloadFailed&&!playbackUnavailable&&dialog!=='insights';
   function onPlaybackError(){
     setPlaying(false);
     if(seriesPlayback){onSeriesError?.();return;}
-    if(useStream)setStreamFailed(true);
-    else setPlaybackUnavailable(true);
+    // Defer a failed warm attempt until its clip is actually selected.
+    if(!isCurrent){setPreloadFailed(true);return;}
+    const failure=failShortSource(sourceKinds,failedSources,sourceKind);
+    setFailedSources(failure.failed);
+    if(failure.exhausted)setPlaybackUnavailable(true);
   }
   function onPlayingChange(value){
     setPlaying(value);
     if(value)setPlaybackUnavailable(false);
   }
   function retryPlayback(){
+    setPreloadFailed(false);setFailedSources([]);
     setPlaybackUnavailable(false);
     setPlaybackAttempt(value=>value+1);
   }
+
+  useEffect(()=>{if(isCurrent&&preloadFailed)retryPlayback();},[isCurrent,preloadFailed]);
+  const mountPlayer=isCurrent||(playable&&preloadReady&&!preloadFailed);
 
   const [slide,setSlide]=useState(0);
   const shareUrl=seriesPlayback?(dramaEpisodeUrl(item)||endpoint+'/#short='+encodeURIComponent(item.id)):item.photoCount||!!safeMediaRevision(item.mediaRevision)||!allowDownload||!stats||stats.overlay||stats.cues?.length?endpoint+'/#short='+encodeURIComponent(item.id):source;
@@ -282,12 +292,13 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
     entry.result.catch(()=>{if(firstPage.current===entry)firstPage.current=null;});
     return entry.result;
   }
+  const pendingState=useRef(null);
   useEffect(()=>{
     let current=true;
     alive.current=true;
     if(!isCurrent)return ()=>{alive.current=false;};
     const observedPolicyRevision=policyRevision.current;
-    api('shortState').then(v=>{
+    coalescePending(pendingState,viewer?.uid+':'+item.id+':'+followRevision,()=>api('shortState')).then(v=>{
       if(!current)return;
       reportViews(v.views);initialize(v);setStats(old=>policyRevision.current===observedPolicyRevision?v:{...v,allowDownload:old?.allowDownload});
       if(v.commentCount!=null)setCommentCount(previous=>previous??v.commentCount);
@@ -345,7 +356,7 @@ function Clip({item,preferOriginal,isCurrent,showDeleteButton,canDeleteAsAppOwne
     return ()=>{current=false;};
   },[dialog,item.id]);
   return <View style={s.fill}>
-    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<>{allowPlayer&&<Player key={playbackAttempt} playback={playback} clipId={item.id} source={playbackSource} onPlaybackError={onPlaybackError} onPlayingChange={onPlayingChange} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted} onFrame={()=>setRenderedCoverKey(coverKey)}/>}{coverUri&&renderedCoverKey!==coverKey&&allowPlayer&&<Image accessible={false} pointerEvents="none" source={{uri:coverUri}} resizeMode={showing?'contain':'cover'} style={StyleSheet.absoluteFill}/>}<Overlay text={stats?.overlay}/></>}</View>
+    <View style={showing?[s.compactVideo,{height:visibleVideoHeight??topHeight}]:StyleSheet.absoluteFill}>{item.photoCount?<PublishedAlbum item={item} source={source} notes={stats?.photos} active={isCurrent&&playable} request={request} onIndex={setSlide}/>:<>{mountPlayer&&allowPlayer&&<Player key={playbackAttempt} playback={playback} clipId={item.id} source={playbackSource} onPlaybackError={onPlaybackError} onPlayingChange={onPlayingChange} fit={showing?'contain':'cover'} mountedSurface={isCurrent&&playable} active={shouldPlay} muted={muted} playerRef={playerRef} onMuteRequired={setMuted} onFrame={()=>{setRenderedCoverKey(coverKey);if(isCurrent&&playable)onSettled(item.id)}}/>}{coverUri&&renderedCoverKey!==coverKey&&mountPlayer&&allowPlayer&&<Image accessible={false} pointerEvents="none" source={{uri:coverUri}} resizeMode={showing?'contain':'cover'} style={StyleSheet.absoluteFill}/>}<Overlay text={stats?.overlay}/></>}</View>
     {isCurrent&&!showing&&dialog!=='delete'&&<>
     <MusicPlayback source={musicSource(endpoint,stats?.music)} video={item.photoCount?null:playerRef}
       active={allowPlayer&&isCurrent&&playable&&!paused&&!muted&&dialog!=='insights'&&(!!item.photoCount||playing)}/>
@@ -496,6 +507,12 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
   const editorOpen=!!editing&&editing.uid===uid;
   const playback=useShortPlayback(items[active]?.id,playable&&!editorOpen);
   const [settledClip,setSettledClip]=useState(null);
+  const currentClipId=items[active]?.id;
+  const warmHistory=useRef({current:null,previous:null});
+  if(warmHistory.current.current!==currentClipId)
+    warmHistory.current={current:currentClipId,previous:warmHistory.current.current};
+  const warmIds=warmShortIds(items,active,warmHistory.current.previous,settledClip,playable&&!editorOpen);
+
   useEffect(()=>{
     if(!homePending)return;
     if(error||homeItems?.length===0||(settledClip&&settledClip===items[active]?.id)){
@@ -676,7 +693,7 @@ export function ShortVideoHome({notificationBell,onSearch,onHiddenClip,roomLabel
         {shortPreloadWindow(index,active,playable&&!editorOpen)&&
           <ShortClipBoundary key={viewer?.uid+':'+item.id+':'+safeMediaRevision(item.mediaRevision)} clip={item} translate={translate}>
             {(preferOriginal,attempt)=><SeriesAwareClip key={attempt} preferOriginal={preferOriginal}
-              showDeleteButton={!fromProfile} canDeleteAsAppOwner={canDeleteAsAppOwner} onSettled={setSettledClip}
+              showDeleteButton={!fromProfile} canDeleteAsAppOwner={canDeleteAsAppOwner} onSettled={setSettledClip} preloadReady={warmIds.has(item.id)}
               onHide={hideFromFeed} isCurrent={index===active} playback={playback}
               {...{item:fromProfile?{...item,canDelete:profileFeed.canDelete}:item,liveRooms,onVisitLive,onAuthor,onCommentAuthor,
                 followRevision,onFollowChange,followLabels,endpoint,request,gifts,onWallet,onShop,playable:playable&&!editorOpen,onReport,muted,

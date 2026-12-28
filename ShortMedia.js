@@ -24,8 +24,8 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
     p.bufferOptions = {preferredForwardBufferDuration: 5, minBufferForPlayback: 0.35, maxBufferBytes: 4 * 1024 * 1024};
   });
   useImperativeHandle(playerRef, () => player, [player]);
-  const audio=useRef(null), latest=useRef(null);
-  latest.current={muted,onPlayingChange,onPlaybackError};
+  const audio=useRef(null), controlRef=useRef(null), latest=useRef(null);
+  latest.current={active,muted,onPlayingChange,onPlaybackError};
   useLayoutEffect(() => {
     let foreground=AppState.currentState!=='background'&&AppState.currentState!=='inactive';
     function stop(){
@@ -39,12 +39,12 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
       player.volume=silent?0:1;
     }
     const control={stop,start(){
-      if(!foreground||!playback.owns(control)){stop();return;}
+      if(!latest.current.active||!foreground||!playback.owns(control)){stop();return;}
       if(player.status==='error'){latest.current.onPlaybackError?.();return;}
       applyVolume();
       player.play();
     }};
-    audio.current=applyVolume;
+    audio.current=applyVolume;controlRef.current=control;
     const changed=player.addListener('playingChange',({isPlaying})=>{
       if(isPlaying&&(!foreground||!playback.owns(control))){stop();return;}
       setPlaying(isPlaying);latest.current.onPlayingChange?.(isPlaying);
@@ -62,14 +62,22 @@ function ShortVideoPlayer({source, clipId, playback, active = true, mountedSurfa
     });
     stop();
     setPlaying(false);latest.current.onPlayingChange?.(false);
-    const detach=active?playback.attach(clipId??source,control):null;
+
     return ()=>{
       changed.remove();statusChanged.remove();life.remove();
-      audio.current=null;
-      detach?.();
+      audio.current=null;controlRef.current=null;
       stop();
     };
+  },[player,playback,clipId]);
+  // Toggling visible/paused state transfers the existing decoder without
+  // tearing down status listeners or losing buffers. Only active owners attach.
+  useLayoutEffect(()=>{
+    const control=controlRef.current;
+    if(!control||!active)return;
+    const detach=playback.attach(clipId??source,control);
+    return ()=>{detach();};
   },[active,player,playback,clipId,source]);
+
   useLayoutEffect(()=>{audio.current?.();},[muted]);
   if (!mountedSurface) return null;
   return <VideoView accessible={!!clipId} accessibilityLabel={clipId?appText('تشغيل الفيديو'):undefined} testID={clipId&&active&&rendered&&playing?'short-frame-'+clipId:undefined} onFirstFrameRender={()=>{setRendered(true);onFrame?.();}} style={StyleSheet.absoluteFill} player={player} contentFit={fit} surfaceType="textureView" nativeControls={false}/>;

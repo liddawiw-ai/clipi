@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import {shortPreloadWindow,createShortPlayback} from '../short-playback.mjs';
 const code=file=>fs.readFileSync(new URL('../'+file,import.meta.url),'utf8');
 
-test('cold feed preloads a bounded adjacent window without waiting for current playback',()=>{
+test('cold feed mounts only bounded adjacent UI shells and warms player after current frame',()=>{
   const window=(active,playable)=>Array.from({length:30},(_,i)=>i).filter(i=>shortPreloadWindow(i,active,playable));
   assert.deepEqual(window(0,true),[0,1]);
   assert.deepEqual(window(1,true),[0,1,2]);
@@ -15,6 +15,7 @@ test('cold feed preloads a bounded adjacent window without waiting for current p
   assert.match(app,/shortPreloadWindow\(index,active,playable&&!editorOpen\)/);
   assert.doesNotMatch(app,/const preloadNext=/);
   assert.match(app,/mountedSurface=\{isCurrent&&playable\}/);
+  assert.match(app,/const mountPlayer=isCurrent\|\|\(playable&&preloadReady&&!preloadFailed\)/);
 });
 test('cold native readiness can play only selected foreground clip; swipe preserves the old player and single owner',()=>{
   const p=createShortPlayback(),events=[];
