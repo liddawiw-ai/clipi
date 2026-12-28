@@ -8,9 +8,11 @@ import {ClipiDock} from './ClipiHub';
 import {MarketShortcut} from './Marketplace';
 import {LanguageDropdown} from './LanguagePicker';
 import MyApps from './MyApps';
-import {ui} from './interface-language.mjs';
+import {ui,interfaceLocale} from './interface-language.mjs';
+import {guestText} from './guest-copy.mjs';
 import {languages} from './languages.mjs';
 
+const t=key=>guestText(interfaceLocale(),key)||ui(key);
 const route=endpoint=>endpoint+'/guest/shorts';
 function GuestClip({clip,endpoint,current,muted,setMuted,onSignIn}){
  const player=useRef(null),[paused,setPaused]=useState(false),[playing,setPlaying]=useState(false),[buffering,setBuffering]=useState(false),[hidden,setHidden]=useState(()=>document.hidden);
@@ -18,27 +20,27 @@ function GuestClip({clip,endpoint,current,muted,setMuted,onSignIn}){
  useEffect(()=>{if(!current)setPaused(false)},[current]);
  function toggle(){const v=player.current;if(!v)return;if(v.paused||paused){setPaused(false);v.play().catch(()=>setPaused(true))}else{v.pause();setPaused(true)}}
  function sound(){const next=!muted;setMuted(next);if(player.current)player.current.muted=next}
- const author=ui('صاحب المقطع');
+ const author=t('صاحب المقطع');
  return <>
   <Player source={route(endpoint)+'/'+clip.id} active={current&&!paused&&!hidden} muted={muted} playerRef={player} fit="cover"
     preload={current?'auto':'metadata'} onPlayingChange={setPlaying} onBufferingChange={setBuffering} onMuteRequired={setMuted} onPlaybackError={()=>setPaused(true)}/>
   {current&&<>
    <VideoTapSurface clipId={clip.id} resumeOnTouch={!paused&&!playing} paused={paused||!playing} playing={playing} onPlaybackPress={toggle}
-      playbackLabel={ui(paused||!playing?'استئناف الفيديو':'إيقاف الفيديو مؤقتًا')} onDoubleTap={()=>onSignIn()}/>
-   {buffering&&!paused&&<span className="clipi-short-loading" role="status">{ui('جارٍ تحميل الفيديو…')}</span>}
+      playbackLabel={t(paused||!playing?'استئناف الفيديو':'إيقاف الفيديو مؤقتًا')} onDoubleTap={()=>onSignIn()}/>
+   {buffering&&!paused&&<span className="clipi-short-loading" role="status">{t('جارٍ تحميل الفيديو…')}</span>}
    <div aria-hidden="true" className="clipi-clip-shade"/>
    <div className="clipi-action-stack">
-    <div className="clipi-author-badge"><button type="button" aria-label={ui('عرض الملف الشخصي')} style={{border:0,padding:0,background:'transparent',borderRadius:'50%',color:'inherit',display:'inline-flex'}} onClick={onSignIn}><ShortAvatar name={author} size={40}/></button>
-     <button type="button" className="clipi-follow" onClick={onSignIn}>{ui('متابعة')}</button></div>
-    <FeedAction icon="like" label={ui('إعجاب')} onClick={onSignIn}/>
-    <FeedAction icon="comment" label={ui('التعليقات')} onClick={onSignIn}/>
-    <FeedAction icon="share" label={ui('مشاركة الفيديو')} onClick={onSignIn}/>
-    <FeedAction icon="download" label={ui('تنزيل الفيديو')} onClick={onSignIn}/>
-    <FeedAction icon="more" label={ui('المزيد')} onClick={onSignIn}/>
+    <div className="clipi-author-badge"><button type="button" aria-label={t('عرض الملف الشخصي')} style={{border:0,padding:0,background:'transparent',borderRadius:'50%',color:'inherit',display:'inline-flex'}} onClick={onSignIn}><ShortAvatar name={author} size={40}/></button>
+     <button type="button" className="clipi-follow" onClick={onSignIn}>{t('متابعة')}</button></div>
+    <FeedAction icon="like" label={t('إعجاب')} onClick={onSignIn}/>
+    <FeedAction icon="comment" label={t('التعليقات')} onClick={onSignIn}/>
+    <FeedAction icon="share" label={t('مشاركة الفيديو')} caption={t('مشاركة')} onClick={onSignIn}/>
+    <FeedAction icon="download" label={t('تنزيل الفيديو')} onClick={onSignIn}/>
+    <FeedAction icon="more" label={t('المزيد')} onClick={onSignIn}/>
    </div>
    <div className="clipi-caption">{!!clip.title&&<p data-clipi-selectable="true" dir="auto">{clip.title}</p>}
-    <div className="clipi-caption-meta"><button type="button" className="clipi-audio" aria-label={ui(muted?'تشغيل الصوت':'كتم الصوت')} onClick={sound}><FeedIcon name={muted?'muted':'sound'} size={18}/>{ui(muted?'تشغيل الصوت':'كتم الصوت')}</button></div></div>
-   <ShortSeekBar playerRef={player} label={ui('التنقل داخل الفيديو')}/>
+    <div className="clipi-caption-meta"><button type="button" className="clipi-audio" aria-label={t(muted?'تشغيل الصوت':'كتم الصوت')} onClick={sound}><FeedIcon name={muted?'muted':'sound'} size={18}/>{t(muted?'تشغيل الصوت':'كتم الصوت')}</button></div></div>
+   <ShortSeekBar playerRef={player} label={t('التنقل داخل الفيديو')}/>
   </>}
  </>;
 }
@@ -61,7 +63,7 @@ export default function GuestShorts({endpoint,onSignIn,locale,onLocale,busy,auth
  useLayoutEffect(()=>{const element=stage.current;if(!element)return;const refresh=()=>setHeight(Math.round(element.clientHeight));refresh();const observer=new ResizeObserver(refresh);observer.observe(element);return()=>observer.disconnect()},[]);
  useLayoutEffect(()=>{if(scroller.current&&height)scroller.current.scrollTop=active*height},[height]);
  function scroll(){const root=scroller.current;if(root?.clientHeight)setActive(Math.max(0,Math.min(clips.length-1,Math.round(root.scrollTop/root.clientHeight))))}
- const dockItems=[{id:'home',label:ui('الرئيسية')},{id:'rooms',label:ui('الغرف')},{id:'create',label:ui('رفع فيديو')},{id:'myVideos',label:ui('فيديوهاتي')},{id:'profile',label:ui('حسابي')}];
+ const dockItems=[{id:'home',label:t('الرئيسية')},{id:'rooms',label:t('الغرف')},{id:'create',label:t('رفع فيديو')},{id:'myVideos',label:t('فيديوهاتي')},{id:'profile',label:t('حسابي')}];
  const continuePi=(window.top!==window.self?'pi://':'https://')+'clipi5129.pinet.com/';
  return <div className="clipi-feed-shell clipi-guest-shell" lang={locale} dir={languages[locale].direction}>
   <style>{`
@@ -77,7 +79,11 @@ export default function GuestShorts({endpoint,onSignIn,locale,onLocale,busy,auth
   .clipi-guest-auth-card button:last-child{background:transparent}
   .clipi-guest-auth-card h2{font-size:17px;margin:0 0 10px}
   .clipi-guest-auth-card p{font-size:13px;line-height:1.5}
-  .clipi-guest-shell .clipi-feed-header{z-index:6}
+  .clipi-guest-shell .clipi-feed-header{z-index:6;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:5px;box-sizing:border-box;padding:0 10px;direction:ltr}
+  .clipi-guest-shell .clipi-feed-header .clipi-games-shortcut{position:static;justify-self:start;max-width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .clipi-guest-shell .clipi-feed-header .clipi-market-shortcut{margin:0;justify-self:center;max-width:100%;overflow:hidden}
+  .clipi-guest-shell .clipi-feed-header .clipi-feed-live{justify-self:end;min-width:0;max-width:100%;padding:0 9px;font-size:clamp(12px,3.9vw,19px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
   `}</style>
   <div className="clipi-ambient" aria-hidden="true"/>
   <div className="clipi-feed-stage"><div ref={stage} className="clipi-guest-stage-body">
@@ -85,17 +91,17 @@ export default function GuestShorts({endpoint,onSignIn,locale,onLocale,busy,auth
     {height>0&&clips.map((clip,index)=><div key={clip.id} className="clipi-feed-page" data-active={active===index?'true':undefined} style={{height}}>
       {Math.abs(index-active)<=1&&<GuestClip clip={clip} endpoint={endpoint} current={index===active&&!confirm} muted={muted} setMuted={setMuted} onSignIn={ask}/>}</div>)}
    </div>
-   {!clips.length&&<div className="clipi-discovery-empty" role="status">{loading?ui('جارٍ تحميل الفيديوهات...'):error?<button onClick={()=>load()}>{ui('إعادة المحاولة')}</button>:ui('لا توجد فيديوهات بعد')}</div>}
-   {!!error&&!!clips.length&&<div className="clipi-discovery-empty"><button onClick={()=>load(cursor)}>{ui('إعادة المحاولة')}</button></div>}
+   {!clips.length&&<div className="clipi-discovery-empty" role="status">{loading?t('جارٍ تحميل الفيديوهات...'):error?<button onClick={()=>load()}>{t('إعادة المحاولة')}</button>:t('لا توجد فيديوهات بعد')}</div>}
+   {!!error&&!!clips.length&&<div className="clipi-discovery-empty"><button onClick={()=>load(cursor)}>{t('إعادة المحاولة')}</button></div>}
    <div className="clipi-feed-header">
-    <button type="button" className="clipi-games-shortcut" onClick={ask}>{'🎮 '+ui('العب')}</button>
-    <MarketShortcut overMedia onClick={ask}/>
-    <button type="button" onClick={ask} className="clipi-feed-live"><FeedIcon name="live" size={21}/>{ui('ابدأ البث')}</button>
+    <button type="button" className="clipi-games-shortcut" onClick={ask}>{'🎮 '+t('العب')}</button>
+    <MarketShortcut overMedia label={t('تسوّق')} onClick={ask}/>
+    <button type="button" onClick={ask} className="clipi-feed-live"><FeedIcon name="live" size={21}/>{t('ابدأ البث')}</button>
    </div>
-   <div className="clipi-discovery"><div className="clipi-discovery-tabs" role="tablist" aria-label={ui('اكتشاف الفيديوهات')}>
-    <button type="button" role="tab" aria-selected="true">{ui('لك')}</button>
-    <button type="button" role="tab" aria-selected="false" onClick={ask}>{ui('أتابعهم')}</button>
-   </div><button type="button" className="clipi-discovery-settings" aria-label={ui('تفضيلات الفيديوهات')} onClick={ask}>☰</button></div>
+   <div className="clipi-discovery"><div className="clipi-discovery-tabs" role="tablist" aria-label={t('اكتشاف الفيديوهات')}>
+    <button type="button" role="tab" aria-selected="true">{t('لك')}</button>
+    <button type="button" role="tab" aria-selected="false" onClick={ask}>{t('أتابعهم')}</button>
+   </div><button type="button" className="clipi-discovery-settings" aria-label={t('تفضيلات الفيديوهات')} onClick={ask}>☰</button></div>
    <div className="clipi-guest-auth-bar">
     <button type="button" disabled={busy} onClick={ask}>{busy?words.wait:words.pi}</button>
     <MyApps/>
@@ -107,12 +113,12 @@ export default function GuestShorts({endpoint,onSignIn,locale,onLocale,busy,auth
   {confirm&&<div className="clipi-sheet-overlay" style={{alignItems:'center',zIndex:30}} onClick={e=>{if(e.target===e.currentTarget&&!busy)setConfirm(false)}}>
    <section className="clipi-guest-auth-card" role="dialog" aria-modal="true" aria-label={words.pi}>
     <h2>{words.pi}</h2>
-    {showPiLogin?<><p>{ui('أوافق على شروط الخدمة وقواعد المجتمع')}</p>{policyLinks}
+    {showPiLogin?<><p>{t('أوافق على شروط الخدمة وقواعد المجتمع')}</p>{policyLinks}
       <button disabled={busy} onClick={async()=>{await onAcceptSignIn();}}>{busy?words.wait:words.pi}</button></>:<>
-      <p>{ui('افتح الرابط داخل PI Browser وسجّل دخولك إلى PI.')}</p>
-      <a target="_top" href={continuePi}>{ui('المتابعة عبر Pi Browser')}</a></>}
-    {!!authError&&<><p role="alert">{authError}</p>{showPiLogin&&<a target="_top" href={continuePi}>{ui('المتابعة عبر Pi Browser')}</a>}</>}
-    <button disabled={busy} onClick={()=>setConfirm(false)}>{ui('إغلاق')}</button>
+      <p>{t('افتح الرابط داخل PI Browser وسجّل دخولك إلى PI.')}</p>
+      <a target="_top" href={continuePi}>{t('المتابعة عبر Pi Browser')}</a></>}
+    {!!authError&&<><p role="alert">{authError}</p>{showPiLogin&&<a target="_top" href={continuePi}>{t('المتابعة عبر Pi Browser')}</a>}</>}
+    <button disabled={busy} onClick={()=>setConfirm(false)}>{t('إغلاق')}</button>
    </section>
   </div>}
  </div>;

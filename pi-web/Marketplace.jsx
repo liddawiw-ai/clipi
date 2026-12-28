@@ -379,9 +379,9 @@ export default function Marketplace({uid,seller,productId,request,rooms,onMessag
   </section>;
 }
 
-export function MarketShortcut({onClick,overMedia=false}){
+export function MarketShortcut({onClick,overMedia=false,label}){
   return <button type="button" className={'clipi-market-shortcut'+(overMedia?' on-media':'')} onClick={onClick}>
-    {ui('تسوّق')}
+    {label??ui('تسوّق')}
   </button>;
 }
 

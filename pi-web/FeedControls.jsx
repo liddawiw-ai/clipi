@@ -34,7 +34,7 @@ export function FeedIcon({name, size = 24, filled = false}) {
     strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
 }
 
-export function FeedAction({icon, label, onClick, selected, count}) {
+export function FeedAction({icon, label, onClick, selected, count, caption}) {
   return <button type="button" className={'clipi-feed-action action-' + icon} aria-label={label} title={label}
     aria-pressed={selected} onClick={onClick}>
     {icon==='share'||icon==='download'
@@ -42,7 +42,7 @@ export function FeedAction({icon, label, onClick, selected, count}) {
       : icon==='comment'
       ? <img src={require('./assets/actions/comment-bubble.png')} width={24} height={24} alt=""/>
       : <FeedIcon name={icon} size={27} filled={icon==='like'||selected}/>}
-    {icon==='share'&&<span>{appText("مشاركة")}</span>}
+    {icon==='share'&&<span>{caption??appText("مشاركة")}</span>}
     {count != null && <span>{Number(count).toLocaleString(document.documentElement.lang || 'ar')}</span>}
   </button>;
 }

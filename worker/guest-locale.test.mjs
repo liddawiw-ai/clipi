@@ -22,3 +22,11 @@ test('country hint is only valid Cloudflare country, no user data or DB access',
  assert.equal((await worker.fetch(new Request('https://test.local/guest/locale?country=CN'),env)).status,400);
  assert.equal((await worker.fetch(new Request('https://test.local/guest/locale',{method:'POST'}),env)).status,400);
 });
+
+import {guestCopy,guestText} from '../pi-web/guest-copy.mjs';
+import {languages} from '../pi-web/languages.mjs';
+test('guest-specific video terms are complete and precise in all 30 languages',()=>{
+ assert.deepEqual(Object.keys(guestCopy).sort(),Object.keys(languages).sort());
+ for(const row of Object.values(guestCopy))assert.ok(Object.values(row).every(v=>typeof v==='string'&&v.length));
+ assert.equal(guestText('zh-Hans','ابدأ البث'),'开始直播');assert.equal(guestText('zh-Hans','تفضيلات الفيديوهات'),'视频推荐设置');assert.equal(guestText('en','أتابعهم'),'Following');
+});
