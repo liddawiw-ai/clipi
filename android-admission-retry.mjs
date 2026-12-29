@@ -29,6 +29,20 @@ export async function verifyWithRecovery(verify,isCurrent,{wait=ms=>new Promise(
   return false;
 }
 
+export async function signInWithSocialCredential(firebase,credential,{
+  wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),
+}={}){
+  const startingUid=firebase.currentUser?.uid;
+  try{
+    return await firebase.signInWithCredential(credential);
+  }catch(error){
+    if(!['auth/network-request-failed','auth/timeout'].includes(error?.code))throw error;
+    await wait(750);
+    if(firebase.currentUser?.uid!==startingUid)throw error;
+    return firebase.signInWithCredential(credential);
+  }
+}
+
 export function observePlayAuthSession(firebase,{
   readSavedAdmission,onAccount,onMissingSession,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),
 }){
