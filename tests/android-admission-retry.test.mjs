@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {definitivelyInvalidAccount,observePlayAuthSession,recoverableAdmission,verifyWithRecovery} from '../android-admission-retry.mjs';
+import {definitivelyInvalidAccount,observePlayAuthSession,recoverableAdmission,signInWithSocialCredential,verifyWithRecovery} from '../android-admission-retry.mjs';
 
 test('a rejected request and a connectivity failure retry with the same session',async()=>{
   let attempts=0;
@@ -101,4 +101,38 @@ test('a saved verification record cannot open the app without a real Firebase se
   assert.deepEqual(states,[null]);
   assert.equal(missing,1);
   stop();
+});
+
+test('Google and Facebook retry one interrupted Firebase credential exchange',async()=>{
+  for(const providerId of ['google.com','facebook.com']){
+    const credential={providerId},user={uid:providerId};
+    const attempts=[];
+    const firebase={
+      currentUser:null,
+      async signInWithCredential(value){
+        attempts.push(value);
+        if(attempts.length===1)throw {code:'auth/network-request-failed'};
+        return {user};
+      },
+    };
+    assert.deepEqual(await signInWithSocialCredential(firebase,credential,{wait:async()=>{}}),{user});
+    assert.deepEqual(attempts,[credential,credential]);
+  }
+});
+
+test('social login does not retry a rejected credential or overwrite a changed account',async()=>{
+  for(const code of ['auth/invalid-credential','auth/network-request-failed']){
+    let calls=0;
+    const failure={code};
+    const firebase={
+      currentUser:null,
+      async signInWithCredential(){calls++;throw failure;},
+    };
+    const wait=async()=>{
+      assert.equal(code,'auth/network-request-failed');
+      firebase.currentUser={uid:'another-account'};
+    };
+    await assert.rejects(signInWithSocialCredential(firebase,{}, {wait}),error=>error===failure);
+    assert.equal(calls,1);
+  }
 });
