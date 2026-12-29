@@ -7,7 +7,7 @@ import {applyRoomReceiveVolume,restoreRoomOutput} from './room-audio-output.mjs'
 import ChatStickerPicker,{StickerImage,StickerDraft} from './ChatStickers';
 import {appendEmoji,stickerCaption,validSticker} from './chat-stickers.mjs';
 import {retryOpening,createReservedRoom,transientOpeningError} from './android-room-opening.mjs';
-import {canRetryAdmission,definitivelyInvalidAccount,observePlayAuthSession,recoverableAdmission,verifyWithRecovery} from './android-admission-retry.mjs';
+import {canRetryAdmission,definitivelyInvalidAccount,observePlayAuthSession,recoverableAdmission,signInWithSocialCredential,verifyWithRecovery} from './android-admission-retry.mjs';
 import {GiftCatalogPanel,GiftCatalogProvider} from './GiftCatalog';
 import CustomGiftEffect from './CustomGiftEffect';
 import {repeatSeconds,repeatMatches,repeatCatalogueGift,repeatPollBalance,confirmLargeGift,startRepeat,pendingRepeat,resumeRepeat} from './gift-repeat.mjs';
@@ -205,6 +205,10 @@ async function facebookCredential(){
     if(response.isCancelled)return;
     const token=await AccessToken.getCurrentAccessToken();
     if(!token?.accessToken)throw new Error(appText('Facebook لم يرجع Access Token'));
+    if(PLAY_STORE_TEST&&token.expirationTime>0&&token.expirationTime<=Date.now()){
+      LoginManager.logOut();
+      throw Object.assign(new Error('Facebook access token expired'),{code:'auth/invalid-credential'});
+    }
     return auth.FacebookAuthProvider.credential(token.accessToken);
   }
 }
@@ -2538,6 +2542,7 @@ export default function App(){
   }
   const profileSetupRef=useRef(false);
   const socialLoginPending=useRef(false);
+  const pendingSocialProfile=useRef(null);
   const currentSessionUidRef=useRef(undefined);
   const smsBirthDate=useRef(null);
   const pendingProfileSetup=useRef(null);
@@ -2608,6 +2613,7 @@ export default function App(){
         if(definitivelyInvalidAccount(error)){
           closeProvisionalAccount(account.uid);
           pendingProfileSetup.current=null;
+          pendingSocialProfile.current=null;
           setAdmissionRecovery(null);
           if(PLAY_STORE_TEST)await clearPlayAdmission();
           if(!isCurrent())return false;
@@ -2647,6 +2653,11 @@ export default function App(){
     setUser(account);
     go(returnToWallet.current?'wallet':(pageRef.current==='profile'?'profile':accountLanding()));
     returnToWallet.current=false;
+    const socialProfile=pendingSocialProfile.current;
+    if(socialProfile?.uid===account.uid){
+      pendingSocialProfile.current=null;
+      syncSocialProfile(account,socialProfile.name);
+    }
     const profile=pendingProfileSetup.current;
     if(profile?.uid===account.uid){
       pendingProfileSetup.current=null;
@@ -2890,6 +2901,7 @@ export default function App(){
           setUser(null);
         }
         if(pendingProfileSetup.current?.uid!==u?.uid)pendingProfileSetup.current=null;
+        if(pendingSocialProfile.current?.uid!==u?.uid)pendingSocialProfile.current=null;
         setHomeReadyUid(null);
         setInitialShort(null);setShortAuthor(null);setMessagePeer(null);setReportComment(null);
         searchMemory.current={};
@@ -2932,7 +2944,7 @@ export default function App(){
       unsub=PLAY_STORE_TEST?observePlayAuthSession(firebaseAuth,{
         readSavedAdmission:readPlayAdmission,
         onAccount:handleAuthState,
-        onMissingSession:()=>setAuthError(appText('تعذّر استعادة جلسة الدخول على هذا الجهاز. سجّل دخولك بالبريد وكلمة السر.')),
+        onMissingSession:()=>setAuthError(appText('تعذّر استعادة جلسة الدخول على هذا الجهاز. سجّل دخولك بالطريقة التي استخدمتها لحسابك.')),
       }):firebaseAuth.onAuthStateChanged(handleAuthState);
     }catch(error){
       console.warn('Firebase authentication initialization failed',error);
@@ -3129,6 +3141,11 @@ export default function App(){
     catch(e){const message=phoneAuthMessage(e);setAuthError(message);Alert.alert(appText('فشل التحقق'),uiError(message))}
     finally{profileSetupRef.current=false;setBusy(false)}
   }
+  function syncSocialProfile(account,displayName){
+    void loadAccountProfile(account).then(exists=>{
+      if(!exists&&auth().currentUser?.uid===account.uid)return saveProfile(account,displayName);
+    }).catch(error=>console.warn('Social account profile sync failed',error.code));
+  }
   async function socialLogin(provider){
     if(busy||socialLoginPending.current)return;
     if(!accepted)return Alert.alert(appText('الشروط'),appText('وافق على الشروط أولاً'));
@@ -3142,7 +3159,7 @@ export default function App(){
       let credential;
       if(google){
         GoogleSignin.configure({webClientId:GOOGLE_WEB_CLIENT_ID});
-        if(Platform.OS==='android')await GoogleSignin.hasPlayServices({showPlayServicesUpdateDialog:true});
+        if(Platform.OS==='android'&&!await GoogleSignin.hasPlayServices({showPlayServicesUpdateDialog:true}))return;
         const result=await GoogleSignin.signIn();
         if(result.type==='cancelled')return;
         const token=result.data?.idToken||result.idToken;
@@ -3152,17 +3169,26 @@ export default function App(){
         credential=await facebookCredential();
         if(!credential)return;
       }
-      const signed=await auth().signInWithCredential(credential);
+      const firebase=auth();
+      const signed=PLAY_STORE_TEST
+        ?await signInWithSocialCredential(firebase,credential)
+        :await firebase.signInWithCredential(credential);
+      const displayName=signed.user.displayName||name.trim();
+      if(PLAY_STORE_TEST)pendingSocialProfile.current={uid:signed.user.uid,name:displayName};
       if(!await confirmAccountAdmission(signed.user))return;
       openAdmittedAccount(signed.user);
-      void loadAccountProfile(signed.user).then(exists=>{
-        if(!exists&&auth().currentUser?.uid===signed.user.uid)
-          return saveProfile(signed.user,signed.user.displayName||name.trim());
-      }).catch(profileError=>console.warn(provider+' profile sync:',profileError.message));
+      if(!PLAY_STORE_TEST)syncSocialProfile(signed.user,displayName);
     }catch(error){
       const code=String(error?.code||'');
       if(code==='SIGN_IN_CANCELLED'||code==='12501')return;
+      if(PLAY_STORE_TEST&&code==='auth/invalid-credential'){
+        try{
+          if(google)await GoogleSignin.signOut();
+          else require('react-native-fbsdk-next').LoginManager.logOut();
+        }catch(cleanupError){console.warn('Social provider session reset failed',cleanupError.code);}
+      }
       const known={
+        'auth/invalid-credential':'انتهت صلاحية بيانات الدخول. افتح تسجيل الدخول واختر حسابك من جديد.',
         'auth/network-request-failed':'تعذر الاتصال بالشبكة. تحقق من الإنترنت.',
         'auth/account-exists-with-different-credential':'هذا البريد مرتبط بطريقة دخول أخرى. استخدم طريقة الدخول الأصلية لهذا الحساب.',
         'auth/operation-not-allowed':'طريقة الدخول هذه غير مفعّلة لخدمة تسجيل الدخول.',
