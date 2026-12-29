@@ -1,4 +1,38 @@
 {
+  "androidPlayPrivacy": {
+    "en": [
+      "Privacy Policy",
+      "Revised on 30 December 2026.",
+      "This policy describes how Clipi Live handles data in the Android app distributed through Google Play (com.walid.clipi). Clipi support and privacy contact: Liddawiw@gmail.com.",
+      "We process your account identifier, available sign-in details from the provider you choose, profile information and the age eligibility result. We use the date of birth you enter to check that you are at least 18. We use this information to sign you in, establish eligibility, operate accounts and protect the service.",
+      "Firebase services support sign-in, app verification and app data. Cloudflare services process service records and store selected uploaded media. LiveKit transmits audio and video that you choose to share in rooms. Android camera and microphone permissions support features you choose to use, such as broadcasting, speaking in rooms or recording content.",
+      "Clipi processes room activity, chat, comments, likes, reports and the files and descriptions you submit. Profile details, published clips and comments may be visible to others according to the feature. Viewers may share or download clips where available. Copies saved by others can remain after removal from Clipi. Agency participants with the relevant role may see the associated roster or statements where that feature is available.",
+      "Google Play handles checkout for Android in-app purchases. Clipi and its purchase service provider, RevenueCat, process an app account identifier used for billing and purchase information such as product identifiers, purchase references and purchase status to verify and credit purchases. Clipi records balances and gift transactions to operate gifts and investigate disputes. Authorized support and moderation staff may access relevant information to respond to requests, enforce rules and protect users.",
+      "Notifications and advertising",
+      "If notifications are enabled, Clipi registers a device notification token and language with the notification service to deliver alerts. Expo and Firebase Cloud Messaging help deliver notifications to your device. You can manage delivery in Clipi or Android notification settings.",
+      "The Rooms screen can show a non-personalized banner, including a test banner while live ads are unavailable in the current configuration. Clipi uses Google AdMob and Google’s consent tools. When those services run, Google may process your IP address, approximate location derived from it, device or app identifiers, interactions with the app or ad, and diagnostic data such as launch time, crashes and performance. Google uses these data to deliver and measure ads, diagnose problems and prevent fraud. Where Google makes a choice available, you can use the advertising privacy options on the Rooms screen.",
+      "If you request a review of host earnings for withdrawal, Clipi records your account, requested amount, selected country, preferred receiving method, and request status. Authorized staff use these details to verify eligibility, review the request, and reply in your Clipi inbox.",
+      "Retention and account deletion",
+      "We keep account and activity data as needed to operate the service. To request deletion of your account and associated data, choose Request account deletion in Clipi settings or open the Clipi Android account deletion page. You can use that page if you cannot sign in. Do not send your password or payment card details. Your request goes to Clipi support for review. We may verify account ownership before processing. Sending a request does not immediately delete your data. Some older messages or reports may remain in the current deletion process. We may also retain transaction, security, fraud-prevention or dispute records for as long as necessary for those purposes or to meet applicable obligations. You can contact support to ask what data was deleted, what was retained and for how long.",
+      "For privacy questions or to report content that exposes your information, contact Liddawiw@gmail.com."
+    ],
+    "ar": [
+      "سياسة الخصوصية",
+      "آخر مراجعة في ٣٠ ديسمبر ٢٠٢٦.",
+      "توضح هذه السياسة كيفية معالجة البيانات في تطبيق Clipi Live لأندرويد الموزّع عبر Google Play ‏(com.walid.clipi). للتواصل مع الدعم بشأن الخصوصية، راسل Liddawiw@gmail.com.",
+      "نعالج معرّف حسابك وبيانات تسجيل الدخول المتاحة من المزوّد الذي تختاره ومعلومات ملفك الشخصي ونتيجة التحقق من الأهلية العمرية. نستخدم تاريخ الميلاد الذي تدخله للتحقق من بلوغك ١٨ عامًا. نستخدم هذه المعلومات لتسجيل دخولك والتحقق من أهليتك وتشغيل الحسابات وحماية الخدمة.",
+      "تدعم خدمات Firebase تسجيل الدخول والتحقق من التطبيق وبياناته. تعالج خدمات Cloudflare سجلات الخدمة وتحفظ الوسائط المختارة التي ترفعها. ينقل LiveKit الصوت والفيديو اللذين تختار مشاركتهما في الغرف. تُستخدم أذونات الكاميرا والميكروفون لميزات تختار تشغيلها، مثل البث أو التحدث في الغرف أو تسجيل المحتوى.",
+      "يعالج كليبي نشاط الغرف والمحادثات والتعليقات والإعجابات والبلاغات والملفات والأوصاف التي ترسلها. قد تظهر بيانات الملف الشخصي والمقاطع المنشورة والتعليقات للآخرين بحسب الميزة. يمكن للمشاهدين مشاركة المقاطع أو تنزيلها عند توفّر ذلك. قد تبقى النسخ التي حفظها الآخرون بعد إزالة المقطع من كليبي. قد يطّلع أصحاب الصلاحية في الوكالة على قائمة الأعضاء أو الكشوف المرتبطة بها عند توفّر الميزة.",
+      "يتولى Google Play إتمام الدفع لمشتريات أندرويد داخل التطبيق. يعالج كليبي ومزوّد خدمة المشتريات RevenueCat معرّف حساب التطبيق المستخدم للفوترة ومعلومات الشراء مثل معرّفات المنتجات ومراجع العمليات وحالتها للتحقق من المشتريات وإضافتها إلى حسابك. يسجّل كليبي الأرصدة ومعاملات الهدايا لتشغيلها ومعالجة النزاعات. قد يطّلع موظفو الدعم والإشراف المخوّلون على البيانات اللازمة للرد على الطلبات وتطبيق القواعد وحماية المستخدمين.",
+      "الإشعارات والإعلانات",
+      "إذا فعّلت الإشعارات، يسجّل كليبي رمز الإشعارات الخاص بالجهاز واللغة مع خدمة الإشعارات لإيصال التنبيهات. تساعد Expo وFirebase Cloud Messaging في إيصال الإشعارات إلى جهازك. يمكنك إدارة وصولها من إعدادات كليبي أو إعدادات الإشعارات في أندرويد.",
+      "قد تعرض شاشة الغرف إعلانًا بانر غير مخصّص، بما فيه إعلان تجريبي عندما تكون الإعلانات الفعلية غير متاحة في الإعداد الحالي. يستخدم كليبي Google AdMob وأدوات الموافقة من Google. عند تشغيل هذه الخدمات، قد تعالج Google عنوان IP والموقع التقريبي المستنتج منه ومعرّفات الجهاز أو التطبيق والتفاعلات مع التطبيق أو الإعلان وبيانات التشخيص مثل وقت بدء التشغيل والأعطال والأداء. تستخدم Google هذه البيانات لعرض الإعلانات وقياسها وتشخيص الأعطال ومنع الاحتيال. إذا أتاحت Google خيارات خصوصية الإعلانات، تستطيع الوصول إليها من شاشة الغرف.",
+      "عند تقديم طلب مراجعة لسحب أرباح المضيف، يسجّل كليبي حسابك والمبلغ المطلوب والدولة وطريقة الاستلام التي اخترتها وحالة الطلب. يستخدم الفريق المخوّل هذه البيانات للتحقق من الاستحقاق ومراجعة الطلب والرد في صندوق وارد كليبي.",
+      "الاحتفاظ بالبيانات وحذف الحساب",
+      "نحتفظ ببيانات الحساب والنشاط بالقدر اللازم لتشغيل الخدمة. لطلب حذف حسابك والبيانات المرتبطة به، اختر «طلب حذف الحساب» من إعدادات كليبي أو افتح صفحة حذف حساب كليبي أندرويد. يمكنك استخدام الصفحة إذا تعذّر تسجيل الدخول. تجنّب إرسال كلمة المرور أو بيانات البطاقة. يصل طلبك إلى دعم كليبي للمراجعة، وقد نتحقق من ملكية الحساب قبل تنفيذه. إرسال الطلب لا يحذف بياناتك فورًا. قد تبقى بعض المحادثات أو البلاغات القديمة ضمن آلية الحذف الحالية. وقد نحتفظ بسجلات المعاملات أو الأمان أو مكافحة الاحتيال أو النزاعات للمدة اللازمة لهذه الأغراض أو للالتزامات المعمول بها. يمكنك التواصل مع الدعم لمعرفة ما حُذف وما استُبقي ومدة الاحتفاظ به.",
+      "لأسئلة الخصوصية أو للإبلاغ عن محتوى يكشف معلوماتك، راسل Liddawiw@gmail.com."
+    ]
+  },
   "privacy": {
     "en": [
       "Privacy Policy",
