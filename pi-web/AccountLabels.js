@@ -1,4 +1,6 @@
+import {extendedAccountLabels} from './extended-locales.mjs';
 export const accountLabels = {
+  ...extendedAccountLabels,
   "ar": {
     "broadcasterName": "اسم صاحب البث",
     "roomSupporters": "داعمو الغرفة",

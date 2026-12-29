@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {configureInterface,setInterfaceLanguage,ui,interfaceRevision} from '../interface-language.mjs';
 import {copyId,languageNames,sources} from '../interface-keys.mjs';
 import {extraEnglish,gameActions} from '../interface-extra-copy.mjs';
-test('all 30 supported locales immediately translate the four main game buttons',()=>{
-  assert.equal(Object.keys(languageNames).length,30);
+test('all 42 supported locales immediately translate the four main game buttons',()=>{
+  assert.equal(Object.keys(languageNames).length,42);
   for(const lang of Object.keys(languageNames)){
     setInterfaceLanguage(lang);
     for(const [i,key] of ['العب','العب عالميًا','العب مع صديق','العب مرة أخرى'].entries()){
@@ -12,7 +12,7 @@ test('all 30 supported locales immediately translate the four main game buttons'
     }
   }
 });
-test('Sky Guardian aids and descriptions are offline in all 30 locales',()=>{
+test('Sky Guardian aids and descriptions are offline in all 42 locales',()=>{
   for(const lang of Object.keys(languageNames)){
     setInterfaceLanguage(lang);
     for(const [i,key] of ['مغناطيس الإمدادات','حقل الإبطاء','يجذب الإمدادات القريبة','يبطئ الأعداء وطلقاتهم'].entries()){
@@ -51,7 +51,7 @@ test('missing non-English pack is requested and changes the visible label when r
   }finally{global.fetch=original;setInterfaceLanguage('en');}
 });
 
-test('aircraft hangar names, equipped status and final boss prompts translate offline across all 30 locales',()=>{
+test('aircraft hangar names, equipped status and final boss prompts translate offline across all 42 locales',()=>{
   for(const lang of Object.keys(languageNames)){
     setInterfaceLanguage(lang);
     for(const [i,key] of ['حظيرة الطائرات','مجاني','مفعّلة','قريبًا','العودة','زعيم المرحلة','اهزم الزعيم','نبضة الحماية','أورورا','الصقر القرمزي','الشبح الأزرق','الجناح الذهبي'].entries()){
@@ -61,7 +61,7 @@ test('aircraft hangar names, equipped status and final boss prompts translate of
   }
 });
 
-test('Space hazard and boss warning instructions are available offline in all 30 locales',()=>{
+test('Space hazard and boss warning instructions are available offline in all 42 locales',()=>{
   const label='تجنب صخور الفضاء وراقب إنذار الزعيم قبل هجومه.';
   for(const lang of Object.keys(languageNames)){
     setInterfaceLanguage(lang);

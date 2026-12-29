@@ -20,7 +20,7 @@ const myApps=Object.freeze([
 
 export default function MyApps({variant='feed'}){
   const [open,setOpen]=useState(false);
-  const label=myAppsLabels[interfaceLocale()]||myAppsLabels.en;
+  const label=myAppsLabels[interfaceLocale()]||ui('تطبيقاتي');
   const close=()=>setOpen(false);
   return <>
     <style>{`

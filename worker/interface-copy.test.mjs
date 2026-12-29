@@ -17,7 +17,7 @@ test('video settings have offline labels in every offered language and English c
     setInterfaceLanguage(code);
     assert.deepEqual(videoActions.ar.map(ui),videoActions[code]);
     assert.deepEqual(roomActions.ar.map(ui),roomActions[code]);
-    assert.equal(isRTL(),['ar','ur','fa','he'].includes(code));
+    assert.equal(isRTL(),['ar','ur','fa','he','ps','sd'].includes(code));
     assert.equal(ui('ليلى ٤٢'),'ليلى ٤٢');
   }
   setInterfaceLanguage('en');
@@ -49,4 +49,30 @@ test('the translation endpoint returns original Arabic and release English for r
     assert.equal(res.status,200);
     assert.deepEqual(await res.json(),{[id]:label});
   }
+});
+
+test('new languages retain vetted wallet and first-view labels offline; Telugu never requests unsupported translation',async()=>{
+  const {extendedLocales,extendedCore}=await import('../pi-web/extended-locales.mjs');
+  const {guestCopy}=await import('../pi-web/guest-copy.mjs');
+  const {promotionCTA}=await import('../pi-web/series-promotion.mjs');
+  for(const [code,locale] of Object.entries(extendedLocales)){
+    assert.ok(languages[code].name===locale.name);
+    assert.ok(languages[code].pi!==languages.en.pi);
+    assert.ok(guestCopy[code]['ابدأ البث']!==guestCopy.en['ابدأ البث']);
+    setInterfaceLanguage(code);
+    for(const key of ['لا توجد فيديوهات بعد','فتح محفظة Pi','اربط محفظتي','حفظ العنوان للمراجعة'])assert.equal(ui(key),extendedCore[code][key],code+' '+key);
+    assert.ok(promotionCTA(code).includes('DramaZivo'));
+  }
+  let requests=0;
+  const oldFetch=global.fetch;
+  try{
+    global.fetch=async()=>{requests++;throw Error('unexpected request');};
+    configureInterface('https://local-fixture.test','te',{read:()=>null,write:()=>{}});
+    assert.equal(ui('رالي وادي القمر'),'Moon Valley Rally');
+    await new Promise(r=>setTimeout(r,30));
+    assert.equal(requests,0);
+    const key='اربط محفظتي',id=copyId(key),res=await interfaceCopy('/interface-copy/te/'+id,{});
+    assert.equal(res.status,200);
+    assert.equal((await res.json())[id],extendedCore.te[key]);
+  }finally{global.fetch=oldFetch;configureInterface('','en');}
 });

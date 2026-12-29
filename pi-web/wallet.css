@@ -145,3 +145,19 @@
 .clipi-wallet-cards .clipi-wallet-packs button:not(:disabled):hover {
   background: #d9f1e5;
 }
+
+/* Guide is presentation-only: existing wallet action stays intact. */
+.clipi-wallet-link-actions {display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;min-inline-size:0}
+.clipi-wallet-cards .clipi-wallet-link-actions > button {flex:1 1 125px;min-inline-size:0;margin:0;white-space:normal}
+.clipi-wallet-cards .clipi-wallet-link-actions .clipi-wallet-guide-trigger {background:transparent;border:1px solid #82b4a2;color:#285f50;font-size:.85rem;min-block-size:44px;padding:8px}
+.clipi-wallet-guide-trigger:focus-visible {outline:2px solid #285f50;outline-offset:2px}
+.clipi-wallet-guide-panel[hidden] {display:none !important}
+.clipi-wallet-guide-panel {box-sizing:border-box;border:1px solid #c4d9d0;border-radius:14px;background:#f5fbf8;overflow-wrap:anywhere;min-inline-size:0;padding:12px}
+.clipi-wallet-guide-text + .clipi-wallet-guide-text {border-block-start:1px solid #c4d9d0;margin-block-start:14px;padding-block-start:14px}
+.clipi-wallet-cards .clipi-wallet-guide-text h3 {margin:0 0 10px;font-size:1rem}
+.clipi-wallet-guide-text h4 {margin:12px 0 4px;color:#173e38;font-size:.95rem}
+.clipi-wallet-guide-text p {margin:4px 0 10px;font-size:.88rem;line-height:1.65;text-align:start}
+.clipi-wallet-cards .clipi-wallet-guide-warning {color:#76372e;font-weight:650}
+.clipi-wallet-guide-note {border-inline-start:3px solid #9cbfae;padding-inline-start:9px}
+.clipi-wallet-guide-text ol {padding-inline-start:1.35em;margin:4px 0 10px;font-size:.88rem;line-height:1.65;color:#47635b;text-align:start}
+.clipi-wallet-guide-text li+li {margin-block-start:5px}

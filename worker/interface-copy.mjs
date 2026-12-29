@@ -1,3 +1,4 @@
+import {extendedLocales,extendedCore} from '../pi-web/extended-locales.mjs';
 import {english} from '../pi-web/interface-copy.mjs';
 import {languageNames,sources} from '../pi-web/interface-keys.mjs';
 
@@ -21,6 +22,11 @@ export async function interfaceCopy(path,env){
     });
     if(labels.every(([,label])=>label))return reply(Object.fromEntries(labels),200,true);
   }
+  // Telugu has no M2M100 model target. Serve vetted static copy only.
+  if(languageNames[locale]===null){
+    const labels=ids.map(id=>[id,extendedCore[locale]?.[sources.get(id)]||null]).filter(([,value])=>value!==null);
+    return reply(Object.fromEntries(labels),200,true);
+  }
   const db=env.PI_GIFTS_DB;
   await db.prepare(schema).run();
   const now=Math.floor(Date.now()/1000);
@@ -37,7 +43,7 @@ export async function interfaceCopy(path,env){
       WHERE value IS NULL AND lease<=? AND attempts<4 RETURNING attempts`).bind(locale,id,now+120,now).first();
     if(!claim)return null;
     try{
-      const output=await env.AI.run(model,{text,source_lang:source,target_lang:languageNames[locale]});
+      const output=await env.AI.run(model,{text,source_lang:extendedLocales[locale]?(source==='arabic'?'ar':'en'):source,target_lang:languageNames[locale]});
       const value=output?.translated_text?.trim();
       if(!value||value.length>6000)return null;
       await db.prepare('UPDATE interface_translation SET value=? WHERE locale=? AND key=? AND value IS NULL').bind(value,locale,id).run();

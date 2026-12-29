@@ -1,5 +1,7 @@
+import {extendedLoginRows,extendedRTL} from './extended-locales.mjs';
 const keys = ['intro','wait','pi','emailLogin','email','password','signIn','create','back','privacy','terms','change','error'];
 const rows = {
+  ...extendedLoginRows,
   ar: ['العربية','غرف صوتية وبث مباشر|جارٍ تسجيل الدخول…|الدخول بحساب PI|الدخول بالبريد الإلكتروني|البريد الإلكتروني|كلمة المرور|دخول|إنشاء حساب|رجوع إلى حساب PI|سياسة الخصوصية|شروط الخدمة|تغيير اللغة|تعذّر تسجيل الدخول. حاول مجددًا.'],
   en: ['English','Voice rooms and live streams|Signing in…|Sign in with PI|Sign in with email|Email address|Password|Sign in|Create account|Back to PI sign-in|Privacy Policy|Terms of Service|Change language|Could not sign in. Please try again.'],
   es: ['Español','Salas de voz y transmisiones en vivo|Iniciando sesión…|Iniciar sesión con PI|Iniciar sesión con correo|Correo electrónico|Contraseña|Entrar|Crear cuenta|Volver al acceso con PI|Política de privacidad|Términos del servicio|Cambiar idioma|No se pudo iniciar sesión. Inténtalo de nuevo.'],
@@ -34,7 +36,7 @@ const rows = {
 
 const rtl = new Set(['ar', 'fa', 'ur', 'he']);
 export const languages = Object.fromEntries(Object.entries(rows).map(([code, [name, text]]) => [
-  code, {name, direction:rtl.has(code) ? 'rtl' : 'ltr', ...Object.fromEntries(text.split('|').map((value, i) => [keys[i], value]))}
+  code, {name, direction:rtl.has(code)||extendedRTL(code) ? 'rtl' : 'ltr', ...Object.fromEntries(text.split('|').map((value, i) => [keys[i], value]))}
 ]));
 export const localeStorageKey = 'clipi.language.v2';
 

@@ -1,3 +1,4 @@
+import {extendedCore,extendedRTL} from './extended-locales.mjs';
 import {gameActions} from './interface-extra-copy.mjs';
 import {english,videoActions,roomActions} from './interface-copy.mjs';
 import {copyId,languageNames,sources} from './interface-keys.mjs';
@@ -28,7 +29,7 @@ let scheduled=false;
 export const subscribeInterface=fn=>{listeners.add(fn);return ()=>listeners.delete(fn);};
 export const interfaceRevision=()=>revision;
 export const interfaceLocale=()=>locale;
-export const isRTL=()=>['ar','he','fa','ur'].includes(locale);
+export const isRTL=()=>['ar','he','fa','ur'].includes(locale)||extendedRTL(locale);
 function changed(){revision++;for(const fn of listeners)fn();}
 function packFor(code){
   if(!packs.has(code))packs.set(code,Object.create(null));
@@ -107,7 +108,7 @@ async function flush(){
 export function ui(value){
   if(typeof value!=='string'||!value.trim())return value;
   const raw=value.trim(),key=aliases.get(raw)||raw;
-  const fixed=builtin.get(key)?.[locale];
+  const fixed=builtin.get(key)?.[locale]||extendedCore[locale]?.[key];
   const id=copyId(key);
   if(!fixed&&!sources.has(id))return value;
   let output=fixed||packFor(locale)[id];
@@ -115,7 +116,7 @@ export function ui(value){
   if(!output){
     if(locale===sourceLanguage)output=key;
     else if(locale==='en'&&english[key])output=english[key];
-    else {enqueue(locale,id);output=english[key]||key;}
+    else {if(languageNames[locale]!==null)enqueue(locale,id);output=english[key]||key;}
   }
   return value.replace(raw,()=>output);
 }

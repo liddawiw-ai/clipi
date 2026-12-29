@@ -1,3 +1,4 @@
+import {localizedActionRows} from './extended-locales.mjs';
 // Release-owned additional labels, including phone-only keys needed by the shared locale endpoint.
 export const extraEnglish={
   "حدّث كليبي لرفع الفيديو بالطريقة الآمنة الجديدة.":"Update Clipi to upload videos using the new secure upload method.",
@@ -800,6 +801,7 @@ export const extraEnglish={
 
 // Offline game actions: every supported locale changes immediately.
 const gameRows={
+  ...localizedActionRows('game'),
   ar:["العب","العب عالميًا","العب مع صديق","العب مرة أخرى","مغناطيس الإمدادات","حقل الإبطاء","يجذب الإمدادات القريبة","يبطئ الأعداء وطلقاتهم","حظيرة الطائرات","مجاني","مفعّلة","قريبًا","العودة","زعيم المرحلة","اهزم الزعيم","نبضة الحماية","أورورا","الصقر القرمزي","الشبح الأزرق","الجناح الذهبي","تجنب صخور الفضاء وراقب إنذار الزعيم قبل هجومه.","طلقات أساسية","بلازما أقوى","ليزر أزرق","ليزر وصواريخ جانبية"],
   en:["Play","Play online worldwide","Play with a friend","Play again","Supply magnet","Slow field","Pulls nearby supplies","Slows enemies and their shots","Aircraft hangar","Free","Equipped","Coming soon","Back","Stage boss","Defeat the boss","Protective pulse","Aurora","Crimson Falcon","Blue Phantom","Golden Wing","Avoid space rocks and watch the boss warning before each attack.","Basic bolts","Stronger plasma","Blue laser","Laser & wing rockets"],
   "zh-Hans":["开始游戏","全球在线游戏","与好友一起玩","再玩一次","补给磁铁","减速场","吸引附近的补给","减慢敌人及其射击","飞机机库","免费","已装备","即将推出","返回","关卡首领","击败首领","防护脉冲","极光","绯红猎鹰","蓝色幽灵","金翼","躲避太空岩石，注意首领攻击前的预警。","基础光弹","强化等离子弹","蓝色激光","激光与翼侧火箭"],

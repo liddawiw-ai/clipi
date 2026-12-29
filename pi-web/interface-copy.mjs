@@ -1,3 +1,4 @@
+import {localizedActionRows} from './extended-locales.mjs';
 import {extraEnglish} from './interface-extra-copy.mjs';
 import {serviceCatalog} from './premium-catalog.mjs';
 
@@ -2359,6 +2360,7 @@ export const additionalCopy = [
   "You will see the email account’s name, number and videos. Its balance stays separate from your original Pi profile, which remains available in Settings."
 ];
 export const videoActions = {
+  ...localizedActionRows('video'),
   "zh-Hans": ["首页", "上传视频", "更多", "关闭", "复制视频链接", "给视频送礼", "删除视频", "举报视频或评论", "分享", "评论", "点赞", "取消点赞", "下载视频", "我的视频"],
   "zh-Hant": ["首頁", "上傳影片", "更多", "關閉", "複製影片連結", "給影片送禮", "刪除影片", "檢舉影片或留言", "分享", "留言", "按讚", "收回讚", "下載影片", "我的影片"],
   "ar": [
@@ -2811,6 +2813,7 @@ export const videoActions = {
   ]
 };
 export const roomActions = {
+  ...localizedActionRows('room'),
   "zh-Hans": ["指定房间管理员", "房间管理员", "移除管理权限", "为所有人关闭房间", "房间设置", "静音", "取消静音", "移出房间", "移下麦位", "屏蔽词", "分享房间", "保存", "取消"],
   "zh-Hant": ["指定房間管理員", "房間管理員", "移除管理權限", "為所有人關閉房間", "房間設定", "靜音", "取消靜音", "移出房間", "移下麥位", "封鎖字詞", "分享房間", "儲存", "取消"],
   "ar": [

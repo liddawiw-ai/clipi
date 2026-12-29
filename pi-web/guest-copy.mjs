@@ -1,7 +1,9 @@
 // Short-video terminology must be localized directly, not by literal machine
 // translation (e.g. "feed" means a video timeline, never animal feed).
+import {extendedGuestRows} from './extended-locales.mjs';
 const keys=['ابدأ البث','لك','أتابعهم','تفضيلات الفيديوهات','اكتشاف الفيديوهات','تشغيل الصوت','كتم الصوت','مشاركة الفيديو','مشاركة','تسوّق','عرض الملف الشخصي','التنقل داخل الفيديو','استئناف الفيديو','إيقاف الفيديو مؤقتًا','صاحب المقطع'];
 const rows={
+ ...extendedGuestRows,
  ar:'ابدأ البث|لك|أتابعهم|تفضيلات الفيديوهات|اكتشاف الفيديوهات|تشغيل الصوت|كتم الصوت|مشاركة الفيديو|مشاركة|تسوّق|عرض الملف الشخصي|التنقل داخل الفيديو|استئناف الفيديو|إيقاف الفيديو مؤقتًا|صاحب المقطع',
  en:'Go Live|For You|Following|Feed preferences|Discover videos|Turn sound on|Mute sound|Share video|Share|Shop|View profile|Seek video|Resume video|Pause video|Creator',
  es:'En directo|Para ti|Siguiendo|Preferencias del feed|Descubrir vídeos|Activar sonido|Silenciar|Compartir vídeo|Compartir|Tienda|Ver perfil|Avanzar vídeo|Reanudar vídeo|Pausar vídeo|Creador',

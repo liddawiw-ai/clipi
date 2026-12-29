@@ -25,8 +25,22 @@ test('country hint is only valid Cloudflare country, no user data or DB access',
 
 import {guestCopy,guestText} from '../pi-web/guest-copy.mjs';
 import {languages} from '../pi-web/languages.mjs';
-test('guest-specific video terms are complete and precise in all 30 languages',()=>{
+test('guest-specific video terms are complete and precise in all 42 languages',()=>{
  assert.deepEqual(Object.keys(guestCopy).sort(),Object.keys(languages).sort());
  for(const row of Object.values(guestCopy))assert.ok(Object.values(row).every(v=>typeof v==='string'&&v.length));
  assert.equal(guestText('zh-Hans','ابدأ البث'),'开始直播');assert.equal(guestText('zh-Hans','تفضيلات الفيديوهات'),'视频推荐设置');assert.equal(guestText('en','أتابعهم'),'Following');
+});
+
+test('expanded language detection honors region, script, language preference and saved choice',()=>{
+ assert.equal(chooseGuestLocale({country:'AF'}),'ps');
+ assert.equal(chooseGuestLocale({country:'NP'}),'ne');
+ assert.equal(chooseGuestLocale({country:'MM'}),'my');
+ assert.equal(chooseGuestLocale({country:'SE'}),'sv');
+ assert.equal(chooseGuestLocale({country:'FI'}),'fi');
+ assert.equal(chooseGuestLocale({country:'LK'}),'si');
+ for(const lang of ['pa','te','ne','mr','gu','ml'])assert.equal(chooseGuestLocale({country:'IN',browser:[lang+'-IN']}),lang);
+ for(const lang of ['ps','sd'])assert.equal(chooseGuestLocale({country:'PK',browser:[lang+'-PK']}),lang);
+ assert.equal(chooseGuestLocale({country:'PK',browser:['pa-Arab-PK']}),'ur');
+ assert.equal(chooseGuestLocale({country:'SE',saved:'te'}),'te');
+ assert.deepEqual(supportedBrowserLocales(['pa-Guru-IN','pa-Arab-PK','sd-Deva-IN','ps-AF','te-IN']),['pa','ps','te']);
 });

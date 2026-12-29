@@ -2,6 +2,7 @@ import {premiumRequest,recoverPiPayment} from './premium-payment';
 import {uiError,ui as appText,interfaceLocale} from './interface-language.mjs';
 import {BalanceCard} from './ClipiSurfaces';
 import './wallet.css';
+import {WalletLinkGuide} from './WalletLinkGuide';
 import {premiumItems,limitedOffer} from './premium-catalog.mjs';
 import React,{useState,useEffect,useRef} from 'react';
 import {auth,piSdk} from './services';
@@ -282,7 +283,7 @@ export function DiamondWallet({uid,onHelp,onEarnings,openPacks=false}){
     <button type="button" onClick={onEarnings}>{appText('محفظة المضيف')}</button>
     {paymentPiUid&&<>
       {data?.walletAddress&&<p>{appText('محفظة Pi المرتبطة')} · <bdi dir="ltr">{data.walletAddress.slice(0,6)}…{data.walletAddress.slice(-6)}</bdi></p>}
-      <button type="button" disabled={busy||!data||!!unlinkAddress} onClick={linkWallet}>{appText(editingWallet?'تحقق من العنوان الجديد':data?.walletAddress?'تحديث ربط المحفظة':'اربط محفظتي')}</button>
+      <WalletLinkGuide key={uid}><button type="button" disabled={busy||!data||!!unlinkAddress} onClick={linkWallet}>{appText(editingWallet?'تحقق من العنوان الجديد':data?.walletAddress?'تحديث ربط المحفظة':'اربط محفظتي')}</button></WalletLinkGuide>
       <a href="pi://wallet.pinet.com" target="_top">{appText('فتح محفظة Pi')}</a>
       <p>{appText('إذا لم تفتح المحفظة، اختر Wallet من الصفحة الرئيسية في Pi Browser.')}</p>
       {data?.walletAddress&&!editingWallet&&!unlinkAddress&&<>
