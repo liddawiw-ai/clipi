@@ -3,6 +3,7 @@ import {theme} from './ClipiTheme';
 import React,{useState} from 'react';
 import {Clipboard,Linking,Modal,Platform,ScrollView,Share,StyleSheet,View} from 'react-native';
 import {Text,TouchableOpacity} from './ControlSurface';
+import Constants from 'expo-constants';
 import pages from './policy-content.json';
 
 const languages=[['en','English'],['ar','العربية']];
@@ -10,10 +11,11 @@ const languages=[['en','English'],['ar','العربية']];
 export function PolicySheet({page,endpoint,onClose}){
   const [status,setStatus]=useState('');
   const [language,setLanguage]=useState('en');
-  const lines=pages[page]?.[language];
+  const playPrivacy=page==='privacy'&&Platform.OS==='android'&&Constants.expoConfig?.extra?.playStore===true;
+  const lines=pages[playPrivacy?'androidPlayPrivacy':page]?.[language];
   if(!lines)return null;
   const rtl=language==='ar';
-  const url=endpoint+'/'+page;
+  const url=playPrivacy?'https://clipi-google-play-legal.corkybasket9.chatgpt.site/privacy/':endpoint+'/'+page;
   async function copy(){
     try{
       if(Platform.OS==='web'){
