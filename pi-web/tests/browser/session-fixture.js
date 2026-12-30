@@ -49,7 +49,14 @@ const query = {
 };
 export const firestore = () => query;
 export const Alert = { alert() {} };
-export const piSdk = () => params.has('noticeConsent')?{
+export const piSdk = () => params.has('elitePaymentFixture')?{
+  async authenticate(){return {accessToken:'fixture',user:{uid:fixtureAccount.uid.replace(/^pi:/,'')}};},
+  async createPayment(data,callbacks){
+    // Test-only: show no real wallet and make no live request. The test
+    // controls each callback and verifies the SQLite-backed server.
+    window.fixturePiPayment={data,callbacks};
+  }
+}:params.has('noticeConsent')?{
   async authenticate(scopes){
     window.noticeConsentScopes=scopes;
     if(params.get('noticeConsent')==='deny')throw Error('fixture permission denied');
