@@ -1,4 +1,6 @@
 import {guardianAircraftById} from './sky-guardian-catalog.mjs';
+import {byPlaneId,arcadePower,gameModifiers} from './guardian-elite-catalog.mjs';
+import {collectStarCapsule} from './guardian-star-pulses.mjs';
 export const shotPatterns=[
   [-7,7],
   [-14,0,14],
@@ -60,7 +62,7 @@ const arcadeAircraftStyles=Object.freeze({
   phantom:Object.freeze({kind:'laser',damage:1.5,width:7,length:42,radius:2,side:false,label:'ليزر أزرق'}),
   gold:Object.freeze({kind:'laser',damage:1.7,width:9,length:48,radius:3,side:true,label:'ليزر وصواريخ جانبية'}),
 });
-export function arcadeAircraftStyle(id){return arcadeAircraftStyles[guardianAircraftById(id).art]||arcadeAircraftStyles.hero;}
+export function arcadeAircraftStyle(id){const trial=byPlaneId(id);return trial?{...arcadeAircraftStyles.hero,damage:arcadePower(trial),label:trial.en}:arcadeAircraftStyles[guardianAircraftById(id).art]||arcadeAircraftStyles.hero;}
 export function arcadeVolley(state){
   const style=arcadeAircraftStyle(state.aircraft),count=shotPattern(state.weapon),spread=Math.min(30,11+count.length*3);
   const power=clamp(Math.floor(state.power)||1,1,3);
@@ -109,12 +111,13 @@ export const pickupKinds=Object.freeze(['heart','shield','power','speed','spread
 export function waveAidKind(stage,wave){return (stage+wave)%2===0?'magnet':'slow'}
 export function applyPickup(s,kind){
   switch(kind){
+    case 'star-capsule':collectStarCapsule(s);break;
     case 'heart':if(s.hearts>0)s.hearts=Math.min(5,s.hearts+1);break;
-    case 'shield':s.shield=5;break;
+    case 'shield':s.shield=5*(byPlaneId(s.aircraft)?gameModifiers(byPlaneId(s.aircraft)).resilience:1);break;
     case 'power':s.power=Math.min(3,s.power+1);break;
     case 'speed':s.fireSpeed=Math.min(4,s.fireSpeed+1);break;
     case 'spread':s.weapon=upgradeLevel(s.weapon);break;
-    case 'magnet':case 'slow':s.aids[kind]=aidDurations[kind];break;
+    case 'magnet':case 'slow':s.aids[kind]=aidDurations[kind]*(byPlaneId(s.aircraft)?gameModifiers(byPlaneId(s.aircraft)).recovery:1);break;
     case 'pulse':
       s.hostile=s.hostile.filter(shot=>!circlesOverlap(shot.x,shot.y,s.player.x,s.player.y,160));
       s.pulse=.75;break;
