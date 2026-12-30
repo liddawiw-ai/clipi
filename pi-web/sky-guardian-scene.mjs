@@ -1,5 +1,14 @@
 import {GUARDIAN_SPRITES} from './sky-guardian-sprites.mjs';
 import {guardianAircraftById} from './sky-guardian-catalog.mjs';
+import {byPlaneId,planeSvg} from './guardian-elite-catalog.mjs';
+const eliteImages=new Map();
+function drawEliteCraft(ctx,craft){
+  if(typeof Image==='undefined')return false;
+  let image=eliteImages.get(craft.id);
+  if(!image){image=new Image();image.decoding='async';image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(planeSvg(craft));eliteImages.set(craft.id,image)}
+  if(!image.complete||!image.naturalWidth)return false;
+  ctx.drawImage(image,-48,-48,96,96);return true;
+}
 import {bossDimensions,planetPassAt} from './sky-guardian-rules.mjs';
 // Original hardware-inspired sci-fi arcade artwork. Canvas-native gradients keep
 // the game lightweight and sharp on phones without downloading external sprites.
@@ -285,11 +294,11 @@ export function drawEngineFlame(ctx,x,y,dir,width,length,time,phase=0,accent='#6
 }
 export function drawGuardian(ctx,state,name,time){
   if(state.invulnerable>0&&Math.floor(time*13)%2===0)return;
-  const aircraft=guardianAircraftById(state.aircraft);
+  const trial=byPlaneId(state.aircraft),aircraft=trial?{...guardianAircraftById(),color:trial.hull.accent}:guardianAircraftById(state.aircraft);
   ctx.save();ctx.translate(state.player.x,state.player.y+Math.sin(time*8)*1.4);
   const {color}=aircraft;
   for(const x of [-9,9])drawEngineFlame(ctx,x,27,1,5.2,49,time,x*.13,color);
-  if(!drawSprite(ctx,aircraft.art,96)){
+  if(!(trial?drawEliteCraft(ctx,trial):drawSprite(ctx,aircraft.art,96))){
     // Safe artwork fallback while the small local aircraft image decodes.
     const hull=linear(ctx,-45,-34,38,34,[[0,'#e1f1f5'],[.35,'#637e91'],[.6,'#243c50'],[1,'#152330']]);
     panel(ctx,[[0,-38],[9,-12],[43,20],[17,18],[9,32],[-9,32],[-17,18],[-43,20],[-9,-12]],hull,'#bbdbe6',1);
@@ -369,6 +378,13 @@ export function drawArcadeBolt(ctx,shot,aircraft=guardianAircraftById()){
   ctx.save();ctx.translate(shot.x,shot.y);
   ctx.rotate(Math.atan2(shot.vx,-shot.vy));
   const kind=shot.kind||'bolt',width=shot.width||5,length=shot.length||25;
+  if(kind==='star-mini-pulse'){
+    // Luminous four-point arcade star with a short stylized comet trail.
+    const tail=linear(ctx,0,length,0,0,[[0,'#4ef9ff00'],[.5,'#48a7ffb0'],[1,'#fff6be']]);
+    ctx.fillStyle=tail;ctx.beginPath();ctx.moveTo(-5,3);ctx.lineTo(0,length);ctx.lineTo(5,3);ctx.closePath();ctx.fill();
+    ctx.shadowColor='#55e9ff';ctx.shadowBlur=14;ctx.fillStyle='#fff6ba';ctx.strokeStyle='#78e9ff';ctx.lineWidth=1.1;
+    path(ctx,[[0,-13],[3,-3],[9,0],[3,3],[0,9],[-3,3],[-9,0],[-3,-3]]);ctx.fill();ctx.stroke();ctx.restore();return;
+  }
   if(kind==='side-pulse'){
     // Stylized gold wing comet: white crystal head and amber energy trail.
     const tail=linear(ctx,0,length,0,0,[[0,'#ffb34000'],[.50,'#ff963abf'],[1,'#fff8bd']]);
@@ -397,11 +413,13 @@ const cells={
   heart:{color:'#ff8898',shape:'heart'},shield:{color:'#55dcff',shape:'shield'},
   power:{color:'#ffcf6e',shape:'power'},speed:{color:'#e3efff',shape:'speed'},
   spread:{color:'#f9a356',shape:'spread'},magnet:{color:'#f4a3e0',shape:'magnet'},
-  slow:{color:'#9faeff',shape:'slow'},pulse:{color:'#63ffe7',shape:'pulse'}
+  slow:{color:'#9faeff',shape:'slow'},pulse:{color:'#63ffe7',shape:'pulse'},'star-capsule':{color:'#fff0a7',shape:'star'}
 };
 function cellIcon(ctx,kind,color){
   ctx.fillStyle=color;ctx.strokeStyle=color;ctx.lineWidth=2;ctx.lineJoin='round';ctx.lineCap='round';
   switch(kind){
+    case 'star':
+      path(ctx,[[0,-10],[3,-3],[10,0],[3,3],[0,10],[-3,3],[-10,0],[-3,-3]]);ctx.fill();break;
     case 'heart':
       ctx.beginPath();ctx.moveTo(0,7);ctx.bezierCurveTo(-13,-1,-8,-9,0,-4);ctx.bezierCurveTo(8,-9,13,-1,0,7);ctx.fill();break;
     case 'shield':
