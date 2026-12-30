@@ -7,11 +7,13 @@ import {appOwnerSql,isAppOwner} from './app-owners.mjs';
 import {parseManagedCosmeticSku} from '../pi-web/owner-admin-catalog.mjs';
 import {linkedPi,linkStore} from './pi-account-link.mjs';
 import {profileByPublicNumber} from './pi-number-store.mjs';
-import {guardianAircraft,paidAircraft,aircraftById,isPaidAircraft,defaultAircraft,activeAircraft} from '../pi-web/sky-guardian-catalog.mjs';
+import {commerceAircraft,commercePaidAircraft,eliteAircraft,aircraftById,isPaidAircraft,isEliteAircraft,defaultAircraft,activeAircraft} from '../pi-web/sky-guardian-catalog.mjs';
 
 const premiumItems={...sharedPremiumItems,...recordedEntrances,...shopNewPremium};
 const vip=serviceCatalog.find(p=>p.id==='vip');
 const week=vip.days*86400;
+const eliteRentalSeconds=7*86400;
+const eliteRentalSkus=eliteAircraft.map(item=>"'"+item.id+"'").join(',');
 const rentalSkus=[formerLimitedOfferId,...Object.keys(premiumItems)]
   .filter(sku=>premiumItemDays(sku)).map(sku=>"'"+sku+"'").join(',');
 const defaultPrices=Object.fromEntries(Object.entries(premiumItems)
@@ -28,7 +30,13 @@ export const premiumSchema=[
     txid TEXT UNIQUE, granted INTEGER, closed INTEGER NOT NULL DEFAULT 0)`,
   'CREATE UNIQUE INDEX IF NOT EXISTS premium_open ON premium_order(uid,sku,network) WHERE granted IS NULL AND closed=0',
   'CREATE INDEX IF NOT EXISTS premium_inventory ON premium_order(uid,sku,granted)',
+  'CREATE TABLE IF NOT EXISTS premium_guardian_elite_recipient(order_id TEXT PRIMARY KEY,receiver TEXT NOT NULL)',
+  `CREATE TRIGGER IF NOT EXISTS premium_guardian_elite_receiver_cleanup AFTER DELETE ON premium_order
+    BEGIN DELETE FROM premium_guardian_elite_recipient WHERE order_id=OLD.id; END`,
   'CREATE TABLE IF NOT EXISTS premium_order_expiry(order_id TEXT PRIMARY KEY, expires INTEGER NOT NULL)',
+  `CREATE TRIGGER IF NOT EXISTS premium_guardian_elite_expiry AFTER UPDATE OF granted ON premium_order
+    WHEN OLD.granted IS NULL AND NEW.granted IS NOT NULL AND NEW.sku IN (${eliteRentalSkus})
+    BEGIN INSERT OR IGNORE INTO premium_order_expiry(order_id,expires) VALUES(NEW.id,NEW.granted+${eliteRentalSeconds}); END`,
   `CREATE TRIGGER IF NOT EXISTS premium_set_expiry AFTER UPDATE OF granted ON premium_order
     WHEN OLD.granted IS NULL AND NEW.granted IS NOT NULL AND NEW.sku IN (${rentalSkus})
     BEGIN INSERT OR IGNORE INTO premium_order_expiry(order_id,expires) VALUES(NEW.id,NEW.granted+${week}); END`,
@@ -120,19 +128,36 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
   // finish/recover if sales are later paused.
   const guardianAccess=!mobile&&uid.startsWith('pi:')&&(piNumbers||net==='Pi Testnet');
   const guardianSales=guardianAccess&&env.CLIPI_GUARDIAN_PURCHASES==='1'&&!!env.PI_NETWORK_API_KEY;
-  const aircraftList=paidAircraft.map(item=>item.id);
-  // Generate SQL placeholders from the trusted catalog, not request input, so
-  // future sequentially priced additions are covered without schema changes.
-  const aircraftPlaceholders=aircraftList.map(()=>'?').join(',');
+  // Elite has an independent, fail-closed activation gate. Only the verified
+  // public receiving address is configured; no outgoing wallet credentials.
+  const eliteReceiver=typeof env.CLIPI_GUARDIAN_ELITE_RECEIVER==='string'&&/^G[A-Z2-7]{55}$/.test(env.CLIPI_GUARDIAN_ELITE_RECEIVER)?env.CLIPI_GUARDIAN_ELITE_RECEIVER:null;
+  const eliteSales=guardianSales&&net==='Pi Network'&&env.CLIPI_GUARDIAN_ELITE_PURCHASES==='1'&&!!eliteReceiver;
+  const saleEnabled=key=>isEliteAircraft(key)?eliteSales:guardianSales;
+  // D1 supports a maximum of 100 bound variables. One JSON catalog bind
+  // covers every trusted SKU without interpolating data into SQL.
+  const aircraftList=JSON.stringify(commercePaidAircraft.map(item=>item.id));
+  const aircraftSet='(SELECT value FROM json_each(?))';
+  // The verified account's stored next stage, not a caller-supplied rank or
+  // local cache, is used as the minimum purchase unlock level.
+  async function guardianLevel(){
+    const row=await q("SELECT next_stage FROM arcade_progress WHERE uid=? AND kind='guardian'",uid).first();
+    return Number.isSafeInteger(row?.next_stage)&&row.next_stage>=1?row.next_stage:1;
+  }
   async function guardianState(){
-    const [receipts,look,pending]=await Promise.all([
-      q(`SELECT DISTINCT sku FROM premium_order WHERE uid=? AND network=? AND sku IN (${aircraftPlaceholders}) AND ${activeSql}`,uid,net,...aircraftList).all(),
+    const [receipts,look,pending,guardianStage]=await Promise.all([
+      q(`SELECT sku,MAX((SELECT expires FROM premium_order_expiry WHERE order_id=premium_order.id)) AS expires
+        FROM premium_order WHERE uid=? AND network=? AND sku IN ${aircraftSet} AND ${activeSql}
+        GROUP BY sku`,uid,net,aircraftList).all(),
       q("SELECT sku FROM premium_look WHERE uid=? AND slot='guardian_aircraft'",uid).first(),
-      q(`SELECT sku,payment FROM premium_order WHERE uid=? AND network=? AND sku IN (${aircraftPlaceholders}) AND payment IS NOT NULL AND granted IS NULL AND closed=0`,uid,net,...aircraftList).all()
+      q(`SELECT sku,payment FROM premium_order WHERE uid=? AND network=? AND sku IN ${aircraftSet} AND payment IS NOT NULL AND granted IS NULL AND closed=0`,uid,net,aircraftList).all(),
+      guardianLevel()
     ]);
-    const owned=[defaultAircraft,...receipts.results.map(row=>row.sku)];
-    return {network:net,enabled:guardianSales,owned,selected:activeAircraft(look?.sku,owned),
-      prices:Object.fromEntries(guardianAircraft.map(item=>[item.id,item.price])),pending:pending.results};
+    const serverNow=Math.floor(Date.now()/1000);
+    const active=receipts.results.filter(row=>!isEliteAircraft(row.sku)||Number.isSafeInteger(row.expires)&&row.expires>serverNow);
+    const owned=[defaultAircraft,...active.map(row=>row.sku)];
+    const expiries=Object.fromEntries(active.filter(row=>isEliteAircraft(row.sku)).map(row=>[row.sku,row.expires]));
+    return {network:net,enabled:guardianSales,eliteEnabled:eliteSales,owned,selected:activeAircraft(look?.sku,owned),
+      serverNow,expiries,guardianStage,prices:Object.fromEntries(commerceAircraft.map(item=>[item.id,item.price])),pending:pending.results};
   }
   if(op==='premiumGuardianState'||op==='premiumGuardianEquip'){
     if(!guardianAccess)return json({error:'غير مصرح'},403);
@@ -223,7 +248,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
   }
   if(!env.PI_NETWORK_API_KEY)return json({error:'الدفع غير متاح حالياً.'},503);
   if(op==='premiumQuote'){
-    if(isPaidAircraft(sku)&&!guardianSales)return json({error:'الدفع غير متاح حالياً.'},403);
+    if(isPaidAircraft(sku)&&!saleEnabled(sku))return json({error:'الدفع غير متاح حالياً.'},403);
     if(mobile)return json({error:'غير مصرح'},403);
     if(!validSku(sku)||isRetiredShopFrame(sku)||sku===formerShopBundleId||sku===formerLimitedOfferId||isRetiredCarEntrance(premiumItems[sku]?.ride)||premiumItems[sku]?.limitedOnly)return json({error:'طلب غير صالح'},400);
     const managed=parseManagedCosmeticSku(sku);
@@ -252,6 +277,30 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
     }
     const price=await priceFor(sku);
     if(!price||price!==input.price)return json({error:'تغيّر السعر. حدّث العرض.'},409);
+    // Bind a receiving address to a paid Elite order *before* returning a
+    // quote to the client. A later wallet change never rewrites an order that
+    // has already been approved/linked to a Pi payment.
+    if(isEliteAircraft(sku)){
+      const requiredLevel=aircraftById(sku).level,level=await guardianLevel();
+      if(level<requiredLevel)return json({error:'المستوى المطلوب لم يفتح بعد.',requiredLevel,currentLevel:level},403);
+      const id=crypto.randomUUID();
+      await q(`UPDATE premium_order SET closed=1 WHERE uid=? AND sku=? AND network=? AND granted IS NULL AND closed=0 AND payment IS NULL
+        AND EXISTS(SELECT 1 FROM premium_guardian_elite_recipient r WHERE r.order_id=premium_order.id AND r.receiver<>?)`,
+        uid,sku,net,eliteReceiver).run();
+      await q(`INSERT OR IGNORE INTO premium_order(id,uid,sku,network,price,created)
+        SELECT ?,?,?,?,?,unixepoch() WHERE NOT EXISTS(SELECT 1 FROM premium_order WHERE uid=? AND sku=? AND network=? AND ${activeSql})`,
+        id,uid,sku,net,price,uid,sku,net).run();
+      await q(`INSERT OR IGNORE INTO premium_guardian_elite_recipient(order_id,receiver)
+        SELECT id,? FROM premium_order WHERE uid=? AND sku=? AND network=? AND closed=0 AND granted IS NULL AND payment IS NULL`,
+        eliteReceiver,uid,sku,net).run();
+      await q(`UPDATE premium_order SET created=unixepoch() WHERE uid=? AND sku=? AND network=? AND closed=0 AND granted IS NULL AND payment IS NULL
+        AND price=? AND EXISTS(SELECT 1 FROM premium_guardian_elite_recipient r WHERE r.order_id=premium_order.id AND r.receiver=?)`,
+        uid,sku,net,price,eliteReceiver).run();
+      const order=await q(`SELECT p.id,p.price,p.payment FROM premium_order p JOIN premium_guardian_elite_recipient r ON r.order_id=p.id
+        WHERE p.uid=? AND p.sku=? AND p.network=? AND p.price=? AND p.closed=0 AND p.granted IS NULL
+        AND (p.payment IS NOT NULL OR r.receiver=?)`,uid,sku,net,price,eliteReceiver).first();
+      return order?json(order):json({error:'مملوكة أو تغيّر السعر.'},409);
+    }
     const id=crypto.randomUUID();
     await q(`INSERT OR IGNORE INTO premium_order(id,uid,sku,network,price,created)
       SELECT ?,?,?,?,?,unixepoch() WHERE NOT EXISTS(SELECT 1 FROM premium_order WHERE uid=? AND sku=? AND (?=0 OR network=?) AND ${activeSql})`,id,uid,sku,net,price,uid,sku,Number(isPaidAircraft(sku)),net).run();
@@ -283,12 +332,30 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
     const order=await q('SELECT * FROM premium_order WHERE id=? AND uid=? AND network=?',m.order,uid,net).first();
     if(!order||order.sku!==m.sku||order.price/1000000!==p.amount||!validSku(order.sku)||!p.status)
       return json({error:'الدفعة لا تطابق الطلب'},403);
+    let recipient=null;
+    const elite=isEliteAircraft(order.sku);
     if(isPaidAircraft(order.sku)){
       if(!guardianAccess)return json({error:'غير مصرح'},403);
       if(op==='premiumApprove'&&!order.payment&&order.price!==aircraftById(order.sku).price)return json({error:'الدفعة لا تطابق الطلب'},403);
-      if(op==='premiumApprove'&&!guardianSales&&!(p.status.developer_approved&&order.payment===paymentId))
+      if(op==='premiumApprove'&&!saleEnabled(order.sku)&&!(p.status.developer_approved===true&&order.payment===paymentId))
         return json({error:'الدفع غير متاح حالياً.'},403);
+      if(elite){
+        const bound=await q('SELECT receiver FROM premium_guardian_elite_recipient WHERE order_id=?',order.id).first();
+        recipient=bound?.receiver;
+        if(net!=='Pi Network'||!recipient||p.to_address!==recipient)return json({error:'الدفعة لا تطابق محفظة الاستقبال'},403);
+        if(op==='premiumApprove'&&p.status.developer_approved!==true&&recipient!==eliteReceiver)return json({error:'تغيّرت محفظة الاستقبال. حدّث العرض.'},409);
+        if(op==='premiumApprove'&&p.status.developer_approved!==true){
+          const requiredLevel=aircraftById(order.sku).level,level=await guardianLevel();
+          if(level<requiredLevel)return json({error:'المستوى المطلوب لم يفتح بعد.',requiredLevel,currentLevel:level},403);
+        }
+      }
     }
+    // Pi server responses are authoritative, including completion responses
+    // and retries after a network failure. Recheck the complete identity and
+    // quoted amount for the new Elite flow on every response.
+    const matchesElite=x=>!elite||x?.identifier===paymentId&&x.user_uid===me.uid&&x.direction==='user_to_app'&&x.network===net&&
+      x.amount===order.price/1_000_000&&x.to_address===recipient&&x.metadata?.kind==='premium_service'&&
+      x.metadata.order===order.id&&x.metadata.sku===order.sku;
     if(parseManagedCosmeticSku(order.sku)&&!piOwnerAccess)return json({error:'غير مصرح'},403);
     if(isCancelled(p)){
       if(!hasNoTransaction(p))return json({error:'الدفعة بانتظار التأكيد'},409);
@@ -301,7 +368,11 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
       const held=await q(`UPDATE premium_order SET payment=? WHERE id=? AND closed=0 AND price=?
         AND (payment=? OR (payment IS NULL AND created>=unixepoch()-900))`,paymentId,order.id,order.price,paymentId).run();
       if(!held.meta.changes)return json({error:'تغيّر السعر. حدّث العرض.'},409);
-      if(!p.status.developer_approved)await pi(paymentPath+'/approve',null,{});
+      if(!p.status.developer_approved){
+        const approved=await pi(paymentPath+'/approve',null,{});
+        if(elite&&(!matchesElite(approved)||approved.status?.developer_approved!==true||isCancelled(approved)))
+          return json({error:'الدفعة بانتظار التأكيد'},409);
+      }
       return json({approved:true});
     }
     if(order.payment!==paymentId)return json({error:'الدفعة لا تطابق الطلب'},409);
@@ -313,7 +384,7 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
         // The original transaction may have appeared while the cancellation was in progress.
         p=await pi(paymentPath);
       }
-      if(p.identifier!==paymentId)return json({error:'الدفعة لا تطابق الطلب'},409);
+      if(p.identifier!==paymentId||!matchesElite(p))return json({error:'الدفعة لا تطابق الطلب'},409);
       if(isCancelled(p)&&hasNoTransaction(p)){
         await q('UPDATE premium_order SET closed=1 WHERE id=? AND payment=? AND granted IS NULL',order.id,paymentId).run();
         return json({cancelled:true});
@@ -327,7 +398,8 @@ export async function premiumAccount(q,uid,input,env,json,piNumbers=env.PI_GIFTS
       try{confirmed=await pi(paymentPath+'/complete',null,{txid})}catch{confirmed=await pi(paymentPath)}
     }
     if(confirmed.identifier!==paymentId||confirmed.transaction?.txid!==txid||!confirmed.status?.developer_completed||
-      !confirmed.status?.transaction_verified||confirmed.status.cancelled||confirmed.status.user_cancelled)
+      !confirmed.status?.transaction_verified||confirmed.status.cancelled||confirmed.status.user_cancelled||
+      (elite&&(!matchesElite(confirmed)||confirmed.status.developer_approved!==true||confirmed.status.developer_completed!==true||confirmed.status.transaction_verified!==true||confirmed.transaction?.verified!==true)))
       return json({error:'الدفعة بانتظار التأكيد'},409);
     const row=await q('UPDATE premium_order SET granted=COALESCE(granted,unixepoch()),txid=? WHERE id=? AND payment=? AND closed=0 AND (txid IS NULL OR txid=?) RETURNING sku,granted',txid,order.id,paymentId,txid).first();
     return row?json({completed:true,sku:row.sku,receipt:paymentId}):json({error:'الدفعة بانتظار التأكيد'},409);
