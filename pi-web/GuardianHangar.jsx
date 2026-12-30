@@ -1,14 +1,22 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ui,uiError,interfaceLocale} from './interface-language.mjs';
-import {guardianAircraft,guardianAircraftById,defaultAircraft,activeAircraft} from './sky-guardian-catalog.mjs';
+import {guardianAircraft,commerceAircraft,aircraftById,isEliteAircraft,defaultAircraft,activeAircraft} from './sky-guardian-catalog.mjs';
 import {arcadeAircraftStyle} from './sky-guardian-rules.mjs';
 import {GUARDIAN_SPRITES} from './sky-guardian-sprites.mjs';
 
-const emptyState={owned:[defaultAircraft],selected:defaultAircraft,enabled:false,pending:[],prices:{}};
+const emptyState={owned:[defaultAircraft],selected:defaultAircraft,enabled:false,eliteEnabled:false,pending:[],prices:{},expiries:{},guardianStage:1,serverNow:0,receivedAt:0};
+const monotonicNow=()=>typeof performance!=='undefined'?performance.now():Date.now();
+const estimatedNow=state=>Number.isSafeInteger(state.serverNow)&&state.serverNow>0?state.serverNow+Math.max(0,(monotonicNow()-state.receivedAt)/1000):Infinity;
+const currentInventory=state=>{
+  const now=estimatedNow(state);
+  const owned=state.owned.filter(id=>!isEliteAircraft(id)||Number.isSafeInteger(state.expiries[id])&&state.expiries[id]>now);
+  return {...state,owned,selected:activeAircraft(state.selected,owned),now};
+};
 function normalize(data){
   if(!data||!Array.isArray(data.owned))return emptyState;
-  const owned=guardianAircraft.filter(item=>item.id===defaultAircraft||data.owned.includes(item.id)).map(item=>item.id);
-  return {...data,owned,selected:activeAircraft(data.selected,owned),enabled:data.enabled===true,
+  const owned=commerceAircraft.filter(item=>item.id===defaultAircraft||data.owned.includes(item.id)).map(item=>item.id);
+  return {...data,owned,selected:activeAircraft(data.selected,owned),enabled:data.enabled===true,eliteEnabled:data.eliteEnabled===true,
+    prices:data.prices&&typeof data.prices==='object'?data.prices:{},expiries:data.expiries&&typeof data.expiries==='object'?data.expiries:{},guardianStage:Number.isSafeInteger(data.guardianStage)&&data.guardianStage>=1?data.guardianStage:1,serverNow:Number.isSafeInteger(data.serverNow)?data.serverNow:0,receivedAt:monotonicNow(),
     pending:Array.isArray(data.pending)?data.pending:[]};
 }
 export function useGuardianHangar(uid,request){
@@ -28,7 +36,38 @@ export function useGuardianHangar(uid,request){
     return()=>{alive.current=false;sequence.current++;lock.current=false;};
   },[ask,uid]);
   const verified=loadedUid===uid&&typeof uid==='string';
-  const active=verified?state:emptyState;
+  const [,setClock]=useState(0);
+  useEffect(()=>{
+    if(!verified||!Object.keys(state.expiries).length)return;
+    const interval=setInterval(()=>setClock(v=>v+1),1000);
+    return ()=>clearInterval(interval);
+  },[verified,state.expiries]);
+  const active=currentInventory(verified?state:emptyState);
+  const refresh=useCallback(async()=>{
+    if(lock.current)return;
+    const call=sequence.current;
+    try{
+      const data=normalize(await ask({op:'premiumGuardianState'}));
+      if(alive.current&&call===sequence.current&&!lock.current){setState(data);setLoadedUid(uid);}
+    }catch(error){if(alive.current&&call===sequence.current&&!lock.current)setNotice(uiError(error));}
+  },[ask,uid]);
+  async function checkForStart(expected){
+    if(!isEliteAircraft(expected))return {id:expected,deadline:null};
+    if(!verified)return null;
+    const call=sequence.current;
+    try{
+      // The server re-checks expiry and selected entitlement before each
+      // new Elite game and stage; a stale client cannot authorize its use.
+      const next=normalize(await ask({op:'premiumGuardianState'}));
+      if(!alive.current||call!==sequence.current)return null;
+      const current=currentInventory(next);
+      setState(next);setLoadedUid(uid);
+      if(current.selected!==expected||!current.owned.includes(expected)){
+        setNotice(ui('يتطلب امتلاك المقتنى'));return null;
+      }
+      return {id:expected,deadline:monotonicNow()+(current.expiries[expected]-current.now)*1000};
+    }catch(error){if(alive.current&&call===sequence.current)setNotice(uiError(error));return null;}
+  }
   async function run(action){
     if(lock.current)return;
     lock.current=true;setBusy(true);setNotice('');
@@ -47,19 +86,21 @@ export function useGuardianHangar(uid,request){
     void run(async()=>{await ask({op:'premiumGuardianEquip',sku:id});return ui('مفعّلة');});
   }
   function buy(id){
-    const item=guardianAircraftById(id),pendingId=active.pending.find(p=>p.sku===id)?.payment;
+    const item=aircraftById(id),pendingId=active.pending.find(p=>p.sku===id)?.payment;
     const price=active.prices?.[id];
-    if(!verified||item.id!==id||item.price<=0||active.owned.includes(id)||(!active.enabled&&!pendingId)||price!==item.price)return;
+    const elite=isEliteAircraft(id),enabled=elite?active.eliteEnabled:active.enabled;
+    if(elite&&!pendingId&&item?.level>active.guardianStage)return;
+    if(!verified||!item||item.price<=0||active.owned.includes(id)||(!enabled&&!pendingId)||price!==item.price)return;
     // The server must both enable this catalog and quote the exact price first.
     // Verified payment reconciliation remains available for an existing receipt.
     const call=sequence.current;
     void run(async()=>{
       const {purchasePremium}=await import('./premium-payment');
-      return purchasePremium({uid,sku:id,price,pendingId,memo:'Clipi · Sky Guardian aircraft · '+ui(item.label),
+      return purchasePremium({uid,sku:id,price,pendingId,memo:elite?'Clipi · Sky Guardian · 7-day aircraft access · '+item.labelEn:'Clipi · Sky Guardian aircraft · '+ui(item.label),
         notify:message=>{if(alive.current&&call===sequence.current)setNotice(ui(message))}});
     });
   }
-  return {...active,loading,busy,notice,verified,equip,buy};
+  return {...active,loading,busy,notice,verified,equip,buy,checkForStart,refresh};
 }
 
 export default function GuardianHangar({hangar,onBack}){
