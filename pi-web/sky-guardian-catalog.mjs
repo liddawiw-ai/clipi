@@ -1,3 +1,4 @@
+import {hubPlanes} from './guardian-elite-catalog.mjs';
 // Pi-only fictional arcade aircraft. Prices are fixed by this server-shared
 // catalog (integer millionths of Pi); arcade abilities are local game state.
 // Approved price ladder: keep existing prices; append new aircraft at the
@@ -10,9 +11,19 @@ export const guardianAircraft=Object.freeze([
   {id:'guardian-gold',art:'gold',label:'الجناح الذهبي',color:'#f9dd68',core:'#fffbe4',price:3_000_000}
 ].map(Object.freeze));
 export const paidAircraft=Object.freeze(guardianAircraft.filter(item=>item.price>0));
-export const aircraftById=id=>guardianAircraft.find(item=>item.id===id);
+// Preserve the four original aircraft, prices and separate classic display.
+// Elite commerce uses the same server-owned SKU namespace and verified receipts.
+export const eliteAircraft=Object.freeze(hubPlanes.map(p=>Object.freeze({
+  id:p.id,art:'elite',label:p.ar,labelEn:p.en,color:p.hull.accent,core:p.hull.core,price:p.price,level:p.level
+})));
+export const commerceAircraft=Object.freeze([...guardianAircraft,...eliteAircraft]);
+export const commercePaidAircraft=Object.freeze([...paidAircraft,...eliteAircraft]);
+const byId=new Map(commerceAircraft.map(item=>[item.id,item]));
+const eliteIds=new Set(eliteAircraft.map(item=>item.id));
+export const isEliteAircraft=id=>eliteIds.has(id);
+export const aircraftById=id=>byId.get(id);
 export const guardianAircraftById=id=>aircraftById(id)??guardianAircraft[0];
-export const isPaidAircraft=id=>paidAircraft.some(item=>item.id===id);
+export const isPaidAircraft=id=>(aircraftById(id)?.price??0)>0;
 export function activeAircraft(selected,owned){
   return selected===defaultAircraft||isPaidAircraft(selected)&&owned.includes(selected)?selected:defaultAircraft;
 }
