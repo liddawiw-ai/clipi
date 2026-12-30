@@ -89,3 +89,27 @@
 .clipi-hangar .clipi-hangar-notice,.clipi-hangar .clipi-hangar-status{font-size:11px;margin:10px 0 4px;color:#c7e6ed}
 @media(max-height:600px){.clipi-hangar-card{grid-template-rows:68px auto auto auto 32px}.clipi-hangar-art{height:68px}.clipi-hangar-art img{max-height:62px}}
 .clipi-sky-aid-guide span.pulse{color:#63ffe7}
+.hub-plane-hangar{width:min(100%,520px);padding:18px 14px;background:linear-gradient(165deg,#172740,#131326 68%,#151826);border-color:#b4a46e;overscroll-behavior:contain}
+.hub-plane-hangar h1{font-size:clamp(24px,6vw,33px)}
+.hub-plane-hangar .hub-plane-disclaimer{font-size:12px;color:#d4c9a5;margin:8px 0;padding:9px;background:#eecb6512;border-radius:12px}
+.hub-plane-hangar label{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#e9dfbe;font-weight:700;margin:12px 0}
+.hub-plane-hangar select{background:#263751;color:#fff;border:1px solid #a18f5d;border-radius:10px;min-height:44px;padding:8px 12px;font:inherit}
+.hub-plane-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}
+.hub-plane-card{display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:4px;padding:10px 6px;border:1px solid color-mix(in srgb,var(--hull-color),#162437 60%);border-radius:14px;background:radial-gradient(ellipse at 50% 16%,#32445a,#152035 48%,#101a2a);color:#f3f7fe;text-align:center}
+.hub-plane-card .hub-plane-art{height:82px;display:grid;place-items:center}
+.hub-plane-art img{height:80px;width:80px;object-fit:contain;filter:drop-shadow(0 0 10px var(--hull-color))}
+.hub-plane-card strong{font-size:clamp(11px,3vw,14px);line-height:1.3;min-height:2.6em;display:grid;align-content:center}
+.hub-plane-card small{font-size:10px;color:#c0d8f4}
+.hub-plane-price{color:#ffe18c;font-size:18px;font-weight:800}
+.hub-plane-stat{display:grid;grid-template-columns:minmax(0,1fr) 24px;gap:2px;align-items:center;font-size:10px;text-align:start;color:#cbdaf2}
+.hub-plane-stat meter{grid-column:1;width:100%;height:8px;accent-color:var(--hull-color)}
+.hub-plane-stat b{grid-column:2;grid-row:1 / span 2;text-align:center;font-size:12px}
+.hub-plane-card button{min-height:42px;padding:5px 4px;font-size:11px;margin:4px 0 0}
+@media(max-width:330px){.hub-plane-grid{grid-template-columns:1fr}}
+.hub-plane-trial-label{font-size:9px;color:#ffd87c!important;letter-spacing:.06em}
+.hub-plane-subscription{margin:4px 0;color:#adffc9;font-size:11px;font-weight:700;line-height:1.4}
+.hub-plane-card .hub-plane-star-badge{color:#ffe9a1;font-weight:800;font-size:10px;border:1px solid #f8de8e55;border-radius:7px;padding:4px 2px}
+.clipi-star-pulse-hud{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(167px,calc(env(safe-area-inset-bottom) + 167px));z-index:4;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;width:min(156px,42vw);padding:7px;border:1px solid #f2ca646e;border-radius:12px;background:#0b1527ee;color:#ffedac;font-weight:800;font-size:11px;box-shadow:0 0 15px #76dfff23}
+.clipi-star-pulse-hud bdi{font-size:12px}
+.clipi-star-pulse-hud button{grid-column:1/-1;min-height:36px;color:#123044;background:linear-gradient(120deg,#c1faff,#ffd877);font-weight:900;border:1px solid #e8ffff;border-radius:8px}
+.clipi-star-pulse-hud button:disabled{opacity:.45;filter:saturate(.35)}
