@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {premiumSchema,premiumAccount} from './premium.mjs';
 import {appOwnerSchema} from './app-owners.mjs';
+import {arcadeProgressSchema} from './arcade-progress.mjs';
 import {defaultAircraft,paidAircraft} from '../pi-web/sky-guardian-catalog.mjs';
 
 test('Pi aircraft commerce is off by default and never authorizes Android',async t=>{
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
-  for(const sql of [...premiumSchema,appOwnerSchema])db.exec(sql);
+  for(const sql of [...premiumSchema,appOwnerSchema,arcadeProgressSchema])db.exec(sql);
   const q=(sql,...args)=>{const stmt=db.prepare(sql);return {first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})}};
   const env={PI_GIFTS_NETWORK:'mainnet',PI_NETWORK_API_KEY:'fixture'};
   const invoke=(op,input={},uid='pi:pilot',verified=true,mobile=false)=>premiumAccount(q,uid,{op,...input},env,(data,status=200)=>({data,status}),verified,mobile);
@@ -26,7 +27,7 @@ test('Pi aircraft commerce is off by default and never authorizes Android',async
 
 test('aircraft purchase receipts bind identity, exact catalog price, network and verified transaction; selection persists',async t=>{
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
-  for(const sql of [...premiumSchema,appOwnerSchema])db.exec(sql);
+  for(const sql of [...premiumSchema,appOwnerSchema,arcadeProgressSchema])db.exec(sql);
   const q=(sql,...args)=>{const stmt=db.prepare(sql);return {first:()=>stmt.get(...args),all:()=>({results:stmt.all(...args)}),run:()=>({meta:stmt.run(...args)})}};
   const env={PI_GIFTS_NETWORK:'mainnet',PI_NETWORK_API_KEY:'fixture',CLIPI_GUARDIAN_PURCHASES:'1'};
   const invoke=(op,input={},uid='pi:pilot',verified=true,mobile=false)=>premiumAccount(q,uid,{op,...input},env,(data,status=200)=>({data,status}),verified,mobile);
