@@ -160,7 +160,7 @@ function WinnerEntrance({winner,onDone,practice=false}){
   </div>;
 }
 
-export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,onOpen,onClose,isHost,speakerMuted,voice,standalone=false,practice=false,practiceAppearance=null,onReplay}){
+export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,onOpen,onClose,isHost,speakerMuted,voice,standalone=false,practice=false,practiceAppearance=null,onReplay,onToggleFullscreen,nativeFullscreen=false}){
   const actRef=useRef(act),summaryRef=useRef(summary),sock=useRef(null),gen=useRef(0),wanted=useRef(null),retry=useRef(null),disposed=useRef(false),connecting=useRef(false),attempts=useRef(0);
   const latest=useRef(null),mapRef=useRef(null),you=useRef(null),inputRef=useRef(ZERO()),cameraYawRef=useRef(0),lastSend=useRef(0),hudAt=useRef(0),eventCursor=useRef({round:null,id:0}),knownWinner=useRef(new Set());
   const [status,setStatus]=useState('idle'),[snap,setSnap]=useState(null),[issue,setIssue]=useState(''),[leader,setLeader]=useState(null),[leaderOpen,setLeaderOpen]=useState(false),[leaderBusy,setLeaderBusy]=useState(false),[focus,setFocus]=useState(null),[win,setWin]=useState(null),[news,setNews]=useState(null);
@@ -353,6 +353,7 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
         <div className="ca-brand"><span className="ca-brand-icon">◈</span><div><b>{gameName()}</b><small>CLIPI ARENA</small></div></div>
         <span className="ca-online"><i/> {practice?ui('تدريب فردي'):status==='online'?ui('متصل') :status==='connecting'?ui('جاري الاتصال'):standalone?'ONLINE':'LIVE'}</span>
         {!practice&&<Button kind="ca-trophy" label={ui('لوحة الصدارة الأسبوعية')} onClick={readLeaders}>♜</Button>}
+        {standalone&&onToggleFullscreen&&<Button testID="arena-toggle-fullscreen" label={ui(nativeFullscreen?'إنهاء ملء الشاشة':'ملء الشاشة')} kind="ca-trophy" onClick={onToggleFullscreen}>{nativeFullscreen?'↙':'⛶'}</Button>}
         <Button label={ui('صوت اللعبة')} kind="ca-trophy" onClick={toggleSound}>{audio?'♪':'♩'}</Button>
         {!standalone&&<ArenaVoice voice={voice} participant={!!my?.alive&&(phase==='lobby'||phase==='running')}/>}
       </header>

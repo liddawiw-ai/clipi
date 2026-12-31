@@ -47,6 +47,8 @@ export const extraEnglish={
   "نبحث أولًا عن لاعبين حقيقيين، وإذا لم يتوفروا تبدأ مباراة فردية ضد خصوم آليين.":"We look for real players first. If none are available, a solo match starts against computer opponents.",
   "العب فرديًا الآن":"Play solo now",
   "تدريب فردي":"Solo practice",
+  "إنهاء ملء الشاشة":"Exit fullscreen",
+  "ملء الشاشة":"Fullscreen",
   "خصم آلي":"Bot",
   "فوز في التدريب":"Practice win",
   "نتائج التدريب لا تدخل لوحة الصدارة":"Practice results do not count towards the leaderboard",

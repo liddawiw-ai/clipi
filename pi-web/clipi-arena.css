@@ -59,3 +59,14 @@
 .ca-game-tools{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.ca-game-tools .ca-button{flex:1;min-width:80px;padding:8px 10px;border:1px solid #b9c5b74a;background:#2f4848;color:#e6eee9;font-weight:700}
 .ca-landscape .ca-top .ca-voice-toggle{width:34px}.ca-landscape .ca-hud{left:28%;right:31%}
 .ca-blast{position:absolute;right:22px;bottom:94px;width:54px;height:54px;border-radius:50%;border:1.5px solid #e3c796bd;background:#353e3bd9;color:#f4d2a8;display:grid;align-content:center;justify-items:center;z-index:3;touch-action:manipulation;font:inherit}.ca-blast span{font-size:21px;line-height:22px}.ca-blast small{font-size:8px;font-weight:700}.ca-blast:active{background:#c89d6d;color:#202524}
+
+
+/* Standalone Arena is a portal to the top-level visible viewport. It never
+   opens another browser/window. The native request is optional, not assumed. */
+.ca-public-stage{position:fixed;isolation:isolate;z-index:2147482000;left:var(--ca-view-left,0);top:var(--ca-view-top,0);width:100vw;height:100vh;width:var(--ca-view-width,100dvw);height:var(--ca-view-height,100dvh);display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;background:#101d25;color:#e9f5e8}
+.ca-public-stage:fullscreen{inset:0;width:100%;height:100%;background:#101d25}
+.ca-public-stage:-webkit-full-screen{inset:0;width:100%;height:100%;background:#101d25}
+.ca-public-stage>.arena-entry{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;border-radius:0;border:0;padding-top:max(13px,env(safe-area-inset-top));padding-bottom:max(13px,env(safe-area-inset-bottom));padding-left:max(13px,env(safe-area-inset-left));padding-right:max(13px,env(safe-area-inset-right))}
+.ca-public-stage>.ca-shell,.ca-public-stage>.ca-shell.ca-landscape{position:absolute;inset:0;width:100%;height:100%;transform:none;max-width:none;max-height:none}
+@media(orientation:portrait){.ca-public-stage>.ca-shell.ca-landscape{inset:auto;left:50%;top:50%;width:var(--ca-view-height,100dvh);height:var(--ca-view-width,100dvw);transform:translate(-50%,-50%) rotate(90deg)}}
+.ca-public-stage .ca-winner-entrance{position:absolute}

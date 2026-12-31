@@ -26,7 +26,8 @@ const bundle=await build({stdin:{resolveDir:repo+'pi-web/',loader:'jsx',contents
  import ArenaPublicLobby from './ArenaPublicLobby.jsx';
  const uid=new URLSearchParams(location.hash.slice(1)).get('uid');
  const request=async(path,input)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','x-fixture-uid':uid},body:JSON.stringify(input)});const p=await r.json();if(!r.ok)throw Object.assign(Error(p.error),{status:r.status});return p};
- createRoot(document.getElementById('root')).render(<ArenaPublicLobby uid={uid} request={request} onExit={()=>{}}/>);
+ function Fixture(){const [open,setOpen]=React.useState(true);return open?<ArenaPublicLobby uid={uid} request={request} onExit={()=>setOpen(false)}/>:<main data-testid="clipi-restored">Clipi</main>;}
+ createRoot(document.getElementById('root')).render(<Fixture/>);
 `},bundle:true,write:false,outfile:'app.js',format:'iife',loader:{'.js':'jsx','.css':'css','.webp':'dataurl','.glb':'dataurl','.png':'dataurl','.jpg':'dataurl','.mp3':'dataurl'}});
 const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text;
 const html='<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style></head><body><div id="root"></div><script>'+js.replace(/<\/script/gi,'<\\/script')+'</script></body></html>';
@@ -39,11 +40,23 @@ try{
  browser=await chromium.launch({headless:true,executablePath:process.env.ARENA_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets']});
  // A single real Pi fixture can launch the identical 3D frontend
  // immediately, and automatic matchmaking fallback also opens practice.
+ const viewportFits=page=>page.evaluate(()=>{
+  const r=document.querySelector('[data-testid=arena-public-stage]').getBoundingClientRect(),v=window.visualViewport;
+  return Math.abs(r.width-(v?.width||innerWidth))<2&&Math.abs(r.height-(v?.height||innerHeight))<2;
+ });
+ if(process.env.ARENA_FULLSCREEN_ONLY!=='ios'){
  const soloContext=await browser.newContext({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
  const solo=await soloContext.newPage(),errors=[];solo.on('pageerror',e=>errors.push(e.message));solo.on('dialog',d=>d.accept());
  await solo.goto(url.origin+'/#uid=pi%3Aone');
+ const stage=solo.getByTestId('arena-public-stage');
+
+ assert.equal(await viewportFits(solo),true);
+ const nativeAvailable=await solo.evaluate(()=>document.fullscreenEnabled&&typeof document.querySelector('[data-testid=arena-public-stage]').requestFullscreen==='function');
+
  await solo.getByTestId('arena-public-practice').tap();
  await solo.getByTestId('arena-alive').waitFor({timeout:45000});
+ if(nativeAvailable)await solo.waitForFunction(()=>document.fullscreenElement===document.querySelector('[data-testid=arena-public-stage]'),{},{timeout:10000});
+ assert.equal(await viewportFits(solo),true);
  assert.match(await solo.getByTestId('arena-alive').innerText(),/5/);
  const canvas=solo.locator('.ca-canvas-3d[data-camera-yaw]');await canvas.waitFor({timeout:45000});
  const prev=await canvas.getAttribute('data-camera-yaw'),box=await canvas.boundingBox();
@@ -52,7 +65,10 @@ try{
  await solo.waitForFunction(prev=>document.querySelector('.ca-canvas-3d')?.dataset.cameraYaw!==prev,prev,{timeout:30000});
  assert.equal(await solo.getByTestId('arena-voice').count(),0);
  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM clipi_arena_active').first()).n,0);
- await solo.locator('.ca-back').tap();
+ await solo.locator('.ca-back').click({timeout:90000});
+ await solo.getByTestId('arena-public-practice').waitFor();
+ await solo.waitForFunction(()=>!document.fullscreenElement,{},{timeout:10000});
+ console.log('PASS native fullscreen and actual 3D camera motion; Back exits fullscreen');
  await solo.getByTestId('arena-public-search').tap();
  await solo.getByTestId('arena-public-waiting').waitFor();
  await solo.getByTestId('arena-alive').waitFor({timeout:45000});
@@ -60,7 +76,28 @@ try{
  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM clipi_arena_queue').first()).n,0);
  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM clipi_arena_match').first()).n,0);
  assert.deepEqual(errors,[]);
+ await solo.locator('.ca-back').click({timeout:90000});
+ await solo.getByTestId('arena-public-lobby').waitFor();
+ await solo.getByTestId('arena-public-lobby').getByRole('button',{name:'رجوع',exact:true}).tap();
+ await solo.getByTestId('clipi-restored').waitFor();
+ assert.equal(await stage.count(),0);assert.equal(await solo.evaluate(()=>!!document.fullscreenElement),false);
  await soloContext.close();
+ }
+ // iOS element fullscreen can be unavailable. The portrait visible viewport
+ // is still covered, the game rotates its own content, and back restores app.
+ const iosContext=await browser.newContext({viewport:{width:393,height:780},isMobile:true,hasTouch:true,deviceScaleFactor:1,userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'});
+ await iosContext.addInitScript(()=>{Object.defineProperty(document,'fullscreenEnabled',{value:false});Object.defineProperty(document,'webkitFullscreenEnabled',{value:false});});
+ const ios=await iosContext.newPage();await ios.goto(url.origin+'/#uid=pi%3Aone');
+ await ios.getByTestId('arena-public-practice').waitFor();assert.equal(await viewportFits(ios),true);
+ assert.equal(await ios.getByTestId('arena-native-fullscreen').count(),0);
+ await ios.getByTestId('arena-public-practice').tap();await ios.getByTestId('arena-alive').waitFor({timeout:45000});
+ assert.equal(await viewportFits(ios),true);assert.equal(await ios.evaluate(()=>!!document.fullscreenElement),false);
+ const landscapeFits=await ios.evaluate(()=>{const a=document.querySelector('.ca-shell').getBoundingClientRect(),v=visualViewport;return Math.abs(a.width-v.width)<3&&Math.abs(a.height-v.height)<3;});assert.equal(landscapeFits,true);
+ await ios.locator('.ca-back').click({timeout:90000});await ios.getByTestId('arena-public-lobby').waitFor();
+ await ios.getByTestId('arena-public-lobby').getByRole('button',{name:'رجوع',exact:true}).tap();await ios.getByTestId('clipi-restored').waitFor();assert.equal(await ios.getByTestId('arena-public-stage').count(),0);
+ await iosContext.close();
+ console.log('PASS no native API fallback on portrait, actual game viewport, and back restores Clipi');
+ if(process.env.ARENA_FULLSCREEN_ONLY==='ios'){console.log('Focused iOS-like viewport QA complete');}else{
  console.log('PASS solo practice now and automatic no-human fallback: rendered five-player local rounds, no ranked room, queue lease or match result');
  const pages=[];for(const uid of ['pi:one','pi:two']){
   const context=await browser.newContext({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
@@ -80,4 +117,5 @@ try{
  await pages[0].getByTestId('arena-winner-entrance').waitFor({timeout:45000});
  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM clipi_arena_match').first()).n,2);
  console.log('PASS actual standalone online Arena: two distinct registered Pi fixtures matched, both running same authoritative round without microphone, leaving persists winner and two profiles');
+ }
 }finally{await browser?.close();await mf.dispose()}
