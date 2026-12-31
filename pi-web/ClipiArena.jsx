@@ -6,7 +6,7 @@ import ArenaArmory from './ArenaArmory';
 import ArenaProfile,{ArenaInvite} from './ArenaProfile';
 import ArenaVoice from './ArenaVoice';
 import {normalizeArenaSelection} from './arena-catalog.mjs';
-import {arenaLookYaw,aimDragExceeded,ARENA_TAP_PULSE} from './arena-input.mjs';
+import {arenaLookYaw,arenaLookPitch,bindArenaGesture,gamePointerDelta as transformPointer} from './arena-input.mjs';
 import {createArenaEffects,createArenaSoundCursor} from './arena-sounds.mjs';
 let arena3dPromise;
 const preloadArenaArt=()=>arena3dPromise??=import('./arena-3d.mjs').then(async mod=>({mod,assets:await mod.preloadArena3D()})).catch(e=>{arena3dPromise=null;throw e;});
@@ -30,10 +30,11 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 // CSS landscape fallback rotates the gameplay surface clockwise, but browser
 // pointer events remain in physical viewport coordinates. Convert to game axes.
 const rotatedGame=()=>window.matchMedia('(orientation: portrait)').matches;
-export const gamePointerDelta=(x,y,rotated=rotatedGame())=>rotated?{x:y,y:-x}:{x,y};
+export const gamePointerDelta=(x,y,rotated=rotatedGame())=>transformPointer(x,y,rotated);
+function captureGesture(ref,enabled,handlers){const latest=useRef(handlers);latest.current=handlers;useEffect(()=>{if(!enabled||!ref.current)return;return bindArenaGesture(ref.current,{down:e=>latest.current.down(e),move:e=>latest.current.move(e),up:(e,c)=>latest.current.up(e,c)});},[ref,enabled]);}
 
-function ArenaCanvas({latest,mapRef,viewer,enabled,cameraYawRef,inputRef,onLook,onFailure}){
- const canvasRef=useRef(null),miniRef=useRef(null),viewRef=useRef({viewer,enabled,onFailure}),drag=useRef(null),perspectiveRef=useRef('third');const [perspective,setPerspective]=useState('third');
+function ArenaCanvas({latest,mapRef,viewer,enabled,cameraYawRef,cameraPitchRef,inputRef,onLook,onFailure,standalone}){
+ const canvasRef=useRef(null),miniRef=useRef(null),viewRef=useRef({viewer,enabled,onFailure}),drag=useRef(null),perspectiveRef=useRef(standalone?'first':'third');const [perspective,setPerspective]=useState(perspectiveRef.current);
  viewRef.current={viewer,enabled,onFailure};
  useEffect(()=>{
    const canvas=canvasRef.current,mini=miniRef.current;if(!canvas)return;
@@ -49,91 +50,76 @@ function ArenaCanvas({latest,mapRef,viewer,enabled,cameraYawRef,inputRef,onLook,
        if(mapId!==map.round){
          renderer?.dispose();renderer=resource.mod.createArena3D(canvas,mini,resource.assets,map.map);motion=createArenaMotion(map.map);mapId=map.round;
          const subject=entry.state.players.find(p=>p.id===viewRef.current.viewer&&p.alive)||entry.state.players.find(p=>p.alive);
-         cameraYawRef.current=subject?.aim??0;
+         cameraYawRef.current=subject?.aim??0;cameraPitchRef.current=0;
        }
        const delta=clamp((t-entry.received)/1000,0,.12);
        const sampled=motion.sample(entry.state,entry.received,t,entry.you);
        // Preserve a deliberately chosen view instead of snapping back after idle.
-       renderer.render(sampled,viewRef.current.viewer,entry.you,cameraYawRef.current,delta,t,perspectiveRef.current);
-       canvas.dataset.cameraYaw=String(cameraYawRef.current);
+       renderer.render(sampled,viewRef.current.viewer,entry.you,cameraYawRef.current,delta,t,perspectiveRef.current,cameraPitchRef.current);
+       canvas.dataset.cameraYaw=String(cameraYawRef.current);canvas.dataset.cameraPitch=String(cameraPitchRef.current);
      }catch(e){failed=true;console.warn('Arena 3D renderer unavailable:',e?.message);viewRef.current.onFailure?.();}
    };
    raf=requestAnimationFrame(draw);
    return()=>{alive=false;cancelAnimationFrame(raf);renderer?.dispose();};
  },[latest,mapRef,cameraYawRef]);
- function down(e){if(drag.current)return;e.preventDefault();drag.current={id:e.pointerId,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);}
- function move(e){const d=drag.current;if(!d||d.id!==e.pointerId)return;const p=gamePointerDelta(e.clientX-d.x,e.clientY-d.y);d.x=e.clientX;d.y=e.clientY;cameraYawRef.current=arenaLookYaw(cameraYawRef.current,p.x);inputRef.current.look=true;onLook?.(true);}
+ function down(e){if(drag.current)return;e.preventDefault();drag.current={id:e.pointerId,x:e.clientX,y:e.clientY};}
+ function move(e){const d=drag.current;if(!d||d.id!==e.pointerId)return;const p=gamePointerDelta(e.clientX-d.x,e.clientY-d.y);d.x=e.clientX;d.y=e.clientY;cameraYawRef.current=arenaLookYaw(cameraYawRef.current,p.x);cameraPitchRef.current=arenaLookPitch(cameraPitchRef.current,p.y);inputRef.current.look=true;onLook?.(true);}
  function up(e){if(drag.current?.id===e.pointerId)drag.current=null;}
+ captureGesture(canvasRef,enabled,{down,move,up});
  return <div className="ca-board" dir="ltr"><canvas className="ca-canvas ca-canvas-3d" ref={canvasRef} aria-label={ui('جزيرة ساحة كليبي')}
-   onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}/>
+ />
    <canvas className="ca-minimap" ref={miniRef} width="138" height="103" aria-hidden="true"/>
-   <button type="button" className="ca-camera-mode" style={{position:'absolute',top:'12px',right:'12px',zIndex:3,background:'#17282c99',color:'#fff',border:'1px solid #dfd2b775',borderRadius:8,padding:'8px 10px'}} onClick={()=>{const next=perspectiveRef.current==='first'?'third':'first';perspectiveRef.current=next;setPerspective(next)}}>{ui(perspective==='first'?'منظور ثالث':'منظور أول')}</button><div className="ca-orbit-hint">{ui('اسحب المشهد لتدوير الكاميرا')}</div></div>;
+   <button type="button" className="ca-camera-mode" data-testid="arena-camera-mode" onClick={()=>{const next=perspectiveRef.current==='first'?'third':'first';perspectiveRef.current=next;setPerspective(next)}}>{ui(perspective==='first'?'منظور ثالث':'منظور أول')}</button><div className="ca-orbit-hint">{ui('اسحب المشهد لتدوير الكاميرا')}</div></div>;
 }
 
-function TouchControls({inputRef,cameraYawRef,active,onChange,release}){
-  const joy=useRef(null),fire=useRef(null),pulseTimer=useRef(null),[thumb,setThumb]=useState([0,0]),[shooting,setShooting]=useState(false),[aiming,setAiming]=useState(false);
+export function TouchControls({inputRef,cameraYawRef,cameraPitchRef,active,onChange,release}){
+  const joy=useRef(null),fire=useRef(null),joyEl=useRef(null),fireEl=useRef(null),[thumb,setThumb]=useState([0,0]),[shooting,setShooting]=useState(false),[aiming,setAiming]=useState(false);
   const activeRef=useRef(active);activeRef.current=active;
   function emit(force=false){onChange(force);}
   function changeJoy(e){
     const j=joy.current;if(!j||j.id!==e.pointerId)return;
     const point=gamePointerDelta(e.clientX-j.x,e.clientY-j.y),v=joystickVector(point.x,point.y);
-    inputRef.current.x=v.x;inputRef.current.y=v.y;if(Math.hypot(v.x,v.y)>.08&&!inputRef.current.fire&&!fire.current?.dragged)inputRef.current.look=false;setThumb([v.x*33,v.y*33]);emit();
+    inputRef.current.x=v.x;inputRef.current.y=v.y;setThumb([v.x*33,v.y*33]);emit();
   }
-  function clearFireTimers(){clearTimeout(pulseTimer.current);pulseTimer.current=null;}
   function firing(value){inputRef.current.fire=value;setShooting(value);emit(true);}
   function beginFire(e){
-    if(fire.current)return;e.preventDefault();clearFireTimers();firing(false);
-    const f={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,dragged:false};
-    fire.current=f;e.currentTarget.setPointerCapture(e.pointerId);
+    if(fire.current)return;e.preventDefault();
+    fire.current={id:e.pointerId,lastX:e.clientX,lastY:e.clientY};
+    inputRef.current.look=true;inputRef.current.ax=null;inputRef.current.ay=null;firing(true);
   }
   function changeFire(e){
     const f=fire.current;if(!f||f.id!==e.pointerId)return;
-    const total=gamePointerDelta(e.clientX-f.x,e.clientY-f.y);
-    if(!f.dragged&&!aimDragExceeded(total.x,total.y))return;
     const move=gamePointerDelta(e.clientX-f.lastX,e.clientY-f.lastY);f.lastX=e.clientX;f.lastY=e.clientY;
-    if(!f.dragged){f.dragged=true;clearFireTimers();inputRef.current.fire=false;setShooting(false);setAiming(true);}
-    cameraYawRef.current=arenaLookYaw(cameraYawRef.current,move.x);
-    inputRef.current.look=true;inputRef.current.ax=null;inputRef.current.ay=null;emit(true);
+    cameraYawRef.current=arenaLookYaw(cameraYawRef.current,move.x);cameraPitchRef.current=arenaLookPitch(cameraPitchRef.current,move.y);
+    inputRef.current.look=true;setAiming(true);emit();
   }
   function upJoy(e){if(joy.current?.id!==e.pointerId)return;joy.current=null;inputRef.current.x=0;inputRef.current.y=0;setThumb([0,0]);emit(true);}
-  function upFire(e,cancel=false){
-    const f=fire.current;if(!f||f.id!==e.pointerId)return;
-    fire.current=null;clearFireTimers();setAiming(false);
-    // Decide only after release; a slow renderer can delay pointermove
-    // delivery, so a stationary timer cannot safely distinguish a drag.
-    if(!cancel&&!f.dragged){
-      const total=gamePointerDelta(e.clientX-f.x,e.clientY-f.y);
-      if(aimDragExceeded(total.x,total.y)){f.dragged=true;cameraYawRef.current=arenaLookYaw(cameraYawRef.current,total.x);inputRef.current.look=true;}
-    }
-    if(!cancel&&!f.dragged&&activeRef.current){
-      inputRef.current.look=true;firing(true);pulseTimer.current=setTimeout(()=>{pulseTimer.current=null;firing(false)},ARENA_TAP_PULSE);
-    }else firing(false);
-    inputRef.current.ax=null;inputRef.current.ay=null;
-  }
+  function upFire(e){if(fire.current?.id!==e.pointerId)return;fire.current=null;setAiming(false);inputRef.current.ax=null;inputRef.current.ay=null;firing(false);}
+  function downJoy(e){if(joy.current)return;e.preventDefault();const r=joyEl.current.getBoundingClientRect();joy.current={id:e.pointerId,x:r.left+r.width/2,y:r.top+r.height/2};changeJoy(e);}
+  captureGesture(joyEl,active,{down:downJoy,move:changeJoy,up:upJoy});
+  captureGesture(fireEl,active,{down:beginFire,move:changeFire,up:upFire});
   useEffect(()=>{
-    if(!active){clearFireTimers();joy.current=null;fire.current=null;setThumb([0,0]);setShooting(false);setAiming(false);release();return;}
+    if(!active){joy.current=null;fire.current=null;setThumb([0,0]);setShooting(false);setAiming(false);release();return;}
     const keys=new Set();
     const update=()=>{
       const x=Number(keys.has('d')||keys.has('ArrowRight'))-Number(keys.has('a')||keys.has('ArrowLeft')),y=Number(keys.has('s')||keys.has('ArrowDown'))-Number(keys.has('w')||keys.has('ArrowUp')),n=Math.max(1,Math.hypot(x,y));
-      inputRef.current.x=x/n;inputRef.current.y=y/n;inputRef.current.fire=keys.has(' ');if(x||y)inputRef.current.look=false;
+      inputRef.current.x=x/n;inputRef.current.y=y/n;inputRef.current.fire=!!fire.current||keys.has(' ');
       setThumb([x/n*33,y/n*33]);setShooting(inputRef.current.fire);onChange();
     };
     const allowed=['a','s','d','w','ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '];
     const down=e=>{if(!activeRef.current||!allowed.includes(e.key)||/INPUT|TEXTAREA/.test(document.activeElement?.tagName))return;e.preventDefault();keys.add(e.key);update();};
     const up=e=>{if(keys.delete(e.key)){e.preventDefault();update();}};
-    const stop=()=>{keys.clear();clearFireTimers();joy.current=null;fire.current=null;setThumb([0,0]);setShooting(false);setAiming(false);release();};
+    const stop=()=>{keys.clear();joy.current=null;fire.current=null;setThumb([0,0]);setShooting(false);setAiming(false);release();};
     window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',stop);document.addEventListener('visibilitychange',stop);
-    return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',stop);clearFireTimers();release();};
+    return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',stop);document.removeEventListener('visibilitychange',stop);release();};
   },[active,inputRef,onChange,release]);
   if(!active)return null;
   return <div className="ca-touch" dir="ltr">
     <button type="button" data-clipi-control="true" aria-label={ui('عصا الحركة')} className="ca-joystick" data-testid="arena-joystick"
-      onPointerDown={e=>{if(joy.current)return;e.preventDefault();const r=e.currentTarget.getBoundingClientRect();joy.current={id:e.pointerId,x:r.left+r.width/2,y:r.top+r.height/2};e.currentTarget.setPointerCapture(e.pointerId);changeJoy(e);}}
-      onPointerMove={changeJoy} onPointerUp={upJoy} onPointerCancel={upJoy} onLostPointerCapture={upJoy}>
+      ref={joyEl}>
       <span className="ca-joy-guide" aria-hidden="true">✦</span><span className="ca-stick" style={{transform:'translate('+thumb[0]+'px,'+thumb[1]+'px)'}}/></button>
     <button type="button" data-clipi-control="true" aria-label={ui('إطلاق')} className={'ca-fire '+(shooting||aiming?'active':'')} data-testid="arena-fire"
-      onPointerDown={beginFire}
-      onPointerMove={changeFire} onPointerUp={e=>upFire(e)} onPointerCancel={e=>upFire(e,true)} onLostPointerCapture={e=>upFire(e,true)}>
+      ref={fireEl}>
       <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="12" fill="none" stroke="currentColor" strokeWidth="2.2"/><path d="M22 3v11M22 30v11M3 22h11M30 22h11" stroke="currentColor" strokeWidth="2.4"/><circle cx="22" cy="22" r="3" fill="currentColor"/></svg>
       <span>{ui('إطلاق')}</span>
     </button>
@@ -162,7 +148,7 @@ function WinnerEntrance({winner,onDone,practice=false}){
 
 export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,onOpen,onClose,isHost,speakerMuted,voice,standalone=false,practice=false,practiceAppearance=null,onReplay,onToggleFullscreen,nativeFullscreen=false}){
   const actRef=useRef(act),summaryRef=useRef(summary),sock=useRef(null),gen=useRef(0),wanted=useRef(null),retry=useRef(null),disposed=useRef(false),connecting=useRef(false),attempts=useRef(0);
-  const latest=useRef(null),mapRef=useRef(null),you=useRef(null),inputRef=useRef(ZERO()),cameraYawRef=useRef(0),lastSend=useRef(0),hudAt=useRef(0),eventCursor=useRef({round:null,id:0}),knownWinner=useRef(new Set());
+  const latest=useRef(null),mapRef=useRef(null),you=useRef(null),inputRef=useRef(ZERO()),cameraYawRef=useRef(0),cameraPitchRef=useRef(0),lastSend=useRef(0),hudAt=useRef(0),eventCursor=useRef({round:null,id:0}),knownWinner=useRef(new Set());
   const [status,setStatus]=useState('idle'),[snap,setSnap]=useState(null),[issue,setIssue]=useState(''),[leader,setLeader]=useState(null),[leaderOpen,setLeaderOpen]=useState(false),[leaderBusy,setLeaderBusy]=useState(false),[focus,setFocus]=useState(null),[win,setWin]=useState(null),[news,setNews]=useState(null);
   const [clock,setClock]=useState(0);
   useEffect(()=>{if(!visible)return;const t=setInterval(()=>setClock(performance.now()),250);return()=>clearInterval(t);},[visible]);
@@ -369,11 +355,11 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
           <div className="ca-clock"><b data-testid="arena-match-time">{timeLabel(remaining)}</b><small data-testid="arena-zone-time">{ui(snap.zone?.phase==='grace'?'مهلة البداية':snap.zone?.phase==='final'?'الحسم النهائي':'تقلص المنطقة')} · {timeLabel(snap.zone?.until)}</small></div>
           <div><small>{my?.alive?weaponLabel(my.weapon):ui('متفرج')}</small><b>{my?.kills??'◉'}</b></div></div>
         <div className="ca-board-wrap">
-          {artReady&&<ArenaCanvas latest={latest} mapRef={mapRef} viewer={viewer} enabled={visible&&!roomHidden} cameraYawRef={cameraYawRef} inputRef={inputRef} onLook={change} onFailure={code=>{setArtFailed(true);setArtReady(false);setIssue(errorText(code||'ARENA_UNAVAILABLE'));}}/>}
+          {artReady&&<ArenaCanvas latest={latest} mapRef={mapRef} viewer={viewer} enabled={visible&&!roomHidden} cameraYawRef={cameraYawRef} cameraPitchRef={cameraPitchRef} standalone={standalone} inputRef={inputRef} onLook={change} onFailure={code=>{setArtFailed(true);setArtReady(false);setIssue(errorText(code||'ARENA_UNAVAILABLE'));}}/>}
           {my?.alive?<div className="ca-player-status"><span>❤ {my.health}</span><span>⬡ {my.shield}</span>
             <div className="ca-health"><i style={{width:my.health+'%'}}/></div></div>:<div className="ca-spectator-badge">◉ {ui('متفرج')} · {alive.find(p=>p.id===viewer)?.name}</div>}
           {news&&<div className="ca-match-news" role="status">{news.name} · {ui('خرج من الجولة')}{news.by?' · '+news.by:''}</div>}
-          <TouchControls inputRef={inputRef} cameraYawRef={cameraYawRef} active={playing&&!leaderOpen} onChange={change} release={release}/>
+          <TouchControls inputRef={inputRef} cameraYawRef={cameraYawRef} cameraPitchRef={cameraPitchRef} active={playing&&!leaderOpen} onChange={change} release={release}/>
           {playing&&!!my?.blast&&<button type="button" className="ca-blast" data-clipi-control="true" data-testid="arena-blast" aria-label={ui('قنبلة اللعبة')} onClick={()=>emit('blast')}><span>✦</span><small>{ui('قنبلة اللعبة')}</small></button>}
           {!playing&&my&&!my.alive&&<div className="ca-eliminated">{ui('خرجت من الجولة، تابع كمشاهد')}</div>}
         </div>

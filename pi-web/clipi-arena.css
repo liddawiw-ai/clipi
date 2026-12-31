@@ -70,3 +70,6 @@
 .ca-public-stage>.ca-shell,.ca-public-stage>.ca-shell.ca-landscape{position:absolute;inset:0;width:100%;height:100%;transform:none;max-width:none;max-height:none}
 @media(orientation:portrait){.ca-public-stage>.ca-shell.ca-landscape{inset:auto;left:50%;top:50%;width:var(--ca-view-height,100dvh);height:var(--ca-view-width,100dvw);transform:translate(-50%,-50%) rotate(90deg)}}
 .ca-public-stage .ca-winner-entrance{position:absolute}
+
+.ca-camera-mode{position:absolute;top:12px;right:116px;z-index:7;background:#17282cdd;color:#fff;border:1px solid #dfd2b775;border-radius:8px;padding:9px;min-height:38px;cursor:pointer;touch-action:manipulation}
+.ca-landscape .ca-camera-mode{top:49px;right:130px}.ca-touch .ca-joystick,.ca-touch .ca-fire,.ca-canvas{touch-action:none}

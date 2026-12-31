@@ -84,6 +84,8 @@ export const extraEnglish={
   "تعذر تشغيل الميكروفون. حاول مرة أخرى.": "Could not enable microphone. Try again.",
   "حدّث كليبي لتشغيل الساحة ثلاثية الأبعاد": "Refresh Clipi to play the 3D arena",
   "اسحب المشهد لتدوير الكاميرا": "Swipe to rotate the camera",
+  "منظور أول": "First-person view",
+  "منظور ثالث": "Third-person view",
   "ساحة كليبي غير متاحة الآن": "Clipi Arena is unavailable",
   "تحتاج الجولة إلى لاعبين على الأقل": "At least two players are required",
   "الجولة ممتلئة": "The round is full",

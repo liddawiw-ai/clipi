@@ -341,7 +341,7 @@ export function createArena3D(canvas,mini,assets,map){
  const tracerGeo=new THREE.SphereGeometry(.032,8,6),tracerMat=new THREE.MeshBasicMaterial({color:'#ffd698'});
  let cameraState=null,previousViewer=null,disposed=false,viewYaw=null;
  let lastWidth=0,lastHeight=0,lastMini=0,frame=0,camReady=false,pixelRatio=q.dpr,frameMs=32,lastFrame=0,qualityAt=0,samples=0;const frustum=new THREE.Frustum(),proj=new THREE.Matrix4(),sphere=new THREE.Sphere(V(),1.1);
- function render(state,viewer,ownId,yaw,delta,now,perspective='third'){
+ function render(state,viewer,ownId,yaw,delta,now,perspective='third',pitch=0){
   const width=Math.max(1,canvas.clientWidth),height=Math.max(1,canvas.clientHeight);
   // Native backing pixels on capable displays; lower resolution only after
   // sustained slow frames, with hysteresis, never upscale a blurred buffer.
@@ -371,7 +371,7 @@ export function createArena3D(canvas,mini,assets,map){
   const forward=V(Math.cos(viewYaw),0,Math.sin(viewYaw));
   const dist=Math.hypot(camera.position.x-pos[0],camera.position.z-pos[1]);
   const targetFov=perspective==='first'?75:60+15*clamp((1.7-dist)/1.15,0,1);camera.fov+=(targetFov-camera.fov)*(1-Math.exp(-renderDt/.12));camera.updateProjectionMatrix();
-  if(perspective==='first')camera.lookAt(pos[0]+forward.x*5,CAMERA_EYE_M,pos[1]+forward.z*5);else camera.lookAt(pos[0]+forward.x*(dist<1.2?1.4:1.65),dist<1.2?1.38:1.12,pos[1]+forward.z*(dist<1.2?1.4:1.65));
+  if(perspective==='first')camera.lookAt(pos[0]+forward.x*5,CAMERA_EYE_M+Math.tan(pitch)*5,pos[1]+forward.z*5);else camera.lookAt(pos[0]+forward.x*(dist<1.2?1.4:1.65),(dist<1.2?1.38:1.12)+Math.tan(pitch)*(dist+1.65),pos[1]+forward.z*(dist<1.2?1.4:1.65));
   camera.updateMatrixWorld();proj.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);frustum.setFromProjectionMatrix(proj);
   const active=new Set();
   for(const p of state.players){if(!p.alive)continue;active.add(p.id);
