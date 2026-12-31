@@ -40,6 +40,8 @@ export const extraEnglish={
   "إخفاء اسمي في هذا التفاعل والتفاعلات الجديدة":"Hide my name on this and new reactions",
   "إظهار اسمي في هذا التفاعل والتفاعلات الجديدة":"Show my name on this and new reactions",
   "العب عبر الإنترنت دون فتح بث":"Play online without a broadcast",
+  "العب فرديًا أو عبر الإنترنت":"Play solo or online",
+  "ساحة كليبي الجديدة: فردي أو أونلاين":"New Clipi Arena: solo or online",
   "تبدأ الجولة تلقائيًا عند توفر لاعبين حقيقيين على الأقل من كليبي.":"The match starts automatically when at least two real Clipi players are ready.",
   "جارٍ البحث عن لاعبين…":"Searching for players…",
   "إلغاء البحث":"Cancel search",

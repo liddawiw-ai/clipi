@@ -1,3 +1,4 @@
+import {clipiFpsSchema} from './clipi-fps-online.mjs';
 import {publicArenaSchema,publicArenaRoom,publicQueueOperation,publicMember,publicMembers,publicPairBlocked} from './arena-public.mjs';
 import {ARENA_GEOMETRY_VERSION} from '../pi-web/arena-world.mjs';
 import {makeLobby,join,start,leave,cancel,input,stopInput,advance,snapshot,finishIfNeeded,roundDuration,useBlast} from './arena-engine.mjs';
@@ -8,7 +9,7 @@ import {arenaProfileSchema,arenaSelection,arenaProfileOperation,recordArenaMatch
 import {normalizeArenaSelection} from '../pi-web/arena-catalog.mjs';
 
 export const arenaSchema=[
-  ...arenaProfileSchema,
+  ...arenaProfileSchema,clipiFpsSchema,
   publicArenaSchema,
   'CREATE TABLE IF NOT EXISTS clipi_arena_active(room TEXT PRIMARY KEY,round TEXT NOT NULL,status TEXT NOT NULL,until_ms INTEGER NOT NULL,winner TEXT,events TEXT NOT NULL DEFAULT \'[]\')',
   'CREATE TABLE IF NOT EXISTS clipi_arena_wins(round TEXT PRIMARY KEY,uid TEXT NOT NULL,name TEXT NOT NULL,ended_ms INTEGER NOT NULL)',

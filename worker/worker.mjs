@@ -1,3 +1,4 @@
+import {clipiFpsAccount} from './clipi-fps-online.mjs';
 import {seriesClipInfo,seriesCard,seriesCardVisible,seriesCatalogResponse,openSeriesClip,privateSeriesPath,serveSeriesClip} from './series-redirect.mjs';
 import {countryLocaleHint} from '../pi-web/guest-locale.mjs';
 import {guestShorts} from './guest-shorts.mjs';
@@ -536,6 +537,7 @@ export default {
         if (!mobile || !nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)) return json({error:'غير مصرح'},403);
         return rechargeAgentAccount(qAccount,uid,env.CLIPI_OWNER_UID,input,json);
       }
+      if(input?.op==='arenaFpsOnline')return clipiFpsAccount({q:qAccount,env,uid,input,verified:piNumbers,mobile});
       if(['arenaPublicProfile','arenaPublicEquip','arenaPublicLeaderboard','arenaPublicQueue','arenaPublicTicket'].includes(input?.op))return standaloneArenaAccount({q:qAccount,env,uid,input,verified:piNumbers,mobile,arenaEnabled,arenaLeaderboard,arenaProfileOperation,arenaSelection,geometryVersion:ARENA_GEOMETRY_VERSION});
       if(androidArenaAccountOps.includes(input?.op)){
         if(env.PI_GIFTS_NETWORK!=='mainnet'||!mobile||!nativeCommunityIdentity(token,uid,env.FIREBASE_PROJECT_ID)||!validAndroidArcadeSession(token,identity,uid)||!await walletAppCheck(request,env))return json({error:'ARENA_UNAVAILABLE'},403);

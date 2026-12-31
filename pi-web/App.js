@@ -83,7 +83,7 @@ import {Image} from 'react-native';
 import {useRoomSession} from './useRoomSession';
 import ClipiArena from './ClipiArena';
 import ArenaEntryLobby from './ArenaEntryLobby';
-import ArenaPublicLobby from './ArenaPublicLobby';
+import ArenaPublicLobby from './ArenaFpsLobby';
 import {isEligibleArenaRoom,eligibleArenaRooms} from './arena-menu-routing.mjs';
 import {retryOpeningStep,createReservedRoom} from './room-opening.mjs';
 import {copyRoomInvitation,roomInvitationId,roomInvitationUrl,shareRoomInvitation} from './room-invitations.mjs';
