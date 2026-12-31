@@ -28,7 +28,7 @@ const bundle=await build({stdin:{resolveDir:repo+'pi-web/',loader:'jsx',contents
  const uid=new URLSearchParams(location.hash.slice(1)).get('uid');
  const request=async(path,input)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','x-fixture-uid':uid},body:JSON.stringify(input)});const p=await r.json();if(!r.ok)throw Object.assign(Error(p.error),{status:r.status});return p};
  createRoot(document.getElementById('root')).render(<ArenaPublicLobby uid={uid} request={request} onExit={()=>{}}/>);
-`},bundle:true,write:false,outfile:'app.js',format:'iife',loader:{'.js':'jsx','.css':'css','.webp':'dataurl','.png':'dataurl','.jpg':'dataurl','.mp3':'dataurl'}});
+`},bundle:true,write:false,outfile:'app.js',format:'iife',loader:{'.js':'jsx','.css':'css','.webp':'dataurl','.png':'dataurl','.jpg':'dataurl','.mp3':'dataurl','.glb':'dataurl'}});
 const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text;
 const html='<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style></head><body><div id="root"></div><script>'+js.replace(/<\/script/gi,'<\\/script')+'</script></body></html>';
 let browser;

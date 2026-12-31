@@ -38,7 +38,7 @@ async function request(_path,input){
  return {};
 }
 createRoot(document.getElementById('app')).render(<ShortVideoHome viewer={{uid:'fixture-user'}} request={request} endpoint={location.origin} roomLabels={accountLabels.en} onReport={()=>{}} gifts={[]}/>);
-`},bundle:true,minify:true,write:false,outfile:'feed.js',alias:{'react-native':'react-native-web'},loader:{'.js':'jsx','.mp3':'dataurl','.jpg':'dataurl','.gif':'dataurl','.png':'dataurl','.webp':'dataurl'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
+`},bundle:true,minify:true,write:false,outfile:'feed.js',alias:{'react-native':'react-native-web'},loader:{'.js':'jsx','.mp3':'dataurl','.jpg':'dataurl','.gif':'dataurl','.png':'dataurl','.webp':'dataurl','.glb':'dataurl'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
 const files=new Map(source.outputFiles.map(f=>['/'+f.path.split('/').pop(),f.contents]));
 const html='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/feed.css"><style>html,body,#app{margin:0;height:100%;display:flex;flex-direction:column}</style><div id="app"></div><script src="/feed.js"></script>';
 const logs=[],transfers=new Set();let maxConcurrent=0,startTime=performance.now();

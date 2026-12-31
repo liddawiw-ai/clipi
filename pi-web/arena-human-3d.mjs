@@ -379,7 +379,8 @@ export function makeHumanKit(textures){
    marker.visible=own&&!p.preview;label.visible=!p.preview;marker.material.color.set('#8ef3c9');if(!p.preview)updateLabel(p,own);
   }
   function dispose(){labelTex.dispose();label.material.dispose();marker.geometry.dispose();marker.material.dispose();cloth.skeleton.dispose();for(const m of ownedMaterials.values())m.dispose();root.removeFromParent();}
-  return {root,pose,dispose};
+  function setRigged(enabled){cloth.visible=!enabled;for(const child of upperBody.children)if(!Object.values(props).includes(child))child.visible=!enabled;}
+  return {root,pose,dispose,setRigged};
  }
  return {make,dimensions:{height:ACTOR_HEIGHT_M,shoulders:ACTOR_SHOULDER_M},dispose(){for(const m of [shirt,pants,skin,glove,helmet,nylon,pack,strap,sole,boot,buckle,prop,propAccent,propDark,propGlow,patch,patchDark,vis,eyeWhite,iris,pupil])m.dispose();clothGeometry.dispose();headGeometry.dispose();handGeometries.l.dispose();handGeometries.r.dispose();for(const g of [accessories,footwear,...Object.values(propVariants)])for(const m of g.children)if(m.geometry&&m.geometry!==headGeometry)m.geometry.dispose();}};
 }

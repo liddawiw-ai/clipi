@@ -33,7 +33,7 @@ const rotatedGame=()=>window.matchMedia('(orientation: portrait)').matches;
 export const gamePointerDelta=(x,y,rotated=rotatedGame())=>rotated?{x:y,y:-x}:{x,y};
 
 function ArenaCanvas({latest,mapRef,viewer,enabled,cameraYawRef,inputRef,onLook,onFailure}){
- const canvasRef=useRef(null),miniRef=useRef(null),viewRef=useRef({viewer,enabled,onFailure}),drag=useRef(null);
+ const canvasRef=useRef(null),miniRef=useRef(null),viewRef=useRef({viewer,enabled,onFailure}),drag=useRef(null),perspectiveRef=useRef('third');const [perspective,setPerspective]=useState('third');
  viewRef.current={viewer,enabled,onFailure};
  useEffect(()=>{
    const canvas=canvasRef.current,mini=miniRef.current;if(!canvas)return;
@@ -54,7 +54,7 @@ function ArenaCanvas({latest,mapRef,viewer,enabled,cameraYawRef,inputRef,onLook,
        const delta=clamp((t-entry.received)/1000,0,.12);
        const sampled=motion.sample(entry.state,entry.received,t,entry.you);
        // Preserve a deliberately chosen view instead of snapping back after idle.
-       renderer.render(sampled,viewRef.current.viewer,entry.you,cameraYawRef.current,delta,t);
+       renderer.render(sampled,viewRef.current.viewer,entry.you,cameraYawRef.current,delta,t,perspectiveRef.current);
        canvas.dataset.cameraYaw=String(cameraYawRef.current);
      }catch(e){failed=true;console.warn('Arena 3D renderer unavailable:',e?.message);viewRef.current.onFailure?.();}
    };
@@ -67,7 +67,7 @@ function ArenaCanvas({latest,mapRef,viewer,enabled,cameraYawRef,inputRef,onLook,
  return <div className="ca-board" dir="ltr"><canvas className="ca-canvas ca-canvas-3d" ref={canvasRef} aria-label={ui('جزيرة ساحة كليبي')}
    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}/>
    <canvas className="ca-minimap" ref={miniRef} width="138" height="103" aria-hidden="true"/>
-   <div className="ca-orbit-hint">{ui('اسحب المشهد لتدوير الكاميرا')}</div></div>;
+   <button type="button" className="ca-camera-mode" style={{position:'absolute',top:'12px',right:'12px',zIndex:3,background:'#17282c99',color:'#fff',border:'1px solid #dfd2b775',borderRadius:8,padding:'8px 10px'}} onClick={()=>{const next=perspectiveRef.current==='first'?'third':'first';perspectiveRef.current=next;setPerspective(next)}}>{ui(perspective==='first'?'منظور ثالث':'منظور أول')}</button><div className="ca-orbit-hint">{ui('اسحب المشهد لتدوير الكاميرا')}</div></div>;
 }
 
 function TouchControls({inputRef,cameraYawRef,active,onChange,release}){

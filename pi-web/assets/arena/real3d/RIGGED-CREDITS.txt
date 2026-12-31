@@ -1,0 +1,31 @@
+Character: “FREE [Military Soldier] RIGGED” by BAMEN, CC BY 4.0
+https://sketchfab.com/3d-models/free-military-soldier-rigged-e9c56308a67d4a3db62e914fafa4d198
+Animation clips: Quaternius Universal Animation Library 1 & 2 Standard (CC0), retargeted in the source project.
+https://quaternius.com
+Intermediate asset: https://github.com/cktang88/3d-fps (public/assets/models/characters/soldier.glb); source README documents the above attribution.
+Urban Strike modifications: retained only five game animations, recolored team clothing, scaled and integrated into an original scene.
+License: https://creativecommons.org/licenses/by/4.0/
+Three.js GLTFLoader, BufferGeometryUtils and SkeletonUtils v180 © Three.js authors; MIT (see vendor/three-LICENSE.txt).
+First-person visual arms: "fps animated smg" by DJMaesen — CC BY 4.0
+https://sketchfab.com/3d-models/fps-animated-smg-ea3dad7478624495a5a46f40127b0579
+Static fictional-game prop rendering uses “ScarL” by AdamKokrito — CC BY 3.0
+https://poly.pizza/m/ab1V8RlPDc
+Intermediate adaptation: Operation Steel Tide (MIT) and 3d-fps (source README attribution).
+Modifications: visual-only placement and palette; virtual shot/reload animation is original, unrelated to the working of real firearms.
+https://creativecommons.org/licenses/by/3.0/
+Scanned environmental materials from ambientCG, CC0 (Asphalt031, Concrete047A, Bricks097, PaintedPlaster015, PavingStones138 and Metal046B); reduced texture sizes and encoded WebP.
+https://ambientcg.com
+Photographic sky: “Kloofendal 48d Partly Cloudy (Pure Sky)” by Greg Zaal and Jarod Guest, Poly Haven, CC0; tone-mapped and resized.
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+Props: Poly Haven CC0 (covered_car, Barrel_02, wooden_crate_02, rollershutter_door), used as originally licensed visual assets from the repo above.
+https://polyhaven.com
+Textured body: "Military tactical suit (LowPolyGameReady)" by DanlyVostok (1799danly), CC BY 4.0.
+https://sketchfab.com/3d-models/military-tactical-suit-lowpolygameready-ef698ce36b1545a78ce592dd3db4c7ed
+Intermediate converted file and pose retarget helper from IRONLINE (MIT), © 2026 Kwuang Tang.
+https://github.com/cktang88/3d-fps
+The Clipi adaptation uses this only for rendering; original Clipi island physics, accounts, matchmaking and server authority remain unchanged.
+Sky and covered-car visual: Poly Haven CC0. Sky "Kloofendal 48d Partly Cloudy (Pure Sky)" Greg Zaal and Jarod Guest; converted/resized WebP. Covered car visual is fit to the unchanged server obstacle bounds.
+https://polyhaven.com
+First-person visual models, licensed CC BY 4.0 and sourced via IRONLINE:
+Gloved arms by bumstrum (DJMaesen), hand rigs/grip templates by ccransh; virtual auto model by Firewarden, virtual pistol by Alexcanot, virtual scout by erhanmatur, virtual shotgun arms by ccransh and prop by tris09. Original source and full asset links in IRONLINE README https://github.com/cktang88/3d-fps .
+These static visual assets do not set weapon mechanics, collision, damage, targeting, stamina, or authoritative match results. External image maps embedded for local loading.

@@ -25,7 +25,7 @@ const out=await build({stdin:{resolveDir:folder,loader:'jsx',contents:`
  window.gameFixture={open:()=>setOpen(true),switchTo:id=>setUid(id)};
  return open?<ClipiSkyGuardian key={uid} uid={uid} userName="Pilot" request={request} onExit={()=>setOpen(false)}/>:<button id="reopen" onClick={()=>setOpen(true)}>Reopen</button>;}
  createRoot(document.getElementById('root')).render(<App/>);
-`},bundle:true,format:'iife',write:false,outfile:'guardian-fixture.js',loader:{'.js':'jsx','.css':'css','.mp3':'dataurl','.png':'dataurl','.jpg':'dataurl','.webp':'dataurl'},plugins:[plugin]});
+`},bundle:true,format:'iife',write:false,outfile:'guardian-fixture.js',loader:{'.js':'jsx','.css':'css','.mp3':'dataurl','.png':'dataurl','.jpg':'dataurl','.webp':'dataurl','.glb':'dataurl'},plugins:[plugin]});
 const js=out.outputFiles.find(f=>f.path.endsWith('.js')).text,css=out.outputFiles.find(f=>f.path.endsWith('.css')).text;
 const backend=new Map([['pi:pilot',5]]);
 const browser=await chromium.launch({headless:true,executablePath:process.env.ARENA_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});

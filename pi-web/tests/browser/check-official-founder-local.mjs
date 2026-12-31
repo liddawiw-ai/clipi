@@ -30,7 +30,7 @@ function render(){app.render(<ShortVideoHome key={rendered} viewer={rendered?{ui
 window.switchAuth=(uid,commit=true)=>{actual=uid;if(commit){rendered=uid;render();}};
 window.commitAuth=()=>{rendered=actual;render();};
 render();
-`},bundle:true,minify:true,write:false,outfile:'test.js',alias:{'react-native':'react-native-web'},loader:{'.js':'jsx','.png':'dataurl','.jpg':'dataurl','.gif':'dataurl','.mp3':'dataurl','.webp':'dataurl'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
+`},bundle:true,minify:true,write:false,outfile:'test.js',alias:{'react-native':'react-native-web'},loader:{'.js':'jsx','.png':'dataurl','.jpg':'dataurl','.gif':'dataurl','.mp3':'dataurl','.webp':'dataurl','.glb':'dataurl'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
 const files=new Map(bundle.outputFiles.map(f=>['/'+f.path.split('/').pop(),f.contents]));
 const server=createServer((req,res)=>{
  if(files.has(req.url)){res.setHeader('Content-Type',req.url.endsWith('.css')?'text/css':'application/javascript');return res.end(files.get(req.url));}

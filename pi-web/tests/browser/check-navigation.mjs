@@ -17,7 +17,7 @@ export async function buildAppFixture(mockMedia=false) {
       '.jpg': 'dataurl',
       '.gif': 'dataurl',
       '.png': 'dataurl',
-      '.webp': 'dataurl'
+      '.webp':'dataurl','.glb':'dataurl'
     },
     alias: { 'react-native': 'react-native-web' },
     define: {

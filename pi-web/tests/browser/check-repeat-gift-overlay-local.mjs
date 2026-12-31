@@ -39,7 +39,7 @@ function App(){
 }
 createRoot(document.getElementById('app')).render(<App/>);
 `;
-const built=await build({absWorkingDir:root,stdin:{contents:fixture,resolveDir:root,loader:'jsx'},bundle:true,minify:true,write:false,outfile:'repeat.js',loader:{'.js':'jsx','.png':'dataurl','.jpg':'dataurl','.webp':'dataurl','.mp3':'dataurl'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
+const built=await build({absWorkingDir:root,stdin:{contents:fixture,resolveDir:root,loader:'jsx'},bundle:true,minify:true,write:false,outfile:'repeat.js',loader:{'.js':'jsx','.png':'dataurl','.jpg':'dataurl','.webp':'dataurl','.glb':'dataurl','.mp3':'dataurl'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
 const files=new Map(built.outputFiles.map(f=>['/'+f.path.split('/').pop(),f.contents]));
 const browser=await chromium.launch({headless:true,executablePath:process.env.CLIPI_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
 try{

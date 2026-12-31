@@ -17,5 +17,6 @@ export default function ArenaEntryLobby({rooms,activeRoom,hostBlocked,roomError,
    </button>)}</div>}
    <button type="button" className="arena-entry-primary" disabled={hostBlocked} data-testid="arena-create-broadcast" onClick={onCreate}>{ui('افتح بثك للعب في الساحة')}</button>
    <p className="arena-entry-note">{ui('لن يبدأ البث أو الميكروفون أو الكاميرا إلا من خلال إعدادات فتح الغرفة المعتادة. المضيف هو الذي يفتح جولة الساحة.')}</p>
+   <p className="arena-entry-note"><a href="/game-art/arena-model-credits.txt">{ui('مصادر النماذج ثلاثية الأبعاد')}</a></p>
  </section>;
 }

@@ -37,7 +37,7 @@ window.switchAuth=(next,commit=true)=>{uid=next;if(commit){rendered=next;largeAv
 window.commitAuth=()=>{rendered=uid;largeAvatar=false;render();};
 window.holdAvatar=()=>{largeAvatar=true;render();};
 render();
-`},bundle:true,write:false,minify:true,outfile:'test.js',alias:{'react-native':'react-native-web'},loader:{'.js':'jsx','.png':'dataurl','.jpg':'dataurl','.gif':'dataurl','.mp3':'dataurl','.webp':'dataurl'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}}); 
+`},bundle:true,write:false,minify:true,outfile:'test.js',alias:{'react-native':'react-native-web'},loader:{'.js':'jsx','.png':'dataurl','.jpg':'dataurl','.gif':'dataurl','.mp3':'dataurl','.webp':'dataurl','.glb':'dataurl'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}}); 
 const files=new Map(bundle.outputFiles.map(f=>['/'+f.path.split('/').pop(),f.contents]));
 const photo=await readFile(new URL('assets/arena/ludo.jpg',root));
 const server=createServer((req,res)=>{

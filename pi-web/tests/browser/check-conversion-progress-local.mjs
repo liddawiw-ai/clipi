@@ -21,7 +21,7 @@ window.statusItems=[
 async function request(_path,input){if(input.op==='shortPiStatus')return {items:window.statusItems.map(x=>({...x}))};if(input.op==='shortProfileList')return {clips:[],canDelete:true,nextCursor:null};if(input.op==='shortPiRetry')return {state:'processing'};return {};}
 createRoot(document.getElementById('app')).render(<ProfileShorts request={request} endpoint={location.origin} playerProps={{viewer:{uid:'pi:owner'},roomLabels:accountLabels.en,gifts:[]}}/>);
 `;
-const source=await build({absWorkingDir:root,stdin:{resolveDir:root,loader:'jsx',contents:fixture},bundle:true,minify:true,write:false,outfile:'fixture.js',alias:{'react-native':'react-native-web'},loader:{'.js':'jsx','.mp3':'dataurl','.jpg':'dataurl','.gif':'dataurl','.png':'dataurl','.webp':'dataurl'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
+const source=await build({absWorkingDir:root,stdin:{resolveDir:root,loader:'jsx',contents:fixture},bundle:true,minify:true,write:false,outfile:'fixture.js',alias:{'react-native':'react-native-web'},loader:{'.js':'jsx','.mp3':'dataurl','.jpg':'dataurl','.gif':'dataurl','.png':'dataurl','.webp':'dataurl','.glb':'dataurl'},define:{global:'globalThis',__DEV__:'false','process.env.NODE_ENV':'"production"'}});
 const files=new Map(source.outputFiles.map(f=>['/'+f.path.split('/').pop(),f.contents]));
 const browser=await chromium.launch({headless:true,executablePath:process.env.CLIPI_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
 try{
