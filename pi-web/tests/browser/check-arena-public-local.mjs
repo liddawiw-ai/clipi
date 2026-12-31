@@ -37,6 +37,31 @@ try{
  for(const [uid,name] of [['pi:one','Amir'],['pi:two','Lina']]){await db.prepare('INSERT INTO public_numbers VALUES(?,0)').bind(uid).run();await db.prepare('INSERT INTO short_profile VALUES(?,?)').bind(uid,name).run();}
  const url=await mf.ready;
  browser=await chromium.launch({headless:true,executablePath:process.env.ARENA_CHROMIUM_PATH||undefined,args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets']});
+ // A single real Pi fixture can launch the identical 3D frontend
+ // immediately, and automatic matchmaking fallback also opens practice.
+ const soloContext=await browser.newContext({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+ const solo=await soloContext.newPage(),errors=[];solo.on('pageerror',e=>errors.push(e.message));solo.on('dialog',d=>d.accept());
+ await solo.goto(url.origin+'/#uid=pi%3Aone');
+ await solo.getByTestId('arena-public-practice').tap();
+ await solo.getByTestId('arena-alive').waitFor({timeout:45000});
+ assert.match(await solo.getByTestId('arena-alive').innerText(),/5/);
+ const canvas=solo.locator('.ca-canvas-3d[data-camera-yaw]');await canvas.waitFor({timeout:45000});
+ const prev=await canvas.getAttribute('data-camera-yaw'),box=await canvas.boundingBox();
+ await solo.mouse.move(box.x+box.width*.6,box.y+box.height*.4);await solo.mouse.down();
+ await solo.mouse.move(box.x+box.width*.7,box.y+box.height*.4,{steps:6});await solo.mouse.up();
+ await solo.waitForFunction(prev=>document.querySelector('.ca-canvas-3d')?.dataset.cameraYaw!==prev,prev,{timeout:30000});
+ assert.equal(await solo.getByTestId('arena-voice').count(),0);
+ assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM clipi_arena_active').first()).n,0);
+ await solo.locator('.ca-back').tap();
+ await solo.getByTestId('arena-public-search').tap();
+ await solo.getByTestId('arena-public-waiting').waitFor();
+ await solo.getByTestId('arena-alive').waitFor({timeout:45000});
+ assert.match(await solo.getByTestId('arena-alive').innerText(),/5/);
+ assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM clipi_arena_queue').first()).n,0);
+ assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM clipi_arena_match').first()).n,0);
+ assert.deepEqual(errors,[]);
+ await soloContext.close();
+ console.log('PASS solo practice now and automatic no-human fallback: rendered five-player local rounds, no ranked room, queue lease or match result');
  const pages=[];for(const uid of ['pi:one','pi:two']){
   const context=await browser.newContext({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   const page=await context.newPage();page.on('dialog',d=>d.accept());page.on('pageerror',e=>console.error('page',e.message));pages.push(page);
@@ -54,5 +79,5 @@ try{
  await pages[1].locator('.ca-match-foot button').tap();
  await pages[0].getByTestId('arena-winner-entrance').waitFor({timeout:45000});
  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM clipi_arena_match').first()).n,2);
- console.log('PASS actual standalone online Arena: solo waiting, two distinct registered Pi fixtures matched, both running same authoritative round without microphone, leaving persists winner and two profiles');
+ console.log('PASS actual standalone online Arena: two distinct registered Pi fixtures matched, both running same authoritative round without microphone, leaving persists winner and two profiles');
 }finally{await browser?.close();await mf.dispose()}

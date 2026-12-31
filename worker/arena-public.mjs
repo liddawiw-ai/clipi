@@ -19,7 +19,7 @@ export async function publicPairBlocked(q,room){
 // Single matchmaking Durable Object serializes all requests; D1 stores only
 // short-lived admission leases. Pair compatibility is checked both ways.
 export async function publicQueueOperation(q,db,t,time=Date.now()){
- if(!t?.uid?.startsWith('pi:')||!visitPattern.test(t.visit)||!['join','poll','cancel'].includes(t.action))return json({error:'ARENA_INVALID'},400);
+ if(!t?.uid?.startsWith('pi:')||!visitPattern.test(t.visit)||!['join','poll','cancel','practice'].includes(t.action))return json({error:'ARENA_INVALID'},400);
  const uid=t.uid;
  await q('DELETE FROM clipi_arena_queue WHERE seen_ms<?',time-45000).run();
  if(!await q(`SELECT 1 FROM public_numbers n WHERE n.uid=? AND n.cost=0 AND ${eligible('n.uid')}`,uid).first())return json({error:'ARENA_UNAVAILABLE'},403);
@@ -43,7 +43,16 @@ export async function publicQueueOperation(q,db,t,time=Date.now()){
   const blocks=await q(`SELECT 1 FROM direct_block WHERE blocked=1 AND ((uid=? AND peer IN (SELECT value FROM json_each(?))) OR (peer=? AND uid IN (SELECT value FROM json_each(?)))) LIMIT 1`,row.uid,JSON.stringify(selected),row.uid,JSON.stringify(selected)).first();
   if(!blocks)selected.push(row.uid);
  }
- if(selected.length<2)return json({status:'waiting'});
+ if(selected.length<2){
+  // After a short client search, release only its own unmatched lease.
+  // This runs in the serialized matchmaker: a real pair always wins.
+  // Practice itself is browser-local and never occupies a ranked room.
+  if(t.action==='practice'){
+   await q('DELETE FROM clipi_arena_queue WHERE uid=? AND visit=? AND room IS NULL',uid,t.visit).run();
+   return json({status:'practice'});
+  }
+  return json({status:'waiting'});
+ }
  const room=PUBLIC_ARENA_PREFIX+crypto.randomUUID(),owner=selected[0];
  await db.batch(selected.map(player=>q('UPDATE clipi_arena_queue SET room=?,owner=? WHERE uid=? AND room IS NULL',room,owner,player)));
  return json({status:'matched',room,round:room});

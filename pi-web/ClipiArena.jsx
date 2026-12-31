@@ -149,18 +149,18 @@ function sound(ctx,type){
     osc.frequency.exponentialRampToValueAtTime(type==='win'?784:85,t+.20);g.gain.setValueAtTime(.045,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);osc.connect(g).connect(ctx.destination);osc.start(t);osc.stop(t+.27);
   }catch{}
 }
-function WinnerEntrance({winner,onDone}){
+function WinnerEntrance({winner,onDone,practice=false}){
   useEffect(()=>{const t=setTimeout(onDone,7000);return()=>clearTimeout(t);},[winner.id,onDone]);
   return <div className="ca-winner-entrance" role="status" data-testid="arena-winner-entrance" aria-live="polite" dir={isRTL()?'rtl':'ltr'}>
     <div className="ca-winner-rays"/><div className="ca-winner-border">
     <svg viewBox="0 0 180 128" className="ca-crown" aria-hidden="true"><defs><linearGradient id="ca-crown-gold" x1=".15" y1="0" x2=".95" y2="1"><stop stopColor="#fff6d0"/><stop offset=".42" stopColor="#eac56d"/><stop offset="1" stopColor="#8a591e"/></linearGradient></defs><path d="M20 30L56 63L90 15L124 63L160 30L148 102H32Z" fill="url(#ca-crown-gold)" stroke="#fff3b7" strokeWidth="3"/><path d="M33 84H147V107H33Z" fill="#bc8233" stroke="#ffedae" strokeWidth="3"/><path d="M90 55L102 71L90 88L78 71Z" fill="#157f74" stroke="#d9ffec" strokeWidth="2"/>{[20,90,160].map((x,i)=><circle key={x} cx={x} cy={i===1?15:30} r="7" fill="#fff1ae"/>)}</svg>
       <span className="ca-winner-kicker">{gameName()}</span>
-      <strong>{winner.name}</strong><span>{ui('ملك الساحة')} · {ui('لقب لمدة 24 ساعة')}</span>
+      <strong>{winner.name}</strong><span>{practice?ui('فوز في التدريب'):ui('ملك الساحة')+' · '+ui('لقب لمدة 24 ساعة')}</span>
     </div>
   </div>;
 }
 
-export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,onOpen,onClose,isHost,speakerMuted,voice,standalone=false}){
+export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,onOpen,onClose,isHost,speakerMuted,voice,standalone=false,practice=false,practiceAppearance=null,onReplay}){
   const actRef=useRef(act),summaryRef=useRef(summary),sock=useRef(null),gen=useRef(0),wanted=useRef(null),retry=useRef(null),disposed=useRef(false),connecting=useRef(false),attempts=useRef(0);
   const latest=useRef(null),mapRef=useRef(null),you=useRef(null),inputRef=useRef(ZERO()),cameraYawRef=useRef(0),lastSend=useRef(0),hudAt=useRef(0),eventCursor=useRef({round:null,id:0}),knownWinner=useRef(new Set());
   const [status,setStatus]=useState('idle'),[snap,setSnap]=useState(null),[issue,setIssue]=useState(''),[leader,setLeader]=useState(null),[leaderOpen,setLeaderOpen]=useState(false),[leaderBusy,setLeaderBusy]=useState(false),[focus,setFocus]=useState(null),[win,setWin]=useState(null),[news,setNews]=useState(null);
@@ -172,7 +172,7 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
   const [panel,setPanel]=useState(null),[appearance,setAppearance]=useState(()=>normalizeArenaSelection(null));
   const equipLock=useRef(false);
   const updateAppearance=useCallback(p=>setAppearance(normalizeArenaSelection(p?.selection??p?.appearance??p)),[]);
-  useEffect(()=>{if(!visible||roomHidden)return;let valid=true;actRef.current('arenaProfile',{}).then(p=>{if(valid)updateAppearance(p?.profile??p);}).catch(()=>{});return()=>{valid=false;};},[visible,roomHidden,updateAppearance]);
+  useEffect(()=>{if(!visible||roomHidden||practice)return;let valid=true;actRef.current('arenaProfile',{}).then(p=>{if(valid)updateAppearance(p?.profile??p);}).catch(()=>{});return()=>{valid=false;};},[visible,roomHidden,updateAppearance,practice]);
   // Game effects are independent of the room speaker/microphone. A real
   // pointer or key gesture unlocks Web Audio without requesting permissions.
   audioWanted.current=audio&&visible&&!roomHidden&&!document.hidden;
@@ -263,6 +263,14 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
       const delay=Math.min(5000,700*Math.pow(1.6,attempts.current++));retry.current=setTimeout(()=>connectRef.current(wanted.current),delay);
     }
     try{
+      if(practice){
+        const {createPracticeTransport}=await import('./arena-practice.mjs');
+        if(serial!==gen.current||disposed.current)return;
+        const ws=createPracticeTransport({round,name:ui('أنت'),botName:ui('خصم آلي'),appearance:practiceAppearance,
+          onHello:id=>{you.current=id;},onMap:map=>{mapRef.current={round,map};},
+          onState:st=>{if(serial===gen.current)handleState.current(st);}});
+        sock.current=ws;connecting.current=false;setStatus('online');ws.start();return;
+      }
       const ticket=directTicket?{ticket:directTicket,round}:await actRef.current('arenaTicket',{create:false,geometryVersion:ARENA_GEOMETRY_VERSION});
       if(serial!==gen.current||disposed.current)return;
       if(!ticket?.ticket||typeof ticket.round!=='string')throw Error('ARENA_TICKET');
@@ -343,8 +351,8 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
       <header className="ca-top">
         <button type="button" className="ca-back" aria-label={ui(standalone?'العودة إلى قسم الألعاب':'العودة إلى البث')} onClick={hide}>‹</button>
         <div className="ca-brand"><span className="ca-brand-icon">◈</span><div><b>{gameName()}</b><small>CLIPI ARENA</small></div></div>
-        <span className="ca-online"><i/> {status==='online'?ui('متصل') :status==='connecting'?ui('جاري الاتصال'):standalone?'ONLINE':'LIVE'}</span>
-        <Button kind="ca-trophy" label={ui('لوحة الصدارة الأسبوعية')} onClick={readLeaders}>♜</Button>
+        <span className="ca-online"><i/> {practice?ui('تدريب فردي'):status==='online'?ui('متصل') :status==='connecting'?ui('جاري الاتصال'):standalone?'ONLINE':'LIVE'}</span>
+        {!practice&&<Button kind="ca-trophy" label={ui('لوحة الصدارة الأسبوعية')} onClick={readLeaders}>♜</Button>}
         <Button label={ui('صوت اللعبة')} kind="ca-trophy" onClick={toggleSound}>{audio?'♪':'♩'}</Button>
         {!standalone&&<ArenaVoice voice={voice} participant={!!my?.alive&&(phase==='lobby'||phase==='running')}/>}
       </header>
@@ -369,7 +377,7 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
           {!playing&&my&&!my.alive&&<div className="ca-eliminated">{ui('خرجت من الجولة، تابع كمشاهد')}</div>}
         </div>
         {!my?.alive&&<div className="ca-camera-list" aria-label={ui('اختر لاعبًا للمشاهدة')}>{alive.map(p=><Button key={p.id} kind={viewer===p.id?'ca-selected':''} onClick={()=>setFocus(p.id)}>{p.champion?'♛ ':''}{p.name}</Button>)}</div>}
-        <div className="ca-match-foot"><span>◉ {ui(standalone?'مباراة عبر الإنترنت':'البث مستمر')}</span>{my?.alive&&<Button onClick={()=>{release();if(window.confirm(ui('هل تريد مغادرة الجولة؟')))emit('leave');}}>{ui('مغادرة الجولة')}</Button>}</div>
+        <div className="ca-match-foot"><span>◉ {ui(practice?'تدريب فردي':standalone?'مباراة عبر الإنترنت':'البث مستمر')}</span>{practice&&!my?.alive&&<Button onClick={onReplay}>{ui('العب مجددًا')}</Button>}{my?.alive&&<Button onClick={()=>{release();if(window.confirm(ui('هل تريد مغادرة الجولة؟'))){if(practice)onClose();else emit('leave');}}}>{ui('مغادرة الجولة')}</Button>}</div>
       </div>:phase==='lobby'&&snap?<div className="ca-lobby">
         <Hero/>
         <div className="ca-lobby-status"><div><small>{ui('اللاعبون')}</small><strong>{snap.players.length}<span>/20</span></strong></div><div><small>{ui('بداية الجولة')}</small><strong>{timeLabel(remaining)}</strong></div></div>
@@ -380,15 +388,16 @@ export default function ClipiArena({roomId,act,summary,visible,roomHidden=false,
         <p className="ca-disclaimer">{ui('للتسلية فقط، دون دفع أو جوائز مالية')}</p>
       </div>:<div className="ca-lobby">
         <Hero/>
-        {phase==='finished'?<div className="ca-result"><small>{ui('انتهت الجولة')}</small><h2>{snap?.players.find(p=>p.id===snap.winner)?.name||summary?.winner||ui('لا يوجد فائز')}</h2>{(snap?.winner||summary?.winner)&&<p>♛ {ui('ملك الساحة')} · {ui('لقب لمدة 24 ساعة')}</p>}</div>:<p>{ui(standalone?'مباراة عبر الإنترنت':'جولة حقيقية مع الموجودين في البث')}</p>}
+        {phase==='finished'?<div className="ca-result"><small>{ui('انتهت الجولة')}</small><h2>{snap?.players.find(p=>p.id===snap.winner)?.name||summary?.winner||ui('لا يوجد فائز')}</h2>{(snap?.winner||summary?.winner)&&<p>{practice?ui('نتائج التدريب لا تدخل لوحة الصدارة'):('♛ '+ui('ملك الساحة')+' · '+ui('لقب لمدة 24 ساعة'))}</p>}</div>:<p>{ui(standalone?'مباراة عبر الإنترنت':'جولة حقيقية مع الموجودين في البث')}</p>}
         <div className="ca-feature-row"><span><b>20</b>{ui('لاعبًا')}</span><span><b>8:00</b>{ui('المدة القصوى')}</span><span><b>4</b>{ui('أسلحة')}</span></div>
+        {practice&&<Button kind="ca-primary" onClick={onReplay}>{ui('العب مجددًا')}</Button>}
         {standalone?<Button kind="ca-primary" onClick={onClose}>{ui('العودة إلى قسم الألعاب')}</Button>:canCreate?<Button kind="ca-primary" testID="arena-create" disabled={status==='connecting'} onClick={openLobby}>{ui('افتح جولة جديدة')}</Button>:<p>{status==='connecting'||status==='offline'?ui('جاري الاتصال'):ui('بانتظار المضيف لفتح الجولة')}</p>}
-        <div className="ca-game-tools"><Button testID="arena-armory-open" onClick={()=>openPanel('armory')}>{ui('مخزن العتاد')}</Button><Button testID="arena-profile-open" onClick={()=>openPanel('profile')}>{ui('ملف الساحة')}</Button></div>
-        <Button onClick={readLeaders}>{ui('لوحة الصدارة الأسبوعية')}</Button>
+        {!practice&&<><div className="ca-game-tools"><Button testID="arena-armory-open" onClick={()=>openPanel('armory')}>{ui('مخزن العتاد')}</Button><Button testID="arena-profile-open" onClick={()=>openPanel('profile')}>{ui('ملف الساحة')}</Button></div>
+        <Button onClick={readLeaders}>{ui('لوحة الصدارة الأسبوعية')}</Button></>}
         <p className="ca-disclaimer">{ui('للتسلية فقط، دون دفع أو جوائز مالية')}</p>
       </div>}
     </section>}
-    {win&&!roomHidden&&<WinnerEntrance winner={win} onDone={winDone}/>}
+    {win&&!roomHidden&&<WinnerEntrance winner={win} onDone={winDone} practice={practice}/>}
   </>;
 }
 function Hero(){

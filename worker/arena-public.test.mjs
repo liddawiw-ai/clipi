@@ -42,3 +42,26 @@ test('standalone account API requires matching verified Pi account and rejects A
  const options={q:f.q,env:{},uid:'pi:a',input:{op:'arenaPublicQueue',accountUid:'pi:a',action:'join',visit:f.visit('pi:a')},verified:true,mobile:false,arenaEnabled:()=>true};
  for(const override of [{verified:false},{mobile:true},{input:{...options.input,accountUid:'pi:b'}},{uid:'native:a'}])assert.equal((await standaloneArenaAccount({...options,...override})).status,403);
 });
+test('solo fallback releases only an unmatched lease; no ranked round is created',async t=>{
+ const f=setup(t);f.add('pi:a');
+ assert.equal((await f.ask('pi:a')).status,'waiting');
+ f.advance(9000);
+ assert.equal((await f.ask('pi:a','practice')).status,'practice');
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM clipi_arena_queue').get().n,0);
+ assert.equal((await f.ask('pi:a','practice')).status,'idle');
+});
+test('a real matched pair takes priority over the fallback request',async t=>{
+ const f=setup(t);f.add('pi:a');f.add('pi:b');
+ await f.ask('pi:a');
+ const b=await f.ask('pi:b');assert.equal(b.status,'matched');
+ const a=await f.ask('pi:a','practice');assert.equal(a.status,'matched');assert.equal(a.room,b.room);
+ assert.equal((await publicMembers(f.q,a.room,f.now())).length,2);
+});
+test('a blocked incompatible account cannot enter the other player’s solo fallback',async t=>{
+ const f=setup(t);f.add('pi:a');f.add('pi:b');
+ f.db.prepare('INSERT INTO direct_block VALUES(?,?,1)').run('pi:a','pi:b');
+ await f.ask('pi:a');await f.ask('pi:b');
+ assert.equal((await f.ask('pi:a','practice')).status,'practice');
+ assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM clipi_arena_queue').get().n,1);
+ assert.equal((await f.ask('pi:b','poll')).status,'waiting');
+});
